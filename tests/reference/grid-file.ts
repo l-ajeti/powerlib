@@ -1,0 +1,87 @@
+import { readFileSync } from "node:fs";
+import { type BusId, type ConvergedPowerFlow, Network } from "../../src/index.ts";
+
+type Row = { id: number } & Record<string, number | null>;
+
+/** One pandapower grid with its results, as written by tools/reference/generate.py. */
+export interface GridFile {
+  name: string;
+  frequencyHz: number;
+  baseMva: number;
+  settings: { transformerModel: string; enforceReactiveLimits: boolean };
+  expected: Record<string, Row[]>;
+  admittance?: { buses: number[][]; row: number[]; col: number[]; g: number[]; b: number[] };
+  [equipment: string]: unknown;
+}
+
+export const readGrid = (name: string): GridFile =>
+  JSON.parse(readFileSync(new URL(`./grids/${name}.json`, import.meta.url), "utf8")) as GridFile;
+
+const ADDERS = {
+  externalGrids: "addExternalGrid",
+  lines: "addLine",
+  loads: "addLoad",
+  staticGenerators: "addStaticGenerator",
+  generators: "addGenerator",
+  shunts: "addShunt",
+} as const;
+
+export function buildNetwork(file: GridFile): { network: Network; busOf: Map<number, BusId> } {
+  const network = new Network({ frequencyHz: file.frequencyHz, baseMva: file.baseMva });
+  const busOf = new Map<number, BusId>();
+  for (const { id, ...bus } of file.buses as Array<{ id: number; vnKv: number }>) busOf.set(id, network.addBus(bus));
+
+  for (const unsupported of ["transformers", "switches"]) {
+    if ((file[unsupported] as unknown[]).length > 0) throw new Error(`${file.name} has ${unsupported}`);
+  }
+  for (const [kind, adder] of Object.entries(ADDERS)) {
+    for (const { id: _id, ...row } of file[kind] as Row[]) {
+      const input: Record<string, unknown> = { ...row };
+      for (const field of ["bus", "fromBus", "toBus"]) if (field in input) input[field] = busOf.get(input[field] as number);
+      (network[adder] as (input: unknown) => number)(input);
+    }
+  }
+  return { network, busOf };
+}
+
+export interface Deviation {
+  /** For example "lines.pFromMw". */
+  quantity: string;
+  id: number;
+  expected: number;
+  actual: number;
+  error: number;
+  allowed: number;
+}
+
+/** The accuracy we promise: see "How results are checked" in docs/validation.md. */
+function allowedError(field: string, expected: number): number {
+  if (field === "vmPu") return 1e-6;
+  if (field === "vaDegree") return 1e-4;
+  return Math.max(1e-6, 1e-6 * Math.abs(expected));
+}
+
+/** The worst deviation from pandapower for every quantity, compared with what is allowed. */
+export function worstDeviations(file: GridFile, result: ConvergedPowerFlow): Deviation[] {
+  const worst = new Map<string, Deviation>();
+  for (const [kind, rows] of Object.entries(file.expected)) {
+    const actualRows = result[kind as "buses"] as unknown as Array<Record<string, number | undefined>> | undefined;
+    if (rows.length === 0) continue;
+    if (actualRows?.length !== rows.length) throw new Error(`${file.name}: expected ${rows.length} ${kind}`);
+    rows.forEach((row, i) => {
+      for (const [field, expected] of Object.entries(row)) {
+        const actual = actualRows[i][field];
+        if (field === "id" || expected === null || actual === undefined) continue;
+        let error = Math.abs(actual - expected);
+        if (field === "vaDegree") error = Math.min(error % 360, 360 - (error % 360));
+        const allowed = allowedError(field, expected);
+        const quantity = `${kind}.${field}`;
+        const previous = worst.get(quantity);
+        if (!previous || error / allowed > previous.error / previous.allowed || Number.isNaN(error)) {
+          worst.set(quantity, { quantity, id: row.id, expected, actual, error, allowed });
+        }
+      }
+    });
+  }
+  return [...worst.values()];
+}
