@@ -1,0 +1,7 @@
+# Reference data
+
+`grids/` holds inputs and results from pandapower 3.5.6, written by `tools/reference/generate.py`. Run `npm run reference` to recreate it.
+
+The data is covered by pandapower's licence, in `PANDAPOWER-LICENSE`. It is not part of the npm package.
+
+One correction is applied: transformers with a negative `i0_percent` are treated as capacitive. pandapower 3.5.6 ignores the sign, which makes case118 differ from the original IEEE data by up to 0.014 pu. Its develop branch has [fixed this](https://github.com/e2nIEE/pandapower/issues/3110).

@@ -1,0 +1,56 @@
+{
+"name": "small_two_generators_one_bus",
+"source": "pandapower 3.5.6",
+"settings": {
+"transformerModel": "t",
+"enforceReactiveLimits": false
+},
+"frequencyHz": 50.0,
+"baseMva": 100.0,
+"buses": [
+{"id": 0, "vnKv": 110.0, "inService": true},
+{"id": 1, "vnKv": 110.0, "inService": true}
+],
+"externalGrids": [
+{"id": 0, "bus": 0, "vmPu": 1.0, "vaDegree": 0.0, "inService": true}
+],
+"lines": [
+{"id": 0, "fromBus": 0, "toBus": 1, "lengthKm": 50.0, "rOhmPerKm": 0.0949, "xOhmPerKm": 0.38, "cNfPerKm": 9.2, "gUsPerKm": 0.0, "maxIKa": 0.74, "df": 1.0, "parallel": 1, "inService": true}
+],
+"transformers": [],
+"loads": [
+{"id": 0, "bus": 1, "pMw": 45.0, "qMvar": 15.0, "scaling": 1.0, "inService": true}
+],
+"staticGenerators": [],
+"generators": [
+{"id": 0, "bus": 1, "pMw": 20.0, "vmPu": 1.03, "minQMvar": -10.0, "maxQMvar": 10.0, "scaling": 1.0, "inService": true},
+{"id": 1, "bus": 1, "pMw": 10.0, "vmPu": 1.03, "minQMvar": -10.0, "maxQMvar": 50.0, "scaling": 1.0, "inService": true}
+],
+"shunts": [],
+"switches": [],
+"expected": {
+"buses": [
+{"id": 0, "vmPu": 1.0, "vaDegree": 0.0, "pMw": -15.291818089227792, "qMvar": 23.46438763922656},
+{"id": 1, "vmPu": 1.0300000000000002, "vaDegree": -1.828803441181908, "pMw": 15.000000000000004, "qMvar": -22.831034371640413}
+],
+"externalGrids": [
+{"id": 0, "pMw": 15.291818089227792, "qMvar": -23.46438763922656}
+],
+"lines": [
+{"id": 0, "pFromMw": 15.291818089227792, "qFromMvar": -23.46438763922656, "pToMw": -14.99999999179642, "qToMvar": 22.831034371640417, "plMw": 0.29181809743137244, "qlMvar": -0.6333532675861413, "iFromKa": 0.14700098271423573, "iToKa": 0.13920454612477776, "loadingPercent": 19.86499766408591}
+],
+"transformers": [],
+"generators": [
+{"id": 0, "pMw": 20.0, "qMvar": 4.457758592910103, "vmPu": 1.0300000000000002, "vaDegree": -1.828803441181908},
+{"id": 1, "pMw": 10.0, "qMvar": 33.37327577873031, "vmPu": 1.0300000000000002, "vaDegree": -1.828803441181908}
+],
+"shunts": []
+},
+"admittance": {
+"buses": [[0], [1]],
+"row": [0, 0, 1, 1],
+"col": [0, 1, 0, 1],
+"g": [1.497059991326285, -1.497059991326285, -1.497059991326285, 1.497059991326285],
+"b": [-5.985806965600679, 5.9945500179556195, 5.9945500179556195, -5.985806965600679]
+}
+}
