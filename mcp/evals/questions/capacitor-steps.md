@@ -1,0 +1,3 @@
+Our substation takes 29 MW and 15 Mvar (inductive) at 20 kV. It's connected through a transformer of type "40 MVA 110/20 kV" and a 38 km overhead line (type 184-AL1/30-ST1A 110.0) to the grid operator's node, which is at 110 kV. The tap changer is at position -5. Position 0 is the middle, and every step up adds 1.5% to the turns of the 110 kV winding.
+
+Our contract says that what we take from that node must have a cos phi of at least 0.98. On our 20 kV busbar we have a capacitor bank with eight steps of 2.5 Mvar each, rated at 20 kV. How many steps do we have to switch on at least, and what's the cos phi at the node then?

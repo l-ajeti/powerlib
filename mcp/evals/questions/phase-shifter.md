@@ -1,0 +1,3 @@
+Two overhead lines run from A to B at 220 kV. The northern one is 60 km long (type 490-AL1/64-ST1A 220.0) and the southern one 130 km (type 679-AL1/86-ST1A 220.0). A is held at 230 kV, and B takes 595 MW and 90 Mvar (inductive). The northern line is overloaded while the southern one has room to spare.
+
+We want to put a phase-shifting transformer at the start of the southern line: 500 MVA, 220/220 kV, short-circuit voltage 12% with a resistive part of 0.25%, no-load losses and no-load current negligible. By how many whole degrees does it have to shift the voltage at least, so that the northern line isn't overloaded any more? And how heavily is the northern line loaded then?

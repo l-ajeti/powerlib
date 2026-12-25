@@ -1,0 +1,14 @@
+; What the Python code of a model may do on this Mac. Anything that is not listed is refused, above all the network,
+; other programs and the user's files. WORK is an empty folder for the code, PYTHON and PACKAGES hold what it runs with.
+(version 1)
+(deny default)
+(allow process-fork)
+(allow process-exec (subpath (param "PYTHON")) (subpath (param "PACKAGES")))
+(allow signal (target same-sandbox))
+(allow sysctl-read)
+(allow file-read-metadata)
+(allow file-read* (literal "/") (subpath "/System") (subpath "/usr") (subpath "/Library/Fonts") (subpath "/private/etc")
+  (literal "/dev/null") (literal "/dev/random") (literal "/dev/urandom"))
+(allow file-read* (subpath (param "PYTHON")) (subpath (param "PACKAGES")) (subpath "/opt/homebrew/opt") (subpath "/opt/homebrew/Cellar"))
+(allow file-read* file-write* (subpath (param "WORK")))
+(allow file-write-data (literal "/dev/null"))

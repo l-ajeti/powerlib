@@ -1,0 +1,168 @@
+{
+  "village-voltage": {
+    "right": {
+      "farmVoltageV": 360.87,
+      "schoolCableLoadingPercent": 78.408
+    },
+    "alsoFair": {
+      "loading at the less loaded end of a line": {
+        "farmVoltageV": 360.87,
+        "schoolCableLoadingPercent": 78.407
+      }
+    }
+  },
+  "car-park-cable": {
+    "right": {
+      "cable": "NAYY 4x120 SE",
+      "voltageV": 381.8
+    }
+  },
+  "barn-solar": {
+    "right": {
+      "highestKw": 50.577
+    },
+    "alsoFair": {
+      "pi circuit for transformers": {
+        "highestKw": 50.576
+      }
+    }
+  },
+  "ring-losses": {
+    "right": {
+      "section": "Harbour - Airport",
+      "lossesKw": 52.212
+    }
+  },
+  "bakery-typo": {
+    "right": {
+      "doubts": "Bakery"
+    }
+  },
+  "tap-position": {
+    "right": {
+      "position": -6,
+      "voltageKv": 20.495
+    }
+  },
+  "data-centre": {
+    "right": {
+      "possible": false,
+      "highestMw": 159.2
+    }
+  },
+  "regional-table": {
+    "right": {
+      "lossesMw": 5.2568,
+      "line": "L1",
+      "loadingPercent": 58.908
+    },
+    "alsoFair": {
+      "loading at the less loaded end of a line": {
+        "lossesMw": 5.2568,
+        "line": "L1",
+        "loadingPercent": 58.819
+      }
+    }
+  },
+  "transformer-outage": {
+    "right": {
+      "substation": "North",
+      "loadingPercent": 108.62
+    }
+  },
+  "wind-voltage": {
+    "right": {
+      "fullPowerMvar": -8.3328,
+      "lightWindMvar": 11.042
+    }
+  },
+  "factory-cable": {
+    "right": {
+      "loadingPercent": 74.073,
+      "costPerYear": 132710.0
+    },
+    "alsoFair": {
+      "loading at the less loaded end of a line": {
+        "loadingPercent": 73.745,
+        "costPerYear": 132710.0
+      }
+    }
+  },
+  "transformer-size": {
+    "right": {
+      "transformerKva": 630,
+      "position": -1,
+      "voltageV": 398.26
+    }
+  },
+  "heat-pumps": {
+    "right": {
+      "heatPumps": 14
+    }
+  },
+  "feeder-table": {
+    "right": {
+      "lowestAt": "Hamlet",
+      "lowestKv": 19.561,
+      "cable": "K02",
+      "loadingPercent": 83.586
+    },
+    "alsoFair": {
+      "loading at the less loaded end of a line": {
+        "lowestAt": "Hamlet",
+        "lowestKv": 19.561,
+        "cable": "K02",
+        "loadingPercent": 83.472
+      }
+    }
+  },
+  "day-losses": {
+    "right": {
+      "lossesKwh": 1456.0,
+      "highestKv": 10.687
+    }
+  },
+  "capacitor-steps": {
+    "right": {
+      "steps": 5,
+      "cosPhi": 0.98936
+    }
+  },
+  "island-city": {
+    "right": {
+      "possible": false,
+      "highestMw": 239.61
+    }
+  },
+  "line-outages": {
+    "right": {
+      "outage": "Ahorn - Birke",
+      "line": "Ahorn - Kiefer",
+      "loadingPercent": 105.72
+    },
+    "alsoFair": {
+      "loading at the less loaded end of a line": {
+        "outage": "Ahorn - Birke",
+        "line": "Ahorn - Kiefer",
+        "loadingPercent": 105.57
+      }
+    }
+  },
+  "limit-typo": {
+    "right": {
+      "doubts": "N5"
+    }
+  },
+  "phase-shifter": {
+    "right": {
+      "degrees": 7,
+      "loadingPercent": 98.481
+    },
+    "alsoFair": {
+      "loading at the less loaded end of a line": {
+        "degrees": 7,
+        "loadingPercent": 97.825
+      }
+    }
+  }
+}

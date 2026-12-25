@@ -1,0 +1,47 @@
+# Do AI models get the right answers with powerlib?
+
+Twenty questions that people could ask about their grid, each with a known answer. Models answer them twice: once with powerlib's tools, and once by writing Python code with pandapower. What counts is the share of right answers, not whether a calculation finishes.
+
+## The questions
+
+They are in [questions](questions), exactly as the models get them. Half are about distribution grids, half about transmission grids. Two of them contain a typo that a good answer has to point out.
+
+- **Practice:** ten questions that may be used to improve powerlib.
+- **Final:** ten other questions of the same kinds, only for the result. Do not change powerlib because of them, or the result means nothing any more.
+
+[tasks.ts](tasks.ts) says what each answer has to contain, and how far off a number may be.
+
+## The right answers
+
+[answers.py](answers.py) works them out with pandapower and saves them in `answers.json`. [with-powerlib.ts](with-powerlib.ts) does it again with powerlib, written separately from the questions. The tests check that both agree within 0.01%, that other fair ways to calculate also count as right, and that typical slips do not.
+
+## Run it
+
+You need macOS, [Claude Code](https://code.claude.com), and the Python environment in `tools/reference/.venv`. Try it out first. This is free, because a stand-in on your computer plays the model:
+
+```bash
+npm run build
+npm run rehearse
+```
+
+The real test costs money, or counts towards the usage limit of your plan:
+
+```bash
+node evals/run.ts first-try --budget 5 --plan pro
+```
+
+- `--budget` is a limit in dollars at list prices. No conversation starts if it could exceed it.
+- `--plan` names the plan that pays: the one your `claude` command is signed in to, or `api` if `ANTHROPIC_API_KEY` is set. If it is another one, nothing starts.
+- `--set final`, `--models haiku,sonnet`, `--arms powerlib`, `--tasks ring-losses`, `--attempts 3` and `--parallel 2` choose what to run.
+
+Conversations are saved in `evals/runs`, which stays out of git. The same command continues where it stopped, and `node evals/report.ts first-try` shows the results again.
+
+## What a model can do meanwhile
+
+It only gets the tools of the test, without your settings, notes or other tools. Its Python code runs in a [sandbox](python/sandbox.sb) without internet, other programs or access to your files.
+
+## What the result does not say
+
+- Only Claude models are tested.
+- With ten questions and a few attempts, a difference of ten percentage points can be chance.
+- Every question asks for doubts about the data. That may help models to notice typos they would otherwise miss.

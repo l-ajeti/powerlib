@@ -4,3 +4,4 @@ dist/
 tools/reference/.venv/
 __pycache__/
 .DS_Store
+mcp/evals/runs/

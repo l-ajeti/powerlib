@@ -34,6 +34,10 @@ If your usual `node` is older than 22, give the full path of a newer one instead
 
 The answers are short on purpose. They start with warnings about values that are probably wrong. If there is no solution, they say how much of the load the grid can carry, and the probable cause.
 
+## Tested with AI models
+
+[evals](evals/README.md) asks AI models twenty questions about grids and counts the right answers, compared with the same models writing pandapower code.
+
 ## Before publishing
 
 `package.json` points to the powerlib folder next to it (`file:..`). Replace that with a published version of powerlib first.

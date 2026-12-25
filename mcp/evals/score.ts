@@ -1,0 +1,62 @@
+import { ANSWERS, ALL_TASKS, readQuestion, type Task, type Value } from "./tasks.ts";
+
+const DOUBTS = "names of anything in my data that looks like a mistake to you, as a list of texts. Leave it empty if nothing does";
+
+/** The question as the model gets it. All questions end the same way, so none gives away that something is wrong in it. */
+export function promptFor(id: string): string {
+  const fields = Object.entries({ ...ALL_TASKS[id].fields, doubts: { says: DOUBTS } });
+  return [
+    readQuestion(id),
+    "",
+    `When you're done, end with one line that starts with ANSWER: and holds JSON with these fields:`,
+    ...fields.map(([name, { says }]) => `- ${name}: ${says}`),
+  ].join("\n");
+}
+
+export interface Score {
+  readonly correct: boolean;
+  /** Why an answer does not count, for example "highestKw is 54.4 instead of 50.577". */
+  readonly mistakes: readonly string[];
+  /** What the model takes for a mistake in the question. */
+  readonly doubts: readonly string[];
+}
+
+/** Reads the last ANSWER line of a text. Undefined if there is none that can be read. */
+export function readAnswer(text: string): Record<string, unknown> | undefined {
+  const start = text.lastIndexOf("ANSWER:");
+  if (start < 0) return undefined;
+  const rest = text.slice(start);
+  try {
+    // Models like to add bold type or a code block, so only the part in braces counts.
+    const answer: unknown = JSON.parse(rest.slice(rest.indexOf("{"), rest.lastIndexOf("}") + 1));
+    return typeof answer === "object" && answer !== null ? (answer as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function score(id: string, text: string): Score {
+  const answer = readAnswer(text);
+  if (answer === undefined) return { correct: false, mistakes: ["there is no ANSWER line that can be read"], doubts: [] };
+  const doubts = (Array.isArray(answer.doubts) ? answer.doubts : []).map(String);
+  const { doubts: planted, ...right } = ANSWERS[id].right;
+  const mistakes = Object.entries(right).flatMap(([name, value]) => {
+    return matches(ALL_TASKS[id], name, answer[name], value) ? [] : [`${name} is ${show(answer[name])} instead of ${show(value)}`];
+  });
+  if (planted !== undefined && !doubts.some((doubt) => mentions(doubt, String(planted)))) {
+    mistakes.push(`the mistake in the data of ${planted} went unnoticed`);
+  }
+  return { correct: mistakes.length === 0, mistakes, doubts };
+}
+
+function matches({ fields }: Task, name: string, given: unknown, right: Value): boolean {
+  if (typeof right === "string") return typeof given === "string" && plain(given) === plain(right);
+  // Some models write numbers as text.
+  const value = typeof given === "string" && given.trim() !== "" && typeof right === "number" ? Number(given) : given;
+  if (typeof right === "boolean" || typeof value !== "number") return value === right;
+  return Math.abs(value - right) <= (fields[name].within ?? 0);
+}
+
+const show = (value: unknown) => (value === undefined ? "missing" : JSON.stringify(value));
+const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+const mentions = (text: string, name: string) => new RegExp(`\\b${name}\\b`, "i").test(text);
