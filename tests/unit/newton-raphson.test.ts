@@ -1,0 +1,29 @@
+import { expect, test } from "vitest";
+import { Network } from "../../src/index.ts";
+import { buildGridModel } from "../../src/model/grid-model.ts";
+import { PowerFlowEquations } from "../../src/solver/equations.ts";
+import { solveNewtonRaphson } from "../../src/solver/newton-raphson.ts";
+
+// -1 pu at 0 degrees is the same voltage as 1 pu at 180 degrees, and the iteration can end on either form.
+test.each([0.1, 4])("reports positive voltages within 180 degrees, wherever it starts (%d MW load)", (pMw) => {
+  const net = new Network();
+  const from = net.addBus({ vnKv: 20 });
+  const to = net.addBus({ vnKv: 20 });
+  net.addExternalGrid({ bus: from });
+  net.addLine({ fromBus: from, toBus: to, lengthKm: 6, rOhmPerKm: 0.206, xOhmPerKm: 0.116, cNfPerKm: 250 });
+  net.addLoad({ bus: to, pMw, qMvar: 0.3 * pMw });
+
+  for (let start = 0.02; start < 3; start += 0.02) {
+    const model = buildGridModel(net);
+    model.vmSet[to] = start;
+    const { status, vm, va } = solveNewtonRaphson(model, 1e-8, 30);
+    expect(status).toBe("converged");
+    expect(vm[to]).toBeGreaterThan(0);
+    expect(Math.abs(va[to])).toBeLessThanOrEqual(Math.PI);
+
+    // The reported voltages still have to solve the equations.
+    const equations = new PowerFlowEquations(model);
+    equations.evaluate(vm, va);
+    expect(equations.worst().mismatch).toBeLessThan(1e-6);
+  }
+});
