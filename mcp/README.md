@@ -38,7 +38,7 @@ Taking out every line of a grid with 118 buses takes under a second, and with 30
 
 ## Tested with AI models
 
-[evals](evals/README.md) asks AI models twenty questions about grids and counts the right answers, compared with the same models writing pandapower code.
+[evals](evals/README.md) asks AI models questions about grids and counts the right answers, compared with the same models writing pandapower code. In the [final round](evals/results/final.md), Haiku, Sonnet and Opus got 90 of 90 right with powerlib, and 87 of 90 with pandapower.
 
 ## Before publishing
 

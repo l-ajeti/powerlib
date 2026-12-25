@@ -19,7 +19,9 @@ They are in [questions](questions), exactly as the models get them. Half are abo
 
 - [Practice round, 25 December 2026](results/practice-1.md): 30 of 30 right with powerlib, 27 of 30 with pandapower.
 - [The same with variants in one call, 25 December 2026](results/practice-2.md): 30 of 30 right with powerlib, with half the tool calls.
-- The final round has not been run yet.
+- [Final round, 25 December 2026](results/final.md): 90 of 90 right with powerlib, 87 of 90 with pandapower.
+
+The final questions have been used now. Measuring powerlib again after larger changes needs new ones.
 
 ## Run it
 
