@@ -234,7 +234,14 @@ NAYY 4x120 SE | 1 | 0.242 | 0.253 | 0.08 | 264
 NAYY 4x150 SE | 1 | 0.27 | 0.208 | 0.08 | 261`,
     );
     expect((await find({ kind: "cable" })).split("\n")).toHaveLength(2 + 19);
-    expect((await find({ kind: "overhead line" })).split("\n")).toHaveLength(2 + 32);
+    expect((await find({ kind: "overhead line" })).split("\n")).toHaveLength(2 + 32 + 1);
+    expect(await find({ kind: "overhead line", vnKv: 400 })).toBe(
+      `Standard overhead lines for 380 kV at 50 Hz, smallest first:
+stdType | made for kV | maxIKa | rOhmPerKm | xOhmPerKm | cNfPerKm
+490-AL1/64-ST1A 4-bundle 380.0 | 380 | 3.84 | 0.01475 | 0.253 | 14
+679-AL1/86-ST1A 4-bundle 380.0 | 380 | 4.6 | 0.0105 | 0.25 | 14.6
+The data of a bundle are those of all its conductors together.`,
+    );
     expect(await find({ kind: "overhead line", vnKv: 22 })).toContain("overhead lines for 20 kV");
     const [title, , ...rows] = (await find({ kind: "cable", vnKv: 20 })).split("\n");
     expect(title).toBe("Standard cables for 20 kV at 50 Hz, smallest first:");

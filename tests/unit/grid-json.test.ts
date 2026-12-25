@@ -181,6 +181,10 @@ describe("standard types", () => {
       new NetworkError('Transformer "T": stdType "0.4 MVA 20/0.4" does not exist. Closest names: "0.4 MVA 20/0.4 kV", "0.4 MVA 10/0.4 kV", "0.25 MVA 20/0.4 kV".'),
     );
     expect(() => network.addLine({ ...ends, stdType: "toString" } as never)).toThrow('stdType "toString" does not exist.');
+    expect(() => network.addLine({ ...ends, stdType: "490-AL1/64-ST1A 380.0" } as never)).toThrow(
+      'stdType "490-AL1/64-ST1A 380.0" does not exist. In pandapower, it mixes the data of one conductor and of a bundle. ' +
+        'Use "490-AL1/64-ST1A 4-bundle 380.0", which has those of the bundle.',
+    );
   });
 });
 

@@ -1,5 +1,6 @@
 // Written by tools/reference/standard_types.py from pandapower 3.5.6. The licence is in THIRD-PARTY-NOTICES.
-// The resistance of NAYY 4x120 SE is corrected. The script says why.
+// NAYY 4x120 SE, 490-AL1/64-ST1A 220.0, 679-AL1/86-ST1A 220.0, 490-AL1/64-ST1A 380.0, 679-AL1/86-ST1A 380.0
+// are corrected. The script says why.
 
 /** Standard cables and overhead lines. vnKv is the grid voltage that a type is made for. */
 export const lineTypes = {
@@ -50,10 +51,18 @@ export const lineTypes = {
   "305-AL1/39-ST1A 110.0": { kind: "overhead", vnKv: 110, rOhmPerKm: 0.0949, xOhmPerKm: 0.38, cNfPerKm: 9.2, maxIKa: 0.74 },
   "490-AL1/64-ST1A 110.0": { kind: "overhead", vnKv: 110, rOhmPerKm: 0.059, xOhmPerKm: 0.37, cNfPerKm: 9.75, maxIKa: 0.96 },
   "679-AL1/86-ST1A 110.0": { kind: "overhead", vnKv: 110, rOhmPerKm: 0.042, xOhmPerKm: 0.36, cNfPerKm: 9.95, maxIKa: 1.15 },
-  "490-AL1/64-ST1A 220.0": { kind: "overhead", vnKv: 220, rOhmPerKm: 0.059, xOhmPerKm: 0.285, cNfPerKm: 10, maxIKa: 0.96 },
-  "679-AL1/86-ST1A 220.0": { kind: "overhead", vnKv: 220, rOhmPerKm: 0.042, xOhmPerKm: 0.275, cNfPerKm: 11.7, maxIKa: 1.15 },
-  "490-AL1/64-ST1A 380.0": { kind: "overhead", vnKv: 380, rOhmPerKm: 0.059, xOhmPerKm: 0.253, cNfPerKm: 11, maxIKa: 0.96 },
-  "679-AL1/86-ST1A 380.0": { kind: "overhead", vnKv: 380, rOhmPerKm: 0.042, xOhmPerKm: 0.25, cNfPerKm: 14.6, maxIKa: 1.15 },
+  "490-AL1/64-ST1A 2-bundle 220.0": { kind: "overhead", vnKv: 220, rOhmPerKm: 0.0295, xOhmPerKm: 0.285, cNfPerKm: 12.6, maxIKa: 1.92 },
+  "679-AL1/86-ST1A 2-bundle 220.0": { kind: "overhead", vnKv: 220, rOhmPerKm: 0.021, xOhmPerKm: 0.275, cNfPerKm: 13.1, maxIKa: 2.3 },
+  "490-AL1/64-ST1A 4-bundle 380.0": { kind: "overhead", vnKv: 380, rOhmPerKm: 0.01475, xOhmPerKm: 0.253, cNfPerKm: 14, maxIKa: 3.84 },
+  "679-AL1/86-ST1A 4-bundle 380.0": { kind: "overhead", vnKv: 380, rOhmPerKm: 0.0105, xOhmPerKm: 0.25, cNfPerKm: 14.6, maxIKa: 4.6 },
+} as const;
+
+/** pandapower's names for lines that mix the data of one conductor and of a bundle, and the name of the corrected line. */
+export const renamedLineTypes = {
+  "490-AL1/64-ST1A 220.0": "490-AL1/64-ST1A 2-bundle 220.0",
+  "679-AL1/86-ST1A 220.0": "679-AL1/86-ST1A 2-bundle 220.0",
+  "490-AL1/64-ST1A 380.0": "490-AL1/64-ST1A 4-bundle 380.0",
+  "679-AL1/86-ST1A 380.0": "679-AL1/86-ST1A 4-bundle 380.0",
 } as const;
 
 /** Standard transformers. */

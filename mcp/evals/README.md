@@ -21,7 +21,7 @@ They are in [questions](questions), exactly as the models get them. Half are abo
 - [The same with variants in one call, 25 December 2026](results/practice-2.md): 30 of 30 right with powerlib, with half the tool calls.
 - [Final round, 25 December 2026](results/final.md): 90 of 90 right with powerlib, 87 of 90 with pandapower.
 
-The final questions have been used now. Measuring powerlib again after larger changes needs new ones.
+The final questions have been used now. Measuring powerlib again after larger changes needs new ones. Two of them, island-city and phase-shifter, also name standard lines that powerlib has corrected since.
 
 ## Run it
 

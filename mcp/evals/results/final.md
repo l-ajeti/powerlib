@@ -22,11 +22,13 @@ Total: $7.03 at list prices. The time is the median, because three answers took 
 - **No powerlib call was refused.** pandapower programs failed 23 times.
 - **Large grids cost more with powerlib.** In feeder-table, the model has to write out every line with all its field names. That cost 50 to 70% more than a Python script. Accepting tables would help.
 
-## Four standard lines need a correction
+## Four standard lines had wrong data
 
-The standard lines for 220 and 380 kV come from pandapower, and powerlib copied them. For three of the four, reactance and capacitance can't both be right: waves on them would travel 4 to 12% faster than light. A comment in pandapower's source explains it. The reactance is that of a bundle of two or four conductors, the capacitance is estimated, and resistance and current limit are those of a single conductor.
+The standard lines for 220 and 380 kV came from pandapower, and powerlib had copied them. For three of the four, reactance and capacitance can't both be right: waves on them would travel 4 to 12% faster than light. A comment in pandapower's source explains it. The reactance is that of a bundle of two or four conductors, the capacitance is estimated, and resistance and current limit are those of a single conductor.
 
 This affects island-city. With the standard line, the city can grow to 240 MW. With a more usual reactance for a single conductor, 0.4 ohm/km, the voltage collapses at about 180 MW. Haiku and Sonnet each said so in one conversation with pandapower. Haiku's miss in this question is therefore debatable: it had made up exactly that value. By the rules set before the test, it counts as wrong.
+
+**powerlib has corrected them since.** They now have the data of the whole bundle, and a name that says so, such as `490-AL1/64-ST1A 2-bundle 220.0`. With that line, the city can grow to 262 MW. [Values from a textbook](https://pomato.readthedocs.io/en/latest/line_parameters.html) treat bundles the same way: two or four conductors have half or a quarter of the resistance, and two or four times the current limit.
 
 ## Right answers per question
 

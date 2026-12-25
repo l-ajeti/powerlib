@@ -43,12 +43,14 @@ function lines(kind: "cable" | "overhead", kv: number | undefined): string {
   const found = all
     .filter(([, type]) => fitting === undefined || type.vnKv === fitting)
     .sort(([, a], [, b]) => a.vnKv - b.vnKv || a.maxIKa - b.maxIKa);
+  const hasBundle = found.some(([name]) => name.includes("bundle"));
   return [
     `Standard ${what}${fitting === undefined ? "" : ` for ${fitting} kV`} at 50 Hz, smallest first:`,
     "stdType | made for kV | maxIKa | rOhmPerKm | xOhmPerKm | cNfPerKm",
     ...found.map(([name, { vnKv, maxIKa, rOhmPerKm, xOhmPerKm, cNfPerKm }]) =>
       [name, vnKv, maxIKa, rOhmPerKm, xOhmPerKm, cNfPerKm].join(" | "),
     ),
+    ...(hasBundle ? ["The data of a bundle are those of all its conductors together."] : []),
   ].join("\n");
 }
 

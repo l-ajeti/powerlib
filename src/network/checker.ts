@@ -1,6 +1,7 @@
 import type { Bus, BusId, BusInput, BusRef } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
 import { closestNames, listed, namesOf, unknownFields } from "./names.ts";
+import { renamedLineTypes } from "./standard-types.ts";
 import type { EquipmentTable } from "./table.ts";
 
 /** Checks the fields of one piece of equipment, and in the end names everything that is wrong with it. */
@@ -66,7 +67,13 @@ export function checker(label: string, buses: EquipmentTable<Bus, BusInput> | un
       if (stdType === undefined) return input;
       if (!Object.hasOwn(types, stdType)) {
         wrongType = true;
-        fail(`stdType ${show(stdType)} does not exist.${closestNames(String(stdType), Object.keys(types))}`);
+        const corrected = new Map<string, string>(Object.entries(renamedLineTypes)).get(stdType);
+        const why = " In pandapower, it mixes the data of one conductor and of a bundle.";
+        const hint =
+          corrected === undefined
+            ? closestNames(String(stdType), Object.keys(types))
+            : `${why} Use "${corrected}", which has those of the bundle.`;
+        fail(`stdType ${show(stdType)} does not exist.${hint}`);
         return input;
       }
       const given = Object.entries(input).filter(([, value]) => value !== undefined);

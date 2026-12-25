@@ -15,10 +15,17 @@ interface Solution {
 
 // Parts of grids. Everything has a name, so that changes can refer to it.
 
+/** pandapower's data of two lines in the final questions. powerlib had them too, and has corrected them since. */
+const AS_ASKED: Record<string, object> = {
+  "490-AL1/64-ST1A 220.0": { rOhmPerKm: 0.059, xOhmPerKm: 0.285, cNfPerKm: 10, maxIKa: 0.96 },
+  "679-AL1/86-ST1A 220.0": { rOhmPerKm: 0.042, xOhmPerKm: 0.275, cNfPerKm: 11.7, maxIKa: 1.15 },
+};
+
 const buses = (vnKv: number, ...names: string[]) => names.map((name) => ({ name, vnKv }));
 const supply = (bus: string, kv: number, vnKv: number) => ({ name: `Supply ${bus}`, bus, vmPu: kv / vnKv });
 const line = (fromBus: string, toBus: string, lengthKm: number, stdType: string) => {
-  return { name: `${fromBus} - ${toBus}`, fromBus, toBus, lengthKm, stdType: stdType as LineTypeName };
+  const data = AS_ASKED[stdType] ?? { stdType: stdType as LineTypeName };
+  return { name: `${fromBus} - ${toBus}`, fromBus, toBus, lengthKm, ...data };
 };
 const load = (bus: string, pMw: number, qMvar: number) => ({ name: bus, bus, pMw, qMvar });
 /** A load with its cos phi, inductive. */
