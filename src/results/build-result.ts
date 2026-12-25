@@ -1,10 +1,10 @@
 import { type GridModel, SLACK } from "../model/grid-model.ts";
-import type { BusId, Generator, Line } from "../network/equipment.ts";
+import type { BusId, Generator, Line, Transformer } from "../network/equipment.ts";
 import { lookupIn } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { Solution } from "../solver/newton-raphson.ts";
 import type {
-  BusResult, ConvergedPowerFlow, ExternalGridResult, GeneratorResult, LineResult, ShuntResult,
+  BusResult, ConvergedPowerFlow, ExternalGridResult, GeneratorResult, LineResult, ShuntResult, TransformerResult,
 } from "./result-types.ts";
 
 /** Turns the solved node voltages back into results for each piece of equipment. */
@@ -86,6 +86,8 @@ export function buildResult(network: Network, model: GridModel, solution: Soluti
   }
 
   const lines = Array.from(network.lines, (line) => lineResult(network, model, solution, line));
+  const transformers = Array.from(network.transformers, (item) => transformerResult(network, model, solution, item));
+  const lossesMw = [...lines, ...transformers].reduce((sum, { plMw }) => sum + plMw, 0);
   const buses = Array.from(network.buses, (bus): BusResult => {
     const node = nodeOfBus[bus.id];
     const energised = node >= 0;
@@ -106,12 +108,14 @@ export function buildResult(network: Network, model: GridModel, solution: Soluti
     maxMismatchMva: solution.mismatch * baseMva,
     buses,
     lines,
+    transformers,
     externalGrids,
     generators,
     shunts,
-    totals: { generationMw, loadMw, shuntMw, lossesMw: lines.reduce((sum, line) => sum + line.plMw, 0) },
+    totals: { generationMw, loadMw, shuntMw, lossesMw },
     bus: lookupIn("bus", buses),
     line: lookupIn("line", lines),
+    transformer: lookupIn("transformer", transformers),
     externalGrid: lookupIn("external grid", externalGrids),
     generator: lookupIn("generator", generators),
     shunt: lookupIn("shunt", shunts),
@@ -148,13 +152,8 @@ function shareReactivePower(group: readonly Generator[], total: number): number[
 
 function lineResult(network: Network, model: GridModel, solution: Solution, line: Line): LineResult {
   const flow = branchFlow(model, solution, line.id);
-  const current = (bus: BusId, p: number, q: number): number => {
-    const node = model.nodeOfBus[bus];
-    if (p === 0 && q === 0) return 0;
-    return Math.hypot(p, q) / (Math.sqrt(3) * solution.vm[node] * network.buses.get(bus).vnKv);
-  };
-  const iFromKa = current(line.fromBus, flow.pFrom, flow.qFrom);
-  const iToKa = current(line.toBus, flow.pTo, flow.qTo);
+  const iFromKa = currentAt(network, model, solution, line.fromBus, flow.pFrom, flow.qFrom);
+  const iToKa = currentAt(network, model, solution, line.toBus, flow.pTo, flow.qTo);
   return {
     id: line.id,
     name: line.name,
@@ -169,6 +168,39 @@ function lineResult(network: Network, model: GridModel, solution: Solution, line
     loadingPercent:
       line.maxIKa === undefined ? undefined : (Math.max(iFromKa, iToKa) / (line.maxIKa * line.df * line.parallel)) * 100,
   };
+}
+
+function transformerResult(
+  network: Network,
+  model: GridModel,
+  solution: Solution,
+  transformer: Transformer,
+): TransformerResult {
+  const { id, name, hvBus, lvBus, snMva, vnHvKv, vnLvKv, df, parallel } = transformer;
+  const flow = branchFlow(model, solution, network.lines.size + id);
+  const iHvKa = currentAt(network, model, solution, hvBus, flow.pFrom, flow.qFrom);
+  const iLvKa = currentAt(network, model, solution, lvBus, flow.pTo, flow.qTo);
+  // Power at rated voltage, so this compares the current with the rated current.
+  const throughputMva = Math.sqrt(3) * Math.max(iHvKa * vnHvKv, iLvKa * vnLvKv);
+  return {
+    id,
+    name,
+    pHvMw: flow.pFrom,
+    qHvMvar: flow.qFrom,
+    pLvMw: flow.pTo,
+    qLvMvar: flow.qTo,
+    plMw: flow.pFrom + flow.pTo,
+    qlMvar: flow.qFrom + flow.qTo,
+    iHvKa,
+    iLvKa,
+    loadingPercent: (throughputMva / (snMva * df * parallel)) * 100,
+  };
+}
+
+function currentAt(network: Network, model: GridModel, solution: Solution, bus: BusId, p: number, q: number): number {
+  if (p === 0 && q === 0) return 0;
+  const kv = solution.vm[model.nodeOfBus[bus]] * network.buses.get(bus).vnKv;
+  return Math.hypot(p, q) / (Math.sqrt(3) * kv);
 }
 
 /** Power entering a branch at each end, in MW and Mvar. */

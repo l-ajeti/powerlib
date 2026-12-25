@@ -1,8 +1,8 @@
-import * as equipment from "./equipment.ts";
+import * as build from "./build-equipment.ts";
 import type {
-  Bus, BusId, BusInput, Checker, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId,
+  Bus, BusId, BusInput, CommonInput, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId,
   GeneratorInput, Line, LineId, LineInput, Load, LoadId, LoadInput, Shunt, ShuntId, ShuntInput, StaticGenerator,
-  StaticGeneratorId, StaticGeneratorInput,
+  StaticGeneratorId, StaticGeneratorInput, Transformer, TransformerId, TransformerInput,
 } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
 import { EquipmentTable } from "./table.ts";
@@ -21,6 +21,7 @@ export class Network {
   readonly buses: EquipmentTable<Bus, BusInput>;
   readonly externalGrids: EquipmentTable<ExternalGrid, ExternalGridInput>;
   readonly lines: EquipmentTable<Line, LineInput>;
+  readonly transformers: EquipmentTable<Transformer, TransformerInput>;
   readonly loads: EquipmentTable<Load, LoadInput>;
   readonly staticGenerators: EquipmentTable<StaticGenerator, StaticGeneratorInput>;
   readonly generators: EquipmentTable<Generator, GeneratorInput>;
@@ -32,18 +33,22 @@ export class Network {
     if (!(this.frequencyHz > 0)) throw new NetworkError(`frequencyHz must be greater than 0, got ${this.frequencyHz}.`);
     if (!(this.baseMva > 0)) throw new NetworkError(`baseMva must be greater than 0, got ${this.baseMva}.`);
 
-    const table = <T extends { readonly id: number; readonly name: string | undefined }, Input extends equipment.CommonInput>(
+    const table = <T extends { readonly id: number; readonly name: string | undefined }, Input extends CommonInput>(
       kind: string,
-      build: (id: number, input: Input, check: Checker) => T,
-    ) => new EquipmentTable<T, Input>(kind, (id, input, label) => build(id, input, equipment.checker(label, this.buses)));
+      buildItem: (id: number, input: Input, check: build.Checker) => T,
+    ) =>
+      new EquipmentTable<T, Input>(kind, (id, input, label) =>
+        buildItem(id, input, build.checker(label, this.buses)),
+      );
 
-    this.buses = table("Bus", equipment.buildBus);
-    this.externalGrids = table("External grid", equipment.buildExternalGrid);
-    this.lines = table("Line", equipment.buildLine);
-    this.loads = table("Load", equipment.buildLoad);
-    this.staticGenerators = table("Static generator", equipment.buildStaticGenerator);
-    this.generators = table("Generator", equipment.buildGenerator);
-    this.shunts = table("Shunt", equipment.buildShunt);
+    this.buses = table("Bus", build.buildBus);
+    this.externalGrids = table("External grid", build.buildExternalGrid);
+    this.lines = table("Line", build.buildLine);
+    this.transformers = table("Transformer", build.buildTransformer);
+    this.loads = table("Load", build.buildLoad);
+    this.staticGenerators = table("Static generator", build.buildStaticGenerator);
+    this.generators = table("Generator", build.buildGenerator);
+    this.shunts = table("Shunt", build.buildShunt);
   }
 
   addBus(input: BusInput): BusId {
@@ -56,6 +61,10 @@ export class Network {
 
   addLine(input: LineInput): LineId {
     return this.lines.add(input);
+  }
+
+  addTransformer(input: TransformerInput): TransformerId {
+    return this.transformers.add(input);
   }
 
   addLoad(input: LoadInput): LoadId {

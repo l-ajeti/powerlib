@@ -6,8 +6,8 @@ import { buildNetwork, readGrid } from "../reference/grid-file.ts";
 import { READY } from "../reference/ready.ts";
 
 describe.each(READY)("%s", (name) => {
-  const { network } = buildNetwork(readGrid(name));
-  const result = runPowerFlow(network);
+  const { network, options } = buildNetwork(readGrid(name));
+  const result = runPowerFlow(network, options);
   if (!result.converged) throw new Error(result.reason);
 
   test("power balances at every bus", () => {
@@ -20,6 +20,13 @@ describe.each(READY)("%s", (name) => {
       p[line.toBus] += flow.pToMw;
       q[line.toBus] += flow.qToMvar;
     }
+    for (const transformer of network.transformers) {
+      const flow = result.transformer(transformer.id);
+      p[transformer.hvBus] += flow.pHvMw;
+      q[transformer.hvBus] += flow.qHvMvar;
+      p[transformer.lvBus] += flow.pLvMw;
+      q[transformer.lvBus] += flow.qLvMvar;
+    }
     expect(Math.max(...p.map(Math.abs), ...q.map(Math.abs))).toBeLessThan(1e-6);
   });
 
@@ -29,7 +36,7 @@ describe.each(READY)("%s", (name) => {
   });
 
   test("the derivatives match numerical ones", () => {
-    const model = buildGridModel(network);
+    const model = buildGridModel(network, options.transformerModel);
     const equations = new PowerFlowEquations(model);
     // Any voltages will do, as long as they are not special.
     const vm = Float64Array.from({ length: model.nodeCount }, (_, i) => 1 + 0.03 * Math.sin(3 * i + 1));

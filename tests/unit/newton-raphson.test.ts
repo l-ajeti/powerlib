@@ -15,7 +15,7 @@ test.each([0.1, 4])("reports positive voltages within 180 degrees, wherever it s
 
   for (let start = 0.02; start < 3; start += 0.02) {
     const model = buildGridModel(net);
-    model.vmSet[to] = start;
+    model.vmStart[to] = start;
     const { status, vm, va } = solveNewtonRaphson(model, 1e-8, 30);
     expect(status).toBe("converged");
     expect(vm[to]).toBeGreaterThan(0);

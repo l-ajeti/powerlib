@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
-import { type BusId, type ConvergedPowerFlow, Network } from "../../src/index.ts";
+import {
+  type BusId, type ConvergedPowerFlow, Network, type PowerFlowOptions, type TransformerModel,
+} from "../../src/index.ts";
 
 type Row = { id: number } & Record<string, number | null>;
 
@@ -8,7 +10,7 @@ export interface GridFile {
   name: string;
   frequencyHz: number;
   baseMva: number;
-  settings: { transformerModel: string; enforceReactiveLimits: boolean };
+  settings: { transformerModel: TransformerModel; enforceReactiveLimits: boolean };
   expected: Record<string, Row[]>;
   admittance?: { buses: number[][]; row: number[]; col: number[]; g: number[]; b: number[] };
   [equipment: string]: unknown;
@@ -20,28 +22,33 @@ export const readGrid = (name: string): GridFile =>
 const ADDERS = {
   externalGrids: "addExternalGrid",
   lines: "addLine",
+  transformers: "addTransformer",
   loads: "addLoad",
   staticGenerators: "addStaticGenerator",
   generators: "addGenerator",
   shunts: "addShunt",
 } as const;
 
-export function buildNetwork(file: GridFile): { network: Network; busOf: Map<number, BusId> } {
+const BUS_FIELDS = ["bus", "fromBus", "toBus", "hvBus", "lvBus"];
+
+export function buildNetwork(file: GridFile): {
+  network: Network;
+  busOf: Map<number, BusId>;
+  options: PowerFlowOptions;
+} {
   const network = new Network({ frequencyHz: file.frequencyHz, baseMva: file.baseMva });
   const busOf = new Map<number, BusId>();
   for (const { id, ...bus } of file.buses as Array<{ id: number; vnKv: number }>) busOf.set(id, network.addBus(bus));
 
-  for (const unsupported of ["transformers", "switches"]) {
-    if ((file[unsupported] as unknown[]).length > 0) throw new Error(`${file.name} has ${unsupported}`);
-  }
+  if ((file.switches as unknown[]).length > 0) throw new Error(`${file.name} has switches`);
   for (const [kind, adder] of Object.entries(ADDERS)) {
     for (const { id: _id, ...row } of file[kind] as Row[]) {
       const input: Record<string, unknown> = { ...row };
-      for (const field of ["bus", "fromBus", "toBus"]) if (field in input) input[field] = busOf.get(input[field] as number);
+      for (const field of BUS_FIELDS) if (field in input) input[field] = busOf.get(input[field] as number);
       (network[adder] as (input: unknown) => number)(input);
     }
   }
-  return { network, busOf };
+  return { network, busOf, options: { transformerModel: file.settings.transformerModel } };
 }
 
 export interface Deviation {

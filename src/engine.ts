@@ -1,4 +1,5 @@
 import { buildGridModel } from "./model/grid-model.ts";
+import type { TransformerModel } from "./model/transformer.ts";
 import type { BusId } from "./network/equipment.ts";
 import type { Network } from "./network/network.ts";
 import { labelOf } from "./network/names.ts";
@@ -11,6 +12,8 @@ export interface PowerFlowOptions {
   toleranceMva?: number | undefined;
   /** Default 30. */
   maxIterations?: number | undefined;
+  /** Circuit used for transformers. Default "t". */
+  transformerModel?: TransformerModel | undefined;
   /** What does the calculation. Default: powerlib's own engine. */
   engine?: PowerFlowEngine | undefined;
 }
@@ -22,7 +25,7 @@ export interface PowerFlowEngine {
 
 export const builtInEngine: PowerFlowEngine = {
   solve(network, options) {
-    const model = buildGridModel(network);
+    const model = buildGridModel(network, options.transformerModel);
     const tolerance = (options.toleranceMva ?? 1e-8) / network.baseMva;
     const solution = solveNewtonRaphson(model, tolerance, options.maxIterations ?? 30);
     if (solution.status === "converged") return buildResult(network, model, solution);

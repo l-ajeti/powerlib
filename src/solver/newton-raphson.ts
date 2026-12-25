@@ -18,9 +18,8 @@ export interface Solution {
 
 export function solveNewtonRaphson(model: GridModel, tolerance: number, maxIterations: number): Solution {
   const equations = new PowerFlowEquations(model);
-  const vm = model.vmSet.slice();
-  const va = new Float64Array(model.nodeCount).fill(model.vaSet[model.type.indexOf(SLACK)]);
-  for (let i = 0; i < model.nodeCount; i++) if (model.type[i] === SLACK) va[i] = model.vaSet[i];
+  const vm = model.vmStart.slice();
+  const va = model.vaStart.slice();
 
   for (let iterations = 0; ; iterations++) {
     equations.evaluate(vm, va);

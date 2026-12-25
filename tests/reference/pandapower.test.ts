@@ -8,8 +8,8 @@ describe.each(READY)("%s", (name) => {
   const file = readGrid(name);
 
   test("the admittance matrix matches pandapower", () => {
-    const { network, busOf } = buildNetwork(file);
-    const { admittance, nodeOfBus } = buildGridModel(network);
+    const { network, busOf, options } = buildNetwork(file);
+    const { admittance, nodeOfBus } = buildGridModel(network, options.transformerModel);
     const theirs = file.admittance!;
     const nodes = theirs.buses.map(([bus]) => nodeOfBus[busOf.get(bus)!]);
     const ours = new Map<string, [number, number]>();
@@ -33,7 +33,8 @@ describe.each(READY)("%s", (name) => {
   });
 
   test("the results match pandapower", () => {
-    const result = runPowerFlow(buildNetwork(file).network);
+    const { network, options } = buildNetwork(file);
+    const result = runPowerFlow(network, options);
     if (!result.converged) throw new Error(result.reason);
     const deviations = worstDeviations(file, result);
     expect(deviations.length).toBeGreaterThanOrEqual(12);

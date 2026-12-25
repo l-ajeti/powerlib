@@ -1,7 +1,3 @@
-import { NetworkError } from "./errors.ts";
-import { closestNames } from "./names.ts";
-import type { EquipmentTable } from "./table.ts";
-
 declare const kind: unique symbol;
 
 /** Identifies one piece of equipment. A line id cannot be passed where a bus id is expected. */
@@ -9,6 +5,7 @@ export type Id<Kind extends string> = number & { readonly [kind]: Kind };
 export type BusId = Id<"bus">;
 export type ExternalGridId = Id<"externalGrid">;
 export type LineId = Id<"line">;
+export type TransformerId = Id<"transformer">;
 export type LoadId = Id<"load">;
 export type StaticGeneratorId = Id<"staticGenerator">;
 export type GeneratorId = Id<"generator">;
@@ -55,6 +52,46 @@ export interface LineInput extends CommonInput {
   /** Derating factor applied to maxIKa. Default 1. */
   df?: number | undefined;
   /** Number of identical circuits in parallel. Default 1. */
+  parallel?: number | undefined;
+}
+
+/** A transformer with two windings, described by its nameplate. */
+export interface TransformerInput extends CommonInput {
+  hvBus: BusRef;
+  lvBus: BusRef;
+  /** Rated power of one unit. */
+  snMva: number;
+  /** Rated voltage on the high-voltage side. It can differ from the nominal voltage of the bus. */
+  vnHvKv: number;
+  /** Rated voltage on the low-voltage side. */
+  vnLvKv: number;
+  /** Short-circuit voltage in percent. */
+  vkPercent: number;
+  /** Resistive part of the short-circuit voltage in percent. */
+  vkrPercent: number;
+  /** Iron losses of one unit. Default 0. */
+  pfeKw?: number | undefined;
+  /** No-load current in percent of the rated current. Default 0. */
+  i0Percent?: number | undefined;
+  /** How far the low-voltage side lags behind the high-voltage side, such as 150 for Dyn5. Default 0. */
+  shiftDegree?: number | undefined;
+  /** Which side has the tap changer. */
+  tapSide?: "hv" | "lv" | undefined;
+  /** Present tap position. Default: tapNeutral. */
+  tapPos?: number | undefined;
+  /** Tap position at which the rated voltages apply. Default 0. */
+  tapNeutral?: number | undefined;
+  tapMin?: number | undefined;
+  tapMax?: number | undefined;
+  /** Voltage added per tap, in percent of the rated voltage. */
+  tapStepPercent?: number | undefined;
+  /** With "Ratio", the angle at which that voltage is added. With "Ideal", the phase shift per tap. Default 0. */
+  tapStepDegree?: number | undefined;
+  /** "Ratio" changes the voltage. "Ideal" only shifts the phase. Default "Ratio". */
+  tapChangerType?: "Ratio" | "Ideal" | undefined;
+  /** Derating factor applied to snMva. Default 1. */
+  df?: number | undefined;
+  /** Number of identical units in parallel. Default 1. */
   parallel?: number | undefined;
 }
 
@@ -106,7 +143,7 @@ export interface ShuntInput extends CommonInput {
   step?: number | undefined;
 }
 
-type Common = { readonly name: string | undefined; readonly inService: boolean };
+export type Common = { readonly name: string | undefined; readonly inService: boolean };
 export type Bus = Common & { readonly id: BusId; readonly vnKv: number };
 export type ExternalGrid = Common & {
   readonly id: ExternalGridId;
@@ -127,7 +164,30 @@ export type Line = Common & {
   readonly df: number;
   readonly parallel: number;
 };
-type FixedPower = Common & {
+export type Transformer = Common & {
+  readonly id: TransformerId;
+  readonly hvBus: BusId;
+  readonly lvBus: BusId;
+  readonly snMva: number;
+  readonly vnHvKv: number;
+  readonly vnLvKv: number;
+  readonly vkPercent: number;
+  readonly vkrPercent: number;
+  readonly pfeKw: number;
+  readonly i0Percent: number;
+  readonly shiftDegree: number;
+  readonly tapSide: "hv" | "lv" | undefined;
+  readonly tapPos: number;
+  readonly tapNeutral: number;
+  readonly tapMin: number | undefined;
+  readonly tapMax: number | undefined;
+  readonly tapStepPercent: number;
+  readonly tapStepDegree: number;
+  readonly tapChangerType: "Ratio" | "Ideal";
+  readonly df: number;
+  readonly parallel: number;
+};
+export type FixedPower = Common & {
   readonly bus: BusId;
   readonly pMw: number;
   readonly qMvar: number;
@@ -152,129 +212,3 @@ export type Shunt = Common & {
   readonly vnKv: number | undefined;
   readonly step: number;
 };
-
-/** Checks one field at a time and names the equipment and field when something is wrong. */
-export interface Checker {
-  bus(field: string, ref: BusRef): BusId;
-  text(field: string, value: string): string;
-  flag(field: string, value: boolean): boolean;
-  number(field: string, value: number): number;
-  positive(field: string, value: number): number;
-  notNegative(field: string, value: number): number;
-  fail(message: string): never;
-}
-
-export function checker(label: string, buses: EquipmentTable<Bus, BusInput>): Checker {
-  const fail = (message: string): never => {
-    throw new NetworkError(`${label}: ${message}`);
-  };
-  const rule =
-    <T>(wording: string, passes: (value: T) => boolean) =>
-    (field: string, value: T): T => {
-      if (value === undefined) fail(`${field} is missing.`);
-      return passes(value) ? value : fail(`${field} must be ${wording}, got ${show(value)}.`);
-    };
-  const number = (wording: string, passes: (value: number) => boolean) =>
-    rule<number>(wording, (value) => Number.isFinite(value) && passes(value));
-  return {
-    fail,
-    bus: (field, ref) => {
-      if (ref === undefined) fail(`${field} is missing.`);
-      if (buses.has(ref)) return buses.get(ref).id;
-      const hint = typeof ref === "string" ? closestNames(ref, buses) : "";
-      return fail(`${field} must be an existing bus, got ${show(ref)}.${hint}`);
-    },
-    text: rule("some text", (value) => typeof value === "string" && value !== ""),
-    flag: rule("true or false", (value) => typeof value === "boolean"),
-    number: number("a number", () => true),
-    positive: number("greater than 0", (value) => value > 0),
-    notNegative: number("0 or more", (value) => value >= 0),
-  };
-}
-
-const show = (value: unknown): string => (typeof value === "string" ? `"${value}"` : String(value));
-
-const common = (input: CommonInput, check: Checker): Common => ({
-  name: input.name === undefined ? undefined : check.text("name", input.name),
-  inService: check.flag("inService", input.inService ?? true),
-});
-
-export const buildBus = (id: number, input: BusInput, check: Checker): Bus => ({
-  id: id as BusId,
-  ...common(input, check),
-  vnKv: check.positive("vnKv", input.vnKv),
-});
-
-export const buildExternalGrid = (id: number, input: ExternalGridInput, check: Checker): ExternalGrid => ({
-  id: id as ExternalGridId,
-  ...common(input, check),
-  bus: check.bus("bus", input.bus),
-  vmPu: check.positive("vmPu", input.vmPu ?? 1),
-  vaDegree: check.number("vaDegree", input.vaDegree ?? 0),
-});
-
-export function buildLine(id: number, input: LineInput, check: Checker): Line {
-  const fromBus = check.bus("fromBus", input.fromBus);
-  const toBus = check.bus("toBus", input.toBus);
-  if (fromBus === toBus) check.fail("fromBus and toBus are the same bus.");
-  if (input.rOhmPerKm === 0 && input.xOhmPerKm === 0) check.fail("rOhmPerKm and xOhmPerKm cannot both be 0.");
-  return {
-    id: id as LineId,
-    ...common(input, check),
-    fromBus,
-    toBus,
-    lengthKm: check.positive("lengthKm", input.lengthKm),
-    rOhmPerKm: check.number("rOhmPerKm", input.rOhmPerKm),
-    xOhmPerKm: check.number("xOhmPerKm", input.xOhmPerKm),
-    cNfPerKm: check.number("cNfPerKm", input.cNfPerKm),
-    gUsPerKm: check.number("gUsPerKm", input.gUsPerKm ?? 0),
-    maxIKa: input.maxIKa === undefined ? undefined : check.positive("maxIKa", input.maxIKa),
-    df: check.positive("df", input.df ?? 1),
-    parallel: check.positive("parallel", input.parallel ?? 1),
-  };
-}
-
-const fixedPower = (input: LoadInput | StaticGeneratorInput, check: Checker): FixedPower => ({
-  ...common(input, check),
-  bus: check.bus("bus", input.bus),
-  pMw: check.number("pMw", input.pMw),
-  qMvar: check.number("qMvar", input.qMvar ?? 0),
-  scaling: check.number("scaling", input.scaling ?? 1),
-});
-
-export const buildLoad = (id: number, input: LoadInput, check: Checker): Load => ({
-  id: id as LoadId,
-  ...fixedPower(input, check),
-});
-
-export const buildStaticGenerator = (id: number, input: StaticGeneratorInput, check: Checker): StaticGenerator => ({
-  id: id as StaticGeneratorId,
-  ...fixedPower(input, check),
-});
-
-export function buildGenerator(id: number, input: GeneratorInput, check: Checker): Generator {
-  const { minQMvar, maxQMvar } = input;
-  if (minQMvar !== undefined && maxQMvar !== undefined && minQMvar > maxQMvar) {
-    check.fail(`minQMvar (${minQMvar}) is above maxQMvar (${maxQMvar}).`);
-  }
-  return {
-    id: id as GeneratorId,
-    ...common(input, check),
-    bus: check.bus("bus", input.bus),
-    pMw: check.number("pMw", input.pMw),
-    vmPu: check.positive("vmPu", input.vmPu ?? 1),
-    minQMvar: minQMvar === undefined ? undefined : check.number("minQMvar", minQMvar),
-    maxQMvar: maxQMvar === undefined ? undefined : check.number("maxQMvar", maxQMvar),
-    scaling: check.number("scaling", input.scaling ?? 1),
-  };
-}
-
-export const buildShunt = (id: number, input: ShuntInput, check: Checker): Shunt => ({
-  id: id as ShuntId,
-  ...common(input, check),
-  bus: check.bus("bus", input.bus),
-  qMvar: check.number("qMvar", input.qMvar),
-  pMw: check.number("pMw", input.pMw ?? 0),
-  vnKv: input.vnKv === undefined ? undefined : check.positive("vnKv", input.vnKv),
-  step: check.notNegative("step", input.step ?? 1),
-});

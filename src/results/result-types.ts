@@ -1,5 +1,5 @@
 import type {
-  BusId, ExternalGridId, GeneratorId, LineId, ShuntId,
+  BusId, ExternalGridId, GeneratorId, LineId, ShuntId, TransformerId,
 } from "../network/equipment.ts";
 
 interface Identity<Id> {
@@ -31,6 +31,21 @@ export interface LineResult extends Identity<LineId> {
   readonly iToKa: number;
   /** Highest current as a share of the limit. Undefined when the line has no maxIKa. */
   readonly loadingPercent: number | undefined;
+}
+
+export interface TransformerResult extends Identity<TransformerId> {
+  /** Power entering the transformer on each side. */
+  readonly pHvMw: number;
+  readonly qHvMvar: number;
+  readonly pLvMw: number;
+  readonly qLvMvar: number;
+  /** Power lost in the transformer. */
+  readonly plMw: number;
+  readonly qlMvar: number;
+  readonly iHvKa: number;
+  readonly iLvKa: number;
+  /** Highest current as a share of the rated current. */
+  readonly loadingPercent: number;
 }
 
 /** Power supplied by the wider grid. Negative means export. */
@@ -66,6 +81,7 @@ export interface ConvergedPowerFlow {
   readonly maxMismatchMva: number;
   readonly buses: readonly BusResult[];
   readonly lines: readonly LineResult[];
+  readonly transformers: readonly TransformerResult[];
   readonly externalGrids: readonly ExternalGridResult[];
   readonly generators: readonly GeneratorResult[];
   readonly shunts: readonly ShuntResult[];
@@ -73,6 +89,7 @@ export interface ConvergedPowerFlow {
   /** Results of one item, by id or by name. */
   bus(ref: BusId | string): BusResult;
   line(ref: LineId | string): LineResult;
+  transformer(ref: TransformerId | string): TransformerResult;
   externalGrid(ref: ExternalGridId | string): ExternalGridResult;
   generator(ref: GeneratorId | string): GeneratorResult;
   shunt(ref: ShuntId | string): ShuntResult;

@@ -6,8 +6,8 @@ import { READY } from "../tests/reference/ready.ts";
 
 const rows = READY.map((name) => {
   const file = readGrid(name);
-  const { network } = buildNetwork(file);
-  const result = runPowerFlow(network);
+  const { network, options } = buildNetwork(file);
+  const result = runPowerFlow(network, options);
   if (!result.converged) return { grid: name, result: result.reason };
   const worst = worstDeviations(file, result);
   const largest = (field: RegExp): string =>
