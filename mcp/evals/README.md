@@ -32,6 +32,7 @@ node evals/run.ts first-try --budget 5 --plan pro
 
 - `--budget` is a limit in dollars at list prices. No conversation starts if it could exceed it.
 - `--plan` names the plan that pays: the one your `claude` command is signed in to, or `api` if `ANTHROPIC_API_KEY` is set. If it is another one, nothing starts.
+- To use another account than usual, give it a folder of its own and sign in there once with `CLAUDE_CONFIG_DIR=~/.claude-pro claude auth login`. Then put the same `CLAUDE_CONFIG_DIR=~/.claude-pro` in front of the command above.
 - `--set final`, `--models haiku,sonnet`, `--arms powerlib`, `--tasks ring-losses`, `--attempts 3` and `--parallel 2` choose what to run.
 
 Conversations are saved in `evals/runs`, which stays out of git. The same command continues where it stopped, and `node evals/report.ts first-try` shows the results again.

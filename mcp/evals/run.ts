@@ -29,31 +29,37 @@ export async function askAll(questions: readonly Question[], folder: string, lim
   const waiting = questions.filter((question) => !existsSync(fileFor(folder, question)));
   let done = questions.length - waiting.length;
 
-  async function worker(): Promise<void> {
-    for (let question = waiting.shift(); question !== undefined && stopped === undefined; question = waiting.shift()) {
-      const most = highestCost(question.model);
-      if (spent + reserved + most > limits.budget) {
-        stopped = `The next conversation could exceed the budget of $${limits.budget}. So far it was $${spent.toFixed(2)}.`;
-        return;
-      }
-      reserved += most;
-      const log = await ask(question, service);
-      reserved -= most;
-      const { failure, cost } = readConversation(log);
-      spent += cost;
-      if (failure === undefined) {
-        failuresInARow = 0;
-        writeFileSync(fileFor(folder, question), log);
-        console.log(`${++done}/${questions.length} ${question.task}, ${question.arm}, ${question.model}: $${cost.toFixed(4)}`);
-      } else {
-        console.log(`Failed: ${question.task}, ${question.arm}, ${question.model}: ${failure}`);
-        // One failure can be bad luck. Several mean that nothing works any more, such as a usage limit.
-        if (++failuresInARow >= 2) stopped = `Conversations keep failing: ${failure}`;
-      }
+  async function answer(question: Question): Promise<void> {
+    const most = highestCost(question.model);
+    reserved += most;
+    const log = await ask(question, service);
+    reserved -= most;
+    const { failure, cost } = readConversation(log);
+    spent += cost;
+    if (failure === undefined) {
+      failuresInARow = 0;
+      writeFileSync(fileFor(folder, question), log);
+      console.log(`${++done}/${questions.length} ${question.task}, ${question.arm}, ${question.model}: $${cost.toFixed(4)}`);
+    } else {
+      console.log(`Failed: ${question.task}, ${question.arm}, ${question.model}: ${failure}`);
+      // One failure can be bad luck. Several mean that nothing works any more, such as a usage limit.
+      if (++failuresInARow >= 2) stopped = `Conversations keep failing: ${failure}`;
     }
   }
 
-  await Promise.all(Array.from({ length: limits.parallel }, worker));
+  const running = new Set<Promise<void>>();
+  for (const question of waiting) {
+    const tooExpensive = () => spent + reserved + highestCost(question.model) > limits.budget;
+    // What is still running mostly turns out far cheaper than its limit, so wait for it before giving up.
+    while (running.size >= limits.parallel || (running.size > 0 && tooExpensive())) await Promise.race(running);
+    if (stopped === undefined && tooExpensive()) {
+      stopped = `The next conversation could exceed the budget of $${limits.budget}. So far it was $${spent.toFixed(2)}.`;
+    }
+    if (stopped !== undefined) break;
+    const conversation: Promise<void> = answer(question).finally(() => running.delete(conversation));
+    running.add(conversation);
+  }
+  await Promise.all(running);
   return stopped;
 }
 

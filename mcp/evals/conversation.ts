@@ -62,7 +62,9 @@ function claudeEnv(): Record<string, string> {
 export function payingPlan(): string {
   if (process.env.ANTHROPIC_API_KEY) return "api";
   const { stdout } = spawnSync("claude", ["auth", "status"], { env: claudeEnv(), encoding: "utf8" });
-  return (JSON.parse(stdout) as { subscriptionType?: string }).subscriptionType ?? "unknown";
+  const { loggedIn, subscriptionType } = JSON.parse(stdout) as { loggedIn: boolean; subscriptionType?: string };
+  if (!loggedIn) throw new Error("Nobody is signed in to Claude Code here. Sign in with: claude auth login");
+  return subscriptionType ?? "unknown";
 }
 
 /** Asks one question, and returns everything Claude Code reports about it, one JSON object per line. */
