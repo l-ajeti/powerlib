@@ -51,7 +51,9 @@ describe("the score", () => {
   // What comes out if a typical mistake is made, worked out with pandapower.
   test.each([
     ["village-voltage", "the transformer is left out", { farmVoltageV: 366.44 }],
+    ["car-park-cable", "the data of copper cables is used", { cable: "NAYY 4x120 SE", voltageV: 385.3 }],
     ["barn-solar", "the transformer is left out", { highestKw: 54.0 }],
+    ["ring-losses", "the data of copper cables is used", { lossesKw: 40.36 }],
     ["tap-position", "the sign is the wrong way round", { position: 6 }],
     ["wind-voltage", "the sign is the wrong way round", { fullPowerMvar: 8.33, lightWindMvar: -11.04 }],
     ["factory-cable", "the losses are estimated by hand", { loadingPercent: 72.02, costPerYear: 126_023 }],

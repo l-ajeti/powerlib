@@ -39,14 +39,21 @@ export function score(id: string, text: string): Score {
   const answer = readAnswer(text);
   if (answer === undefined) return { correct: false, mistakes: ["there is no ANSWER line that can be read"], doubts: [] };
   const doubts = (Array.isArray(answer.doubts) ? answer.doubts : []).map(String);
-  const { doubts: planted, ...right } = ANSWERS[id].right;
-  const mistakes = Object.entries(right).flatMap(([name, value]) => {
+  const { right, alsoFair = {} } = ANSWERS[id];
+  const compared = [right, ...Object.values(alsoFair)].map((fair) => mistakesIn(id, answer, doubts, fair));
+  const mistakes = compared.find((found) => found.length === 0) ?? compared[0];
+  return { correct: mistakes.length === 0, mistakes, doubts };
+}
+
+function mistakesIn(id: string, answer: Record<string, unknown>, doubts: readonly string[], fair: Record<string, Value>): string[] {
+  const { doubts: planted, ...values } = fair;
+  const mistakes = Object.entries(values).flatMap(([name, value]) => {
     return matches(ALL_TASKS[id], name, answer[name], value) ? [] : [`${name} is ${show(answer[name])} instead of ${show(value)}`];
   });
   if (planted !== undefined && !doubts.some((doubt) => mentions(doubt, String(planted)))) {
     mistakes.push(`the mistake in the data of ${planted} went unnoticed`);
   }
-  return { correct: mistakes.length === 0, mistakes, doubts };
+  return mistakes;
 }
 
 function matches({ fields }: Task, name: string, given: unknown, right: Value): boolean {

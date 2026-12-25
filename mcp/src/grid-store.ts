@@ -20,7 +20,11 @@ export class GridStore {
   get(id: string): GridInput {
     const grid = this.#grids.get(id);
     if (grid === undefined) {
-      throw new ToolError(`There is no "${id}". Ids are forgotten when the server restarts, so send the whole grid again.`);
+      // Models sometimes send the name of the grid instead.
+      const hint = /^grid-[0-9a-f]{10}$/.test(id)
+        ? "Ids are forgotten when the server restarts, so send the whole grid again."
+        : "Use the gridId from the first line of an earlier answer.";
+      throw new ToolError(`There is no "${id}". ${hint}`);
     }
     return grid;
   }

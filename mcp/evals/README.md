@@ -15,6 +15,11 @@ They are in [questions](questions), exactly as the models get them. Half are abo
 
 [answers.py](answers.py) works them out with pandapower and saves them in `answers.json`. [with-powerlib.ts](with-powerlib.ts) does it again with powerlib, written separately from the questions. The tests check that both agree within 0.01%, that other fair ways to calculate also count as right, and that typical slips do not.
 
+## Results
+
+- [Practice round, 25 December 2026](results/practice-1.md): 30 of 30 right with powerlib, 27 of 30 with pandapower.
+- The final round has not been run yet.
+
 ## Run it
 
 You need macOS, [Claude Code](https://code.claude.com), and the Python environment in `tools/reference/.venv`. Try it out first. This is free, because a stand-in on your computer plays the model:

@@ -13,8 +13,14 @@
   },
   "car-park-cable": {
     "right": {
-      "cable": "NAYY 4x120 SE",
-      "voltageV": 381.8
+      "cable": "NAYY 4x150 SE",
+      "voltageV": 383.23
+    },
+    "alsoFair": {
+      "pandapower's own resistance for NAYY 4x120 SE, which is too low": {
+        "cable": "NAYY 4x120 SE",
+        "voltageV": 381.8
+      }
     }
   },
   "barn-solar": {

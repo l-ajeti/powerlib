@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 FAIR = {
     "pi circuit for transformers": {"transformers": "pi"},
     "loading at the less loaded end of a line": {"line_end": min},
+    "pandapower's own resistance for NAYY 4x120 SE, which is too low": {"resistance": "pandapower"},
 }
 way = {}
 
@@ -27,6 +28,8 @@ way = {}
 def grid(**kv_of):
     """A grid with one bus per name. Spaces in names are written as _."""
     net = pp.create_empty_network(f_hz=50)
+    if way.get("resistance") != "pandapower":
+        net.std_types["line"]["NAYY 4x120 SE"]["r_ohm_per_km"] = 0.253
     for name, kv in kv_of.items():
         pp.create_bus(net, kv, name=name.replace("_", " "))
     return net

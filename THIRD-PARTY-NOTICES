@@ -1,5 +1,5 @@
 The standard lines and transformers in src/network/standard-types.ts come from pandapower 3.5.6,
-https://github.com/e2nIEE/pandapower, under this licence:
+https://github.com/e2nIEE/pandapower, with a corrected resistance for NAYY 4x120 SE, under this licence:
 
 BSD 3-Clause License
 

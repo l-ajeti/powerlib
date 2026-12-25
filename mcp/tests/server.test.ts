@@ -147,7 +147,8 @@ describe("a conversation", () => {
     expect(await refusal(undefined)).toBe("Send a grid, or the gridId of an earlier answer.");
     expect(await refusal({ changes: {} })).toBe("Send a grid, or the gridId of an earlier answer.");
     expect(await refusal({ grid: TOWN, gridId: "grid-1" })).toContain("Send either grid or gridId, not both.");
-    expect(await refusal({ gridId: "grid-1" })).toBe('There is no "grid-1". Ids are forgotten when the server restarts, so send the whole grid again.');
+    expect(await refusal({ gridId: "grid-0123456789" })).toBe('There is no "grid-0123456789". Ids are forgotten when the server restarts, so send the whole grid again.');
+    expect(await refusal({ gridId: "My village" })).toBe('There is no "My village". Use the gridId from the first line of an earlier answer.');
     expect(await refusal({ grid: "{" })).toContain("grid is not valid JSON: ");
     expect(await refusal({ grid: [] })).toBe("grid must be an object with lists such as buses and lines.");
     expect(await refusal({ grid: TOWN, show: { buses: true } })).toBe("show must be a list of names.");
@@ -172,7 +173,7 @@ describe("a conversation", () => {
       `Standard cables for 1 kV at 50 Hz, smallest first:
 stdType | made for kV | maxIKa | rOhmPerKm | xOhmPerKm | cNfPerKm
 NAYY 4x50 SE | 1 | 0.142 | 0.642 | 0.083 | 210
-NAYY 4x120 SE | 1 | 0.242 | 0.225 | 0.08 | 264
+NAYY 4x120 SE | 1 | 0.242 | 0.253 | 0.08 | 264
 NAYY 4x150 SE | 1 | 0.27 | 0.208 | 0.08 | 261`,
     );
     expect((await find({ kind: "cable" })).split("\n")).toHaveLength(2 + 19);
