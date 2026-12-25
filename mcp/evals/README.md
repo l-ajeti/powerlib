@@ -18,6 +18,7 @@ They are in [questions](questions), exactly as the models get them. Half are abo
 ## Results
 
 - [Practice round, 25 December 2026](results/practice-1.md): 30 of 30 right with powerlib, 27 of 30 with pandapower.
+- [The same with variants in one call, 25 December 2026](results/practice-2.md): 30 of 30 right with powerlib, with half the tool calls.
 - The final round has not been run yet.
 
 ## Run it
