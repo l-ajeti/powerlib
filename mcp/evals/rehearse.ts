@@ -11,7 +11,7 @@ import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
-import { type Arm, ARMS, highestCost, type Question, type Service } from "./conversation.ts";
+import { type Arm, ARMS, MOST_PER_CONVERSATION, type Question, type Service } from "./conversation.ts";
 import { readResults, report } from "./report.ts";
 import { allQuestions, askAll } from "./run.ts";
 import { promptFor } from "./score.ts";
@@ -198,7 +198,7 @@ try {
   assert.match((await askAll(questions, join(place, "budget"), { budget: 2, parallel: 2 }, service))!, /could exceed the budget of \$2/);
   const spent = readResults(join(place, "budget")).reduce((sum, { cost }) => sum + cost, 0);
   // It may only give up when one more conversation at its highest cost would really be too much.
-  assert(spent > 2 - highestCost("sonnet") && spent <= 2, `it spent $${spent}`);
+  assert(spent > 2 - MOST_PER_CONVERSATION && spent <= 2, `it spent $${spent}`);
   console.log(`\nThe rehearsal went as planned. ${bodies.length} requests, none to a real model.`);
 } finally {
   server.close();

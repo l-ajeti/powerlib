@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
-  type Arm, ARMS, ask, highestCost, type Model, MODELS, payingPlan, type Question, readConversation, type Service,
+  type Arm, ARMS, ask, type Model, MODELS, MOST_PER_CONVERSATION, payingPlan, type Question, readConversation, type Service,
 } from "./conversation.ts";
 import { fileFor, report } from "./report.ts";
 import { ALL_TASKS, TASKS } from "./tasks.ts";
@@ -30,10 +30,9 @@ export async function askAll(questions: readonly Question[], folder: string, lim
   let done = questions.length - waiting.length;
 
   async function answer(question: Question): Promise<void> {
-    const most = highestCost(question.model);
-    reserved += most;
+    reserved += MOST_PER_CONVERSATION;
     const log = await ask(question, service);
-    reserved -= most;
+    reserved -= MOST_PER_CONVERSATION;
     const { failure, cost } = readConversation(log);
     spent += cost;
     if (failure === undefined) {
@@ -48,8 +47,8 @@ export async function askAll(questions: readonly Question[], folder: string, lim
   }
 
   const running = new Set<Promise<void>>();
+  const tooExpensive = () => spent + reserved + MOST_PER_CONVERSATION > limits.budget;
   for (const question of waiting) {
-    const tooExpensive = () => spent + reserved + highestCost(question.model) > limits.budget;
     // What is still running mostly turns out far cheaper than its limit, so wait for it before giving up.
     while (running.size >= limits.parallel || (running.size > 0 && tooExpensive())) await Promise.race(running);
     if (stopped === undefined && tooExpensive()) {

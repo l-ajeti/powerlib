@@ -36,12 +36,9 @@ const SYSTEM_PROMPT =
   "You help people who plan and run electricity grids. Nobody can answer questions while you work, so if something is " +
   "missing, make a sensible assumption and say so.";
 
-/** Claude Code stops a conversation at this cost. It counts every model at the prices of Opus, so others cost less. */
-const MOST_PER_CONVERSATION = 1.5;
+/** Claude Code stops a conversation at this cost in dollars. It counts models it does not know at the prices of Opus. */
+export const MOST_PER_CONVERSATION = 1;
 const LONGEST_CONVERSATION_MS = 15 * 60_000;
-
-/** What a conversation can cost at most. */
-export const highestCost = (model: Model): number => (MOST_PER_CONVERSATION * MODELS[model].output) / MODELS.opus.output;
 
 export interface Service {
   /** For Claude Code, on top of the few variables it needs in any case. */
