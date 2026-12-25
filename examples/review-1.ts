@@ -8,7 +8,8 @@ const substation = net.addBus({ name: "Substation", vnKv: 20 });
 const village = net.addBus({ name: "Village", vnKv: 20 });
 const solarPark = net.addBus({ name: "Solar park", vnKv: 20 });
 
-const cable = { rOhmPerKm: 0.208, xOhmPerKm: 0.08, cNfPerKm: 261, maxIKa: 0.27 };
+// NA2XS2Y 1x150 mm2, a common 20 kV cable.
+const cable = { rOhmPerKm: 0.206, xOhmPerKm: 0.116, cNfPerKm: 250, maxIKa: 0.319 };
 net.addLine({ name: "Main cable", fromBus: substation, toBus: village, lengthKm: 6, ...cable });
 net.addLine({ name: "Solar cable", fromBus: village, toBus: solarPark, lengthKm: 4, ...cable });
 
