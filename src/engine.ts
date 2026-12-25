@@ -1,7 +1,7 @@
 import { buildGridModel } from "./model/grid-model.ts";
 import type { BusId } from "./network/equipment.ts";
 import type { Network } from "./network/network.ts";
-import { labelOf } from "./network/table.ts";
+import { labelOf } from "./network/names.ts";
 import { buildResult } from "./results/build-result.ts";
 import type { FailedPowerFlow, PowerFlowResult } from "./results/result-types.ts";
 import { type Solution, solveNewtonRaphson } from "./solver/newton-raphson.ts";

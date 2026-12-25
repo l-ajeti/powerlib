@@ -1,4 +1,6 @@
 import { NetworkError } from "./errors.ts";
+import { closestNames } from "./names.ts";
+import type { EquipmentTable } from "./table.ts";
 
 declare const kind: unique symbol;
 
@@ -12,7 +14,11 @@ export type StaticGeneratorId = Id<"staticGenerator">;
 export type GeneratorId = Id<"generator">;
 export type ShuntId = Id<"shunt">;
 
+/** A bus, by its name or by the id that addBus returned. */
+export type BusRef = BusId | string;
+
 export interface CommonInput {
+  /** Can be used in place of the id. No two items of the same kind can share a name. */
   name?: string | undefined;
   /** Default true. */
   inService?: boolean | undefined;
@@ -25,7 +31,7 @@ export interface BusInput extends CommonInput {
 
 /** A connection to the wider grid. It holds the voltage and supplies whatever power is missing. */
 export interface ExternalGridInput extends CommonInput {
-  bus: BusId;
+  bus: BusRef;
   /** Voltage to hold, in per unit of the bus nominal voltage. Default 1. */
   vmPu?: number | undefined;
   /** Voltage angle in degrees. Default 0. */
@@ -33,8 +39,8 @@ export interface ExternalGridInput extends CommonInput {
 }
 
 export interface LineInput extends CommonInput {
-  fromBus: BusId;
-  toBus: BusId;
+  fromBus: BusRef;
+  toBus: BusRef;
   lengthKm: number;
   /** Resistance of one circuit. */
   rOhmPerKm: number;
@@ -54,7 +60,7 @@ export interface LineInput extends CommonInput {
 
 /** Constant power drawn from the grid. */
 export interface LoadInput extends CommonInput {
-  bus: BusId;
+  bus: BusRef;
   /** Active power drawn. */
   pMw: number;
   /** Reactive power drawn. Default 0. */
@@ -65,7 +71,7 @@ export interface LoadInput extends CommonInput {
 
 /** Constant power fed into the grid, without voltage control. Suits solar and wind. */
 export interface StaticGeneratorInput extends CommonInput {
-  bus: BusId;
+  bus: BusRef;
   /** Active power fed in. */
   pMw: number;
   /** Reactive power fed in. Default 0. */
@@ -76,7 +82,7 @@ export interface StaticGeneratorInput extends CommonInput {
 
 /** A generator that holds the voltage at its bus by adjusting its reactive power. */
 export interface GeneratorInput extends CommonInput {
-  bus: BusId;
+  bus: BusRef;
   /** Active power fed in. */
   pMw: number;
   /** Voltage to hold, in per unit. Default 1. */
@@ -89,7 +95,7 @@ export interface GeneratorInput extends CommonInput {
 
 /** A capacitor bank, reactor or other constant impedance to earth. */
 export interface ShuntInput extends CommonInput {
-  bus: BusId;
+  bus: BusRef;
   /** Reactive power drawn at rated voltage, per step. Negative for capacitors. */
   qMvar: number;
   /** Active power drawn at rated voltage, per step. Default 0. */
@@ -149,52 +155,74 @@ export type Shunt = Common & {
 
 /** Checks one field at a time and names the equipment and field when something is wrong. */
 export interface Checker {
-  bus(field: string, id: BusId): BusId;
+  bus(field: string, ref: BusRef): BusId;
+  text(field: string, value: string): string;
+  flag(field: string, value: boolean): boolean;
   number(field: string, value: number): number;
   positive(field: string, value: number): number;
   notNegative(field: string, value: number): number;
   fail(message: string): never;
 }
 
-export function checker(label: string, busExists: (id: BusId) => boolean): Checker {
+export function checker(label: string, buses: EquipmentTable<Bus, BusInput>): Checker {
   const fail = (message: string): never => {
     throw new NetworkError(`${label}: ${message}`);
   };
-  const rule = (wording: string, passes: (value: number) => boolean) => (field: string, value: number) =>
-    Number.isFinite(value) && passes(value) ? value : fail(`${field} must be ${wording}, got ${value}.`);
+  const rule =
+    <T>(wording: string, passes: (value: T) => boolean) =>
+    (field: string, value: T): T => {
+      if (value === undefined) fail(`${field} is missing.`);
+      return passes(value) ? value : fail(`${field} must be ${wording}, got ${show(value)}.`);
+    };
+  const number = (wording: string, passes: (value: number) => boolean) =>
+    rule<number>(wording, (value) => Number.isFinite(value) && passes(value));
   return {
     fail,
-    bus: (field, id) => (busExists(id) ? id : fail(`${field} refers to bus ${id}, which does not exist.`)),
-    number: rule("a number", () => true),
-    positive: rule("greater than 0", (value) => value > 0),
-    notNegative: rule("0 or more", (value) => value >= 0),
+    bus: (field, ref) => {
+      if (ref === undefined) fail(`${field} is missing.`);
+      if (buses.has(ref)) return buses.get(ref).id;
+      const hint = typeof ref === "string" ? closestNames(ref, buses) : "";
+      return fail(`${field} must be an existing bus, got ${show(ref)}.${hint}`);
+    },
+    text: rule("some text", (value) => typeof value === "string" && value !== ""),
+    flag: rule("true or false", (value) => typeof value === "boolean"),
+    number: number("a number", () => true),
+    positive: number("greater than 0", (value) => value > 0),
+    notNegative: number("0 or more", (value) => value >= 0),
   };
 }
 
-const common = (input: CommonInput): Common => ({ name: input.name, inService: input.inService ?? true });
+const show = (value: unknown): string => (typeof value === "string" ? `"${value}"` : String(value));
+
+const common = (input: CommonInput, check: Checker): Common => ({
+  name: input.name === undefined ? undefined : check.text("name", input.name),
+  inService: check.flag("inService", input.inService ?? true),
+});
 
 export const buildBus = (id: number, input: BusInput, check: Checker): Bus => ({
   id: id as BusId,
-  ...common(input),
+  ...common(input, check),
   vnKv: check.positive("vnKv", input.vnKv),
 });
 
 export const buildExternalGrid = (id: number, input: ExternalGridInput, check: Checker): ExternalGrid => ({
   id: id as ExternalGridId,
-  ...common(input),
+  ...common(input, check),
   bus: check.bus("bus", input.bus),
   vmPu: check.positive("vmPu", input.vmPu ?? 1),
   vaDegree: check.number("vaDegree", input.vaDegree ?? 0),
 });
 
 export function buildLine(id: number, input: LineInput, check: Checker): Line {
-  if (input.fromBus === input.toBus) check.fail(`fromBus and toBus are both bus ${input.fromBus}.`);
+  const fromBus = check.bus("fromBus", input.fromBus);
+  const toBus = check.bus("toBus", input.toBus);
+  if (fromBus === toBus) check.fail("fromBus and toBus are the same bus.");
   if (input.rOhmPerKm === 0 && input.xOhmPerKm === 0) check.fail("rOhmPerKm and xOhmPerKm cannot both be 0.");
   return {
     id: id as LineId,
-    ...common(input),
-    fromBus: check.bus("fromBus", input.fromBus),
-    toBus: check.bus("toBus", input.toBus),
+    ...common(input, check),
+    fromBus,
+    toBus,
     lengthKm: check.positive("lengthKm", input.lengthKm),
     rOhmPerKm: check.number("rOhmPerKm", input.rOhmPerKm),
     xOhmPerKm: check.number("xOhmPerKm", input.xOhmPerKm),
@@ -207,7 +235,7 @@ export function buildLine(id: number, input: LineInput, check: Checker): Line {
 }
 
 const fixedPower = (input: LoadInput | StaticGeneratorInput, check: Checker): FixedPower => ({
-  ...common(input),
+  ...common(input, check),
   bus: check.bus("bus", input.bus),
   pMw: check.number("pMw", input.pMw),
   qMvar: check.number("qMvar", input.qMvar ?? 0),
@@ -231,7 +259,7 @@ export function buildGenerator(id: number, input: GeneratorInput, check: Checker
   }
   return {
     id: id as GeneratorId,
-    ...common(input),
+    ...common(input, check),
     bus: check.bus("bus", input.bus),
     pMw: check.number("pMw", input.pMw),
     vmPu: check.positive("vmPu", input.vmPu ?? 1),
@@ -243,7 +271,7 @@ export function buildGenerator(id: number, input: GeneratorInput, check: Checker
 
 export const buildShunt = (id: number, input: ShuntInput, check: Checker): Shunt => ({
   id: id as ShuntId,
-  ...common(input),
+  ...common(input, check),
   bus: check.bus("bus", input.bus),
   qMvar: check.number("qMvar", input.qMvar),
   pMw: check.number("pMw", input.pMw ?? 0),

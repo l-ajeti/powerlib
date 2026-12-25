@@ -70,11 +70,12 @@ export interface ConvergedPowerFlow {
   readonly generators: readonly GeneratorResult[];
   readonly shunts: readonly ShuntResult[];
   readonly totals: Totals;
-  bus(id: BusId): BusResult;
-  line(id: LineId): LineResult;
-  externalGrid(id: ExternalGridId): ExternalGridResult;
-  generator(id: GeneratorId): GeneratorResult;
-  shunt(id: ShuntId): ShuntResult;
+  /** Results of one item, by id or by name. */
+  bus(ref: BusId | string): BusResult;
+  line(ref: LineId | string): LineResult;
+  externalGrid(ref: ExternalGridId | string): ExternalGridResult;
+  generator(ref: GeneratorId | string): GeneratorResult;
+  shunt(ref: ShuntId | string): ShuntResult;
 }
 
 export interface FailedPowerFlow {

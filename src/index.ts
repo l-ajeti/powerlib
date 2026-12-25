@@ -1,6 +1,6 @@
 export { builtInEngine, type PowerFlowEngine, type PowerFlowOptions, runPowerFlow } from "./engine.ts";
 export type {
-  Bus, BusId, BusInput, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput, Line,
+  Bus, BusId, BusInput, BusRef, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput, Line,
   LineId, LineInput, Load, LoadId, LoadInput, Shunt, ShuntId, ShuntInput, StaticGenerator, StaticGeneratorId,
   StaticGeneratorInput,
 } from "./network/equipment.ts";

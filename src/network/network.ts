@@ -14,7 +14,7 @@ export interface NetworkOptions {
   baseMva?: number | undefined;
 }
 
-/** An electricity grid, described with real equipment data. */
+/** An electricity grid, described with real equipment data. Refer to equipment by name, or by the id that add returns. */
 export class Network {
   readonly frequencyHz: number;
   readonly baseMva: number;
@@ -32,11 +32,10 @@ export class Network {
     if (!(this.frequencyHz > 0)) throw new NetworkError(`frequencyHz must be greater than 0, got ${this.frequencyHz}.`);
     if (!(this.baseMva > 0)) throw new NetworkError(`baseMva must be greater than 0, got ${this.baseMva}.`);
 
-    const busExists = (id: BusId): boolean => this.buses.has(id);
     const table = <T extends { readonly id: number; readonly name: string | undefined }, Input extends equipment.CommonInput>(
       kind: string,
       build: (id: number, input: Input, check: Checker) => T,
-    ) => new EquipmentTable<T, Input>(kind, (id, input, label) => build(id, input, equipment.checker(label, busExists)));
+    ) => new EquipmentTable<T, Input>(kind, (id, input, label) => build(id, input, equipment.checker(label, this.buses)));
 
     this.buses = table("Bus", equipment.buildBus);
     this.externalGrids = table("External grid", equipment.buildExternalGrid);

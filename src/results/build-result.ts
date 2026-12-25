@@ -1,6 +1,6 @@
 import { type GridModel, SLACK } from "../model/grid-model.ts";
 import type { BusId, Generator, Line } from "../network/equipment.ts";
-import { NetworkError } from "../network/errors.ts";
+import { lookupIn } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { Solution } from "../solver/newton-raphson.ts";
 import type {
@@ -110,18 +110,12 @@ export function buildResult(network: Network, model: GridModel, solution: Soluti
     generators,
     shunts,
     totals: { generationMw, loadMw, shuntMw, lossesMw: lines.reduce((sum, line) => sum + line.plMw, 0) },
-    bus: (id) => find(buses, id, "bus"),
-    line: (id) => find(lines, id, "line"),
-    externalGrid: (id) => find(externalGrids, id, "external grid"),
-    generator: (id) => find(generators, id, "generator"),
-    shunt: (id) => find(shunts, id, "shunt"),
+    bus: lookupIn("bus", buses),
+    line: lookupIn("line", lines),
+    externalGrid: lookupIn("external grid", externalGrids),
+    generator: lookupIn("generator", generators),
+    shunt: lookupIn("shunt", shunts),
   };
-}
-
-function find<T>(results: readonly T[], id: number, kind: string): T {
-  const result = results[id];
-  if (result === undefined) throw new NetworkError(`There is no result for ${kind} ${id}.`);
-  return result;
 }
 
 function groupByNode<T extends { inService: boolean; bus: BusId }>(

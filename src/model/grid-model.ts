@@ -1,5 +1,6 @@
 import type { BusId } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
+import { labelOf } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { type AdmittanceMatrix, type Branches, buildAdmittance } from "./admittance.ts";
 import { writeLine } from "./line.ts";
@@ -35,14 +36,17 @@ export function buildGridModel(network: Network): GridModel {
   const { baseMva } = network;
   const { nodeOfBus, nodeCount } = findSuppliedNodes(network);
   const nodeOf = (bus: BusId): number => nodeOfBus[bus];
+  const busAt = (node: number): string => {
+    const { id, name } = network.buses.get(nodeOfBus.indexOf(node) as BusId);
+    return labelOf("Bus", id, name);
+  };
 
   const type = new Uint8Array(nodeCount);
   const vmSet = new Float64Array(nodeCount).fill(1);
   const vaSet = new Float64Array(nodeCount);
   const holdVoltage = (node: number, vmPu: number, newType: number): void => {
     if (type[node] !== PQ && vmSet[node] !== vmPu) {
-      const bus = [...network.buses].find((candidate) => nodeOf(candidate.id) === node);
-      throw new NetworkError(`Bus ${bus?.id} is held at two different voltages, ${vmSet[node]} and ${vmPu} pu.`);
+      throw new NetworkError(`${busAt(node)} is held at two different voltages, ${vmSet[node]} and ${vmPu} pu.`);
     }
     vmSet[node] = vmPu;
     type[node] = Math.max(type[node], newType);
@@ -61,7 +65,7 @@ export function buildGridModel(network: Network): GridModel {
     const node = nodeOf(grid.bus);
     const angle = (grid.vaDegree * Math.PI) / 180;
     if (type[node] === SLACK && vaSet[node] !== angle) {
-      throw new NetworkError(`Bus ${grid.bus} has external grids with different voltage angles.`);
+      throw new NetworkError(`${busAt(node)} has external grids with different voltage angles.`);
     }
     holdVoltage(node, grid.vmPu, SLACK);
     vaSet[node] = angle;
