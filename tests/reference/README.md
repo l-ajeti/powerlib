@@ -1,6 +1,6 @@
 # Reference data
 
-`grids/` holds inputs and results from pandapower 3.5.6, written by `tools/reference/generate.py`. Run `npm run reference` to recreate it.
+`grids/` holds inputs and results from pandapower 3.5.6, written by `tools/reference/generate.py`. `outages.json` says what pandapower calculates when one line or transformer of a grid is out, for each of them in turn. Run `npm run reference` to recreate everything.
 
 The data is covered by pandapower's licence, in `PANDAPOWER-LICENSE`. It is not part of the npm package.
 

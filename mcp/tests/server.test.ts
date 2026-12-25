@@ -53,6 +53,10 @@ describe("the description of the tools", () => {
     expect(valid({ grid: { ...TOWN, loads: [{ bus: "Mill", pMw: 1 }] } })).toBe(false);
     expect(valid({ grid: { ...TOWN, loads: [{ name: "L", bus: "Mill", p_mw: 1 }] } })).toBe(false);
     expect(valid({ gridId: "grid-1", change: {} })).toBe(false);
+    const variants = [{ name: "More", loads: [{ name: "Mill load", pMw: 1 }] }, {}];
+    expect(valid({ gridId: "grid-1", variants })).toBe(true);
+    expect(valid({ gridId: "grid-1", outages: ["lines", "transformers", "generators"] })).toBe(true);
+    expect(valid({ gridId: "grid-1", outages: ["buses"] })).toBe(false);
   });
 });
 
@@ -88,6 +92,59 @@ describe("a conversation", () => {
 
     expect(await run({ gridId: idIn(town) })).toBe(town);
     expect(new Set([town, more, thicker].map(idIn)).size).toBe(3);
+  });
+
+  /** The row of a table that starts with these cells. */
+  const row = (text: string, start: string): string[] => text.split("\n").find((line) => line.startsWith(start))!.split(" | ");
+
+  test("compares variants in one call, with the same numbers as in calls of their own", async () => {
+    const id = idIn(await run({ grid: TOWN }));
+    const variants = [0.02, 0.1, 0.25].map((pMw) => ({ loads: [{ name: "Mill load", pMw }] }));
+    const text = await run({ gridId: id, variants });
+    expect(text.startsWith(`gridId: ${id}\nEvery variant is made to the same grid on its own`)).toBe(true);
+    const own = await Promise.all([{}, ...variants].map((changes) => run({ gridId: id, changes })));
+    own.forEach((single, i) => {
+      const [, , voltage, loading] = row(text, `${i} | `);
+      expect(parseFloat(voltage)).toBeCloseTo(lowest(single), 3);
+      expect(single).toContain(`${loading.split(" ").slice(1).join(" ")} ${loading.split(" ")[0]}%`);
+      expect(row(text.split("voltage pu | ")[2], `${i} | `)[6]).toBe(row(single.replaceAll(", ", " | "), "Mill | ")[1]);
+    });
+
+    const moreSun = { name: "More sun", changes: { staticGenerators: [{ name: "Solar", pMw: 4 }] } };
+    const named = await run({ gridId: id, changes: { frequencyHz: 60 }, variants: [moreSun] });
+    expect(idIn(named)).not.toBe(id);
+    expect(row(named, "More sun | ")[1]).toBe('Static generator "Solar": pMw 3 -> 4');
+  });
+
+  test("hears which variants have mistakes, and gets the others", async () => {
+    const id = idIn(await run({ grid: TOWN }));
+    const [good, bad] = [{ loads: [{ name: "Mill load", pMw: 0.1 }] }, { loads: [{ name: "Mil load", pMw: 0.1 }] }];
+    const text = await run({ gridId: id, variants: [bad, good] });
+    expect(row(text, "2 | ")[1]).toBe('Load "Mill load": pMw 0.05 -> 0.1');
+    expect(text).toMatch(/Not calculated, because of mistakes:\n- 1: There is no load named "Mil load"\. Closest names: "Mill load"/);
+    expect(await refusal({ gridId: id, variants: [bad] })).toMatch(/^Every variant has a mistake:\n- 1: There is no load/);
+    expect(await refusal({ gridId: id, variants: [3] })).toBe("variants[0] must be an object with lists such as buses and lines.");
+    expect(await refusal({ gridId: id, variants: Array(101).fill(good) })).toBe("Send at most 100 variants at once.");
+    expect(await refusal({ gridId: id, variants: [good], outages: ["lines"] })).toMatch(/^Send either variants or outages\./);
+    expect(await refusal({ gridId: id, outages: ["cables"] })).toBe('outages can be lines, transformers, generators, not "cables".');
+  });
+
+  test("takes out one thing after the other, but only one of several parallel circuits", async () => {
+    const id = idIn(await run({ grid: TOWN }));
+    const twoCables = { lines: [{ name: "Solar cable", parallel: 2 }] };
+    const text = await run({ gridId: id, changes: twoCables, outages: ["lines", "transformers"] });
+    expect(text).toContain("Problems after 4 of 5 outages: buses without supply (4).\nThe worst comes first.");
+    expect(row(text, "Solar cable | ")[1]).toBe("one of 2 parallel lines out");
+    expect(row(text, "Street cable | ").slice(1, 3)).toEqual(["line out", expect.stringMatching(/, none at Mill$/)]);
+    expect(row(text, "Main transformer | ")[1]).toBe("transformer out");
+    const generators = await run({ gridId: id, outages: ["generators"] });
+    for (const { name } of [...TOWN.generators, ...TOWN.staticGenerators]) {
+      expect(row(generators, `${name} | `)[1]).toMatch(/generator out$/);
+    }
+    const allOut = { transformers: TOWN.transformers.map(({ name }) => ({ name, inService: false })) };
+    expect(await refusal({ gridId: id, changes: allOut, outages: ["transformers"] })).toBe(
+      "Nothing to take out: this grid has no transformers in service.",
+    );
   });
 
   test("gets details on request", async () => {
@@ -142,7 +199,7 @@ describe("a conversation", () => {
   });
 
   test("hears about arguments that do not exist or do not fit together", async () => {
-    expect(await refusal({ network: TOWN })).toBe("run_power_flow has no argument network. The arguments are grid, gridId, changes, show.");
+    expect(await refusal({ network: TOWN })).toBe("run_power_flow has no argument network. The arguments are grid, gridId, changes, variants, outages, show.");
     expect(await refusal({})).toBe("Send a grid, or the gridId of an earlier answer.");
     expect(await refusal(undefined)).toBe("Send a grid, or the gridId of an earlier answer.");
     expect(await refusal({ changes: {} })).toBe("Send a grid, or the gridId of an earlier answer.");
@@ -164,7 +221,7 @@ describe("a conversation", () => {
     const text = await run({ grid: twice });
     expect(text).toContain("\nStation to Mill, ");
     const changed = await run({ gridId: idIn(text), changes: { lines: [{ name: "Station to Mill (2)", inService: false }], loads: [{ name: "Mill", pMw: 0.1 }] } });
-    expect(changed).toContain('- Line "Station to Mill (2)": inService unset -> false.\n- Load "Mill": pMw 0.05 -> 0.1.');
+    expect(changed).toContain('- Line "Station to Mill (2)": inService true -> false.\n- Load "Mill": pMw 0.05 -> 0.1.');
   });
 
   test("finds standard types that fit", async () => {

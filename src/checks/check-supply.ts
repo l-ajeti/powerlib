@@ -7,12 +7,14 @@ import { type Findings, short, shortList } from "./findings.ts";
 
 type Supply = ReturnType<typeof findSuppliedNodes>;
 
+export const NO_SUPPLY = "no voltage, because nothing in service connects this to an external grid.";
+
 /** Warns about buses that will have no voltage. */
 export function checkSupply(network: Network, { nodeOfBus }: Supply, warnings: Findings): void {
   const cutOff = [...network.buses].filter((bus) => bus.inService && nodeOfBus[bus.id] < 0);
   if (cutOff.length === 0) return;
   const which = shortList(cutOff.map((bus) => describe(network, "Bus", bus)));
-  warnings.add("supply", which, "no voltage, because nothing in service connects this to an external grid.");
+  warnings.add("supply", which, NO_SUPPLY);
 }
 
 /** Phase shifters turn the voltage by up to about 20 degrees, and vector groups differ by at least 30. */

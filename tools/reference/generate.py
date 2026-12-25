@@ -154,10 +154,14 @@ def admittance(net):
             "g": entries.data.real.tolist(), "b": entries.data.imag.tolist()}
 
 
-def reference(name, net, transformer_model="t", reactive_limits=False):
-    refuse_unsupported(name, net)
+def solve(net, transformer_model="t", reactive_limits=False):
     pp.runpp(net, algorithm="nr", calculate_voltage_angles=True, init="dc", tolerance_mva=1e-8, max_iteration=50,
              trafo_model=transformer_model, enforce_q_lims=reactive_limits, numba=False)
+
+
+def reference(name, net, transformer_model="t", reactive_limits=False):
+    refuse_unsupported(name, net)
+    solve(net, transformer_model, reactive_limits)
     doc = {
         "name": name,
         "source": f"pandapower {pp.__version__}",

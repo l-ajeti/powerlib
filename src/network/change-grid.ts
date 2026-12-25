@@ -92,15 +92,24 @@ const withoutCorrected = (item: Item, change: Item, fields: readonly string[]): 
     ),
   );
 
+const NO_DIFFERENCE = "already like that";
+
+/** Notes about what really changed. */
+export const realChanges = (notes: readonly string[]): string[] => notes.filter((note) => !note.endsWith(`: ${NO_DIFFERENCE}.`));
+
 function difference(before: Item, after: Item, change: Item): string {
+  // Everything is in service unless it says otherwise.
+  const valueIn = (item: Item, field: string): unknown => item[field] ?? (field === "inService" ? true : undefined);
   const inWords = (value: unknown): string => (value === undefined ? "unset" : JSON.stringify(value));
   const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
-    (field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]),
+    (field) => JSON.stringify(valueIn(before, field)) !== JSON.stringify(valueIn(after, field)),
   );
-  if (fields.length === 0) return "already like that";
+  if (fields.length === 0) return NO_DIFFERENCE;
   const isSetByType = (field: string): boolean => change.stdType !== undefined && after[field] === undefined;
   const changed = fields.filter((field) => !isSetByType(field));
-  const list = changed.map((field) => `${field} ${inWords(before[field])} -> ${inWords(after[field])}`).join(", ");
+  const list = changed
+    .map((field) => `${field} ${inWords(valueIn(before, field))} -> ${inWords(valueIn(after, field))}`)
+    .join(", ");
   const byType = fields.filter(isSetByType);
   return byType.length === 0 ? list : `${list}, which also sets ${listed(byType)}`;
 }

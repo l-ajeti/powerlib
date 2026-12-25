@@ -29,10 +29,12 @@ If your usual `node` is older than 22, give the full path of a newer one instead
 
 | Tool | What it does |
 |---|---|
-| `run_power_flow` | Calculates a grid. It remembers the grid, so the next question only has to send what changes. |
+| `run_power_flow` | Calculates a grid. It remembers the grid, so the next question only has to send what changes. One call can compare up to 100 variants, or take out every line, transformer or generator in turn. |
 | `find_standard_types` | Lists standard cables, overhead lines and transformers with their data. |
 
 The answers are short on purpose. They start with warnings about values that are probably wrong. If there is no solution, they say how much of the load the grid can carry, and the probable cause.
+
+Taking out every line of a grid with 118 buses takes under a second, and with 300 buses about 20 seconds. After 30 seconds it gives up and says so.
 
 ## Tested with AI models
 

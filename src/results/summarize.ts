@@ -12,7 +12,7 @@ export interface SummaryOptions {
 }
 
 /** Tables up to this length are always shown. */
-const SHORT_TABLE = 12;
+export const SHORT_TABLE = 12;
 /** Longer tables stop here, after the rows that matter most. */
 const LONGEST_TABLE = 100;
 const MOST_SOURCES = 5;
@@ -53,22 +53,27 @@ function voltageLine(network: Network, result: ConvergedPowerFlow): string {
   return `Voltage: from ${at(buses[0])} to ${at(buses[buses.length - 1])}. ${verdict}`;
 }
 
-function loadingLine(network: Network, result: ConvergedPowerFlow): string {
-  const lines = [...network.lines].filter((line) => line.inService);
-  const withLimit = lines.filter((line) => hasLimit(line, network.buses.get(line.fromBus).vnKv));
-  const items = [
-    ...withLimit.map((line) => ({ label: describe(network, "Line", line), loading: result.line(line.id).loadingPercent! })),
-    ...[...network.transformers]
-      .filter((transformer) => transformer.inService && hasLimit(transformer))
-      .map((item) => {
-        return { label: describe(network, "Transformer", item), loading: result.transformer(item.id).loadingPercent };
-      }),
+const lineHasLimit = (network: Network, line: Line): boolean => hasLimit(line, network.buses.get(line.fromBus).vnKv);
+
+/** The loading of everything that is in service and has a limit, highest first. */
+export function loadingsOf(network: Network, result: ConvergedPowerFlow): Array<{ label: string; loading: number }> {
+  const lines = [...network.lines].filter((line) => line.inService && lineHasLimit(network, line));
+  const transformers = [...network.transformers].filter((item) => item.inService && hasLimit(item));
+  return [
+    ...lines.map((line) => ({ label: describe(network, "Line", line), loading: result.line(line.id).loadingPercent! })),
+    ...transformers.map((item) => {
+      return { label: describe(network, "Transformer", item), loading: result.transformer(item.id).loadingPercent };
+    }),
   ].sort((a, b) => b.loading - a.loading);
+}
+
+function loadingLine(network: Network, result: ConvergedPowerFlow): string {
+  const items = loadingsOf(network, result);
   if (items.length === 0) return "Loading: unknown, because nothing has a limit (maxIKa of lines, snMva of transformers).";
 
   const inWords = items.map(({ label, loading }) => `${label} ${loading.toFixed(1)}%`);
   const over = items.filter(({ loading }) => loading > 100).length;
-  const left = lines.length - withLimit.length;
+  const left = [...network.lines].filter((line) => line.inService && !lineHasLimit(network, line)).length;
   const gap = left > 0 ? ` Unknown for ${left} ${left === 1 ? "line" : "lines"} without maxIKa.` : "";
   return over > 0
     ? `Loading: ${over} above 100%, ${shortList(inWords.slice(0, over))}.${gap}`
@@ -93,15 +98,32 @@ function sourceLines(network: Network, result: ConvergedPowerFlow): string[] {
     const sum = (field: "pMw" | "qMvar"): number => sources.reduce((total, source) => total + source[field], 0);
     return [`All ${sources.length} ${kind} together: ${inWords(sum("pMw"), sum("qMvar"))}.`];
   };
-  const grids = result.externalGrids.flatMap(({ id, pMw, qMvar }) => {
-    const item = network.externalGrids.get(id);
-    return item.inService ? [{ pMw, qMvar, label: describe(network, "External grid", item) }] : [];
-  });
-  const generators = result.generators.flatMap(({ id, pMw, qMvar }) => {
-    const item = network.generators.get(id);
-    return item.inService ? [{ pMw, qMvar, label: describe(network, "Generator", item) }] : [];
-  });
+  const { grids, generators } = sourcesOf(network, result);
   return [...list("external grids", grids), ...list("generators", generators)];
+}
+
+interface Source {
+  readonly label: string;
+  readonly name: string;
+  readonly pMw: number;
+  readonly qMvar: number;
+}
+
+/** What external grids and generators in service feed in. */
+export function sourcesOf(network: Network, result: ConvergedPowerFlow): { grids: Source[]; generators: Source[] } {
+  const source = (label: string, name: string | undefined, { pMw, qMvar }: { pMw: number; qMvar: number }): Source => {
+    return { label, name: name ?? label, pMw, qMvar };
+  };
+  return {
+    grids: result.externalGrids.flatMap((found) => {
+      const item = network.externalGrids.get(found.id);
+      return item.inService ? [source(describe(network, "External grid", item), item.name, found)] : [];
+    }),
+    generators: result.generators.flatMap((found) => {
+      const item = network.generators.get(found.id);
+      return item.inService ? [source(describe(network, "Generator", item), item.name, found)] : [];
+    }),
+  };
 }
 
 interface Table {
@@ -110,8 +132,11 @@ interface Table {
   readonly rows: ReadonlyArray<{ readonly cells: readonly string[]; readonly weight: number }>;
 }
 
-function tablesOf(network: Network, result: ConvergedPowerFlow): Record<"buses" | "lines" | "transformers", Table> {
-  const number = (value: number): string => String(Number(value.toPrecision(4)));
+/** A calculated number with four digits. */
+export const number = (value: number): string => String(Number(value.toPrecision(4)));
+
+/** The second cell of each row is what matters most: the voltage of a bus, or the loading of a line or transformer. */
+export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<"buses" | "lines" | "transformers", Table> {
   const nameOf = (item: Line | Transformer, from: BusId, to: BusId): string =>
     item.name ?? `${busName(network, from)} to ${busName(network, to)}`;
   const branch = (name: string, inService: boolean, loading: number | undefined, values: readonly number[]) => {
@@ -130,7 +155,7 @@ function tablesOf(network: Network, result: ConvergedPowerFlow): Record<"buses" 
       title: "line, loading %, current kA, MW and Mvar into the from end, losses MW",
       rows: result.lines.map(({ id, loadingPercent, iFromKa, iToKa, pFromMw, qFromMvar, plMw }) => {
         const line = network.lines.get(id);
-        const loading = hasLimit(line, network.buses.get(line.fromBus).vnKv) ? loadingPercent : undefined;
+        const loading = lineHasLimit(network, line) ? loadingPercent : undefined;
         const values = [Math.max(iFromKa, iToKa), pFromMw, qFromMvar, plMw];
         return branch(nameOf(line, line.fromBus, line.toBus), line.inService, loading, values);
       }),

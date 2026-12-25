@@ -16,3 +16,4 @@ export type {
   PowerFlowResult, ShuntResult, Totals, TransformerResult,
 } from "./results/result-types.ts";
 export { summarize, type SummaryOptions } from "./results/summarize.ts";
+export { summarizeOutages, summarizeVariants, type Variant, worstFirst } from "./results/summarize-variants.ts";

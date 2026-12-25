@@ -23,7 +23,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --dir tests",
-    "reference": "tools/reference/.venv/bin/python tools/reference/generate.py && tools/reference/.venv/bin/python tools/reference/standard_types.py",
+    "reference": "cd tools/reference && for script in generate outages standard_types; do .venv/bin/python $script.py || exit 1; done",
     "schema": "node tools/grid-schema.ts",
     "accuracy": "node tools/accuracy.ts"
   },
