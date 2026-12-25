@@ -128,7 +128,7 @@ function buildBranches(network: Network, nodeOfBus: Int32Array, transformerModel
  *
  * It also follows the phase shifts on the way, because the calculation only finds the answer from nearby angles.
  */
-function findSuppliedNodes(network: Network): { nodeOfBus: Int32Array; vaStart: Float64Array } {
+export function findSuppliedNodes(network: Network): { nodeOfBus: Int32Array; vaStart: Float64Array } {
   const neighbours: Array<Array<{ bus: BusId; turn: number }>> = Array.from(network.buses, () => []);
   const connect = (a: BusId, b: BusId, lag: number): void => {
     neighbours[a].push({ bus: b, turn: -lag });

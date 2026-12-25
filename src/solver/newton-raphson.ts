@@ -3,7 +3,12 @@ import { type GridModel, PQ, SLACK } from "../model/grid-model.ts";
 import { PowerFlowEquations } from "./equations.ts";
 
 export interface Solution {
-  readonly status: "converged" | "max-iterations" | "diverged" | "singular";
+  /**
+   * Unusable means that the equations are solved, but not in a way that a real grid can run. They have a second solution
+   * with lower voltages, where more load would raise the voltage. The determinant of the Jacobian is below zero there,
+   * and passes zero at the highest load that the grid can carry.
+   */
+  readonly status: "converged" | "unusable" | "max-iterations" | "diverged" | "singular";
   readonly iterations: number;
   /** Largest power mismatch in per unit, and the node where it occurs. */
   readonly mismatch: number;
@@ -20,6 +25,7 @@ export function solveNewtonRaphson(model: GridModel, tolerance: number, maxItera
   const equations = new PowerFlowEquations(model);
   const vm = model.vmStart.slice();
   const va = model.vaStart.slice();
+  let usable = true;
 
   for (let iterations = 0; ; iterations++) {
     equations.evaluate(vm, va);
@@ -29,11 +35,13 @@ export function solveNewtonRaphson(model: GridModel, tolerance: number, maxItera
       return { status, iterations, mismatch, worstNode, vm, va, p: equations.p, q: equations.q };
     };
     if (!Number.isFinite(mismatch)) return finish("diverged");
-    if (mismatch <= tolerance) return finish("converged");
+    if (mismatch <= tolerance) return finish(usable ? "converged" : "unusable");
     if (iterations >= maxIterations) return finish("max-iterations");
 
-    const step = solveDense(equations.jacobian, equations.mismatch);
-    if (step === undefined) return finish("singular");
+    const solved = solveDense(equations.jacobian, equations.mismatch);
+    if (solved === undefined) return finish("singular");
+    usable = solved.positive;
+    const step = solved.x;
     for (let i = 0; i < model.nodeCount; i++) {
       if (model.type[i] !== SLACK) va[i] += step[equations.angleIndex[i]];
       if (model.type[i] === PQ) vm[i] *= 1 + step[equations.voltageIndex[i]];

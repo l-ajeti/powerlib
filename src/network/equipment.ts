@@ -1,3 +1,5 @@
+import type { LineTypeName, TransformerTypeName } from "./standard-types.ts";
+
 declare const kind: unique symbol;
 
 /** Identifies one piece of equipment. A line id cannot be passed where a bus id is expected. */
@@ -15,18 +17,19 @@ export type ShuntId = Id<"shunt">;
 export type BusRef = BusId | string;
 
 export interface CommonInput {
-  /** Can be used in place of the id. No two items of the same kind can share a name. */
+  /** Refers to this item later. Two items of the same kind cannot share a name. */
   name?: string | undefined;
   /** Default true. */
   inService?: boolean | undefined;
 }
 
+/** A point where equipment connects, such as a busbar, a substation or a house connection. */
 export interface BusInput extends CommonInput {
-  /** Nominal voltage in kV, phase to phase. */
+  /** Nominal voltage in kV, phase to phase, such as 20 or 0.4. */
   vnKv: number;
 }
 
-/** A connection to the wider grid. It holds the voltage and supplies whatever power is missing. */
+/** A connection to the wider grid. It holds the voltage and supplies whatever power is missing. Every grid needs one. */
 export interface ExternalGridInput extends CommonInput {
   bus: BusRef;
   /** Voltage to hold, in per unit of the bus nominal voltage. Default 1. */
@@ -35,19 +38,24 @@ export interface ExternalGridInput extends CommonInput {
   vaDegree?: number | undefined;
 }
 
+/**
+ * An overhead line or cable between two buses of the same voltage. Needs a stdType, or rOhmPerKm, xOhmPerKm and cNfPerKm.
+ */
 export interface LineInput extends CommonInput {
   fromBus: BusRef;
   toBus: BusRef;
   lengthKm: number;
-  /** Resistance of one circuit. */
-  rOhmPerKm: number;
-  /** Reactance of one circuit. */
-  xOhmPerKm: number;
-  /** Capacitance of one circuit. */
-  cNfPerKm: number;
-  /** Leakage to earth of one circuit. Default 0. */
+  /** Name of a standard type, such as "NA2XS2Y 1x150 RM/25 12/20 kV". It fills in the values below. */
+  stdType?: LineTypeName | undefined;
+  /** Resistance per km, not of the whole line. */
+  rOhmPerKm?: number | undefined;
+  /** Reactance per km. */
+  xOhmPerKm?: number | undefined;
+  /** Capacitance per km. 0 leaves it out. */
+  cNfPerKm?: number | undefined;
+  /** Leakage to earth per km. Default 0. */
   gUsPerKm?: number | undefined;
-  /** Thermal limit of one circuit. Without it there is no loading result. */
+  /** Highest current of one circuit in kA, so 0.319 for 319 A. Without it there is no loading result. */
   maxIKa?: number | undefined;
   /** Derating factor applied to maxIKa. Default 1. */
   df?: number | undefined;
@@ -55,21 +63,23 @@ export interface LineInput extends CommonInput {
   parallel?: number | undefined;
 }
 
-/** A transformer with two windings, described by its nameplate. */
+/** A transformer with two windings. Needs a stdType, or snMva, vnHvKv, vnLvKv, vkPercent and vkrPercent. */
 export interface TransformerInput extends CommonInput {
   hvBus: BusRef;
   lvBus: BusRef;
-  /** Rated power of one unit. */
-  snMva: number;
-  /** Rated voltage on the high-voltage side. It can differ from the nominal voltage of the bus. */
-  vnHvKv: number;
+  /** Name of a standard type, such as "0.4 MVA 20/0.4 kV". It fills in the nameplate values below. */
+  stdType?: TransformerTypeName | undefined;
+  /** Rated power of one unit in MVA, so 0.4 for 400 kVA. */
+  snMva?: number | undefined;
+  /** Rated voltage on the high-voltage side. It can differ a little from the nominal voltage of the bus. */
+  vnHvKv?: number | undefined;
   /** Rated voltage on the low-voltage side. */
-  vnLvKv: number;
-  /** Short-circuit voltage in percent. */
-  vkPercent: number;
+  vnLvKv?: number | undefined;
+  /** Short-circuit voltage in percent, usually 4 to 20. */
+  vkPercent?: number | undefined;
   /** Resistive part of the short-circuit voltage in percent. */
-  vkrPercent: number;
-  /** Iron losses of one unit. Default 0. */
+  vkrPercent?: number | undefined;
+  /** Iron losses of one unit in kW. Default 0. */
   pfeKw?: number | undefined;
   /** No-load current in percent of the rated current. Default 0. */
   i0Percent?: number | undefined;
@@ -98,7 +108,7 @@ export interface TransformerInput extends CommonInput {
 /** Constant power drawn from the grid. */
 export interface LoadInput extends CommonInput {
   bus: BusRef;
-  /** Active power drawn. */
+  /** Active power drawn in MW, so 0.05 for 50 kW. */
   pMw: number;
   /** Reactive power drawn. Default 0. */
   qMvar?: number | undefined;
@@ -109,7 +119,7 @@ export interface LoadInput extends CommonInput {
 /** Constant power fed into the grid, without voltage control. Suits solar and wind. */
 export interface StaticGeneratorInput extends CommonInput {
   bus: BusRef;
-  /** Active power fed in. */
+  /** Active power fed in, as a positive number in MW. */
   pMw: number;
   /** Reactive power fed in. Default 0. */
   qMvar?: number | undefined;
@@ -120,7 +130,7 @@ export interface StaticGeneratorInput extends CommonInput {
 /** A generator that holds the voltage at its bus by adjusting its reactive power. */
 export interface GeneratorInput extends CommonInput {
   bus: BusRef;
-  /** Active power fed in. */
+  /** Active power fed in, as a positive number in MW. */
   pMw: number;
   /** Voltage to hold, in per unit. Default 1. */
   vmPu?: number | undefined;
@@ -143,6 +153,21 @@ export interface ShuntInput extends CommonInput {
   step?: number | undefined;
 }
 
+/** A whole grid as plain data that can be stored as JSON. Equipment refers to buses by name. */
+export interface GridInput {
+  name?: string | undefined;
+  /** Default 50. North America uses 60. */
+  frequencyHz?: number | undefined;
+  buses: BusInput[];
+  externalGrids: ExternalGridInput[];
+  lines?: LineInput[] | undefined;
+  transformers?: TransformerInput[] | undefined;
+  loads?: LoadInput[] | undefined;
+  staticGenerators?: StaticGeneratorInput[] | undefined;
+  generators?: GeneratorInput[] | undefined;
+  shunts?: ShuntInput[] | undefined;
+}
+
 export type Common = { readonly name: string | undefined; readonly inService: boolean };
 export type Bus = Common & { readonly id: BusId; readonly vnKv: number };
 export type ExternalGrid = Common & {
@@ -156,6 +181,7 @@ export type Line = Common & {
   readonly fromBus: BusId;
   readonly toBus: BusId;
   readonly lengthKm: number;
+  readonly stdType: LineTypeName | undefined;
   readonly rOhmPerKm: number;
   readonly xOhmPerKm: number;
   readonly cNfPerKm: number;
@@ -168,6 +194,7 @@ export type Transformer = Common & {
   readonly id: TransformerId;
   readonly hvBus: BusId;
   readonly lvBus: BusId;
+  readonly stdType: TransformerTypeName | undefined;
   readonly snMva: number;
   readonly vnHvKv: number;
   readonly vnLvKv: number;

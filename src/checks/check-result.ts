@@ -1,0 +1,42 @@
+import { describe } from "../network/describe.ts";
+import type { BusId } from "../network/equipment.ts";
+import type { Network } from "../network/network.ts";
+import type { BusResult, EngineResult } from "../results/result-types.ts";
+import { biggestStep } from "./biggest-step.ts";
+import { andOthers, short } from "./findings.ts";
+
+type Solved = Extract<EngineResult, { converged: true }>;
+
+/** Warns about results that no real grid would show. They nearly always come from a mistake in the input. */
+export function checkResult(network: Network, result: Solved): string[] {
+  const warnings: string[] = [];
+  const voltageOf = (bus: BusId): number | undefined => {
+    const { energised, vmPu } = result.buses[bus];
+    return energised ? vmPu : undefined;
+  };
+  const checkVoltage = (buses: BusResult[], problem: string): void => {
+    if (buses.length === 0) return;
+    const [first, ...others] = buses.map((bus) => describe(network, "Bus", bus));
+    const step = biggestStep(network, voltageOf);
+    const where = step ? ` The largest voltage difference is ${short(step.pu)} pu, across ${step.label}.` : "";
+    const voltage = `${short(buses[0].vmPu)} pu is far ${problem} what a real grid runs at.`;
+    warnings.push(`${first}: ${voltage}${andOthers(others)}${where}`);
+  };
+  const buses = result.buses.filter((bus) => bus.energised).sort((a, b) => a.vmPu - b.vmPu);
+  checkVoltage(buses.filter((bus) => bus.vmPu < 0.8), "below");
+  checkVoltage(buses.filter((bus) => bus.vmPu > 1.2).reverse(), "above");
+
+  const loadings = [
+    ...result.lines.map(({ id, loadingPercent = 0 }) => ({ kind: "Line", item: network.lines.get(id), loadingPercent })),
+    ...result.transformers.map(({ id, loadingPercent }) => {
+      return { kind: "Transformer", item: network.transformers.get(id), loadingPercent };
+    }),
+  ];
+  const overloaded = loadings.filter((a) => a.loadingPercent > 500).sort((a, b) => b.loadingPercent - a.loadingPercent);
+  if (overloaded.length > 0) {
+    const [first, ...others] = overloaded.map(({ kind, item }) => describe(network, kind, item));
+    const hint = "Check its rating and the power that flows through it.";
+    warnings.push(`${first}: ${short(overloaded[0].loadingPercent)}% loaded. ${hint}${andOthers(others)}`);
+  }
+  return warnings;
+}

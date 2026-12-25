@@ -117,7 +117,11 @@ test("an impossible load is reported, not thrown", () => {
   network.loads.update(load, { pMw: 5000 });
   const result = runPowerFlow(network);
   expect(result.converged).toBe(false);
-  if (!result.converged) expect(result.reason).toMatch(/bus "Main street" is still off by \d+ MVA\. The grid may not be able to carry this load/);
+  if (result.converged) return;
+  expect(result.reason).toBe(
+    'The grid can carry only about 3.1% of this load (5,000 MW). Above that the voltage collapses, first at bus "Main street", where it is 0.547 pu by then. The largest voltage difference is across Line 0 (Bus 0 to Main street). Probable cause: Load 0 (at Main street): pMw is 5000, a current of 144 kA at 20 kV. pMw is in MW, so 5000 kW is 5.',
+  );
+  expect(result.warnings).toHaveLength(1);
 });
 
 test("a network without an external grid is refused", () => {
@@ -138,6 +142,6 @@ test("a bus without supply is marked instead of breaking the calculation", () =>
 
 test("another engine can be plugged in", () => {
   const { network } = twoBuses();
-  const answer = { converged: false, code: "singular", reason: "stub", iterations: 0, maxMismatchMva: 0 } as const;
-  expect(runPowerFlow(network, { engine: { solve: () => answer } })).toBe(answer);
+  const answer = { converged: false, reason: "stub", carriesPercent: 0, iterations: 0, maxMismatchMva: 0 } as const;
+  expect(runPowerFlow(network, { engine: { solve: () => answer } })).toEqual({ ...answer, warnings: [] });
 });

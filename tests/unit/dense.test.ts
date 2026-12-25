@@ -10,8 +10,17 @@ const matrix = (...columns: number[][]) => ({
 });
 
 test("solves a system that needs row swaps", () => {
-  const x = solveDense(matrix([0, 2, 1], [1, 0, 3], [2, 1, 0]), Float64Array.of(8, 5, 7))!;
+  const { x } = solveDense(matrix([0, 2, 1], [1, 0, 3], [2, 1, 0]), Float64Array.of(8, 5, 7))!;
   [1, 2, 3].forEach((expected, i) => expect(x[i]).toBeCloseTo(expected, 12));
+});
+
+test.each([
+  ["above zero, two swaps", matrix([0, 2, 1], [1, 0, 3], [2, 1, 0]), true],
+  ["below zero, one swap", matrix([0, 1], [1, 0]), false],
+  ["below zero, no swap", matrix([2, 0], [0, -1]), false],
+  ["above zero, one swap", matrix([1, 2], [-2, 1]), true],
+])("knows the sign of the determinant: %s", (_case, a, positive) => {
+  expect(solveDense(a, new Float64Array(a.size))!.positive).toBe(positive);
 });
 
 test("reports a matrix without a unique solution", () => {

@@ -1,11 +1,14 @@
 import { NetworkError } from "./errors.ts";
 import { doesNotExist, labelOf, type Named } from "./names.ts";
+import { lineTypes, transformerTypes } from "./standard-types.ts";
 
 /** All equipment of one kind. Loop over it, look one up by id or name, or change one. */
 export class EquipmentTable<T extends Named, Input extends { name?: string | undefined }> implements Iterable<T> {
   readonly #kind: string;
   readonly #build: (id: number, input: Input, label: string) => T;
   readonly #items: T[] = [];
+  /** What was given for each item, with bus ids in place of names. */
+  readonly #inputs: Input[] = [];
   readonly #idOfName = new Map<string, number>();
 
   /** @internal */
@@ -28,21 +31,26 @@ export class EquipmentTable<T extends Named, Input extends { name?: string | und
     return item;
   }
 
-  /** Changes some fields and keeps the rest. */
+  /** Changes some fields and keeps the rest. A new stdType replaces all values that a standard type sets. */
   update(ref: T["id"] | string, changes: Partial<Input>): void {
-    const item = this.get(ref);
-    this.#store(item.id, { ...item, ...changes } as unknown as Input);
+    const { id } = this.get(ref);
+    this.#store(id, withChanges(this.#inputs[id], changes));
   }
 
   [Symbol.iterator](): IterableIterator<T> {
     return this.#items.values();
   }
 
-  /** @internal */
-  add(input: Input): T["id"] {
-    const id = this.#items.length;
-    this.#store(id, input);
+  /** The place names an item that has no name, in case something is wrong with it. @internal */
+  add(input: Input, place?: string): T["id"] {
+    const id = this.size;
+    this.#store(id, input, place);
     return id;
+  }
+
+  /** @internal */
+  get inputs(): readonly Input[] {
+    return this.#inputs;
   }
 
   #find(ref: T["id"] | string): T | undefined {
@@ -50,8 +58,8 @@ export class EquipmentTable<T extends Named, Input extends { name?: string | und
     return id === undefined ? undefined : this.#items[id];
   }
 
-  #store(id: number, input: Input): void {
-    const label = labelOf(this.#kind, id, input.name);
+  #store(id: number, input: Input, place = labelOf(this.#kind, id, undefined)): void {
+    const label = input.name === undefined ? place : labelOf(this.#kind, id, input.name);
     const item = this.#build(id, input, label);
     if (item.name !== undefined && (this.#idOfName.get(item.name) ?? id) !== id) {
       throw new NetworkError(`${label}: another ${this.#kind.toLowerCase()} already has this name.`);
@@ -60,5 +68,25 @@ export class EquipmentTable<T extends Named, Input extends { name?: string | und
     if (oldName !== undefined) this.#idOfName.delete(oldName);
     if (item.name !== undefined) this.#idOfName.set(item.name, id);
     this.#items[id] = item;
+    this.#inputs[id] = withBusIds(input, item);
   }
+}
+
+const SET_BY_TYPE = [lineTypes, transformerTypes].flatMap((types) => Object.keys(Object.values(types)[0]));
+
+/** Values that are given come before those of the type, so the old ones have to go, or a new type would change nothing. */
+export function withChanges<Input extends object>(input: Input, changes: Partial<Input>): Input {
+  const [before, after] = [input, changes].map((item) => (item as { stdType?: unknown }).stdType);
+  const isNewType = after !== undefined && after !== before;
+  const kept = Object.entries(input).filter(([field]) => !isNewType || !SET_BY_TYPE.includes(field));
+  return { ...Object.fromEntries(kept), ...changes } as Input;
+}
+
+/** Keeps the ids of buses instead of their names, because a bus can be renamed later. */
+function withBusIds<Input extends object>(input: Input, item: object): Input {
+  const built = item as Record<string, unknown>;
+  const entries = Object.entries(input)
+    .filter(([, value]) => value !== undefined)
+    .map(([field, value]) => [field, typeof built[field] === "number" ? built[field] : value]);
+  return Object.fromEntries(entries) as Input;
 }

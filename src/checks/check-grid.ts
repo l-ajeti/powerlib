@@ -1,0 +1,86 @@
+import { findSuppliedNodes } from "../model/grid-model.ts";
+import { busName, describe } from "../network/describe.ts";
+import { NetworkError } from "../network/errors.ts";
+import type { Network } from "../network/network.ts";
+import { checkLine, linesWithTotalOhms } from "./check-line.ts";
+import { checkPower } from "./check-power.ts";
+import { checkLoops, checkSupply } from "./check-supply.ts";
+import { checkTransformer, voltageMismatch } from "./check-transformer.ts";
+import { converted, Findings, short, shortList } from "./findings.ts";
+
+export interface GridWarnings {
+  /** Unlikely values that change the voltages, the ones with the largest effect first. They can explain a failure. */
+  readonly causes: readonly string[];
+  /** Everything else, such as unlikely limits. It cannot keep a grid from being solved. */
+  readonly others: readonly string[];
+}
+
+/** Refuses a grid that cannot be right, and returns warnings about unlikely values, with the probable mistake. */
+export function checkGrid(network: Network): GridWarnings {
+  const [wrong, power, values, harmless] = [new Findings(), new Findings(), new Findings(), new Findings()];
+  /** Collects warnings about one piece of equipment. Limits only matter for the loading. */
+  const warnAbout = (kind: string, label: string) => (rule: string, text: string): void =>
+    (["maxIKa", "heat", "df"].includes(rule) ? harmless : values).add(`${kind} ${rule}`, label, text);
+
+  const { frequencyHz } = network;
+  if (![16.7, 25, 50, 60, 400].some((usual) => Math.abs(frequencyHz / usual - 1) < 0.01)) {
+    values.add("frequencyHz", "The network", `frequencyHz is ${frequencyHz}, where 50 or 60 is normal.`);
+  }
+  for (const bus of network.buses) {
+    const hint = `It is in kV, so ${bus.vnKv} V is ${converted(bus.vnKv, 0.001)}.`;
+    if (bus.vnKv > 1500) wrong.add("vnKv", describe(network, "Bus", bus), `vnKv is ${bus.vnKv}. ${hint}`);
+  }
+  checkHeldVoltages(network, wrong);
+
+  const lines = [...network.lines].filter((line) => line.inService);
+  // Grids converted from MATPOWER have lines of 1 km that carry the values of the whole line.
+  const perKm = lines.length < 3 || lines.some((line) => line.lengthKm !== 1);
+  for (const line of lines) {
+    const label = describe(network, "Line", line);
+    const [from, to] = [network.buses.get(line.fromBus).vnKv, network.buses.get(line.toBus).vnKv];
+    if (Math.max(from, to) > 1.1 * Math.min(from, to)) {
+      const ends = `${busName(network, line.fromBus)} (${from} kV) and ${busName(network, line.toBus)} (${to} kV)`;
+      wrong.add("ends", label, `it joins ${ends}. That takes a transformer, or one of them has the wrong vnKv.`);
+    } else {
+      checkLine(line, from, frequencyHz, perKm, warnAbout("Line", label));
+    }
+  }
+
+  const [first, ...others] = linesWithTotalOhms(lines);
+  if (first !== undefined) {
+    const names = shortList([first, ...others].map((line) => describe(network, "Line", line)));
+    const perKmValue = converted(first.rOhmPerKm, 1 / first.lengthKm);
+    const hint = `They belong to one km, so ${first.rOhmPerKm} ohm over ${first.lengthKm} km is ${perKmValue}.`;
+    values.add("total ohms", names, `rOhmPerKm and xOhmPerKm grow with the length, like values of the whole line. ${hint}`);
+  }
+
+  const transformers = [...network.transformers].filter((transformer) => transformer.inService);
+  for (const transformer of transformers) {
+    const label = describe(network, "Transformer", transformer);
+    const mismatch = voltageMismatch(network, transformer);
+    if (mismatch !== undefined) wrong.add("rated voltage", label, mismatch);
+    else checkTransformer(network, transformer, warnAbout("Transformer", label));
+  }
+
+  const problems = wrong.messages;
+  if (problems.length > 0) throw new NetworkError(problems);
+  const supply = findSuppliedNodes(network);
+  checkLoops(network, supply, lines, transformers, power);
+  checkPower(network, lines, transformers, power);
+  checkSupply(network, supply, harmless);
+  return { causes: [...power.messages, ...values.messages], others: harmless.messages };
+}
+
+function checkHeldVoltages(network: Network, wrong: Findings): void {
+  for (const [kind, items] of [["External grid", network.externalGrids], ["Generator", network.generators]] as const) {
+    for (const item of items) {
+      const { vmPu } = item;
+      if (!item.inService || (vmPu >= 0.5 && vmPu <= 1.5)) continue;
+      const inKv = vmPu / network.buses.get(item.bus).vnKv;
+      let hint = "";
+      if (inKv > 0.5 && inKv < 1.5) hint = `, so ${vmPu} kV is ${short(inKv)}`;
+      else if (vmPu > 50 && vmPu < 150) hint = `, so ${vmPu}% is ${converted(vmPu, 0.01)}`;
+      wrong.add("vmPu", describe(network, kind, item), `vmPu is ${vmPu}. It is a share of the bus voltage${hint}.`);
+    }
+  }
+}

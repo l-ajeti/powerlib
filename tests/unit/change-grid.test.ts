@@ -1,0 +1,107 @@
+import { describe, expect, test } from "vitest";
+import { changeGrid, type GridChanges, type GridInput, Network, NetworkError } from "../../src/index.ts";
+import { TOWN } from "../checks/town.ts";
+
+const GRID: GridInput = TOWN;
+const item = (grid: GridInput, list: keyof typeof TOWN, name: string) =>
+  (grid[list] as unknown as Array<Record<string, unknown>>).find((candidate) => candidate.name === name);
+
+function problemsWith(changes: unknown): readonly string[] {
+  try {
+    changeGrid(GRID, changes as GridChanges);
+  } catch (error) {
+    if (error instanceof NetworkError) return error.problems;
+    throw error;
+  }
+  return [];
+}
+
+describe("changes to a grid", () => {
+  test("keep what is not mentioned, and leave the original alone", () => {
+    const before = structuredClone(GRID);
+    const { grid, notes } = changeGrid(GRID, { loads: [{ name: "Mill load", pMw: 0.2 }], frequencyHz: 60 });
+    expect(item(grid, "loads", "Mill load")).toEqual({ name: "Mill load", bus: "Mill", pMw: 0.2, qMvar: 0.01 });
+    expect(notes).toEqual(['Load "Mill load": pMw 0.05 -> 0.2.', "frequencyHz is now 60."]);
+    expect(GRID).toEqual(before);
+    expect({ ...grid, loads: GRID.loads, frequencyHz: 50 }).toEqual(before);
+  });
+
+  test("add equipment with a new name, also to a list that was empty", () => {
+    const { shunts: _shunts, ...withoutShunts } = GRID;
+    const { grid, notes } = changeGrid(withoutShunts, {
+      buses: [{ name: "Farm", vnKv: 0.4 }],
+      lines: [{ name: "Farm cable", fromBus: "Station", toBus: "Farm", lengthKm: 0.3, stdType: "NAYY 4x150 SE" }],
+      shunts: [{ name: "Reactor", bus: "Farm", qMvar: 0.01 }],
+    });
+    expect(notes).toEqual(['Bus "Farm" added.', 'Line "Farm cable" added.', 'Shunt "Reactor" added.']);
+    expect(Network.fromJSON(grid).lines.size).toBe(4);
+  });
+
+  test("mention a similar name, because the new item may have been meant to change the old one", () => {
+    const { notes } = changeGrid(GRID, { loads: [{ name: "Mill Load 1", bus: "Mill", pMw: 0.2 }] });
+    expect(notes).toEqual(['Load "Mill Load 1" added, although there is a "Mill load" already.']);
+  });
+
+  test("replace all values that a standard type sets when the type changes", () => {
+    const { grid, notes } = changeGrid(GRID, { lines: [{ name: "Street cable", stdType: "NAYY 4x50 SE" }] });
+    expect(item(grid, "lines", "Street cable")).toEqual({
+      name: "Street cable", fromBus: "Station", toBus: "Mill", lengthKm: 0.2, stdType: "NAYY 4x50 SE",
+    });
+    expect(notes).toEqual([
+      'Line "Street cable": stdType unset -> "NAYY 4x50 SE", which also sets rOhmPerKm, xOhmPerKm, cNfPerKm and maxIKa.',
+    ]);
+    // Values that come with the new type stay.
+    const again = changeGrid(grid, { lines: [{ name: "Street cable", stdType: "NAYY 4x150 SE", maxIKa: 0.2 }] });
+    expect(item(again.grid, "lines", "Street cable")).toMatchObject({ stdType: "NAYY 4x150 SE", maxIKa: 0.2 });
+    expect(again.notes).toEqual(['Line "Street cable": stdType "NAYY 4x50 SE" -> "NAYY 4x150 SE", maxIKa unset -> 0.2.']);
+  });
+
+  test("take a value away with null, and say when nothing changes", () => {
+    const { grid, notes } = changeGrid(GRID, { lines: [{ name: "Solar cable", maxIKa: null }], buses: [{ name: "Mill", vnKv: 0.4 }] });
+    expect(item(grid, "lines", "Solar cable")).not.toHaveProperty("maxIKa");
+    expect(notes).toEqual(['Line "Solar cable": maxIKa 0.319 -> unset.', 'Bus "Mill": already like that.']);
+  });
+
+  test("read numbers as names", () => {
+    const grid = { buses: [{ name: 1, vnKv: 20 }], externalGrids: [{ name: "Grid", bus: 1 }] } as unknown as GridInput;
+    expect(Network.fromJSON(grid).buses.get("1").vnKv).toBe(20);
+    expect(changeGrid(grid, { buses: [{ name: 1, vnKv: 10 }] } as unknown as GridChanges).notes).toEqual(['Bus "1": vnKv 20 -> 10.']);
+  });
+
+  test("can correct a grid that has mistakes, also in the names of fields", () => {
+    const load = { name: "Mill load", bus: "Mil", pMW: 0.05, colour: "red" };
+    const broken = { ...TOWN, loads: [load] } as unknown as GridInput;
+    expect(() => Network.fromJSON(broken)).toThrow(NetworkError);
+    const { grid, notes } = changeGrid(broken, { loads: [{ name: "Mill load", bus: "Mill", pMw: 0.05 }] });
+    expect(item(grid, "loads", "Mill load")).toEqual({ name: "Mill load", bus: "Mill", pMw: 0.05, colour: "red" });
+    expect(notes).toEqual(['Load "Mill load": bus "Mil" -> "Mill", pMW 0.05 -> unset, pMw unset -> 0.05.']);
+    // Nothing was meant by this one, so it has to be taken away.
+    const again = changeGrid(grid, { loads: [{ name: "Mill load", colour: null }] } as unknown as GridChanges);
+    expect(Network.fromJSON(again.grid).loads.get("Mill load").pMw).toBe(0.05);
+  });
+});
+
+describe("mistakes in the changes", () => {
+  test("are all reported", () => {
+    expect(
+      problemsWith({
+        load: [], lines: { name: "Solar cable" }, buses: ["Mill"], transformers: [{ tapPos: 1 }],
+        loads: [{ name: "Mil load", pMw: 1 }], staticGenerators: [{ name: "Roof", pMw: 0.01 }],
+        generators: [{ name: "Power plant", p_mw: 5, vm: 1 }],
+      }),
+    ).toEqual([
+      '"load" is not a field of the grid. Did you mean "loads"?',
+      "lines must be a list.",
+      "buses[0] needs a name. An existing one changes that bus, a new one adds it.",
+      "transformers[0] needs a name. An existing one changes that transformer, a new one adds it.",
+      'There is no load named "Mil load". Closest names: "Mill load", "Town load". To add a new one, give bus as well.',
+      'There is no static generator named "Roof". Closest names: "Solar". To add a new one, give bus as well.',
+      'Generator "Power plant": "p_mw" is not a field here. Did you mean "pMw"? "vm" is not a field here. Did you mean "vmPu"?',
+    ]);
+  });
+
+  test("in values are left to Network.fromJSON", () => {
+    const { grid } = changeGrid(GRID, { loads: [{ name: "Mill load", bus: "Mil" }] });
+    expect(() => Network.fromJSON(grid)).toThrow('Load "Mill load": bus must be an existing bus, got "Mil". Closest names: "Mill"');
+  });
+});

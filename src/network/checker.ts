@@ -1,0 +1,90 @@
+import type { Bus, BusId, BusInput, BusRef } from "./equipment.ts";
+import { NetworkError } from "./errors.ts";
+import { closestNames, listed, namesOf, unknownFields } from "./names.ts";
+import type { EquipmentTable } from "./table.ts";
+
+/** Checks the fields of one piece of equipment, and in the end names everything that is wrong with it. */
+export interface Checker {
+  bus(field: string, ref: BusRef | undefined): BusId;
+  text(field: string, value: string | undefined): string;
+  flag(field: string, value: boolean | undefined): boolean;
+  oneOf<T extends string>(field: string, value: T, options: readonly T[]): T;
+  number(field: string, value: number | undefined): number;
+  positive(field: string, value: number | undefined): number;
+  notNegative(field: string, value: number | undefined): number;
+  /** Refuses fields that do not exist, because a mistyped one would be ignored. */
+  onlyKnown(input: object, fields: readonly string[]): void;
+  /** Fills in the values of the standard type, if one is given. Values in the input come first. */
+  withStandardType<Input extends { stdType?: string | undefined }>(input: Input, types: Record<string, object>): Input;
+  fail(message: string): void;
+  /** Throws if anything was wrong. */
+  finish(): void;
+}
+
+export function checker(label: string, buses: EquipmentTable<Bus, BusInput> | undefined): Checker {
+  const missing: string[] = [];
+  const problems: string[] = [];
+  /** What a standard type would have filled in, and whether a wrong one was given. */
+  let fromType: readonly string[] = [];
+  let wrongType = false;
+
+  const fail = (message: string): void => {
+    problems.push(message);
+  };
+  const rule =
+    <T>(wording: string, passes: (value: T) => boolean) =>
+    (field: string, value: T | undefined): T => {
+      if (value === undefined) missing.push(field);
+      else if (!passes(value)) fail(`${field} must be ${wording}, got ${show(value)}.`);
+      return value as T;
+    };
+  const number = (wording: string, passes: (value: number) => boolean) =>
+    rule<number>(wording, (value) => Number.isFinite(value) && passes(value));
+
+  return {
+    fail,
+    bus: (field, ref) => {
+      if (ref !== undefined && buses?.has(ref)) return buses.get(ref).id;
+      if (ref === undefined) missing.push(field);
+      else {
+        const hint = typeof ref === "string" ? closestNames(ref, namesOf(buses ?? [])) : "";
+        fail(`${field} must be an existing bus, got ${show(ref)}.${hint}`);
+      }
+      return NaN as BusId;
+    },
+    text: rule("some text", (value) => typeof value === "string" && value !== ""),
+    flag: rule("true or false", (value) => typeof value === "boolean"),
+    oneOf: <T extends string>(field: string, value: T, options: readonly T[]) =>
+      rule<T>(options.map(show).join(" or "), (choice) => options.includes(choice))(field, value),
+    number: number("a number", () => true),
+    positive: number("greater than 0", (value) => value > 0),
+    notNegative: number("0 or more", (value) => value >= 0),
+    onlyKnown: (input, fields) => problems.push(...unknownFields(input, fields)),
+    withStandardType: (input, types) => {
+      const { stdType } = input;
+      fromType = Object.keys(Object.values(types)[0]);
+      if (stdType === undefined) return input;
+      if (!Object.hasOwn(types, stdType)) {
+        wrongType = true;
+        fail(`stdType ${show(stdType)} does not exist.${closestNames(String(stdType), Object.keys(types))}`);
+        return input;
+      }
+      const given = Object.entries(input).filter(([, value]) => value !== undefined);
+      return { ...types[stdType], ...Object.fromEntries(given) } as typeof input;
+    },
+    finish: () => {
+      const report = (fields: readonly string[], ending: string): void => {
+        if (fields.length === 0) return;
+        const [verb, them] = fields.length === 1 ? ["is", "it"] : ["are", "them"];
+        problems.unshift(`${listed(fields)} ${verb} missing${ending.replace("them", them)}.`);
+      };
+      if (!wrongType) {
+        report(missing.filter((field) => fromType.includes(field)), ", and there is no stdType to fill them in");
+      }
+      report(missing.filter((field) => !fromType.includes(field)), "");
+      if (problems.length > 0) throw new NetworkError(`${label}: ${problems.join(" ")}`);
+    },
+  };
+}
+
+const show = (value: unknown): string => (typeof value === "number" ? String(value) : JSON.stringify(value));

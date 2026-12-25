@@ -74,7 +74,12 @@ export interface Totals {
   readonly lossesMw: number;
 }
 
-export interface ConvergedPowerFlow {
+interface Checked {
+  /** Values and results that are unlikely in a real grid, each with the equipment and the probable cause. */
+  readonly warnings: readonly string[];
+}
+
+export interface ConvergedPowerFlow extends Checked {
   readonly converged: true;
   readonly iterations: number;
   /** Largest power error left at any bus. */
@@ -95,13 +100,17 @@ export interface ConvergedPowerFlow {
   shunt(ref: ShuntId | string): ShuntResult;
 }
 
-export interface FailedPowerFlow {
+export interface FailedPowerFlow extends Checked {
   readonly converged: false;
-  readonly code: "max-iterations" | "diverged" | "singular";
-  /** What went wrong, in a sentence. */
+  /** What went wrong, and the probable cause. */
   readonly reason: string;
+  /** How much of all loads and generation the grid can carry. 0 if there is no solution even without load. */
+  readonly carriesPercent: number;
   readonly iterations: number;
   readonly maxMismatchMva: number;
 }
 
 export type PowerFlowResult = ConvergedPowerFlow | FailedPowerFlow;
+
+/** What an engine returns. The warnings are added afterwards. */
+export type EngineResult = Omit<ConvergedPowerFlow, "warnings"> | Omit<FailedPowerFlow, "warnings">;

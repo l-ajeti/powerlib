@@ -16,13 +16,15 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "THIRD-PARTY-NOTICES"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run",
-    "reference": "tools/reference/.venv/bin/python tools/reference/generate.py",
+    "test": "vitest run --dir tests",
+    "reference": "tools/reference/.venv/bin/python tools/reference/generate.py && tools/reference/.venv/bin/python tools/reference/standard_types.py",
+    "schema": "node tools/grid-schema.ts",
     "accuracy": "node tools/accuracy.ts"
   },
   "devDependencies": {

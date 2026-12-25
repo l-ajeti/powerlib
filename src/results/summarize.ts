@@ -1,0 +1,165 @@
+import { hasLimit } from "../checks/check-line.ts";
+import { short, shortList } from "../checks/findings.ts";
+import { busName, describe } from "../network/describe.ts";
+import type { BusId, Line, Transformer } from "../network/equipment.ts";
+import { closestNames, listed } from "../network/names.ts";
+import type { Network } from "../network/network.ts";
+import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
+
+export interface SummaryOptions {
+  /** Tables to add ("buses", "lines" or "transformers"), or names of single buses, lines and transformers. */
+  show?: readonly string[] | undefined;
+}
+
+/** Tables up to this length are always shown. */
+const SHORT_TABLE = 12;
+/** Longer tables stop here, after the rows that matter most. */
+const LONGEST_TABLE = 100;
+const MOST_SOURCES = 5;
+
+/** The answer in a few lines of text, for an AI model or a log: what stands out, and the tables of a small grid. */
+export function summarize(network: Network, result: PowerFlowResult, options: SummaryOptions = {}): string {
+  const { warnings } = result;
+  if (!result.converged) {
+    const others = warnings.filter((warning) => !result.reason.includes(warning)).map((warning) => `- ${warning}`);
+    return [`No solution. ${result.reason}`, ...(others.length > 0 ? ["Also check:", ...others] : [])].join("\n");
+  }
+  const tables = tablesOf(network, result);
+  const wanted = options.show ?? [];
+  const shown = Object.entries(tables).filter(
+    ([name, { rows }]) => wanted.includes(name) || (rows.length > 0 && rows.length <= SHORT_TABLE),
+  );
+  const inFull = shown.flatMap(([, { rows }]) => (rows.length <= LONGEST_TABLE ? rows.map(({ cells }) => cells[0]) : []));
+  const names = wanted.filter((name) => !Object.hasOwn(tables, name) && !inFull.includes(name));
+  return [
+    ...(warnings.length === 0
+      ? ["Solved, no warnings."]
+      : ["Solved, but check this before you trust the numbers:", ...warnings.map((warning) => `- ${warning}`)]),
+    "",
+    voltageLine(network, result),
+    loadingLine(network, result),
+    lossLine(result),
+    ...sourceLines(network, result),
+    ...shown.flatMap(([, table]) => ["", ...write(table)]),
+    ...names.flatMap((name) => ["", ...lookUp(Object.values(tables), name)]),
+  ].join("\n");
+}
+
+function voltageLine(network: Network, result: ConvergedPowerFlow): string {
+  const buses = result.buses.filter((bus) => bus.energised).sort((a, b) => a.vmPu - b.vmPu);
+  const at = (bus: (typeof buses)[number]): string => `${bus.vmPu.toFixed(3)} pu at ${busName(network, bus.id)}`;
+  const outside = buses.filter(({ vmPu }) => vmPu < 0.9 || vmPu > 1.1).map(({ id }) => busName(network, id));
+  const verdict = outside.length === 0 ? "All are within 0.9 to 1.1 pu." : `Outside 0.9 to 1.1 pu: ${shortList(outside)}.`;
+  return `Voltage: from ${at(buses[0])} to ${at(buses[buses.length - 1])}. ${verdict}`;
+}
+
+function loadingLine(network: Network, result: ConvergedPowerFlow): string {
+  const lines = [...network.lines].filter((line) => line.inService);
+  const withLimit = lines.filter((line) => hasLimit(line, network.buses.get(line.fromBus).vnKv));
+  const items = [
+    ...withLimit.map((line) => ({ label: describe(network, "Line", line), loading: result.line(line.id).loadingPercent! })),
+    ...[...network.transformers]
+      .filter((transformer) => transformer.inService && hasLimit(transformer))
+      .map((item) => {
+        return { label: describe(network, "Transformer", item), loading: result.transformer(item.id).loadingPercent };
+      }),
+  ].sort((a, b) => b.loading - a.loading);
+  if (items.length === 0) return "Loading: unknown, because nothing has a limit (maxIKa of lines, snMva of transformers).";
+
+  const inWords = items.map(({ label, loading }) => `${label} ${loading.toFixed(1)}%`);
+  const over = items.filter(({ loading }) => loading > 100).length;
+  const left = lines.length - withLimit.length;
+  const gap = left > 0 ? ` Unknown for ${left} ${left === 1 ? "line" : "lines"} without maxIKa.` : "";
+  return over > 0
+    ? `Loading: ${over} above 100%, ${shortList(inWords.slice(0, over))}.${gap}`
+    : `Loading: all below 100%, highest ${listed(inWords.slice(0, 3))}.${gap}`;
+}
+
+function lossLine({ buses, totals }: ConvergedPowerFlow): string {
+  const fedIn = buses.reduce((sum, { pMw }) => sum + Math.max(0, -pMw), 0);
+  const share = fedIn > 0 ? `, ${short((totals.lossesMw / fedIn) * 100)}% of the power fed in` : "";
+  return `Losses: ${short(totals.lossesMw)} MW${share}. Loads draw ${short(totals.loadMw)} MW.`;
+}
+
+function sourceLines(network: Network, result: ConvergedPowerFlow): string[] {
+  const inWords = (pMw: number, qMvar: number): string => {
+    const verb = (value: number): string => (value < 0 ? "receives" : "supplies");
+    const second = verb(pMw) === verb(qMvar) ? "" : `${verb(qMvar)} `;
+    return `${verb(pMw)} ${short(Math.abs(pMw))} MW and ${second}${short(Math.abs(qMvar))} Mvar`;
+  };
+  const list = (kind: string, sources: ReadonlyArray<{ pMw: number; qMvar: number; label: string }>): string[] => {
+    const inFull = sources.length > MOST_SOURCES ? [] : sources;
+    if (sources.length === inFull.length) return inFull.map(({ label, pMw, qMvar }) => `${label} ${inWords(pMw, qMvar)}.`);
+    const sum = (field: "pMw" | "qMvar"): number => sources.reduce((total, source) => total + source[field], 0);
+    return [`All ${sources.length} ${kind} together: ${inWords(sum("pMw"), sum("qMvar"))}.`];
+  };
+  const grids = result.externalGrids.flatMap(({ id, pMw, qMvar }) => {
+    const item = network.externalGrids.get(id);
+    return item.inService ? [{ pMw, qMvar, label: describe(network, "External grid", item) }] : [];
+  });
+  const generators = result.generators.flatMap(({ id, pMw, qMvar }) => {
+    const item = network.generators.get(id);
+    return item.inService ? [{ pMw, qMvar, label: describe(network, "Generator", item) }] : [];
+  });
+  return [...list("external grids", grids), ...list("generators", generators)];
+}
+
+interface Table {
+  readonly title: string;
+  /** The first cell of each row is a name. Rows with more weight matter more. */
+  readonly rows: ReadonlyArray<{ readonly cells: readonly string[]; readonly weight: number }>;
+}
+
+function tablesOf(network: Network, result: ConvergedPowerFlow): Record<"buses" | "lines" | "transformers", Table> {
+  const number = (value: number): string => String(Number(value.toPrecision(4)));
+  const nameOf = (item: Line | Transformer, from: BusId, to: BusId): string =>
+    item.name ?? `${busName(network, from)} to ${busName(network, to)}`;
+  const branch = (name: string, inService: boolean, loading: number | undefined, values: readonly number[]) => {
+    const cells = inService ? [loading?.toFixed(1) ?? "unknown", ...values.map(number)] : ["out of service"];
+    return { cells: [name, ...cells], weight: loading ?? 0 };
+  };
+  return {
+    buses: {
+      title: "bus, voltage pu, angle degrees, net load MW, net load Mvar",
+      rows: result.buses.map(({ id, energised, vmPu, vaDegree, pMw, qMvar }) => {
+        const values = [vmPu.toFixed(4), vaDegree.toFixed(2), number(pMw), number(qMvar)];
+        return { cells: [busName(network, id), ...(energised ? values : ["no voltage"])], weight: Math.abs(vmPu - 1) };
+      }),
+    },
+    lines: {
+      title: "line, loading %, current kA, MW and Mvar into the from end, losses MW",
+      rows: result.lines.map(({ id, loadingPercent, iFromKa, iToKa, pFromMw, qFromMvar, plMw }) => {
+        const line = network.lines.get(id);
+        const loading = hasLimit(line, network.buses.get(line.fromBus).vnKv) ? loadingPercent : undefined;
+        const values = [Math.max(iFromKa, iToKa), pFromMw, qFromMvar, plMw];
+        return branch(nameOf(line, line.fromBus, line.toBus), line.inService, loading, values);
+      }),
+    },
+    transformers: {
+      title: "transformer, loading %, MW and Mvar into the high-voltage side, losses MW",
+      rows: result.transformers.map(({ id, loadingPercent, pHvMw, qHvMvar, plMw }) => {
+        const item = network.transformers.get(id);
+        const loading = hasLimit(item) ? loadingPercent : undefined;
+        return branch(nameOf(item, item.hvBus, item.lvBus), item.inService, loading, [pHvMw, qHvMvar, plMw]);
+      }),
+    },
+  };
+}
+
+function write({ title, rows }: Table): string[] {
+  if (rows.length <= LONGEST_TABLE) return [title, ...rows.map(({ cells }) => cells.join(", "))];
+  const first = [...rows].sort((a, b) => b.weight - a.weight).slice(0, LONGEST_TABLE);
+  const order = title.startsWith("bus") ? "furthest from 1 pu" : "with the highest loading";
+  const note = `The ${LONGEST_TABLE} of ${rows.length} ${order}. Ask for others by name.`;
+  return [note, title, ...first.map(({ cells }) => cells.join(", "))];
+}
+
+function lookUp(tables: readonly Table[], name: string): string[] {
+  const found = tables.flatMap(({ title, rows }) => {
+    const row = rows.find(({ cells }) => cells[0] === name);
+    return row === undefined ? [] : [title, row.cells.join(", ")];
+  });
+  if (found.length > 0) return found;
+  const names = tables.flatMap(({ rows }) => rows.map(({ cells }) => cells[0]));
+  return [`There is no bus, line or transformer named "${name}".${closestNames(name, names)}`];
+}

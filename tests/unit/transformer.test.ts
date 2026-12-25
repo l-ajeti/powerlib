@@ -95,7 +95,7 @@ describe("input errors", () => {
     [
       "phase shifter with a voltage step",
       { tapSide: "hv", tapChangerType: "Ideal", tapStepPercent: 1.5 },
-      'an "Ideal" tap changer only shifts the phase, so it needs tapStepDegree instead of tapStepPercent.',
+      'tapChangerType "Ideal" only shifts the phase, so it needs tapStepDegree instead of tapStepPercent.',
     ],
     ["tap too high", { ...OLTC, tapPos: 10 }, "tapPos (10) is above tapMax (9)."],
     ["tap too low", { ...OLTC, tapPos: -10 }, "tapPos (-10) is below tapMin (-9)."],

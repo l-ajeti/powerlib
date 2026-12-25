@@ -4,11 +4,11 @@ import { lookupIn } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { Solution } from "../solver/newton-raphson.ts";
 import type {
-  BusResult, ConvergedPowerFlow, ExternalGridResult, GeneratorResult, LineResult, ShuntResult, TransformerResult,
+  BusResult, EngineResult, ExternalGridResult, GeneratorResult, LineResult, ShuntResult, TransformerResult,
 } from "./result-types.ts";
 
 /** Turns the solved node voltages back into results for each piece of equipment. */
-export function buildResult(network: Network, model: GridModel, solution: Solution): ConvergedPowerFlow {
+export function buildResult(network: Network, model: GridModel, solution: Solution): EngineResult {
   const { baseMva, nodeOfBus } = model;
   const { vm, va } = solution;
   const isActive = (item: { inService: boolean; bus: BusId }): boolean => item.inService && nodeOfBus[item.bus] >= 0;

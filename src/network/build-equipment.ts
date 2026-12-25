@@ -1,55 +1,10 @@
+import type { Checker } from "./checker.ts";
 import type {
-  Bus, BusId, BusInput, BusRef, Common, CommonInput, ExternalGrid, ExternalGridId, ExternalGridInput, FixedPower,
-  Generator, GeneratorId, GeneratorInput, Line, LineId, LineInput, Load, LoadId, LoadInput, Shunt, ShuntId, ShuntInput,
+  Bus, BusId, BusInput, Common, CommonInput, ExternalGrid, ExternalGridId, ExternalGridInput, FixedPower, Generator,
+  GeneratorId, GeneratorInput, Line, LineId, LineInput, Load, LoadId, LoadInput, Shunt, ShuntId, ShuntInput,
   StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Transformer, TransformerId, TransformerInput,
 } from "./equipment.ts";
-import { NetworkError } from "./errors.ts";
-import { closestNames } from "./names.ts";
-import type { EquipmentTable } from "./table.ts";
-
-/** Checks one field at a time and names the equipment and field when something is wrong. */
-export interface Checker {
-  bus(field: string, ref: BusRef): BusId;
-  text(field: string, value: string): string;
-  flag(field: string, value: boolean): boolean;
-  oneOf<T extends string>(field: string, value: T, options: readonly T[]): T;
-  number(field: string, value: number): number;
-  positive(field: string, value: number): number;
-  notNegative(field: string, value: number): number;
-  fail(message: string): never;
-}
-
-export function checker(label: string, buses: EquipmentTable<Bus, BusInput>): Checker {
-  const fail = (message: string): never => {
-    throw new NetworkError(`${label}: ${message}`);
-  };
-  const rule =
-    <T>(wording: string, passes: (value: T) => boolean) =>
-    (field: string, value: T): T => {
-      if (value === undefined) fail(`${field} is missing.`);
-      return passes(value) ? value : fail(`${field} must be ${wording}, got ${show(value)}.`);
-    };
-  const number = (wording: string, passes: (value: number) => boolean) =>
-    rule<number>(wording, (value) => Number.isFinite(value) && passes(value));
-  return {
-    fail,
-    bus: (field, ref) => {
-      if (ref === undefined) fail(`${field} is missing.`);
-      if (buses.has(ref)) return buses.get(ref).id;
-      const hint = typeof ref === "string" ? closestNames(ref, buses) : "";
-      return fail(`${field} must be an existing bus, got ${show(ref)}.${hint}`);
-    },
-    text: rule("some text", (value) => typeof value === "string" && value !== ""),
-    flag: rule("true or false", (value) => typeof value === "boolean"),
-    oneOf: (field, value, options) =>
-      rule<typeof value>(options.map(show).join(" or "), (choice) => options.includes(choice))(field, value),
-    number: number("a number", () => true),
-    positive: number("greater than 0", (value) => value > 0),
-    notNegative: number("0 or more", (value) => value >= 0),
-  };
-}
-
-const show = (value: unknown): string => (typeof value === "string" ? `"${value}"` : String(value));
+import { lineTypes, transformerTypes } from "./standard-types.ts";
 
 const common = (input: CommonInput, check: Checker): Common => ({
   name: input.name === undefined ? undefined : check.text("name", input.name),
@@ -70,17 +25,15 @@ export const buildExternalGrid = (id: number, input: ExternalGridInput, check: C
   vaDegree: check.number("vaDegree", input.vaDegree ?? 0),
 });
 
-export function buildLine(id: number, input: LineInput, check: Checker): Line {
-  const fromBus = check.bus("fromBus", input.fromBus);
-  const toBus = check.bus("toBus", input.toBus);
-  if (fromBus === toBus) check.fail("fromBus and toBus are the same bus.");
-  if (input.rOhmPerKm === 0 && input.xOhmPerKm === 0) check.fail("rOhmPerKm and xOhmPerKm cannot both be 0.");
-  return {
+export function buildLine(id: number, given: LineInput, check: Checker): Line {
+  const input = check.withStandardType(given, lineTypes);
+  const line: Line = {
     id: id as LineId,
     ...common(input, check),
-    fromBus,
-    toBus,
+    fromBus: check.bus("fromBus", input.fromBus),
+    toBus: check.bus("toBus", input.toBus),
     lengthKm: check.positive("lengthKm", input.lengthKm),
+    stdType: input.stdType,
     rOhmPerKm: check.number("rOhmPerKm", input.rOhmPerKm),
     xOhmPerKm: check.number("xOhmPerKm", input.xOhmPerKm),
     cNfPerKm: check.number("cNfPerKm", input.cNfPerKm),
@@ -89,29 +42,24 @@ export function buildLine(id: number, input: LineInput, check: Checker): Line {
     df: check.positive("df", input.df ?? 1),
     parallel: check.positive("parallel", input.parallel ?? 1),
   };
+  if (line.fromBus === line.toBus) check.fail("fromBus and toBus are the same bus.");
+  if (line.rOhmPerKm === 0 && line.xOhmPerKm === 0) check.fail("rOhmPerKm and xOhmPerKm cannot both be 0.");
+  return line;
 }
 
-export function buildTransformer(id: number, input: TransformerInput, check: Checker): Transformer {
-  const hvBus = check.bus("hvBus", input.hvBus);
-  const lvBus = check.bus("lvBus", input.lvBus);
-  if (hvBus === lvBus) check.fail("hvBus and lvBus are the same bus.");
-
-  const vkPercent = check.number("vkPercent", input.vkPercent);
-  const vkrPercent = check.number("vkrPercent", input.vkrPercent);
-  if (vkPercent === 0) check.fail("vkPercent cannot be 0.");
-  if (Math.abs(vkrPercent) > Math.abs(vkPercent)) {
-    check.fail(`vkrPercent (${vkrPercent}) cannot be larger than vkPercent (${vkPercent}).`);
-  }
-  return {
+export function buildTransformer(id: number, given: TransformerInput, check: Checker): Transformer {
+  const input = check.withStandardType(given, transformerTypes);
+  const transformer: Transformer = {
     id: id as TransformerId,
     ...common(input, check),
-    hvBus,
-    lvBus,
+    hvBus: check.bus("hvBus", input.hvBus),
+    lvBus: check.bus("lvBus", input.lvBus),
+    stdType: input.stdType,
     snMva: check.positive("snMva", input.snMva),
     vnHvKv: check.positive("vnHvKv", input.vnHvKv),
     vnLvKv: check.positive("vnLvKv", input.vnLvKv),
-    vkPercent,
-    vkrPercent,
+    vkPercent: check.number("vkPercent", input.vkPercent),
+    vkrPercent: check.number("vkrPercent", input.vkrPercent),
     pfeKw: check.notNegative("pfeKw", input.pfeKw ?? 0),
     i0Percent: check.number("i0Percent", input.i0Percent ?? 0),
     shiftDegree: check.number("shiftDegree", input.shiftDegree ?? 0),
@@ -119,33 +67,42 @@ export function buildTransformer(id: number, input: TransformerInput, check: Che
     df: check.positive("df", input.df ?? 1),
     parallel: check.positive("parallel", input.parallel ?? 1),
   };
+  const { hvBus, lvBus, vkPercent, vkrPercent } = transformer;
+  if (hvBus === lvBus) check.fail("hvBus and lvBus are the same bus.");
+  if (vkPercent === 0) check.fail("vkPercent cannot be 0.");
+  if (Math.abs(vkrPercent) > Math.abs(vkPercent)) {
+    check.fail(`vkrPercent (${vkrPercent}) cannot be larger than vkPercent (${vkPercent}).`);
+  }
+  return transformer;
 }
 
 function tapChanger(input: TransformerInput, check: Checker) {
-  const { tapSide, tapMin, tapMax } = input;
+  const optional = (field: "tapMin" | "tapMax"): number | undefined =>
+    input[field] === undefined ? undefined : check.number(field, input[field]);
   const tapNeutral = check.number("tapNeutral", input.tapNeutral ?? 0);
-  const tapPos = check.number("tapPos", input.tapPos ?? tapNeutral);
-  const tapStepPercent = check.number("tapStepPercent", input.tapStepPercent ?? 0);
-  const tapStepDegree = check.number("tapStepDegree", input.tapStepDegree ?? 0);
-  const tapChangerType = check.oneOf("tapChangerType", input.tapChangerType ?? "Ratio", ["Ratio", "Ideal"]);
-  if (tapMin !== undefined && tapPos < check.number("tapMin", tapMin)) {
-    check.fail(`tapPos (${tapPos}) is below tapMin (${tapMin}).`);
+  const tap = {
+    tapSide: input.tapSide === undefined ? undefined : check.oneOf("tapSide", input.tapSide, ["hv", "lv"]),
+    tapPos: check.number("tapPos", input.tapPos ?? tapNeutral),
+    tapNeutral,
+    tapMin: optional("tapMin"),
+    tapMax: optional("tapMax"),
+    tapStepPercent: check.number("tapStepPercent", input.tapStepPercent ?? 0),
+    tapStepDegree: check.number("tapStepDegree", input.tapStepDegree ?? 0),
+    tapChangerType: check.oneOf("tapChangerType", input.tapChangerType ?? "Ratio", ["Ratio", "Ideal"]),
+  };
+  const { tapPos, tapMin, tapMax } = tap;
+  if (tapMin !== undefined && tapPos < tapMin) check.fail(`tapPos (${tapPos}) is below tapMin (${tapMin}).`);
+  if (tapMax !== undefined && tapPos > tapMax) check.fail(`tapPos (${tapPos}) is above tapMax (${tapMax}).`);
+
+  const ideal = tap.tapChangerType === "Ideal";
+  if (ideal && tap.tapStepPercent !== 0) {
+    check.fail('tapChangerType "Ideal" only shifts the phase, so it needs tapStepDegree instead of tapStepPercent.');
   }
-  if (tapMax !== undefined && tapPos > check.number("tapMax", tapMax)) {
-    check.fail(`tapPos (${tapPos}) is above tapMax (${tapMax}).`);
-  }
-  const ideal = tapChangerType === "Ideal";
-  if (ideal && tapStepPercent !== 0) {
-    check.fail('an "Ideal" tap changer only shifts the phase, so it needs tapStepDegree instead of tapStepPercent.');
-  }
-  if (tapPos !== tapNeutral && (tapSide === undefined || (ideal ? tapStepDegree : tapStepPercent) === 0)) {
-    const step = ideal ? "tapStepDegree" : "tapStepPercent";
+  const step = ideal ? "tapStepDegree" : "tapStepPercent";
+  if (tapPos !== tapNeutral && (tap.tapSide === undefined || tap[step] === 0)) {
     check.fail(`tapPos (${tapPos}) has no effect without tapSide and ${step}.`);
   }
-  return {
-    tapSide: tapSide === undefined ? undefined : check.oneOf("tapSide", tapSide, ["hv", "lv"]),
-    tapPos, tapNeutral, tapMin, tapMax, tapStepPercent, tapStepDegree, tapChangerType,
-  };
+  return tap;
 }
 
 const fixedPower = (input: LoadInput | StaticGeneratorInput, check: Checker): FixedPower => ({
@@ -167,20 +124,23 @@ export const buildStaticGenerator = (id: number, input: StaticGeneratorInput, ch
 });
 
 export function buildGenerator(id: number, input: GeneratorInput, check: Checker): Generator {
-  const { minQMvar, maxQMvar } = input;
-  if (minQMvar !== undefined && maxQMvar !== undefined && minQMvar > maxQMvar) {
-    check.fail(`minQMvar (${minQMvar}) is above maxQMvar (${maxQMvar}).`);
-  }
-  return {
+  const optional = (field: "minQMvar" | "maxQMvar"): number | undefined =>
+    input[field] === undefined ? undefined : check.number(field, input[field]);
+  const generator: Generator = {
     id: id as GeneratorId,
     ...common(input, check),
     bus: check.bus("bus", input.bus),
     pMw: check.number("pMw", input.pMw),
     vmPu: check.positive("vmPu", input.vmPu ?? 1),
-    minQMvar: minQMvar === undefined ? undefined : check.number("minQMvar", minQMvar),
-    maxQMvar: maxQMvar === undefined ? undefined : check.number("maxQMvar", maxQMvar),
+    minQMvar: optional("minQMvar"),
+    maxQMvar: optional("maxQMvar"),
     scaling: check.number("scaling", input.scaling ?? 1),
   };
+  const { minQMvar, maxQMvar } = generator;
+  if (minQMvar !== undefined && maxQMvar !== undefined && minQMvar > maxQMvar) {
+    check.fail(`minQMvar (${minQMvar}) is above maxQMvar (${maxQMvar}).`);
+  }
+  return generator;
 }
 
 export const buildShunt = (id: number, input: ShuntInput, check: Checker): Shunt => ({

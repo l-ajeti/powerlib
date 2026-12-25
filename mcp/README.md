@@ -1,0 +1,39 @@
+# powerlib-mcp
+
+Lets AI apps calculate power flows with powerlib, over the [Model Context Protocol](https://modelcontextprotocol.io). It runs on your computer and sends nothing anywhere.
+
+## Set it up
+
+It needs Node 22 or newer. Build both packages, starting in the powerlib folder:
+
+```bash
+npm ci && npm run build
+cd mcp && npm ci && npm run build
+```
+
+Then tell your AI app how to start it. In Claude Code:
+
+```bash
+claude mcp add powerlib -- node /path/to/powerlib/mcp/dist/index.js
+```
+
+Most other apps take the same command as JSON:
+
+```json
+{ "mcpServers": { "powerlib": { "command": "node", "args": ["/path/to/powerlib/mcp/dist/index.js"] } } }
+```
+
+If your usual `node` is older than 22, give the full path of a newer one instead.
+
+## What it offers
+
+| Tool | What it does |
+|---|---|
+| `run_power_flow` | Calculates a grid. It remembers the grid, so the next question only has to send what changes. |
+| `find_standard_types` | Lists standard cables, overhead lines and transformers with their data. |
+
+The answers are short on purpose. They start with warnings about values that are probably wrong. If there is no solution, they say how much of the load the grid can carry, and the probable cause.
+
+## Before publishing
+
+`package.json` points to the powerlib folder next to it (`file:..`). Replace that with a published version of powerlib first.

@@ -1,0 +1,27 @@
+{
+  "name": "powerlib-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Power flow calculations for AI apps, over the Model Context Protocol",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "powerlib-mcp": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "pretest": "npm --prefix .. run build && npm run build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "powerlib": "file:.."
+  }
+}

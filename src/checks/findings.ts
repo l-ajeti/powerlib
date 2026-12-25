@@ -1,0 +1,35 @@
+import { listed } from "../network/names.ts";
+
+/** Collects what was found, and shortens findings that say the same about different equipment. */
+export class Findings {
+  readonly #groups = new Map<string, Array<{ label: string; text: string }>>();
+
+  /** Findings with the same rule count as saying the same. */
+  add(rule: string, label: string, text: string): void {
+    const group = this.#groups.get(rule);
+    if (group) group.push({ label, text });
+    else this.#groups.set(rule, [{ label, text }]);
+  }
+
+  get messages(): string[] {
+    return [...this.#groups.values()].flatMap((group) => {
+      const inFull = group.length > 3 ? group.slice(0, 1) : group;
+      const messages = inFull.map(({ label, text }) => `${label}: ${text}`);
+      messages[messages.length - 1] += andOthers(group.slice(inFull.length).map(({ label }) => label));
+      return messages;
+    });
+  }
+}
+
+export const andOthers = (labels: readonly string[]): string =>
+  labels.length === 0 ? "" : ` The same goes for ${shortList(labels)}.`;
+
+/** Names the first few and counts the rest. */
+export const shortList = (labels: readonly string[]): string =>
+  listed(labels.length > 6 ? [...labels.slice(0, 5), `${labels.length - 5} more`] : labels);
+
+/** A calculated number, short enough to read. */
+export const short = (value: number): string => value.toLocaleString("en-US", { maximumSignificantDigits: 3 });
+
+/** A given number in another unit, without the noise of floating point. */
+export const converted = (value: number, factor: number): string => String(Number((value * factor).toPrecision(6)));

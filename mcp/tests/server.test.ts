@@ -1,0 +1,190 @@
+import { fileURLToPath } from "node:url";
+import {
+  CallToolResultSchema, DiscoverResultSchema, InitializeResultSchema, ListToolsResultSchema,
+} from "@modelcontextprotocol/core";
+import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { TOWN } from "../../tests/checks/town.ts";
+import { Client, CLIENT_INFO, type ProtocolVersion } from "./client.ts";
+
+const SERVER = fileURLToPath(new URL("../dist/index.js", import.meta.url));
+const start = (version: ProtocolVersion = "2025-11-25") => Client.start(version, process.execPath, [SERVER]);
+
+type ToolInfo = { name: string; description: string; inputSchema: { properties: Record<string, unknown> } };
+const toolsOf = async (client: Client) => (await client.request("tools/list")).tools as ToolInfo[];
+
+describe.each<ProtocolVersion>(["2025-11-25", "2026-07-28"])("a client that speaks %s", (version) => {
+  test("gets answers that follow the protocol, and nothing else", async () => {
+    const client = await start(version);
+    const hello =
+      version === "2025-11-25"
+        ? InitializeResultSchema.parse(
+            await client.request("initialize", { protocolVersion: version, capabilities: {}, clientInfo: CLIENT_INFO }),
+          )
+        : DiscoverResultSchema.parse(await client.request("server/discover"));
+    expect(hello.instructions).toContain("run_power_flow");
+
+    const { tools } = ListToolsResultSchema.parse(await client.request("tools/list"));
+    expect(tools.map(({ name }) => name)).toEqual(["run_power_flow", "find_standard_types"]);
+    const result = CallToolResultSchema.parse(await client.request("tools/call", { name: "run_power_flow", arguments: { grid: TOWN } }));
+    expect(result.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("Solved, no warnings.") });
+    expect([await client.stop(), client.noise]).toEqual([0, []]);
+  });
+});
+
+describe("the description of the tools", () => {
+  let client: Client;
+  let tools: ToolInfo[];
+  beforeAll(async () => {
+    client = await start();
+    tools = await toolsOf(client);
+  });
+  afterAll(() => client.stop());
+
+  test("stays small, because every conversation pays for it", () => {
+    expect(JSON.stringify(tools).length).toBeLessThan(11_000);
+  });
+
+  test("matches what the server accepts", () => {
+    const validate = new AjvJsonSchemaValidator().getValidator(tools[0].inputSchema as object);
+    const valid = (args: unknown) => validate(args).valid;
+    expect(validate({ grid: TOWN, show: ["buses"] })).toMatchObject({ valid: true });
+    expect(valid({ gridId: "grid-1", changes: { loads: [{ name: "Mill load", pMw: 1 }], frequencyHz: 60 } })).toBe(true);
+    expect(valid({ grid: { ...TOWN, loads: [{ bus: "Mill", pMw: 1 }] } })).toBe(false);
+    expect(valid({ grid: { ...TOWN, loads: [{ name: "L", bus: "Mill", p_mw: 1 }] } })).toBe(false);
+    expect(valid({ gridId: "grid-1", change: {} })).toBe(false);
+  });
+});
+
+describe("a conversation", () => {
+  let client: Client;
+  beforeAll(async () => {
+    client = await start();
+  });
+  afterAll(() => client.stop());
+
+  const run = async (args: unknown): Promise<string> => {
+    const { text, isError } = await client.call("run_power_flow", args);
+    if (isError) throw new Error(text);
+    return text;
+  };
+  const refusal = async (args: unknown, tool = "run_power_flow"): Promise<string> => {
+    const { text, isError } = await client.call(tool, args);
+    if (!isError) throw new Error(`should be refused, but got ${text}`);
+    return text;
+  };
+  const idIn = (text: string): string => /grid-[0-9a-f]{10}/.exec(text)![0];
+  const lowest = (text: string): number => Number(/Voltage: from ([\d.]+) pu/.exec(text)![1]);
+
+  test("sends a grid once and then only changes, and every variant keeps its id", async () => {
+    const town = await run({ grid: TOWN });
+    const more = await run({ gridId: idIn(town), changes: { loads: [{ name: "Mill load", pMw: 0.25 }] } });
+    expect(more).toContain('Changes:\n- Load "Mill load": pMw 0.05 -> 0.25.\nSolved');
+    expect(more).toContain('Line "Street cable" 146.7%');
+
+    const thicker = await run({ gridId: idIn(more), changes: { lines: [{ name: "Street cable", stdType: "NAYY 4x150 SE", parallel: 2 }] } });
+    expect(lowest(thicker)).toBeGreaterThan(lowest(more));
+    expect(thicker).toContain("all below 100%");
+
+    expect(await run({ gridId: idIn(town) })).toBe(town);
+    expect(new Set([town, more, thicker].map(idIn)).size).toBe(3);
+  });
+
+  test("gets details on request", async () => {
+    const id = idIn(await run({ grid: TOWN }));
+    const text = await run({ gridId: id, changes: { transformers: [{ name: "Local transformer", tapPos: 1 }] }, show: ["grid"] });
+    const grid = JSON.parse(text.split("The grid as JSON:\n")[1]);
+    expect(grid).toEqual({ ...TOWN, transformers: [TOWN.transformers[0], { ...TOWN.transformers[1], tapPos: 1 }] });
+    expect(text).not.toContain("There is no");
+  });
+
+  test("gets single rows and whole tables of a grid that is too large to be shown in full", async () => {
+    const buses = Array.from({ length: 21 }, (_, i) => ({ name: `Village ${i}`, vnKv: 20 }));
+    const cable = { lengthKm: 1, stdType: "NA2XS2Y 1x240 RM/25 12/20 kV" };
+    const lines = buses.slice(1).map(({ name }, i) => ({ name: `Cable ${i + 1}`, fromBus: buses[i].name, toBus: name, ...cable }));
+    const supply = { externalGrids: [{ name: "Supply", bus: "Village 0" }], loads: [{ name: "Load", bus: "Village 20", pMw: 4 }] };
+    const short = await run({ grid: { buses, lines, ...supply } });
+    expect(short).not.toContain("Cable 7");
+    const long = await run({ gridId: idIn(short), show: ["Cable 7", "buses"] });
+    expect(long.match(/^(Cable|Village) \d+(?=, \d)/gm)).toEqual([...buses.map(({ name }) => name), "Cable 7"]);
+  });
+
+  test("can correct a grid without sending it again", async () => {
+    const [overhead, ...cables] = TOWN.lines;
+    const { lengthKm, ...withoutLength } = overhead;
+    const text = await refusal({ grid: { ...TOWN, lines: [{ ...withoutLength, length_km: lengthKm }, ...cables], loads: [{ name: "Town load", bus: "Markt", pMw: 4 }] } });
+    expect(text.split("\n").slice(0, 4)).toEqual([
+      "Nothing was calculated, because of mistakes in the grid:",
+      '- Line "Overhead line": lengthKm is missing. "length_km" is not a field here. Did you mean "lengthKm"?',
+      '- Load "Town load": bus must be an existing bus, got "Markt". Closest names: "Market", "Mill", "Station".',
+      `The grid is kept as ${idIn(text)}. Send only the corrections, as changes to it.`,
+    ]);
+    const half = await refusal({ gridId: idIn(text), changes: { lines: [{ name: "Overhead line", lengthKm }] } });
+    expect(half).toContain(`with these changes, and as ${idIn(text)} without them`);
+    const whole = await run({ gridId: idIn(half), changes: { loads: [{ name: "Town load", bus: "Market" }] } });
+    expect(whole).toContain("Solved, no warnings.");
+  });
+
+  test("hears what is wrong with a grid that cannot be right, and with changes", async () => {
+    const swapped = { ...TOWN.transformers[1], hvBus: "Station", lvBus: "Market" };
+    expect(await refusal({ grid: { ...TOWN, transformers: [TOWN.transformers[0], swapped] } })).toContain(
+      '- Transformer "Local transformer": it is rated 20/0.4 kV, but hvBus has 0.4 kV and lvBus has 20 kV. hvBus and lvBus look swapped.',
+    );
+    const id = idIn(await run({ grid: TOWN }));
+    expect(await refusal({ gridId: id, changes: { loads: [{ name: "Mil load", pMw: 1 }] } })).toBe(
+      `Nothing was calculated, because of mistakes in changes:\n- There is no load named "Mil load". Closest names: "Mill load", "Town load". To add a new one, give bus as well.\nThe grid is still ${id}.`,
+    );
+  });
+
+  test("gets the reason when there is no solution", async () => {
+    const text = await run({ grid: { ...TOWN, loads: [{ name: "Town load", bus: "Market", pMw: 4000 }] } });
+    expect(text).toMatch(/\nNo solution\. The grid can carry only about \d\.\d% of this load \(4,000 MW, .*\)\. .* 4000 kW is 4\.$/);
+  });
+
+  test("hears about arguments that do not exist or do not fit together", async () => {
+    expect(await refusal({ network: TOWN })).toBe("run_power_flow has no argument network. The arguments are grid, gridId, changes, show.");
+    expect(await refusal({})).toBe("Send a grid, or the gridId of an earlier answer.");
+    expect(await refusal(undefined)).toBe("Send a grid, or the gridId of an earlier answer.");
+    expect(await refusal({ changes: {} })).toBe("Send a grid, or the gridId of an earlier answer.");
+    expect(await refusal({ grid: TOWN, gridId: "grid-1" })).toContain("Send either grid or gridId, not both.");
+    expect(await refusal({ gridId: "grid-1" })).toBe('There is no "grid-1". Ids are forgotten when the server restarts, so send the whole grid again.');
+    expect(await refusal({ grid: "{" })).toContain("grid is not valid JSON: ");
+    expect(await refusal({ grid: [] })).toBe("grid must be an object with lists such as buses and lines.");
+    expect(await refusal({ grid: TOWN, show: { buses: true } })).toBe("show must be a list of names.");
+    expect(await refusal({ kind: "busbar" }, "find_standard_types")).toBe('kind must be "cable" or "overhead line" or "transformer".');
+  });
+
+  test("can send what models sometimes send: JSON as text, null, one name instead of a list, no names", async () => {
+    const plain = await run({ grid: TOWN, show: ["grid"] });
+    expect(await run({ grid: JSON.stringify(TOWN), gridId: null, changes: null, show: "grid" })).toBe(plain);
+
+    const nameless = (items: readonly object[]) => items.map((item) => ({ ...item, name: undefined }));
+    const twice = { ...TOWN, lines: nameless([...TOWN.lines, TOWN.lines[2]]), loads: nameless(TOWN.loads) };
+    const text = await run({ grid: twice });
+    expect(text).toContain("\nStation to Mill, ");
+    const changed = await run({ gridId: idIn(text), changes: { lines: [{ name: "Station to Mill (2)", inService: false }], loads: [{ name: "Mill", pMw: 0.1 }] } });
+    expect(changed).toContain('- Line "Station to Mill (2)": inService unset -> false.\n- Load "Mill": pMw 0.05 -> 0.1.');
+  });
+
+  test("finds standard types that fit", async () => {
+    const find = async (args: unknown) => (await client.call("find_standard_types", args)).text;
+    expect(await find({ kind: "cable", vnKv: 0.4 })).toBe(
+      `Standard cables for 1 kV at 50 Hz, smallest first:
+stdType | made for kV | maxIKa | rOhmPerKm | xOhmPerKm | cNfPerKm
+NAYY 4x50 SE | 1 | 0.142 | 0.642 | 0.083 | 210
+NAYY 4x120 SE | 1 | 0.242 | 0.225 | 0.08 | 264
+NAYY 4x150 SE | 1 | 0.27 | 0.208 | 0.08 | 261`,
+    );
+    expect((await find({ kind: "cable" })).split("\n")).toHaveLength(2 + 19);
+    expect((await find({ kind: "overhead line" })).split("\n")).toHaveLength(2 + 32);
+    expect(await find({ kind: "overhead line", vnKv: 22 })).toContain("overhead lines for 20 kV");
+    const [title, , ...rows] = (await find({ kind: "cable", vnKv: 20 })).split("\n");
+    expect(title).toBe("Standard cables for 20 kV at 50 Hz, smallest first:");
+    const limits = rows.map((row) => Number(row.split(" | ")[2]));
+    expect(limits).toEqual([...limits].sort((a, b) => a - b));
+    expect(await find({ kind: "overhead line", vnKv: 765 })).toBe("There are no standard overhead lines for 765 kV, only for 1, 10, 20, 110, 220, 380 kV.");
+    expect((await find({ kind: "transformer", vnKv: 20 })).match(/^[\d.]+ MVA .*20/gm)).toHaveLength(6);
+    expect(await find({ kind: "cable", vnKv: "20 kV" })).toBe("vnKv must be a voltage in kV.");
+    expect(await find({ kind: "transformer", vnKv: 33 })).toContain("only for 380/110, 220/110, 110/20, 110/10, 20/0.4, 10/0.4 kV.");
+  });
+});

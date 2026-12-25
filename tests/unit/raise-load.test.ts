@@ -1,0 +1,175 @@
+import { describe, expect, test } from "vitest";
+import { type LineInput, Network, type PowerFlowResult, runPowerFlow } from "../../src/index.ts";
+import { buildGridModel } from "../../src/model/grid-model.ts";
+import { solveNewtonRaphson } from "../../src/solver/newton-raphson.ts";
+import { raiseLoad } from "../../src/solver/raise-load.ts";
+import { TOWN } from "../checks/town.ts";
+
+function twoBuses(kv: number, line: Omit<LineInput, "fromBus" | "toBus">): Network {
+  const network = new Network();
+  network.addBus({ name: "A", vnKv: kv });
+  network.addBus({ name: "B", vnKv: kv });
+  network.addExternalGrid({ bus: "A" });
+  network.addLine({ name: "Line", fromBus: "A", toBus: "B", ...line });
+  return network;
+}
+
+describe("the load that a line can carry matches the exact formula", () => {
+  test.each([
+    ["a cable, resistive load", 0.206, 0.116, 0],
+    ["a cable, usual load", 0.206, 0.116, 0.33],
+    ["an overhead line, usual load", 0.194, 0.337, 0.33],
+    ["an overhead line, very inductive load", 0.194, 0.337, 1.2],
+    ["an overhead line, capacitive load", 0.194, 0.337, -0.3],
+  ])("%s", (_case, r, x, tan) => {
+    const network = twoBuses(20, { lengthKm: 10, rOhmPerKm: r, xOhmPerKm: x, cNfPerKm: 0 });
+    const cos = 1 / Math.hypot(1, tan);
+    const highestMva = 20 ** 2 / (2 * 10 * (Math.hypot(r, x) + r * cos + x * cos * tan));
+
+    // Up to the limit there is a solution, and beyond it the limit is what gets reported.
+    for (const times of [0.98, 1.02, 1.5, 3, 40]) {
+      const pMw = highestMva * times * cos;
+      const { share } = raiseLoad(buildGridModel(withLoad(network, pMw, pMw * tan)), 1e-9, 15);
+      if (times < 1) expect(share).toBe(1);
+      else expect(share * times).toBeGreaterThan(0.985);
+      expect(share * times).toBeLessThanOrEqual(1);
+    }
+  });
+
+  function withLoad(network: Network, pMw: number, qMvar: number): Network {
+    const copy = Network.fromJSON(network.toJSON());
+    copy.addLoad({ bus: "B", pMw, qMvar });
+    return copy;
+  }
+});
+
+describe("the solution that a real grid would never reach is not reported", () => {
+  test("in an unloaded grid, where all voltages are 0", () => {
+    // 425 km of overhead line feed 60 km of cable, which lifts the voltage far above normal. Solving directly ends at
+    // 0 pu instead, which satisfies the equations as well, because no voltage means no power.
+    const network = new Network({ frequencyHz: 60 });
+    for (const name of ["A", "B", "C"]) network.addBus({ name, vnKv: 345 });
+    network.addExternalGrid({ bus: "A" });
+    network.addLine({ fromBus: "A", toBus: "B", lengthKm: 425, rOhmPerKm: 0.0085, xOhmPerKm: 0.324, cNfPerKm: 0 });
+    network.addLine({ fromBus: "B", toBus: "C", lengthKm: 60, rOhmPerKm: 0.0113, xOhmPerKm: 0.228, cNfPerKm: 220 });
+    const direct = solveNewtonRaphson(buildGridModel(network), 1e-9, 30);
+    expect([direct.status, direct.vm[1] < 0.01]).toEqual(["converged", true]);
+
+    const result = runPowerFlow(network);
+    if (!result.converged) throw new Error(result.reason);
+    // Without losses this is a voltage divider: a reactance feeding a line with one capacitor at each end.
+    const [xFeeder, xCable] = [0.324 * 425, 0.228 * 60];
+    const halfB = (2 * Math.PI * 60 * 220e-9 * 60) / 2;
+    const bEnd = halfB / (1 - xCable * halfB);
+    expect(result.bus("B").vmPu / (1 / (1 - xFeeder * (halfB + bEnd)))).toBeCloseTo(1, 2);
+    expect(result.warnings.join()).toMatch(/Bus "C": 3\.\d+ pu is far above what a real grid runs at/);
+  });
+
+  test("when all its voltages look possible", () => {
+    // Long overhead lines feed 70 km of cable, which lifts the voltage. pandapower confirms both solutions: a flat start
+    // ends at 0.7011 pu at D, and raising the load in 100 steps ends at 1.4654 pu.
+    const network = new Network({ frequencyHz: 50 });
+    for (const name of ["A", "B", "C", "D"]) network.addBus({ name, vnKv: 110 });
+    network.addExternalGrid({ bus: "A" });
+    const overhead = { rOhmPerKm: 0.1, xOhmPerKm: 0.46, cNfPerKm: 9 };
+    network.addLine({ fromBus: "A", toBus: "B", lengthKm: 30, ...overhead });
+    network.addLine({ fromBus: "B", toBus: "C", lengthKm: 110, ...overhead });
+    network.addLine({ fromBus: "C", toBus: "D", lengthKm: 70, rOhmPerKm: 0.02, xOhmPerKm: 0.1, cNfPerKm: 240 });
+    network.addLoad({ bus: "C", pMw: 70 });
+    network.addLoad({ bus: "D", pMw: 30 });
+    network.addShunt({ bus: "C", qMvar: -20 });
+    const inWords = (vm: Iterable<number>) => Array.from(vm, (value) => value.toFixed(4));
+    const direct = solveNewtonRaphson(buildGridModel(network), 1e-9, 30);
+    expect([direct.status, ...inWords(direct.vm)]).toEqual(["unusable", "1.0000", "0.8782", "0.6936", "0.7011"]);
+
+    const result = runPowerFlow(network);
+    if (!result.converged) throw new Error(result.reason);
+    expect(inWords(result.buses.map((bus) => bus.vmPu))).toEqual(["1.0000", "1.0648", "1.4408", "1.4654"]);
+    expect(result.warnings.join()).toContain('Bus "D": 1.47 pu is far above what a real grid runs at. The same goes for Bus "C".');
+  });
+
+  test("in a loaded grid", () => {
+    // With x = 0.4 pu and P = 1 pu, v^4 - v^2 + 0.16 = 0. That gives 0.894 pu, or 0.447 pu for the other solution.
+    const network = twoBuses(20, { lengthKm: 1, rOhmPerKm: 0, xOhmPerKm: 0.4, cNfPerKm: 0 });
+    network.addLoad({ bus: "B", pMw: 400 });
+    const model = buildGridModel(network);
+    const from = (vm: number, degrees: number) => {
+      const start = { ...model, vmStart: Float64Array.of(1, vm), vaStart: Float64Array.of(0, (degrees * Math.PI) / 180) };
+      const { status, vm: found } = solveNewtonRaphson(start, 1e-9, 30);
+      return [status, found[1].toFixed(3)];
+    };
+    expect(from(1, 0)).toEqual(["converged", "0.894"]);
+    expect(from(0.45, -63)).toEqual(["unusable", "0.447"]);
+  });
+});
+
+describe("when there is no solution, the reason names", () => {
+  const reasonFor = (changes: object): Extract<PowerFlowResult, { converged: false }> => {
+    const result = runPowerFlow(Network.fromJSON({ ...TOWN, ...changes }));
+    if (result.converged) throw new Error("should have no solution");
+    return result;
+  };
+
+  test("how much load the grid can carry, and where it gives out", () => {
+    const load = (pMw: number) => ({ loads: [{ name: "Town load", bus: "Market", pMw, qMvar: 0.3 * pMw }], staticGenerators: [] });
+    const { reason, carriesPercent } = reasonFor(load(60));
+    expect(reason).toMatch(
+      /^The grid can carry only about \d+% of this load \(60 MW, 55 MW of it from external grids\)\. Above that the voltage collapses, first at bus "Solar park", where it is 0\.\d+ pu by then\. The largest voltage difference is across Line "Overhead line"\.$/,
+    );
+    // Just below that load there is a solution, and just above it there is none.
+    const limit = 0.6 * carriesPercent;
+    expect(runPowerFlow(Network.fromJSON({ ...TOWN, ...load(limit * 0.98) })).converged).toBe(true);
+    expect(runPowerFlow(Network.fromJSON({ ...TOWN, ...load(limit * 1.03) })).converged).toBe(false);
+  });
+
+  test("generation if there is no load", () => {
+    const { reason } = reasonFor({ loads: [], staticGenerators: [{ bus: "Solar park", pMw: 400 }] });
+    expect(reason).toMatch(/^The grid can carry only about \d+% of this generation \(405 MW\)\. /);
+  });
+
+  test("generation if there is more of it than load", () => {
+    const { reason } = reasonFor({ staticGenerators: [{ bus: "Solar park", pMw: 400 }] });
+    expect(reason).toMatch(/ of this generation \(405 MW, 401 MW of it to external grids\)\. /);
+  });
+
+  const kwAsMw = [{ name: "Town load", bus: "Market", pMw: 4000, qMvar: 1200 }];
+  test("the probable cause that the checks found", () => {
+    const { reason, carriesPercent } = reasonFor({ loads: kwAsMw });
+    expect(carriesPercent).toBeLessThan(2);
+    expect(reason).toMatch(/Probable cause: Load "Town load": pMw is 4000, .* so 4000 kW is 4\.$/);
+  });
+
+  test("a wrong load before other values that look wrong", () => {
+    const [main, local] = TOWN.transformers;
+    const { reason, warnings } = reasonFor({ loads: kwAsMw, transformers: [main, { ...local, vkrPercent: 0.01425 }] });
+    expect(reason).toMatch(/Probable cause: Load "Town load": /);
+    expect(warnings.join()).toContain("vkrPercent is 0.01425");
+  });
+
+  test("no cause if only a limit looks wrong, because limits do not change the voltages", () => {
+    const [overhead, solar, street] = TOWN.lines;
+    const tooMuch = [{ bus: "Market", pMw: 60, qMvar: 18 }];
+    const { reason, warnings } = reasonFor({ loads: tooMuch, lines: [overhead, { ...solar, maxIKa: 319 }, street] });
+    expect(reason).not.toContain("Probable cause");
+    expect(warnings.join()).toContain("maxIKa is 319");
+  });
+
+  test("the unit, if the grid carries next to nothing and has no limits that a load could exceed", () => {
+    const network = twoBuses(20, { lengthKm: 60, rOhmPerKm: 0.594, xOhmPerKm: 0.372, cNfPerKm: 9.5 });
+    network.addLoad({ bus: "B", pMw: 150 });
+    const result = runPowerFlow(network);
+    expect(result).toMatchObject({ converged: false, warnings: [] });
+    expect(result).toHaveProperty("reason", expect.stringMatching(/ Probable cause: pMw and qMvar are in kW and kvar instead of MW and Mvar\.$/));
+  });
+
+  test("held voltages that do not fit together", () => {
+    // Without power, a generator behind a cable with little reactance cannot lift the voltage by 10 percent.
+    const network = twoBuses(0.4, { lengthKm: 0.2, rOhmPerKm: 0.642, xOhmPerKm: 0.083, cNfPerKm: 0 });
+    network.addGenerator({ bus: "B", pMw: 0, vmPu: 1.1 });
+    expect(runPowerFlow(network)).toMatchObject({
+      converged: false,
+      carriesPercent: 0,
+      reason: 'There is no solution even without load. Check vmPu, the voltage that each generator holds, first at bus "B".',
+    });
+  });
+});

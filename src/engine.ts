@@ -1,11 +1,16 @@
-import { buildGridModel } from "./model/grid-model.ts";
+import { biggestStep } from "./checks/biggest-step.ts";
+import { checkGrid } from "./checks/check-grid.ts";
+import { checkResult } from "./checks/check-result.ts";
+import { short } from "./checks/findings.ts";
+import { buildGridModel, type GridModel, PV } from "./model/grid-model.ts";
 import type { TransformerModel } from "./model/transformer.ts";
+import { describe } from "./network/describe.ts";
 import type { BusId } from "./network/equipment.ts";
 import type { Network } from "./network/network.ts";
-import { labelOf } from "./network/names.ts";
 import { buildResult } from "./results/build-result.ts";
-import type { FailedPowerFlow, PowerFlowResult } from "./results/result-types.ts";
-import { type Solution, solveNewtonRaphson } from "./solver/newton-raphson.ts";
+import type { EngineResult, PowerFlowResult } from "./results/result-types.ts";
+import { solveNewtonRaphson } from "./solver/newton-raphson.ts";
+import { type RaisedLoad, raiseLoad } from "./solver/raise-load.ts";
 
 export interface PowerFlowOptions {
   /** Largest power error accepted at any bus. Default 1e-8. */
@@ -14,44 +19,92 @@ export interface PowerFlowOptions {
   maxIterations?: number | undefined;
   /** Circuit used for transformers. Default "t". */
   transformerModel?: TransformerModel | undefined;
+  /** Refuse impossible values such as a line from 20 kV to 0.4 kV, and warn about unlikely ones. Default true. */
+  checks?: boolean | undefined;
   /** What does the calculation. Default: powerlib's own engine. */
   engine?: PowerFlowEngine | undefined;
 }
 
 /** Anything that can solve a whole network. Implement this to plug in another solver. */
 export interface PowerFlowEngine {
-  solve(network: Network, options: PowerFlowOptions): PowerFlowResult;
+  solve(network: Network, options: PowerFlowOptions): EngineResult;
 }
 
 export const builtInEngine: PowerFlowEngine = {
   solve(network, options) {
     const model = buildGridModel(network, options.transformerModel);
     const tolerance = (options.toleranceMva ?? 1e-8) / network.baseMva;
-    const solution = solveNewtonRaphson(model, tolerance, options.maxIterations ?? 30);
-    if (solution.status === "converged") return buildResult(network, model, solution);
-    return explainFailure(network, model.nodeOfBus, solution, solution.status);
+    const maxIterations = options.maxIterations ?? 30;
+    const solution = solveNewtonRaphson(model, tolerance, maxIterations);
+    // At zero volts rounding decides whether a solution seems usable, so low voltages need a closer look.
+    if (solution.status === "converged" && solution.vm.every((vm) => vm > 0.5)) {
+      return buildResult(network, model, solution);
+    }
+
+    const raised = raiseLoad(model, tolerance, Math.min(maxIterations, 15));
+    if (raised.share === 1) return buildResult(network, model, raised.solution);
+    return explainFailure(network, model, raised);
   },
 };
 
-/** Calculates the voltages and power flows of a balanced three-phase network. */
+/**
+ * Calculates the voltages and power flows of a balanced three-phase network.
+ *
+ * Throws a NetworkError if the network cannot be right. Look at the warnings before trusting the numbers.
+ */
 export function runPowerFlow(network: Network, options: PowerFlowOptions = {}): PowerFlowResult {
-  return (options.engine ?? builtInEngine).solve(network, options);
+  const { engine = builtInEngine, checks = true } = options;
+  const { causes, others } = checks ? checkGrid(network) : { causes: [], others: [] };
+  const result = engine.solve(network, options);
+  if (result.converged) {
+    return { ...result, warnings: [...causes, ...others, ...(checks ? checkResult(network, result) : [])] };
+  }
+  const isTiny = result.carriesPercent > 0 && result.carriesPercent < 2;
+  const cause = causes[0] ?? (isTiny ? "pMw and qMvar are in kW and kvar instead of MW and Mvar." : undefined);
+  const reason = cause === undefined ? result.reason : `${result.reason} Probable cause: ${cause}`;
+  return { ...result, reason, warnings: [...causes, ...others] };
 }
 
-function explainFailure(
-  network: Network,
-  nodeOfBus: Int32Array,
-  { iterations, mismatch, worstNode }: Solution,
-  code: FailedPowerFlow["code"],
-): FailedPowerFlow {
-  const maxMismatchMva = mismatch * network.baseMva;
-  const bus = network.buses.get(nodeOfBus.indexOf(worstNode) as BusId);
-  const where = labelOf("bus", bus.id, bus.name);
-  const error = Number(maxMismatchMva.toPrecision(3));
-  const reason = {
-    "max-iterations": `No solution after ${iterations} iterations. The power at ${where} is still off by ${error} MVA. The grid may not be able to carry this load.`,
-    diverged: `The calculation broke down after ${iterations} iterations, first at ${where}. The grid may not be able to carry this load.`,
-    singular: `The equations have no unique solution after ${iterations} iterations. Check the equipment around ${where}.`,
-  }[code];
-  return { converged: false, code, reason, iterations, maxMismatchMva };
+/** Says how much of the load the grid can carry and where it gives out. */
+function explainFailure(network: Network, model: GridModel, { share, solution, unloaded }: RaisedLoad): EngineResult {
+  const busAt = (node: number): string =>
+    describe(network, "bus", network.buses.get(model.nodeOfBus.indexOf(node) as BusId));
+  // The search stops within 1 percent of the limit, so more digits would mean nothing.
+  const carriesPercent = Number((share * 100).toPrecision(2));
+  const failure = {
+    converged: false,
+    carriesPercent,
+    iterations: solution.iterations,
+    maxMismatchMva: solution.mismatch * network.baseMva,
+  } as const;
+  if (share === 0) {
+    // Only a held voltage can make an unloaded grid impossible. The rest is linear and always has a solution.
+    const cause = model.type.includes(PV) ? "Check vmPu, the voltage that each generator holds" : "Check the equipment";
+    const where = busAt(solution.worstNode);
+    return { ...failure, reason: `There is no solution even without load. ${cause}, first at ${where}.` };
+  }
+
+  const drop = unloaded.vm.map((vm, i) => Math.abs(vm - solution.vm[i]));
+  const weakest = drop.indexOf(Math.max(...drop));
+  const step = biggestStep(network, (bus) => solution.vm[model.nodeOfBus[bus]]);
+  const across = step ? ` The largest voltage difference is across ${step.label}.` : "";
+  const voltage = short(solution.vm[weakest]);
+  const reason =
+    `The grid can carry only about ${carriesPercent}% of ${loadInWords(network)}. ` +
+    `Above that the voltage collapses, first at ${busAt(weakest)}, where it is ${voltage} pu by then.${across}`;
+  return { ...failure, reason };
+}
+
+/** 'this load (12 MW, 9 MW of it from external grids)', or the generation if that is larger. */
+function loadInWords({ loads, staticGenerators, generators }: Network): string {
+  type Power = { inService: boolean; pMw: number; scaling: number };
+  const sum = (items: Iterable<Power>): number =>
+    [...items].reduce((total, { inService, pMw, scaling }) => total + (inService ? pMw * scaling : 0), 0);
+  const [load, generation] = [sum(loads), sum(staticGenerators) + sum(generators)];
+  const [name, larger, smaller, direction] =
+    load >= generation ? ["load", load, generation, "from"] as const : ["generation", generation, load, "to"] as const;
+  if (larger <= 0) return "this load";
+  const rest = larger - smaller;
+  const exchange = smaller > 0 && rest > 0 ? `, ${short(rest)} MW of it ${direction} external grids` : "";
+  return `this ${name} (${short(larger)} MW${exchange})`;
 }

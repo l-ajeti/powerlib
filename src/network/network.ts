@@ -1,13 +1,17 @@
 import * as build from "./build-equipment.ts";
+import { type Checker, checker } from "./checker.ts";
 import type {
   Bus, BusId, BusInput, CommonInput, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId,
-  GeneratorInput, Line, LineId, LineInput, Load, LoadId, LoadInput, Shunt, ShuntId, ShuntInput, StaticGenerator,
-  StaticGeneratorId, StaticGeneratorInput, Transformer, TransformerId, TransformerInput,
+  GeneratorInput, GridInput, Line, LineId, LineInput, Load, LoadId, LoadInput, Shunt, ShuntId, ShuntInput,
+  StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Transformer, TransformerId, TransformerInput,
 } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
+import { addEverything, fieldsOf, KIND_OF, type ListName, parseGrid, writeGrid } from "./grid-json.ts";
+import type { Named } from "./names.ts";
 import { EquipmentTable } from "./table.ts";
 
 export interface NetworkOptions {
+  name?: string | undefined;
   /** Default 50. */
   frequencyHz?: number | undefined;
   /** Base power for the per-unit calculation. It does not change the results. Default 1. */
@@ -16,6 +20,7 @@ export interface NetworkOptions {
 
 /** An electricity grid, described with real equipment data. Refer to equipment by name, or by the id that add returns. */
 export class Network {
+  readonly name: string | undefined;
   readonly frequencyHz: number;
   readonly baseMva: number;
   readonly buses: EquipmentTable<Bus, BusInput>;
@@ -28,27 +33,56 @@ export class Network {
   readonly shunts: EquipmentTable<Shunt, ShuntInput>;
 
   constructor(options: NetworkOptions = {}) {
+    this.name = options.name ?? undefined;
     this.frequencyHz = options.frequencyHz ?? 50;
     this.baseMva = options.baseMva ?? 1;
-    if (!(this.frequencyHz > 0)) throw new NetworkError(`frequencyHz must be greater than 0, got ${this.frequencyHz}.`);
-    if (!(this.baseMva > 0)) throw new NetworkError(`baseMva must be greater than 0, got ${this.baseMva}.`);
+    const check = checker("The network", undefined);
+    if (this.name !== undefined) check.text("name", this.name);
+    check.positive("frequencyHz", this.frequencyHz);
+    check.positive("baseMva", this.baseMva);
+    check.finish();
 
-    const table = <T extends { readonly id: number; readonly name: string | undefined }, Input extends CommonInput>(
-      kind: string,
-      buildItem: (id: number, input: Input, check: build.Checker) => T,
+    const table = <T extends Named, Input extends CommonInput>(
+      list: ListName,
+      buildItem: (id: number, input: Input, check: Checker) => T,
     ) =>
-      new EquipmentTable<T, Input>(kind, (id, input, label) =>
-        buildItem(id, input, build.checker(label, this.buses)),
-      );
+      new EquipmentTable<T, Input>(KIND_OF[list], (id, input, label) => {
+        const check = checker(label, this.buses);
+        check.onlyKnown(input, fieldsOf(list));
+        const item = buildItem(id, input, check);
+        check.finish();
+        return item;
+      });
 
-    this.buses = table("Bus", build.buildBus);
-    this.externalGrids = table("External grid", build.buildExternalGrid);
-    this.lines = table("Line", build.buildLine);
-    this.transformers = table("Transformer", build.buildTransformer);
-    this.loads = table("Load", build.buildLoad);
-    this.staticGenerators = table("Static generator", build.buildStaticGenerator);
-    this.generators = table("Generator", build.buildGenerator);
-    this.shunts = table("Shunt", build.buildShunt);
+    this.buses = table("buses", build.buildBus);
+    this.externalGrids = table("externalGrids", build.buildExternalGrid);
+    this.lines = table("lines", build.buildLine);
+    this.transformers = table("transformers", build.buildTransformer);
+    this.loads = table("loads", build.buildLoad);
+    this.staticGenerators = table("staticGenerators", build.buildStaticGenerator);
+    this.generators = table("generators", build.buildGenerator);
+    this.shunts = table("shunts", build.buildShunt);
+  }
+
+  /** Reads a grid from JSON text or plain data. If there are mistakes, the NetworkError lists all of them. */
+  static fromJSON(grid: GridInput | string): Network {
+    const data = parseGrid(grid);
+    const problems: string[] = [];
+    let network = new Network();
+    try {
+      network = new Network({ name: data.name, frequencyHz: data.frequencyHz });
+    } catch (error) {
+      if (!(error instanceof NetworkError)) throw error;
+      problems.push(...error.problems);
+    }
+    problems.push(...addEverything(network, data));
+    if (problems.length > 0) throw new NetworkError(problems);
+    return network;
+  }
+
+  /** The whole grid as plain data for Network.fromJSON. JSON.stringify(network) uses it too. */
+  toJSON(): GridInput {
+    return writeGrid(this);
   }
 
   addBus(input: BusInput): BusId {
