@@ -42,7 +42,7 @@ describe("the description of the tools", () => {
   afterAll(() => client.stop());
 
   test("stays small, because every conversation pays for it", () => {
-    expect(JSON.stringify(tools).length).toBeLessThan(11_000);
+    expect(JSON.stringify(tools).length).toBeLessThan(12_000);
   });
 
   test("matches what the server accepts", () => {
@@ -135,16 +135,50 @@ describe("a conversation", () => {
     const text = await run({ gridId: id, changes: twoCables, outages: ["lines", "transformers"] });
     expect(text).toContain("Problems after 4 of 5 outages: buses without supply (4).\nThe worst comes first.");
     expect(row(text, "Solar cable | ")[1]).toBe("one of 2 parallel lines out");
-    expect(row(text, "Street cable | ").slice(1, 3)).toEqual(["line out", expect.stringMatching(/, none at Mill$/)]);
+    expect(row(text, "Street cable | ").slice(1, 3)).toEqual(["line out", expect.stringMatching(/, none at Mill \(0\.05 MW of load cut off\)$/)]);
     expect(row(text, "Main transformer | ")[1]).toBe("transformer out");
     const generators = await run({ gridId: id, outages: ["generators"] });
     for (const { name } of [...TOWN.generators, ...TOWN.staticGenerators]) {
       expect(row(generators, `${name} | `)[1]).toMatch(/generator out$/);
     }
+    const tooMuch = await run({ gridId: id, changes: { loads: [{ name: "Town load", pMw: 60 }] }, outages: ["lines"] });
+    expect(tooMuch).toMatch(/\nNo solution\. The grid can carry only about \d+% .*\nNo outages were calculated, because this is the grid without any\.$/);
     const allOut = { transformers: TOWN.transformers.map(({ name }) => ({ name, inService: false })) };
     expect(await refusal({ gridId: id, changes: allOut, outages: ["transformers"] })).toBe(
       "Nothing to take out: this grid has no transformers in service.",
     );
+  });
+
+  test("opens and closes switches", async () => {
+    const id = idIn(await run({ grid: TOWN }));
+    const open = await run({ gridId: id, changes: { switches: [{ name: "Solar switch", closed: false }] } });
+    expect(open).toContain('Changes:\n- Switch "Solar switch": closed true -> false.\nSolved, but check this');
+    expect(open).toContain("\nSolar park, no voltage\n");
+    const couple = { switches: [{ name: "Coupler", bus: "Substation", toBus: "Market" }] };
+    const joined = await run({ gridId: idIn(open), changes: couple });
+    const voltageOf = (bus: string) => new RegExp(`\n${bus}, ([\\d.]+), `).exec(joined)![1];
+    expect(voltageOf("Substation")).toBe(voltageOf("Market"));
+
+    const variants = [{ name: "Open", switches: [{ name: "Solar switch", closed: false }] }, { name: "Joined", ...couple }];
+    const compared = await run({ gridId: id, variants });
+    expect(row(compared, "Open | ").slice(1, 3)).toEqual([
+      'Switch "Solar switch": closed true -> false', expect.stringMatching(/, none at Solar park$/),
+    ]);
+    expect(row(compared, "Joined | ")[1]).toBe('Switch "Coupler" added');
+    expect(await refusal({ gridId: id, changes: { switches: [{ name: "S", bus: "Mill", line: "Solar cable" }] } })).toContain(
+      '- Switch "S": bus is Mill, but Line "Solar cable" connects Market and Solar park.',
+    );
+  });
+
+  test("stops generators at their reactive limits, in single answers and in comparisons", async () => {
+    const limit = { generators: [{ name: "Power plant", minQMvar: -3 }] };
+    const text = await run({ grid: TOWN, changes: limit });
+    expect(text).toContain('\nGenerator "Power plant" supplies 5 MW and receives 3 Mvar.\n');
+    expect(text).toMatch(/\nReactive limits: Generator "Power plant" is at minQMvar with 1\.03\d+ pu instead of 1\.01\.\n/);
+    const compared = await run({ grid: TOWN, variants: [{ name: "Limited", ...limit }] });
+    expect(row(compared.split("supplies MW / Mvar")[1], "Limited | ")[2]).toBe("5 / -3 at minQMvar");
+    const sources = await run({ gridId: idIn(text), show: ["sources"] });
+    expect(sources).toMatch(/\n\nsource, MW and Mvar supplied\nSupply, -3\.\d+, [\d.]+\nPower plant, 5, -3, at minQMvar$/);
   });
 
   test("gets details on request", async () => {
@@ -195,7 +229,7 @@ describe("a conversation", () => {
 
   test("gets the reason when there is no solution", async () => {
     const text = await run({ grid: { ...TOWN, loads: [{ name: "Town load", bus: "Market", pMw: 4000 }] } });
-    expect(text).toMatch(/\nNo solution\. The grid can carry only about \d\.\d% of this load \(4,000 MW, .*\)\. .* 4000 kW is 4\.$/);
+    expect(text).toMatch(/\nNo solution\. The grid can carry only about \d\.\d+% of this load \(4,000 MW, .*\)\. .* 4000 kW is 4\.$/);
   });
 
   test("hears about arguments that do not exist or do not fit together", async () => {
@@ -217,11 +251,16 @@ describe("a conversation", () => {
     expect(await run({ grid: JSON.stringify(TOWN), gridId: null, changes: null, show: "grid" })).toBe(plain);
 
     const nameless = (items: readonly object[]) => items.map((item) => ({ ...item, name: undefined }));
-    const twice = { ...TOWN, lines: nameless([...TOWN.lines, TOWN.lines[2]]), loads: nameless(TOWN.loads) };
+    const switches = [{ bus: "Market", transformer: "Local transformer" }, { bus: "Market", toBus: "Solar park", closed: false }];
+    const twice = { ...TOWN, lines: nameless([...TOWN.lines, TOWN.lines[2]]), loads: nameless(TOWN.loads), switches };
     const text = await run({ grid: twice });
     expect(text).toContain("\nStation to Mill, ");
     const changed = await run({ gridId: idIn(text), changes: { lines: [{ name: "Station to Mill (2)", inService: false }], loads: [{ name: "Mill", pMw: 0.1 }] } });
     expect(changed).toContain('- Line "Station to Mill (2)": inService true -> false.\n- Load "Mill": pMw 0.05 -> 0.1.');
+    const switched = ["Market to Local transformer", "Market to Solar park"].map((name) => ({ name, closed: false }));
+    expect(await run({ gridId: idIn(text), changes: { switches: switched } })).toContain(
+      '- Switch "Market to Local transformer": closed true -> false.\n- Switch "Market to Solar park": already like that.',
+    );
   });
 
   test("finds standard types that fit", async () => {

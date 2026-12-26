@@ -1,6 +1,6 @@
 import {
-  changeGrid, type GridChanges, type GridInput, Network, NetworkError, runPowerFlow, summarizeOutages, summarizeVariants,
-  type Variant, worstFirst,
+  changeGrid, type GridChanges, type GridInput, Network, NetworkError, type PowerFlowOptions, runPowerFlow, summarize,
+  summarizeOutages, summarizeVariants, type Variant, worstFirst,
 } from "powerlib";
 import { ToolError } from "./tool.ts";
 
@@ -9,6 +9,9 @@ const MOST_OUTAGES_SHOWN = 20;
 const LONGEST_MS = 30_000;
 
 export const OUTAGES = ["lines", "transformers", "generators"] as const;
+
+/** Whoever gives reactive limits here wants them to count. */
+export const OPTIONS: PowerFlowOptions = { enforceReactiveLimits: true };
 
 interface Option {
   readonly name: string;
@@ -43,6 +46,9 @@ export function compareOutages({ grid, ...base }: Base, kinds: ReadonlyArray<(ty
     ...(kind === "generators" ? outagesOf(grid, "staticGenerators") : []),
   ]);
   if (options.length === 0) throw new ToolError(`Nothing to take out: this grid has no ${kinds.join(" or ")} in service.`);
+  if (!base.result.converged) {
+    return `${summarize(base.network, base.result)}\nNo outages were calculated, because this is the grid without any.`;
+  }
   const { calculated } = calculateAll(grid, options);
   const shown = worstFirst(calculated).slice(0, MOST_OUTAGES_SHOWN);
   const withoutOutage = { ...base, name: "0", notes: [] };
@@ -78,7 +84,8 @@ function calculateAll(grid: GridInput, options: readonly Option[]): { calculated
     try {
       const changed = changeGrid(grid, changes);
       const network = Network.fromJSON(changed.grid);
-      calculated.push({ name, notes: note === undefined ? changed.notes : [note], network, result: runPowerFlow(network) });
+      const result = runPowerFlow(network, OPTIONS);
+      calculated.push({ name, notes: note === undefined ? changed.notes : [note], network, result });
     } catch (error) {
       if (!(error instanceof NetworkError)) throw error;
       mistakes.push(`- ${name}: ${error.message.replaceAll("\n", " ")}`);

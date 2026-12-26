@@ -37,6 +37,16 @@ describe("changes to a grid", () => {
     expect(Network.fromJSON(grid).lines.size).toBe(4);
   });
 
+  test("open and add switches", () => {
+    const tie = { name: "Tie", bus: "Market", toBus: "Solar park", closed: false };
+    const { grid, notes } = changeGrid(GRID, { switches: [{ name: "Solar switch", closed: false }, tie] });
+    expect(notes).toEqual(['Switch "Solar switch": closed true -> false.', 'Switch "Tie" added.']);
+    expect([...Network.fromJSON(grid).switches].map(({ name, closed }) => [name, closed])).toEqual([["Solar switch", false], ["Tie", false]]);
+    expect(problemsWith({ switches: [{ name: "Solar swich", closed: false }] })).toEqual([
+      'There is no switch named "Solar swich". Closest names: "Solar switch". To add a new one, give bus as well.',
+    ]);
+  });
+
   test("mention a similar name, because the new item may have been meant to change the old one", () => {
     const { notes } = changeGrid(GRID, { loads: [{ name: "Mill Load 1", bus: "Mill", pMw: 0.2 }] });
     expect(notes).toEqual(['Load "Mill Load 1" added, although there is a "Mill load" already.']);

@@ -1,43 +1,62 @@
 import { solveDense } from "../linalg/dense.ts";
 import { fromEntries } from "../linalg/sparse.ts";
 import { type GridModel, PQ } from "../model/grid-model.ts";
+import { PowerFlowEquations } from "./equations.ts";
 import { type Solution, solveNewtonRaphson } from "./newton-raphson.ts";
 
-export interface RaisedLoad {
-  /** How much of all loads and generation the grid can carry, from 0 to 1. */
+/** The operating point of a grid with a share of its loads and generation, from 0 to 1. */
+export interface OperatingPoint<Found = Solution> {
   readonly share: number;
-  /** The operating point at that share. It has not converged if there is no solution even without load. */
-  readonly solution: Solution;
-  /** The operating point without any load or generation. */
-  readonly unloaded: Solution;
+  readonly solution: Found;
 }
 
 /**
- * Follows the operating point from an unloaded grid up to the given load, or as far as the grid can carry it.
+ * Follows the operating point from an unloaded grid up to the given load, or as far as the grid can carry it. Returns the
+ * points on the way, the highest share last. If the first one has not converged, there is no solution at any share.
  *
  * This takes longer than solving at the full load directly, but it cannot end at a solution that a real grid would
  * never reach.
  */
-export function raiseLoad(model: GridModel, tolerance: number, maxIterations: number): RaisedLoad {
-  const solveAt = (share: number, from: Voltages): Solution => {
-    const [p, q] = [model.p, model.q].map((power) => power.map((value) => value * share));
-    return solveNewtonRaphson({ ...model, p, q, vmStart: from.vm, vaStart: from.va }, tolerance, maxIterations);
+export function raiseLoad(model: GridModel, tolerance: number, maxIterations: number): OperatingPoint[] {
+  const solveAt = (share: number, start: Voltages): OperatingPoint => {
+    return { share, solution: solveNewtonRaphson(atShare(model, share, start), tolerance, maxIterations) };
   };
-  const unloaded = solveAt(0, unloadedVoltages(model));
-  if (unloaded.status !== "converged") return { share: 0, solution: unloaded, unloaded };
-
-  let share = 0;
-  let solution = unloaded;
-  for (let step = 1; share < 1 && step > share / 100 && step > 1e-5; ) {
-    const target = Math.min(1, share + step);
-    const next = solveAt(target, solution);
-    if (next.status === "converged") [share, solution] = [target, next];
+  let highest = solveAt(0, unloadedVoltages(model));
+  const path = [highest];
+  for (let step = 1; highest.share < 1 && step > highest.share / 100 && step > 1e-8; ) {
+    if (highest.solution.status !== "converged") break;
+    const next = solveAt(Math.min(1, highest.share + step), highest.solution);
+    if (next.solution.status === "converged") path.push((highest = next));
     else step /= 2;
   }
-  return { share, solution, unloaded };
+  return path;
 }
 
 type Voltages = { readonly vm: Float64Array; readonly va: Float64Array };
+
+/** The grid with a share of its loads and generation, to be solved from these voltages. */
+export const atShare = (model: GridModel, share: number, { vm, va }: Voltages): GridModel => ({
+  ...model,
+  p: model.p.map((value) => value * share),
+  q: model.q.map((value) => value * share),
+  vmStart: vm,
+  vaStart: va,
+});
+
+/** The node whose voltage changes fastest while the load grows. That is where the grid gives out first. */
+export function weakestNode(model: GridModel, { vm, va }: Voltages): number {
+  const equations = new PowerFlowEquations(model);
+  equations.evaluate(vm, va);
+  const { jacobian, angleIndex, voltageIndex } = equations;
+  const growth = new Float64Array(jacobian.size);
+  for (let i = 0; i < model.nodeCount; i++) {
+    if (angleIndex[i] >= 0) growth[angleIndex[i]] = model.p[i];
+    if (voltageIndex[i] >= 0) growth[voltageIndex[i]] = model.q[i];
+  }
+  const relative = solveDense(jacobian, growth)?.x;
+  const change = vm.map((value, i) => (relative && voltageIndex[i] >= 0 ? Math.abs(relative[voltageIndex[i]] * value) : 0));
+  return change.indexOf(Math.max(...change));
+}
 
 /** Without load the voltages follow directly from the nodes that hold theirs, so no iteration can go astray. */
 function unloadedVoltages({ nodeCount, type, admittance, vmStart, vaStart }: GridModel): Voltages {

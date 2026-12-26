@@ -1,20 +1,24 @@
-import type { findSuppliedNodes } from "../model/grid-model.ts";
+import { isConnected, type Supply } from "../model/supply.ts";
 import { ratedVoltages } from "../model/transformer.ts";
 import { describe } from "../network/describe.ts";
 import type { BusId, Line, Transformer } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import { type Findings, short, shortList } from "./findings.ts";
 
-type Supply = ReturnType<typeof findSuppliedNodes>;
-
-export const NO_SUPPLY = "no voltage, because nothing in service connects this to an external grid.";
+export const NO_SUPPLY = "no voltage, because this is cut off from every external grid";
 
 /** Warns about buses that will have no voltage. */
 export function checkSupply(network: Network, { nodeOfBus }: Supply, warnings: Findings): void {
-  const cutOff = [...network.buses].filter((bus) => bus.inService && nodeOfBus[bus.id] < 0);
+  const isCutOff = (bus: BusId): boolean => network.buses.get(bus).inService && nodeOfBus[bus] < 0;
+  const cutOff = [...network.buses].filter(({ id }) => isCutOff(id));
   if (cutOff.length === 0) return;
+  const loads = [...network.loads].filter((load) => load.inService && isCutOff(load.bus));
+  const loadMw = loads.reduce((sum, { pMw, scaling }) => sum + pMw * scaling, 0);
+  const lost = loadMw > 0 ? ` ${short(loadMw)} MW of load there gets no power.` : "";
+  const hasGenerator = [...network.generators].some((generator) => generator.inService && isCutOff(generator.bus));
+  const island = " To calculate that part as an island, give it an externalGrid in place of its main generator.";
   const which = shortList(cutOff.map((bus) => describe(network, "Bus", bus)));
-  warnings.add("supply", which, NO_SUPPLY);
+  warnings.add("supply", which, `${NO_SUPPLY}.${lost}${hasGenerator ? island : ""}`);
 }
 
 /** Phase shifters turn the voltage by up to about 20 degrees, and vector groups differ by at least 30. */
@@ -22,13 +26,13 @@ const LARGEST_WANTED_SHIFT = 25;
 
 /** Warns about phase shifts that do not add up around a loop. */
 export function checkLoops(
-  network: Network, { nodeOfBus, vaStart }: Supply, lines: readonly Line[], transformers: readonly Transformer[],
-  warnings: Findings,
+  network: Network, supply: Supply, lines: readonly Line[], transformers: readonly Transformer[], warnings: Findings,
 ): void {
+  const { from, to, vaStart } = supply;
   /** How far apart the angles at both ends are, beyond the shift between them, in degrees. */
-  const leftOver = (from: BusId, to: BusId, lag: number): number => {
-    if (nodeOfBus[from] < 0 || nodeOfBus[to] < 0) return 0;
-    const turns = (vaStart[nodeOfBus[from]] - lag - vaStart[nodeOfBus[to]]) / (2 * Math.PI);
+  const leftOver = (branch: number, lag: number): number => {
+    if (!isConnected(supply, branch)) return 0;
+    const turns = (vaStart[from[branch]] - lag - vaStart[to[branch]]) / (2 * Math.PI);
     return Math.abs(turns - Math.round(turns)) * 360;
   };
   const closesBadLoop = (label: string, degrees: number): void => {
@@ -39,15 +43,18 @@ export function checkLoops(
     warnings.add("loop", label, `${problem}. That would drive a huge current. ${hint}`);
   };
   for (const line of lines) {
-    closesBadLoop(describe(network, "Line", line), leftOver(line.fromBus, line.toBus, 0));
+    closesBadLoop(describe(network, "Line", line), leftOver(line.id, 0));
   }
+  const branchOf = ({ id }: Transformer): number => network.lines.size + id;
   for (const transformer of transformers) {
-    const { hvBus, lvBus, shiftDegree } = transformer;
+    const { shiftDegree } = transformer;
     const label = describe(network, "Transformer", transformer);
-    const degrees = leftOver(hvBus, lvBus, ratedVoltages(transformer).lag);
-    const twin = transformers.find(
-      (other) => other.hvBus === hvBus && other.lvBus === lvBus && other.shiftDegree !== shiftDegree,
-    );
+    const branch = branchOf(transformer);
+    const degrees = leftOver(branch, ratedVoltages(transformer).lag);
+    const twin = transformers.find((other) => {
+      const isParallel = from[branchOf(other)] === from[branch] && to[branchOf(other)] === to[branch];
+      return isParallel && other.shiftDegree !== shiftDegree;
+    });
     if (twin === undefined || degrees <= LARGEST_WANTED_SHIFT) {
       closesBadLoop(label, degrees);
       continue;

@@ -34,7 +34,9 @@ If your usual `node` is older than 22, give the full path of a newer one instead
 
 The answers are short on purpose. They start with warnings about values that are probably wrong. If there is no solution, they say how much of the load the grid can carry, and the probable cause.
 
-Taking out every line of a grid with 118 buses takes under a second, and with 300 buses about 20 seconds. After 30 seconds it gives up and says so.
+Grids can have switches, so an AI can open or close one and see what changes. Generators stop at `minQMvar` and `maxQMvar` if a grid gives them, and the answer names those that can no longer hold their voltage. The library itself only does that with the option `enforceReactiveLimits`.
+
+Taking out every line of a grid with 118 buses takes about a second, and with 300 buses about 20 seconds. After 30 seconds it gives up and says so.
 
 ## Tested with AI models
 

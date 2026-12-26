@@ -1,14 +1,14 @@
 import {
   changeGrid, type GridChanges, type GridInput, gridSchema, Network, NetworkError, runPowerFlow, summarize,
 } from "powerlib";
-import { type Base, compareOutages, compareVariants, OUTAGES } from "./compare.ts";
+import { type Base, compareOutages, compareVariants, OPTIONS, OUTAGES } from "./compare.ts";
 import { GridStore } from "./grid-store.ts";
 import { type Tool, ToolError } from "./tool.ts";
 
 type Item = Record<string, unknown>;
 type ItemSchema = { readonly properties: Item; readonly required: readonly string[] };
 
-const DESCRIPTION = `Calculates voltages, power flows, loading and losses of a balanced three-phase AC grid, with the same results as pandapower. Use it for every question that depends on these numbers.
+const DESCRIPTION = `Calculates voltages, power flows, loading and losses of a balanced three-phase AC grid, with the same results as pandapower. Use it for every question that depends on these numbers. Generators stop at minQMvar and maxQMvar.
 
 Send the whole grid once. The answer contains its gridId. After that, send only the gridId and changes. To compare options, send them all as variants in one call. To see what failures do, use outages. Both also work in the first call, together with the grid.
 
@@ -62,8 +62,8 @@ const INPUT_SCHEMA = {
       type: "array",
       items: { type: "string" },
       description:
-        'Details to add to the short answer: "buses", "lines" or "transformers" for a whole table, names of equipment ' +
-        'for single ones, or "grid" for the grid as JSON. A small grid always comes with its tables.',
+        'Details to add to the short answer: "buses", "lines", "transformers" or "sources" for a whole table, names of ' +
+        'equipment for single ones, or "grid" for the grid as JSON. A small grid always comes with its tables.',
     },
   },
   additionalProperties: false,
@@ -121,7 +121,7 @@ function calculate(store: GridStore, start: GridInput, changes: GridChanges | un
   const { network, result } = correctable(
     () => {
       const network = Network.fromJSON(grid);
-      return { network, result: runPowerFlow(network) };
+      return { network, result: runPowerFlow(network, OPTIONS) };
     },
     (mistakes) =>
       [
@@ -186,16 +186,17 @@ function readOutages(value: unknown): Array<(typeof OUTAGES)[number]> {
   });
 }
 
-/** Names equipment after the buses it connects to, in case the model left names out. */
+/** Names equipment after what it connects, in case the model left names out. */
 function withDefaultNames(grid: GridInput): GridInput {
   const named = (items: unknown): unknown => {
     if (!Array.isArray(items)) return items;
     const taken = new Set(items.map((item) => item?.name));
     return items.map((item: Item | null) => {
       if (typeof item !== "object" || item === null || (item.name ?? undefined) !== undefined) return item;
-      const buses = [item.fromBus ?? item.hvBus ?? item.bus, item.toBus ?? item.lvBus].filter((bus) => bus !== undefined);
-      let name = buses.join(" to ");
-      for (let i = 2; taken.has(name); i++) name = `${buses.join(" to ")} (${i})`;
+      const ends = [item.fromBus ?? item.hvBus ?? item.bus, item.toBus ?? item.lvBus ?? item.line ?? item.transformer];
+      const plain = ends.filter((end) => (end ?? undefined) !== undefined).join(" to ");
+      let name = plain;
+      for (let i = 2; taken.has(name); i++) name = `${plain} (${i})`;
       taken.add(name);
       return { ...item, name };
     });

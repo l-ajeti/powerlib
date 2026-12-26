@@ -1,0 +1,97 @@
+{
+"name": "small_open_transformers_pi",
+"source": "pandapower 3.5.6",
+"settings": {
+"transformerModel": "pi",
+"enforceReactiveLimits": false
+},
+"frequencyHz": 50.0,
+"baseMva": 10.0,
+"buses": [
+{"id": 0, "vnKv": 110.0, "inService": true},
+{"id": 1, "vnKv": 20.0, "inService": true},
+{"id": 2, "vnKv": 0.4, "inService": true},
+{"id": 3, "vnKv": 0.4, "inService": false},
+{"id": 4, "vnKv": 0.4, "inService": true}
+],
+"externalGrids": [
+{"id": 0, "bus": 0, "vmPu": 1.03, "vaDegree": 10.0, "inService": true}
+],
+"lines": [],
+"transformers": [
+{"id": 0, "hvBus": 0, "lvBus": 1, "snMva": 25.0, "vnHvKv": 110.0, "vnLvKv": 20.0, "vkPercent": 12.0, "vkrPercent": 0.41, "pfeKw": 14.0, "i0Percent": 0.07, "shiftDegree": 150.0, "tapSide": "hv", "tapNeutral": 0.0, "tapPos": 3.0, "tapStepPercent": 1.5, "tapChangerType": "Ratio", "parallel": 1, "df": 1.0, "inService": true},
+{"id": 1, "hvBus": 0, "lvBus": 1, "snMva": 25.0, "vnHvKv": 110.0, "vnLvKv": 20.0, "vkPercent": 12.0, "vkrPercent": 0.41, "pfeKw": 14.0, "i0Percent": 0.07, "shiftDegree": 150.0, "tapSide": "hv", "tapNeutral": 0.0, "tapPos": 3.0, "tapStepPercent": 1.5, "tapChangerType": "Ratio", "parallel": 1, "df": 1.0, "inService": true},
+{"id": 2, "hvBus": 0, "lvBus": 1, "snMva": 25.0, "vnHvKv": 110.0, "vnLvKv": 20.0, "vkPercent": 12.0, "vkrPercent": 0.41, "pfeKw": 14.0, "i0Percent": 0.07, "shiftDegree": 150.0, "tapSide": "hv", "tapNeutral": 0.0, "tapPos": 3.0, "tapStepPercent": 1.5, "tapChangerType": "Ratio", "parallel": 1, "df": 1.0, "inService": true},
+{"id": 3, "hvBus": 0, "lvBus": 1, "snMva": 25.0, "vnHvKv": 110.0, "vnLvKv": 20.0, "vkPercent": 12.0, "vkrPercent": 0.41, "pfeKw": 14.0, "i0Percent": 0.07, "shiftDegree": 150.0, "tapSide": "hv", "tapNeutral": 0.0, "tapPos": 3.0, "tapStepPercent": 1.5, "tapChangerType": "Ratio", "parallel": 1, "df": 1.0, "inService": true},
+{"id": 4, "hvBus": 1, "lvBus": 2, "snMva": 0.4, "vnHvKv": 20.0, "vnLvKv": 0.4, "vkPercent": 6.0, "vkrPercent": 1.425, "pfeKw": 1.35, "i0Percent": 0.3375, "shiftDegree": 150.0, "tapSide": "hv", "tapNeutral": 0.0, "tapPos": 0.0, "tapStepPercent": 1.5, "tapChangerType": "Ratio", "parallel": 2, "df": 1.0, "inService": true},
+{"id": 5, "hvBus": 1, "lvBus": 2, "snMva": 0.4, "vnHvKv": 20.0, "vnLvKv": 0.4, "vkPercent": 6.0, "vkrPercent": 1.425, "pfeKw": 1.35, "i0Percent": 0.3375, "shiftDegree": 150.0, "tapSide": "hv", "tapNeutral": 0.0, "tapPos": -2.0, "tapStepPercent": 1.5, "tapChangerType": "Ratio", "parallel": 2, "df": 1.0, "inService": true},
+{"id": 6, "hvBus": 1, "lvBus": 2, "snMva": 0.4, "vnHvKv": 20.0, "vnLvKv": 0.4, "vkPercent": 6.0, "vkrPercent": 1.425, "pfeKw": 1.35, "i0Percent": -0.8, "shiftDegree": 150.0, "tapSide": "hv", "tapNeutral": 0.0, "tapPos": 0.0, "tapStepPercent": 1.5, "tapChangerType": "Ratio", "parallel": 1, "df": 1.0, "inService": true},
+{"id": 7, "hvBus": 1, "lvBus": 3, "snMva": 0.4, "vnHvKv": 20.0, "vnLvKv": 0.4, "vkPercent": 6.0, "vkrPercent": 1.425, "pfeKw": 1.35, "i0Percent": 0.3375, "shiftDegree": 150.0, "tapSide": "hv", "tapNeutral": 0.0, "tapPos": 0.0, "tapStepPercent": 1.5, "tapChangerType": "Ratio", "parallel": 1, "df": 1.0, "inService": true},
+{"id": 8, "hvBus": 1, "lvBus": 3, "snMva": 0.4, "vnHvKv": 20.0, "vnLvKv": 0.4, "vkPercent": 6.0, "vkrPercent": 1.425, "pfeKw": 1.35, "i0Percent": 0.3375, "shiftDegree": 150.0, "tapSide": "hv", "tapNeutral": 0.0, "tapPos": 0.0, "tapStepPercent": 1.5, "tapChangerType": "Ratio", "parallel": 1, "df": 1.0, "inService": true},
+{"id": 9, "hvBus": 1, "lvBus": 4, "snMva": 0.4, "vnHvKv": 20.0, "vnLvKv": 0.4, "vkPercent": 6.0, "vkrPercent": 1.425, "pfeKw": 1.35, "i0Percent": 0.3375, "shiftDegree": 150.0, "tapSide": "hv", "tapNeutral": 0.0, "tapPos": 0.0, "tapStepPercent": 1.5, "tapChangerType": "Ratio", "parallel": 1, "df": 1.0, "inService": true}
+],
+"loads": [
+{"id": 0, "bus": 1, "pMw": 9.0, "qMvar": 2.6999999999999997, "scaling": 1.0, "inService": true},
+{"id": 1, "bus": 2, "pMw": 0.5, "qMvar": 0.15, "scaling": 1.0, "inService": true},
+{"id": 2, "bus": 4, "pMw": 0.1, "qMvar": 0.03, "scaling": 1.0, "inService": true}
+],
+"staticGenerators": [],
+"generators": [],
+"shunts": [],
+"switches": [
+{"id": 0, "bus": 0, "element": 0, "et": "t", "closed": true},
+{"id": 1, "bus": 1, "element": 0, "et": "t", "closed": true},
+{"id": 2, "bus": 0, "element": 1, "et": "t", "closed": true},
+{"id": 3, "bus": 1, "element": 1, "et": "t", "closed": false},
+{"id": 4, "bus": 0, "element": 2, "et": "t", "closed": false},
+{"id": 5, "bus": 1, "element": 2, "et": "t", "closed": true},
+{"id": 6, "bus": 0, "element": 3, "et": "t", "closed": false},
+{"id": 7, "bus": 1, "element": 3, "et": "t", "closed": false},
+{"id": 8, "bus": 1, "element": 4, "et": "t", "closed": true},
+{"id": 9, "bus": 2, "element": 4, "et": "t", "closed": true},
+{"id": 10, "bus": 1, "element": 5, "et": "t", "closed": true},
+{"id": 11, "bus": 2, "element": 5, "et": "t", "closed": false},
+{"id": 12, "bus": 1, "element": 6, "et": "t", "closed": false},
+{"id": 13, "bus": 2, "element": 6, "et": "t", "closed": true},
+{"id": 14, "bus": 1, "element": 7, "et": "t", "closed": true},
+{"id": 15, "bus": 3, "element": 7, "et": "t", "closed": true},
+{"id": 16, "bus": 1, "element": 8, "et": "t", "closed": true},
+{"id": 17, "bus": 3, "element": 8, "et": "t", "closed": false},
+{"id": 18, "bus": 1, "element": 9, "et": "t", "closed": false},
+{"id": 19, "bus": 4, "element": 9, "et": "t", "closed": true}
+],
+"expected": {
+"buses": [
+{"id": 0, "vmPu": 1.0299999999999994, "vaDegree": 10.000000000000002, "pMw": -9.57053399659978, "qMvar": -3.4069044647243345},
+{"id": 1, "vmPu": 0.9686386830383534, "vaDegree": -142.71703154035075, "pMw": 9.0, "qMvar": 2.6999999999999997},
+{"id": 2, "vmPu": 0.9471886225932072, "vaDegree": 65.16059495288512, "pMw": 0.5, "qMvar": 0.1499999999999999},
+{"id": 3, "vmPu": null, "vaDegree": null, "pMw": null, "qMvar": null},
+{"id": 4, "vmPu": null, "vaDegree": null, "pMw": 0.0, "qMvar": 0.0}
+],
+"externalGrids": [
+{"id": 0, "pMw": 9.57053399659978, "qMvar": 3.4069044647243345}
+],
+"lines": [],
+"transformers": [
+{"id": 0, "pHvMw": 9.556933372642545, "qHvMvar": 3.396703670519139, "pLvMw": -9.526226769562955, "qLvMvar": -2.87951153018453, "plMw": 0.030706603079590167, "qlMvar": 0.5171921403346089, "iHvKa": 0.051684373989486186, "iLvKa": 0.2965884009266087, "loadingPercent": 41.09649434723956},
+{"id": 1, "pHvMw": 0.01360062395723579, "qHvMvar": 0.010200794205195537, "pLvMw": 7.642351577965364e-10, "qLvMvar": 2.198471317857649e-08, "plMw": 0.013600624721470948, "qlMvar": 0.010200816189908715, "iHvKa": 8.663299110002419e-05, "iLvKa": 6.442922783730448e-10, "loadingPercent": 0.06602320656663788},
+{"id": 2, "pHvMw": 4.067043043445855e-12, "qHvMvar": 3.021186781158063e-13, "pLvMw": 0.013135318453955932, "qLvMvar": 0.009851824599319313, "plMw": 0.013135318458022975, "qlMvar": 0.009851824599621433, "iHvKa": 2.114724329838178e-14, "iLvKa": 0.0004893318857768074, "loadingPercent": 0.06780381503431367},
+{"id": 3, "pHvMw": 0.0, "qHvMvar": 0.0, "pLvMw": 0.0, "qLvMvar": 0.0, "plMw": 0.0, "qlMvar": 0.0, "iHvKa": null, "iLvKa": null, "loadingPercent": null},
+{"id": 4, "pHvMw": 0.509132419885802, "qHvMvar": 0.16965951214448205, "pLvMw": -0.5012114831767046, "qLvMvar": -0.14739690479787698, "plMw": 0.007920936709097437, "qlMvar": 0.022262607346605068, "iHvKa": 0.015993515700276656, "iLvKa": 0.7961145223399523, "loadingPercent": 69.25395446132424},
+{"id": 5, "pHvMw": 0.002692394289974337, "qHvMvar": 1.3171945719791606e-07, "pLvMw": 1.7801744125311617e-10, "qLvMvar": 7.285172916149326e-10, "plMw": 0.002692394467991778, "qlMvar": 1.32447974489531e-07, "iHvKa": 8.023913339211504e-05, "iLvKa": 1.0840094922291565e-09, "loadingPercent": 0.3474456394760993},
+{"id": 6, "pHvMw": 4.39859748184832e-12, "qHvMvar": -1.8475284162723687e-12, "pLvMw": 0.001211483267264655, "qLvMvar": -0.0026030950216579013, "plMw": 0.0012114832716632526, "qlMvar": -0.0026030950235054295, "iHvKa": 1.4537422682126936e-13, "iLvKa": 0.004375286644201784, "loadingPercent": 0.7578218765435022},
+{"id": 7, "pHvMw": 0.0, "qHvMvar": 0.0, "pLvMw": 0.0, "qLvMvar": 0.0, "plMw": 0.0, "qlMvar": 0.0, "iHvKa": 0.0, "iLvKa": null, "loadingPercent": null},
+{"id": 8, "pHvMw": 0.0012666369770159903, "qHvMvar": 6.231024799026786e-08, "pLvMw": 3.8392807948357207e-13, "qLvMvar": -8.266596333400539e-14, "plMw": 0.0012666369773999184, "qlMvar": 6.231016532430453e-08, "iHvKa": 3.774850278726807e-05, "iLvKa": 5.852193624991409e-13, "loadingPercent": 0.3269116236860184},
+{"id": 9, "pHvMw": 0.0, "qHvMvar": 0.0, "pLvMw": 0.0, "qLvMvar": 0.0, "plMw": 0.0, "qlMvar": 0.0, "iHvKa": null, "iLvKa": null, "loadingPercent": null}
+],
+"generators": [],
+"shunts": []
+},
+"admittance": {
+"buses": [[0], [1], [2]],
+"row": [0, 0, 1, 1, 1, 2, 2],
+"col": [0, 1, 0, 1, 2, 1, 2],
+"g": [0.6537446669675324, -9.372385829460868, 10.55217854461112, 1.0311291408308563, -0.3733503144843586, 0.921833070214503, 0.31693670108442484],
+"b": [-19.068011062001702, -17.59575572812472, -16.91460208644476, -22.117928185441162, -1.2799950470420611, -0.9633283803753946, -1.2948932383748997]
+}
+}

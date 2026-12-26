@@ -28,19 +28,24 @@ export function writeSchema(source: string): string {
     if (list) return { type: "array", items: objectSchema(list[1]) };
     if (type.startsWith('"')) return { type: "string", enum: type.split(" | ").map((option) => JSON.parse(option)) };
     if (type === "number" || type === "boolean" || type === "string") return { type };
-    if (type === "BusRef") return { type: "string", description: "Name of a bus." };
+    const kind = /^(\w+)Ref$/.exec(type)?.[1];
+    if (kind !== undefined) return { type: "string", description: `Name of a ${kind.toLowerCase()}.` };
     if (/^\w+TypeName$/.test(type)) return { type: "string" };
     throw new Error(`grid-schema.ts does not know the type ${type}`);
   };
 
-  const objectSchema = (name: string): object => {
+  /** The fields of an interface, after those of its parents. */
+  const bodyOf = (name: string): string => {
     const { parent, body } = interfaces.get(name)!;
-    const inherited = parent === undefined ? "" : `${interfaces.get(parent)!.body}\n`;
+    return `${parent === undefined ? "" : bodyOf(parent)}${body}\n`;
+  };
+
+  const objectSchema = (name: string): object => {
     const properties: Record<string, object> = {};
     // Buses need a name here, because everything else refers to them by name.
     const required = name === "BusInput" ? ["name"] : [];
     const isField = new RegExp(`${COMMENT} {2}(\\w+)(\\?)?: (.*?)(?: \\| undefined)?;\\n`, "g");
-    for (const [, comment, field, optional, type] of `${inherited}${body}\n`.matchAll(isField)) {
+    for (const [, comment, field, optional, type] of bodyOf(name).matchAll(isField)) {
       const element = /^(\w+)\[\]$/.exec(type)?.[1];
       const description = textOf(comment) ?? (element && interfaces.get(element)!.comment);
       properties[field] = { ...schemaOf(type), ...(description && { description }) };

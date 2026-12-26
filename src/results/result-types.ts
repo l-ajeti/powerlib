@@ -8,7 +8,7 @@ interface Identity<Id> {
 }
 
 export interface BusResult extends Identity<BusId> {
-  /** False when no external grid can reach this bus. Its voltage is then 0. */
+  /** False when this bus is cut off from every external grid. Its voltage is then 0. */
   readonly energised: boolean;
   /** Voltage in per unit of the nominal voltage. */
   readonly vmPu: number;
@@ -58,6 +58,8 @@ export interface ExternalGridResult extends Identity<ExternalGridId> {
 export interface GeneratorResult extends Identity<GeneratorId> {
   readonly pMw: number;
   readonly qMvar: number;
+  /** The limit that keeps the generator from holding its voltage, if one does. */
+  readonly limitedBy: "minQMvar" | "maxQMvar" | undefined;
 }
 
 /** Power drawn by a shunt at the actual voltage. */
@@ -70,6 +72,8 @@ export interface ShuntResult extends Identity<ShuntId> {
 export interface Totals {
   readonly generationMw: number;
   readonly loadMw: number;
+  /** Load at buses without supply. It is not part of loadMw. */
+  readonly unsuppliedLoadMw: number;
   readonly shuntMw: number;
   readonly lossesMw: number;
 }
@@ -104,7 +108,7 @@ export interface FailedPowerFlow extends Checked {
   readonly converged: false;
   /** What went wrong, and the probable cause. */
   readonly reason: string;
-  /** How much of all loads and generation the grid can carry. 0 if there is no solution even without load. */
+  /** How much of all loads and generation the grid can carry. 0 if there is no solution even without them. */
   readonly carriesPercent: number;
   readonly iterations: number;
   readonly maxMismatchMva: number;

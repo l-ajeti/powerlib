@@ -10,6 +10,14 @@ describe.each(READY)("%s", (name) => {
   const result = runPowerFlow(network, options);
   if (!result.converged) throw new Error(result.reason);
 
+  // Buses that closed switches join have one balance together, because nothing says what flows through a switch.
+  const group = Array.from(network.buses, ({ id }): number => id);
+  for (const { bus, toBus, closed } of network.switches) {
+    if (!closed || toBus === undefined) continue;
+    const [kept, replaced] = [group[bus], group[toBus]];
+    group.forEach((member, id) => (group[id] = member === replaced ? kept : member));
+  }
+
   test("power balances at every bus", () => {
     const p = result.buses.map((bus) => bus.pMw);
     const q = result.buses.map((bus) => bus.qMvar);
@@ -27,7 +35,10 @@ describe.each(READY)("%s", (name) => {
       p[transformer.lvBus] += flow.pLvMw;
       q[transformer.lvBus] += flow.qLvMvar;
     }
-    expect(Math.max(...p.map(Math.abs), ...q.map(Math.abs))).toBeLessThan(1e-6);
+    for (const power of [p, q]) {
+      const balance = power.map((_, bus) => power.reduce((sum, value, other) => sum + (group[other] === bus ? value : 0), 0));
+      expect(Math.max(...balance.map(Math.abs))).toBeLessThan(1e-6);
+    }
   });
 
   test("generation equals load, shunts and losses", () => {

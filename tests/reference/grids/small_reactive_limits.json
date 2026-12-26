@@ -1,0 +1,102 @@
+{
+"name": "small_reactive_limits",
+"source": "pandapower 3.5.6",
+"settings": {
+"transformerModel": "t",
+"enforceReactiveLimits": true
+},
+"frequencyHz": 50.0,
+"baseMva": 100.0,
+"buses": [
+{"id": 0, "vnKv": 110.0, "inService": true},
+{"id": 1, "vnKv": 110.0, "inService": true},
+{"id": 2, "vnKv": 110.0, "inService": true},
+{"id": 3, "vnKv": 110.0, "inService": true},
+{"id": 4, "vnKv": 110.0, "inService": true},
+{"id": 5, "vnKv": 110.0, "inService": true},
+{"id": 6, "vnKv": 110.0, "inService": true},
+{"id": 7, "vnKv": 110.0, "inService": true}
+],
+"externalGrids": [
+{"id": 0, "bus": 0, "vmPu": 1.01, "vaDegree": 0.0, "inService": true}
+],
+"lines": [
+{"id": 0, "fromBus": 0, "toBus": 1, "lengthKm": 40.0, "rOhmPerKm": 0.0949, "xOhmPerKm": 0.38, "cNfPerKm": 9.2, "gUsPerKm": 0.0, "maxIKa": 0.74, "df": 1.0, "parallel": 1, "inService": true},
+{"id": 1, "fromBus": 1, "toBus": 2, "lengthKm": 35.0, "rOhmPerKm": 0.0949, "xOhmPerKm": 0.38, "cNfPerKm": 9.2, "gUsPerKm": 0.0, "maxIKa": 0.74, "df": 1.0, "parallel": 1, "inService": true},
+{"id": 2, "fromBus": 2, "toBus": 0, "lengthKm": 45.0, "rOhmPerKm": 0.0949, "xOhmPerKm": 0.38, "cNfPerKm": 9.2, "gUsPerKm": 0.0, "maxIKa": 0.74, "df": 1.0, "parallel": 1, "inService": true},
+{"id": 3, "fromBus": 0, "toBus": 3, "lengthKm": 50.0, "rOhmPerKm": 0.0949, "xOhmPerKm": 0.38, "cNfPerKm": 9.2, "gUsPerKm": 0.0, "maxIKa": 0.74, "df": 1.0, "parallel": 1, "inService": true},
+{"id": 4, "fromBus": 3, "toBus": 4, "lengthKm": 30.0, "rOhmPerKm": 0.0949, "xOhmPerKm": 0.38, "cNfPerKm": 9.2, "gUsPerKm": 0.0, "maxIKa": 0.74, "df": 1.0, "parallel": 1, "inService": true},
+{"id": 5, "fromBus": 5, "toBus": 6, "lengthKm": 25.0, "rOhmPerKm": 0.0949, "xOhmPerKm": 0.38, "cNfPerKm": 9.2, "gUsPerKm": 0.0, "maxIKa": 0.74, "df": 1.0, "parallel": 1, "inService": true},
+{"id": 6, "fromBus": 6, "toBus": 0, "lengthKm": 40.0, "rOhmPerKm": 0.0949, "xOhmPerKm": 0.38, "cNfPerKm": 9.2, "gUsPerKm": 0.0, "maxIKa": 0.74, "df": 1.0, "parallel": 1, "inService": true},
+{"id": 7, "fromBus": 3, "toBus": 7, "lengthKm": 30.0, "rOhmPerKm": 0.0949, "xOhmPerKm": 0.38, "cNfPerKm": 9.2, "gUsPerKm": 0.0, "maxIKa": 0.74, "df": 1.0, "parallel": 1, "inService": true}
+],
+"transformers": [],
+"loads": [
+{"id": 0, "bus": 1, "pMw": 50.0, "qMvar": 17.5, "scaling": 1.0, "inService": true},
+{"id": 1, "bus": 2, "pMw": 10.0, "qMvar": 3.5, "scaling": 1.0, "inService": true},
+{"id": 2, "bus": 3, "pMw": 40.0, "qMvar": 14.0, "scaling": 1.0, "inService": true},
+{"id": 3, "bus": 4, "pMw": 25.0, "qMvar": 8.75, "scaling": 1.0, "inService": true},
+{"id": 4, "bus": 5, "pMw": 20.0, "qMvar": 7.0, "scaling": 1.0, "inService": true},
+{"id": 5, "bus": 6, "pMw": 30.0, "qMvar": 10.5, "scaling": 1.0, "inService": true},
+{"id": 6, "bus": 7, "pMw": 15.0, "qMvar": 5.25, "scaling": 1.0, "inService": true}
+],
+"staticGenerators": [],
+"generators": [
+{"id": 0, "bus": 1, "pMw": 20.0, "vmPu": 1.03, "minQMvar": -10.0, "maxQMvar": 5.0, "scaling": 1.0, "inService": true},
+{"id": 1, "bus": 2, "pMw": 15.0, "vmPu": 0.98, "minQMvar": -2.0, "maxQMvar": 12.0, "scaling": 1.0, "inService": true},
+{"id": 2, "bus": 3, "pMw": 30.0, "vmPu": 1.01, "minQMvar": -40.0, "maxQMvar": 40.0, "scaling": 1.0, "inService": true},
+{"id": 3, "bus": 4, "pMw": 10.0, "vmPu": 1.04, "minQMvar": -5.0, "maxQMvar": 5.0, "scaling": 1.0, "inService": true},
+{"id": 4, "bus": 4, "pMw": 8.0, "vmPu": 1.04, "minQMvar": 3.0, "maxQMvar": 3.0, "scaling": 1.0, "inService": true},
+{"id": 5, "bus": 5, "pMw": 12.0, "vmPu": 1.04, "minQMvar": 0.0, "maxQMvar": 6.0, "scaling": 1.0, "inService": true},
+{"id": 6, "bus": 6, "pMw": 5.0, "vmPu": 1.03, "maxQMvar": 2.0, "scaling": 1.0, "inService": true},
+{"id": 7, "bus": 7, "pMw": 10.0, "vmPu": 1.02, "scaling": 1.0, "inService": true}
+],
+"shunts": [],
+"switches": [
+{"id": 0, "bus": 4, "element": 5, "et": "b", "closed": true}
+],
+"expected": {
+"buses": [
+{"id": 0, "vmPu": 1.01, "vaDegree": 0.0, "pMw": -80.82845412884426, "qMvar": -10.011555736847136},
+{"id": 1, "vmPu": 0.9926394167106599, "vaDegree": -1.1416257677391082, "pMw": 30.0, "qMvar": 12.5},
+{"id": 2, "vmPu": 0.9984095713922759, "vaDegree": -0.4235422456301544, "pMw": -5.0, "qMvar": 5.5},
+{"id": 3, "vmPu": 1.01, "vaDegree": -2.2238190578761245, "pMw": 9.999999999999986, "qMvar": 0.4150800015819982},
+{"id": 4, "vmPu": 1.0013904093911252, "vaDegree": -2.586698087757242, "pMw": 7.0, "qMvar": 0.75},
+{"id": 5, "vmPu": 1.0013904093911252, "vaDegree": -2.586698087757242, "pMw": 8.0, "qMvar": 1.0},
+{"id": 6, "vmPu": 0.9978053288188475, "vaDegree": -2.2263117045360494, "pMw": 25.0, "qMvar": 8.5},
+{"id": 7, "vmPu": 1.02, "vaDegree": -2.644213616359501, "pMw": 5.0, "qMvar": -11.558657169342041}
+],
+"externalGrids": [
+{"id": 0, "pMw": 80.82845412884426, "qMvar": 10.011555736847136}
+],
+"lines": [
+{"id": 0, "pFromMw": 18.286047745401316, "qFromMvar": 8.836355492229035, "pToMw": -18.15516613733942, "qToMvar": -9.714965864015296, "plMw": 0.13088160806189464, "qlMvar": -0.8786103717862606, "iFromKa": 0.10553988381837676, "iToKa": 0.10887628527441356, "loadingPercent": 14.7130115235694},
+{"id": 1, "pFromMw": -11.844833853292968, "qFromMvar": -2.7850340529160795, "pToMw": 11.885246483417339, "qToMvar": 1.7337491588013434, "plMw": 0.04041263012437035, "qlMvar": -1.0512848941147361, "iFromKa": 0.0643382013607479, "iToKa": 0.06314200914027858, "loadingPercent": 8.694351535236203},
+{"id": 2, "pFromMw": -6.885246470212694, "qFromMvar": -7.233749131574829, "pToMw": 6.916758114910146, "qToMvar": 5.772863870920153, "plMw": 0.031511644697451935, "qlMvar": -1.4608852606546758, "iFromKa": 0.05249996528519789, "iToKa": 0.046818381782675986, "loadingPercent": 7.09458990340512},
+{"id": 3, "pFromMw": 23.843340371206395, "qFromMvar": -6.357174883894859, "pToMw": -23.613312181522726, "qToMvar": 5.494499661510366, "plMw": 0.23002818968366867, "qlMvar": -0.8626752223844933, "iFromKa": 0.12823451006900402, "iToKa": 0.12598881507025614, "loadingPercent": 17.328987847162704},
+{"id": 4, "pFromMw": 8.574523083215624, "qFromMvar": 6.574661010936725, "pToMw": -8.545905595441, "qToMvar": -7.5212406267118075, "plMw": 0.02861748777462303, "qlMvar": -0.9465796157750823, "iFromKa": 0.05615018345430267, "iToKa": 0.05966894777135608, "loadingPercent": 8.063371320453525},
+{"id": 5, "pFromMw": -6.454094404291771, "qFromMvar": 5.7712406319640275, "pToMw": 6.469778784108931, "qToMvar": -6.5820420195144225, "plMw": 0.0156843798171602, "qlMvar": -0.810801387550395, "iFromKa": 0.045380099548907656, "iToKa": 0.04854818942324393, "loadingPercent": 6.560566138276207},
+{"id": 6, "pFromMw": -31.469778783994652, "qFromMvar": -1.9179579794806618, "pToMw": 31.782307897326383, "qToMvar": 1.759511257592896, "plMw": 0.31252911333173117, "qlMvar": -0.15844672188776587, "iFromKa": 0.1658439526339011, "iToKa": 0.16541513984221487, "loadingPercent": 22.411344950527173},
+{"id": 7, "pFromMw": 5.038789099641275, "qFromMvar": -12.484240674029175, "pToMw": -4.99999999999997, "qToMvar": 11.558657004577752, "plMw": 0.03878909964130539, "qlMvar": -0.9255836694514237, "iFromKa": 0.06996150166295798, "iToKa": 0.06480396830141594, "loadingPercent": 9.454256981480807}
+],
+"transformers": [],
+"generators": [
+{"id": 0, "pMw": 20.0, "qMvar": 5.0, "vmPu": 0.9926394167106599, "vaDegree": -1.1416257677391082},
+{"id": 1, "pMw": 15.0, "qMvar": -2.0, "vmPu": 0.9984095713922759, "vaDegree": -0.4235422456301544},
+{"id": 2, "pMw": 30.0, "qMvar": 13.584919998418002, "vmPu": 1.01, "vaDegree": -2.2238190578761245},
+{"id": 3, "pMw": 10.0, "qMvar": 5.0, "vmPu": 1.0013904093911252, "vaDegree": -2.586698087757242},
+{"id": 4, "pMw": 8.0, "qMvar": 3.0, "vmPu": 1.0013904093911252, "vaDegree": -2.586698087757242},
+{"id": 5, "pMw": 12.0, "qMvar": 6.0, "vmPu": 1.0013904093911252, "vaDegree": -2.586698087757242},
+{"id": 6, "pMw": 5.0, "qMvar": 2.0, "vmPu": 0.9978053288188475, "vaDegree": -2.2263117045360494},
+{"id": 7, "pMw": 10.0, "qMvar": 16.80865716934204, "vmPu": 1.02, "vaDegree": -2.644213616359501}
+],
+"shunts": []
+},
+"admittance": {
+"buses": [[0], [1], [2], [3], [4, 5], [6], [7]],
+"row": [0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6],
+"col": [0, 1, 2, 3, 5, 0, 1, 2, 0, 1, 2, 0, 3, 4, 6, 3, 4, 5, 0, 4, 5, 3, 6],
+"g": [6.903109960004538, -1.871324989157857, -1.6633999903625392, -1.497059991326285, -1.871324989157857, -1.871324989157857, 4.009982119623977, -2.138657130466121, -1.6633999903625392, -2.138657130466121, 3.80205712082866, -1.497059991326285, 6.487259962413901, -2.495099985543808, -2.495099985543808, -2.495099985543808, 5.4892199681963785, -2.99411998265257, -1.871324989157857, -2.99411998265257, 4.865444971810427, -2.495099985543808, 2.495099985543808],
+"b": [-27.610935510664177, 7.493187522444526, 6.6606111310618, 5.9945500179556195, 7.493187522444526, 7.493187522444526, -16.043715826705856, 8.563642882793742, 6.6606111310618, 8.563642882793742, -15.210265130087636, 5.9945500179556195, -25.95714869596015, 9.990916696592699, 9.990916696592699, 9.990916696592699, -21.970399374913505, 11.989100035911239, 7.493187522444526, 11.989100035911239, -19.470921590294342, 9.990916696592699, -9.985670865179735]
+}
+}

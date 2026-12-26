@@ -1,10 +1,11 @@
 import type { BusId } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
-import { labelOf } from "../network/names.ts";
+import { labelOf, listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
-import { type AdmittanceMatrix, type Branches, buildAdmittance } from "./admittance.ts";
+import { type AdmittanceMatrix, type Branches, buildAdmittance, openEnd } from "./admittance.ts";
 import { writeLine } from "./line.ts";
-import { ratedVoltages, type TransformerModel, writeTransformer } from "./transformer.ts";
+import { findSupply, type Supply } from "./supply.ts";
+import { type TransformerModel, writeTransformer } from "./transformer.ts";
 
 /** Power is fixed, voltage follows. */
 export const PQ = 0;
@@ -17,7 +18,7 @@ export const SLACK = 2;
 export interface GridModel {
   readonly baseMva: number;
   readonly nodeCount: number;
-  /** Node of each bus, or -1 for a bus without supply. */
+  /** Node of each bus, or -1 for a bus without supply. Buses that closed switches join share a node. */
   readonly nodeOfBus: Int32Array;
   /** PQ, PV or SLACK for each node. */
   readonly type: Uint8Array;
@@ -28,26 +29,33 @@ export interface GridModel {
   /** Known generation minus load at each node. Shunts are part of the admittance matrix instead. */
   readonly p: Float64Array;
   readonly q: Float64Array;
+  /** Lowest and highest reactive power of the generators at each PV node together. Infinite where there is no limit. */
+  readonly qMin: Float64Array;
+  readonly qMax: Float64Array;
   /** The lines, then the transformers, each in the order of the network. */
   readonly branches: Branches;
   readonly admittance: AdmittanceMatrix;
 }
 
-export function buildGridModel(network: Network, transformerModel: TransformerModel = "t"): GridModel {
+export function buildGridModel(
+  network: Network, transformerModel: TransformerModel = "t", enforceReactiveLimits = false,
+): GridModel {
   const { baseMva } = network;
-  const { nodeOfBus, vaStart } = findSuppliedNodes(network);
+  const supply = findSupply(network);
+  const { nodeOfBus, vaStart } = supply;
   const nodeCount = vaStart.length;
   const nodeOf = (bus: BusId): number => nodeOfBus[bus];
   const busAt = (node: number): string => {
-    const { id, name } = network.buses.get(nodeOfBus.indexOf(node) as BusId);
-    return labelOf("Bus", id, name);
+    const buses = [...network.buses].filter(({ id }) => nodeOfBus[id] === node);
+    const labels = buses.map(({ id, name }) => labelOf("Bus", id, name));
+    return labels.length === 1 ? labels[0] : `${listed(labels)}, which closed switches join`;
   };
 
   const type = new Uint8Array(nodeCount);
   const vmStart = new Float64Array(nodeCount).fill(1);
   const holdVoltage = (node: number, vmPu: number, newType: number): void => {
     if (type[node] !== PQ && vmStart[node] !== vmPu) {
-      throw new NetworkError(`${busAt(node)} is held at two different voltages, ${vmStart[node]} and ${vmPu} pu.`);
+      throw new NetworkError(`Two different voltages are held at ${busAt(node)}: ${vmStart[node]} and ${vmPu} pu.`);
     }
     vmStart[node] = vmPu;
     type[node] = Math.max(type[node], newType);
@@ -55,6 +63,8 @@ export function buildGridModel(network: Network, transformerModel: TransformerMo
 
   const p = new Float64Array(nodeCount);
   const q = new Float64Array(nodeCount);
+  const qMin = new Float64Array(nodeCount);
+  const qMax = new Float64Array(nodeCount);
   const addPower = (bus: BusId, pMw: number, qMvar: number): void => {
     p[nodeOf(bus)] += pMw / baseMva;
     q[nodeOf(bus)] += qMvar / baseMva;
@@ -65,14 +75,19 @@ export function buildGridModel(network: Network, transformerModel: TransformerMo
     if (!active(grid)) continue;
     const node = nodeOf(grid.bus);
     if (vaStart[node] !== radians(grid.vaDegree)) {
-      throw new NetworkError(`${busAt(node)} has external grids with different voltage angles.`);
+      const angles = `${degrees(vaStart[node])} and ${grid.vaDegree} degrees`;
+      throw new NetworkError(`Two different voltage angles are held at ${busAt(node)}: ${angles}.`);
     }
     holdVoltage(node, grid.vmPu, SLACK);
   }
   for (const generator of network.generators) {
     if (!active(generator)) continue;
-    holdVoltage(nodeOf(generator.bus), generator.vmPu, PV);
+    const node = nodeOf(generator.bus);
+    holdVoltage(node, generator.vmPu, PV);
     addPower(generator.bus, generator.pMw * generator.scaling, 0);
+    const { minQMvar = -Infinity, maxQMvar = Infinity } = enforceReactiveLimits ? generator : {};
+    qMin[node] += minQMvar / baseMva;
+    qMax[node] += maxQMvar / baseMva;
   }
   for (const load of network.loads) {
     if (active(load)) addPower(load.bus, -load.pMw * load.scaling, -load.qMvar * load.scaling);
@@ -91,69 +106,33 @@ export function buildGridModel(network: Network, transformerModel: TransformerMo
     shuntB[nodeOf(shunt.bus)] -= shunt.qMvar * factor;
   }
 
-  const branches = buildBranches(network, nodeOfBus, transformerModel);
+  const branches = buildBranches(network, supply, transformerModel);
   const admittance = buildAdmittance(nodeCount, branches, shuntG, shuntB);
-  return { baseMva, nodeCount, nodeOfBus, type, vmStart, vaStart, p, q, branches, admittance };
+  return { baseMva, nodeCount, nodeOfBus, type, vmStart, vaStart, p, q, qMin, qMax, branches, admittance };
 }
 
-const radians = (degrees: number): number => (degrees * Math.PI) / 180;
+const radians = (angle: number): number => (angle * Math.PI) / 180;
+const degrees = (angle: number): number => Number(((angle * 180) / Math.PI).toPrecision(12));
 
-function buildBranches(network: Network, nodeOfBus: Int32Array, transformerModel: TransformerModel): Branches {
+function buildBranches(network: Network, { from, to }: Supply, transformerModel: TransformerModel): Branches {
   const { lines, transformers, buses, frequencyHz, baseMva } = network;
-  const count = lines.size + transformers.size;
-  const from = new Int32Array(count).fill(-1);
-  const to = new Int32Array(count).fill(-1);
+  const count = from.length;
   const y = new Float64Array(8 * count);
-  const connect = (k: number, inService: boolean, fromBus: BusId, toBus: BusId): boolean => {
-    if (!inService || nodeOfBus[fromBus] < 0 || nodeOfBus[toBus] < 0) return false;
-    from[k] = nodeOfBus[fromBus];
-    to[k] = nodeOfBus[toBus];
-    return true;
-  };
+  const hasSupply = (k: number): boolean => from[k] >= 0 || to[k] >= 0;
   for (const line of lines) {
-    if (!connect(line.id, line.inService, line.fromBus, line.toBus)) continue;
+    if (!hasSupply(line.id)) continue;
     writeLine(y, 8 * line.id, line, buses.get(line.fromBus).vnKv, buses.get(line.toBus).vnKv, frequencyHz, baseMva);
   }
   for (const transformer of transformers) {
-    const { hvBus, lvBus, inService } = transformer;
+    const { hvBus, lvBus } = transformer;
     const k = lines.size + transformer.id;
-    if (!connect(k, inService, hvBus, lvBus)) continue;
+    if (!hasSupply(k)) continue;
     writeTransformer(y, 8 * k, transformer, buses.get(hvBus).vnKv, buses.get(lvBus).vnKv, transformerModel, baseMva);
   }
-  return { count, from, to, y };
-}
-
-/**
- * Numbers every bus that an external grid can reach. The rest have no supply.
- *
- * It also follows the phase shifts on the way, because the calculation only finds the answer from nearby angles.
- */
-export function findSuppliedNodes(network: Network): { nodeOfBus: Int32Array; vaStart: Float64Array } {
-  const neighbours: Array<Array<{ bus: BusId; turn: number }>> = Array.from(network.buses, () => []);
-  const connect = (a: BusId, b: BusId, lag: number): void => {
-    neighbours[a].push({ bus: b, turn: -lag });
-    neighbours[b].push({ bus: a, turn: lag });
-  };
-  for (const line of network.lines) if (line.inService) connect(line.fromBus, line.toBus, 0);
-  for (const transformer of network.transformers) {
-    if (transformer.inService) connect(transformer.hvBus, transformer.lvBus, ratedVoltages(transformer).lag);
+  for (let k = 0; k < count; k++) {
+    if (hasSupply(k) && from[k] < 0) openEnd(y, 8 * k, "from");
+    if (hasSupply(k) && to[k] < 0) openEnd(y, 8 * k, "to");
   }
-
-  const nodeOfBus = new Int32Array(network.buses.size).fill(-1);
-  const busOfNode: BusId[] = [];
-  const angles: number[] = [];
-  const reach = (bus: BusId, angle: number): void => {
-    if (nodeOfBus[bus] >= 0 || !network.buses.get(bus).inService) return;
-    nodeOfBus[bus] = busOfNode.length;
-    busOfNode.push(bus);
-    angles.push(angle);
-  };
-  for (const grid of network.externalGrids) if (grid.inService) reach(grid.bus, radians(grid.vaDegree));
-  if (busOfNode.length === 0) {
-    throw new NetworkError("The network needs at least one external grid in service, on a bus that is in service.");
-  }
-  for (let i = 0; i < busOfNode.length; i++) {
-    for (const { bus, turn } of neighbours[busOfNode[i]]) reach(bus, angles[i] + turn);
-  }
-  return { nodeOfBus, vaStart: Float64Array.from(angles) };
+  const orOther = (ends: Int32Array, others: Int32Array): Int32Array => ends.map((node, k) => (node < 0 ? others[k] : node));
+  return { count, from: orOther(from, to), to: orOther(to, from), y };
 }

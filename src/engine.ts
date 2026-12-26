@@ -1,8 +1,9 @@
 import { biggestStep } from "./checks/biggest-step.ts";
 import { checkGrid } from "./checks/check-grid.ts";
 import { checkResult } from "./checks/check-result.ts";
-import { short } from "./checks/findings.ts";
+import { short, shortList } from "./checks/findings.ts";
 import { buildGridModel, type GridModel, PV } from "./model/grid-model.ts";
+import { findSupply } from "./model/supply.ts";
 import type { TransformerModel } from "./model/transformer.ts";
 import { describe } from "./network/describe.ts";
 import type { BusId } from "./network/equipment.ts";
@@ -10,7 +11,8 @@ import type { Network } from "./network/network.ts";
 import { buildResult } from "./results/build-result.ts";
 import type { EngineResult, PowerFlowResult } from "./results/result-types.ts";
 import { solveNewtonRaphson } from "./solver/newton-raphson.ts";
-import { type RaisedLoad, raiseLoad } from "./solver/raise-load.ts";
+import { type OperatingPoint, raiseLoad, weakestNode } from "./solver/raise-load.ts";
+import { applyLimits, highestWithLimits, type LimitedSolution, withoutLimited } from "./solver/reactive-limits.ts";
 
 export interface PowerFlowOptions {
   /** Largest power error accepted at any bus. Default 1e-8. */
@@ -19,6 +21,11 @@ export interface PowerFlowOptions {
   maxIterations?: number | undefined;
   /** Circuit used for transformers. Default "t". */
   transformerModel?: TransformerModel | undefined;
+  /**
+   * Stop generators at minQMvar and maxQMvar. They cannot hold their voltage then. Default false, which only warns about
+   * generators beyond their limits.
+   */
+  enforceReactiveLimits?: boolean | undefined;
   /** Refuse impossible values such as a line from 20 kV to 0.4 kV, and warn about unlikely ones. Default true. */
   checks?: boolean | undefined;
   /** What does the calculation. Default: powerlib's own engine. */
@@ -32,18 +39,21 @@ export interface PowerFlowEngine {
 
 export const builtInEngine: PowerFlowEngine = {
   solve(network, options) {
-    const model = buildGridModel(network, options.transformerModel);
+    const model = buildGridModel(network, options.transformerModel, options.enforceReactiveLimits);
     const tolerance = (options.toleranceMva ?? 1e-8) / network.baseMva;
     const maxIterations = options.maxIterations ?? 30;
-    const solution = solveNewtonRaphson(model, tolerance, maxIterations);
+    const free = solveNewtonRaphson(model, tolerance, maxIterations);
+    const solution = applyLimits(model, free, tolerance, maxIterations);
     // At zero volts rounding decides whether a solution seems usable, so low voltages need a closer look.
     if (solution.status === "converged" && solution.vm.every((vm) => vm > 0.5)) {
       return buildResult(network, model, solution);
     }
 
-    const raised = raiseLoad(model, tolerance, Math.min(maxIterations, 15));
-    if (raised.share === 1) return buildResult(network, model, raised.solution);
-    return explainFailure(network, model, raised);
+    const mostIterations = Math.min(maxIterations, 10);
+    const path = raiseLoad(model, tolerance, mostIterations);
+    const highest = highestWithLimits(model, path, tolerance, mostIterations);
+    if (highest.share === 1 && highest.solution.status === "converged") return buildResult(network, model, highest.solution);
+    return explainFailure(network, model, highest, path.at(-1)!.share);
   },
 };
 
@@ -66,32 +76,45 @@ export function runPowerFlow(network: Network, options: PowerFlowOptions = {}): 
 }
 
 /** Says how much of the load the grid can carry and where it gives out. */
-function explainFailure(network: Network, model: GridModel, { share, solution, unloaded }: RaisedLoad): EngineResult {
+function explainFailure(
+  network: Network, model: GridModel, { share, solution }: OperatingPoint<LimitedSolution>, shareWithoutLimits: number,
+): EngineResult {
   const busAt = (node: number): string =>
     describe(network, "bus", network.buses.get(model.nodeOfBus.indexOf(node) as BusId));
   // The search stops within 1 percent of the limit, so more digits would mean nothing.
-  const carriesPercent = Number((share * 100).toPrecision(2));
+  const percent = (part: number): number => Number((part * 100).toPrecision(2));
+  const carriesPercent = percent(share);
   const failure = {
     converged: false,
     carriesPercent,
     iterations: solution.iterations,
     maxMismatchMva: solution.mismatch * network.baseMva,
   } as const;
-  if (share === 0) {
-    // Only a held voltage can make an unloaded grid impossible. The rest is linear and always has a solution.
-    const cause = model.type.includes(PV) ? "Check vmPu, the voltage that each generator holds" : "Check the equipment";
+  const generatorsAtLimit = [...network.generators]
+    .filter(({ inService, bus }) => inService && solution.limit[model.nodeOfBus[bus]])
+    .map((generator) => describe(network, "Generator", generator));
+  if (solution.status !== "converged") {
+    // Only generators can make an unloaded grid impossible. The rest is linear and always has a solution.
+    let cause = model.type.includes(PV) ? "Check vmPu, the voltage that each generator holds" : "Check the equipment";
+    if (generatorsAtLimit.length > 0) cause = `Check minQMvar and maxQMvar of ${shortList(generatorsAtLimit)}`;
     const where = busAt(solution.worstNode);
     return { ...failure, reason: `There is no solution even without load. ${cause}, first at ${where}.` };
   }
 
-  const drop = unloaded.vm.map((vm, i) => Math.abs(vm - solution.vm[i]));
-  const weakest = drop.indexOf(Math.max(...drop));
-  const step = biggestStep(network, (bus) => solution.vm[model.nodeOfBus[bus]]);
+  const weakest = weakestNode(withoutLimited(model, solution.limit), solution);
+  const step = biggestStep(network, findSupply(network), (bus) => solution.vm[model.nodeOfBus[bus]]);
   const across = step ? ` The largest voltage difference is across ${step.label}.` : "";
   const voltage = short(solution.vm[weakest]);
+  let limits = "";
+  if (share < 1 && (shareWithoutLimits === 1 || shareWithoutLimits > 1.5 * share)) {
+    const names = shortList(generatorsAtLimit);
+    const reached = names && ` ${names} ${generatorsAtLimit.length === 1 ? "is" : "are"} at a reactive limit by then.`;
+    const more = shareWithoutLimits === 1 ? "all of it" : `about ${percent(shareWithoutLimits)}%`;
+    limits = `${reached} Without minQMvar and maxQMvar it could carry ${more}.`;
+  }
   const reason =
     `The grid can carry only about ${carriesPercent}% of ${loadInWords(network)}. ` +
-    `Above that the voltage collapses, first at ${busAt(weakest)}, where it is ${voltage} pu by then.${across}`;
+    `Above that the voltage collapses, first at ${busAt(weakest)}, where it is ${voltage} pu by then.${across}${limits}`;
   return { ...failure, reason };
 }
 

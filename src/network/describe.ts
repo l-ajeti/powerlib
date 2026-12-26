@@ -2,7 +2,7 @@ import type { BusId } from "./equipment.ts";
 import { labelOf, type Named } from "./names.ts";
 import type { Network } from "./network.ts";
 
-type Placed = Named & { readonly [field in "bus" | "fromBus" | "toBus" | "hvBus" | "lvBus"]?: BusId };
+type Placed = Named & { readonly [field in "bus" | "fromBus" | "toBus" | "hvBus" | "lvBus"]?: BusId | undefined };
 
 /** 'Line "Main cable"', or 'Line 3 (Station to Village)' for a line without a name. */
 export function describe(network: Network, kind: string, item: Placed): string {

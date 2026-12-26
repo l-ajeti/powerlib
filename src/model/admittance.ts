@@ -1,4 +1,7 @@
-/** Branches between nodes. A line or transformer that is not connected has -1 at both ends. */
+/**
+ * Branches between nodes. A line or transformer that is not connected has -1 at both ends. One that is open at one end
+ * has the node of its other end twice.
+ */
 export interface Branches {
   readonly count: number;
   readonly from: Int32Array;
@@ -14,6 +17,20 @@ export interface AdmittanceMatrix {
   readonly column: Int32Array;
   readonly g: Float64Array;
   readonly b: Float64Array;
+}
+
+/** Opens a branch at one end. What it still draws at its other end is all that remains, so it acts like a shunt there. */
+export function openEnd(y: Float64Array, offset: number, end: "from" | "to"): void {
+  // No current flows at the open end, which sets the voltage there. That leaves y = yff - yft * ytf / ytt for the other.
+  const other = offset + (end === "to" ? 0 : 6);
+  const [g, b] = end === "to" ? [y[offset + 6], y[offset + 7]] : [y[offset], y[offset + 1]];
+  const [ftG, ftB, tfG, tfB] = y.subarray(offset + 2, offset + 6);
+  const real = ftG * tfG - ftB * tfB;
+  const imaginary = ftG * tfB + ftB * tfG;
+  const square = g * g + b * b;
+  const left = [y[other] - (real * g + imaginary * b) / square, y[other + 1] - (imaginary * g - real * b) / square];
+  y.fill(0, offset, offset + 8);
+  y.set(left, other);
 }
 
 /** Adds up all branches and shunts. Each row is sorted by column and always holds its diagonal entry. */

@@ -7,7 +7,7 @@ export class EquipmentTable<T extends Named, Input extends { name?: string | und
   readonly #kind: string;
   readonly #build: (id: number, input: Input, label: string) => T;
   readonly #items: T[] = [];
-  /** What was given for each item, with bus ids in place of names. */
+  /** What was given for each item, with ids in place of the names of other equipment. */
   readonly #inputs: Input[] = [];
   readonly #idOfName = new Map<string, number>();
 
@@ -68,7 +68,7 @@ export class EquipmentTable<T extends Named, Input extends { name?: string | und
     if (oldName !== undefined) this.#idOfName.delete(oldName);
     if (item.name !== undefined) this.#idOfName.set(item.name, id);
     this.#items[id] = item;
-    this.#inputs[id] = withBusIds(input, item);
+    this.#inputs[id] = withIds(input, item);
   }
 }
 
@@ -82,8 +82,8 @@ export function withChanges<Input extends object>(input: Input, changes: Partial
   return { ...Object.fromEntries(kept), ...changes } as Input;
 }
 
-/** Keeps the ids of buses instead of their names, because a bus can be renamed later. */
-function withBusIds<Input extends object>(input: Input, item: object): Input {
+/** Keeps the ids of buses and other equipment instead of their names, because they can be renamed later. */
+function withIds<Input extends object>(input: Input, item: object): Input {
   const built = item as Record<string, unknown>;
   const entries = Object.entries(input)
     .filter(([, value]) => value !== undefined)

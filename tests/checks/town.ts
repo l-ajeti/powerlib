@@ -35,6 +35,7 @@ export const TOWN = {
     { name: "Mill load", bus: "Mill", pMw: 0.05, qMvar: 0.01 },
   ],
   staticGenerators: [{ name: "Solar", bus: "Solar park", pMw: 3, qMvar: 0 }],
-  generators: [{ name: "Power plant", bus: "Substation", pMw: 5, vmPu: 1.01 }],
+  generators: [{ name: "Power plant", bus: "Substation", pMw: 5, vmPu: 1.01, minQMvar: -10, maxQMvar: 15 }],
   shunts: [{ name: "Capacitor", bus: "Substation", qMvar: -1 }],
+  switches: [{ name: "Solar switch", bus: "Market", line: "Solar cable", closed: true }],
 } satisfies GridInput;

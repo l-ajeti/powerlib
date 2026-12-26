@@ -3,12 +3,13 @@ import type { BusId, Generator, Line, Transformer } from "../network/equipment.t
 import { lookupIn } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { Solution } from "../solver/newton-raphson.ts";
+import type { LimitedSolution } from "../solver/reactive-limits.ts";
 import type {
   BusResult, EngineResult, ExternalGridResult, GeneratorResult, LineResult, ShuntResult, TransformerResult,
 } from "./result-types.ts";
 
 /** Turns the solved node voltages back into results for each piece of equipment. */
-export function buildResult(network: Network, model: GridModel, solution: Solution): EngineResult {
+export function buildResult(network: Network, model: GridModel, solution: LimitedSolution): EngineResult {
   const { baseMva, nodeOfBus } = model;
   const { vm, va } = solution;
   const isActive = (item: { inService: boolean; bus: BusId }): boolean => item.inService && nodeOfBus[item.bus] >= 0;
@@ -20,11 +21,15 @@ export function buildResult(network: Network, model: GridModel, solution: Soluti
     drawnQ[bus] += qMvar;
   };
   let loadMw = 0;
+  let unsuppliedLoadMw = 0;
   let shuntMw = 0;
   let generationMw = 0;
 
   for (const load of network.loads) {
-    if (!isActive(load)) continue;
+    if (!isActive(load)) {
+      if (load.inService) unsuppliedLoadMw += load.pMw * load.scaling;
+      continue;
+    }
     draw(load.bus, load.pMw * load.scaling, load.qMvar * load.scaling);
     loadMw += load.pMw * load.scaling;
   }
@@ -56,17 +61,22 @@ export function buildResult(network: Network, model: GridModel, solution: Soluti
   const generatorQ = new Map<number, number>();
   const suppliedQ = new Map<number, number>();
   for (const [node, group] of generatorsAt) {
-    const shares = model.type[node] === SLACK ? group.map(closestToZero) : shareReactivePower(group, missingQ(node));
+    const limit = LIMITS[solution.limit[node]];
+    let shares = shareReactivePower(group, missingQ(node));
+    if (limit !== undefined) shares = group.map((generator) => generator[limit]!);
+    // An external grid at the same bus takes over what is beyond their limits.
+    else if (model.type[node] === SLACK) shares = shares.map((share, i) => withinLimits(group[i], share));
     group.forEach((generator, i) => generatorQ.set(generator.id, shares[i]));
-    suppliedQ.set(node, shares.reduce((sum, share) => sum + share, 0));
+    suppliedQ.set(node, sum(shares));
   }
   const generators: GeneratorResult[] = [];
   for (const generator of network.generators) {
     const pMw = isActive(generator) ? generator.pMw * generator.scaling : 0;
     const qMvar = generatorQ.get(generator.id) ?? 0;
+    const limitedBy = isActive(generator) ? LIMITS[solution.limit[nodeOfBus[generator.bus]]] : undefined;
     draw(generator.bus, -pMw, -qMvar);
     generationMw += pMw;
-    generators.push({ id: generator.id, name: generator.name, pMw, qMvar });
+    generators.push({ id: generator.id, name: generator.name, pMw, qMvar, limitedBy });
   }
 
   const gridsAt = groupByNode(network.externalGrids, nodeOfBus);
@@ -87,7 +97,7 @@ export function buildResult(network: Network, model: GridModel, solution: Soluti
 
   const lines = Array.from(network.lines, (line) => lineResult(network, model, solution, line));
   const transformers = Array.from(network.transformers, (item) => transformerResult(network, model, solution, item));
-  const lossesMw = [...lines, ...transformers].reduce((sum, { plMw }) => sum + plMw, 0);
+  const lossesMw = sum([...lines, ...transformers].map(({ plMw }) => plMw));
   const buses = Array.from(network.buses, (bus): BusResult => {
     const node = nodeOfBus[bus.id];
     const energised = node >= 0;
@@ -112,7 +122,7 @@ export function buildResult(network: Network, model: GridModel, solution: Soluti
     externalGrids,
     generators,
     shunts,
-    totals: { generationMw, loadMw, shuntMw, lossesMw },
+    totals: { generationMw, loadMw, unsuppliedLoadMw, shuntMw, lossesMw },
     bus: lookupIn("bus", buses),
     line: lookupIn("line", lines),
     transformer: lookupIn("transformer", transformers),
@@ -121,6 +131,9 @@ export function buildResult(network: Network, model: GridModel, solution: Soluti
     shunt: lookupIn("shunt", shunts),
   };
 }
+
+/** What the solver writes at a node whose generators run at a limit. */
+const LIMITS: Record<number, "minQMvar" | "maxQMvar" | undefined> = { [-1]: "minQMvar", 1: "maxQMvar" };
 
 function groupByNode<T extends { inService: boolean; bus: BusId }>(
   items: Iterable<T>,
@@ -137,18 +150,23 @@ function groupByNode<T extends { inService: boolean; bus: BusId }>(
   return groups;
 }
 
-/** At a bus with an external grid, generators stay as near to zero as their limits allow. */
-const closestToZero = (generator: Generator): number =>
-  Math.min(Math.max(0, generator.minQMvar ?? -Infinity), generator.maxQMvar ?? Infinity);
+const withinLimits = ({ minQMvar = -Infinity, maxQMvar = Infinity }: Generator, qMvar: number): number =>
+  Math.min(Math.max(qMvar, minQMvar), maxQMvar);
 
-/** Generators on one bus share by the size of their reactive range, or equally if any range is unknown. */
+/** pandapower counts a missing limit as this many Mvar. */
+const NO_LIMIT = 1e9;
+
+/** Generators on one bus share by the size of their reactive range. One without limits therefore takes nearly all. */
 function shareReactivePower(group: readonly Generator[], total: number): number[] {
-  const ranges = group.map(({ minQMvar, maxQMvar }) => (maxQMvar ?? NaN) - (minQMvar ?? NaN));
-  const wholeRange = ranges.reduce((sum, range) => sum + range, 0);
-  if (!(wholeRange > 0)) return group.map(() => total / group.length);
-  const aboveMinimum = total - group.reduce((sum, { minQMvar }) => sum + (minQMvar ?? 0), 0);
-  return group.map(({ minQMvar }, i) => (minQMvar ?? 0) + (aboveMinimum * ranges[i]) / wholeRange);
+  const middle = group.map(({ minQMvar = -NO_LIMIT, maxQMvar = NO_LIMIT }) => (minQMvar + maxQMvar) / 2);
+  const reach = group.map(({ minQMvar = -NO_LIMIT, maxQMvar = NO_LIMIT }) => (maxQMvar - minQMvar) / 2);
+  const wholeReach = sum(reach);
+  if (group.length === 1 || wholeReach === 0) return group.map(() => total / group.length);
+  const aboveMiddle = total - sum(middle);
+  return group.map((_, i) => middle[i] + (aboveMiddle * reach[i]) / wholeReach);
 }
+
+const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
 function lineResult(network: Network, model: GridModel, solution: Solution, line: Line): LineResult {
   const flow = branchFlow(model, solution, line.id);

@@ -1,12 +1,14 @@
-import type { Bus, BusId, BusInput, BusRef } from "./equipment.ts";
+import type { BusId, BusRef, LineId, LineRef, TransformerId, TransformerRef } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
-import { closestNames, listed, namesOf, unknownFields } from "./names.ts";
+import { closestNames, listed, type Named, namesOf, unknownFields } from "./names.ts";
+import type { Network } from "./network.ts";
 import { renamedLineTypes } from "./standard-types.ts";
-import type { EquipmentTable } from "./table.ts";
 
 /** Checks the fields of one piece of equipment, and in the end names everything that is wrong with it. */
 export interface Checker {
   bus(field: string, ref: BusRef | undefined): BusId;
+  line(field: string, ref: LineRef | undefined): LineId;
+  transformer(field: string, ref: TransformerRef | undefined): TransformerId;
   text(field: string, value: string | undefined): string;
   flag(field: string, value: boolean | undefined): boolean;
   oneOf<T extends string>(field: string, value: T, options: readonly T[]): T;
@@ -22,7 +24,13 @@ export interface Checker {
   finish(): void;
 }
 
-export function checker(label: string, buses: EquipmentTable<Bus, BusInput> | undefined): Checker {
+interface Table<Id> extends Iterable<Named> {
+  has(ref: Id | string): boolean;
+  get(ref: Id | string): { readonly id: Id };
+}
+
+/** The network is where references are looked up. */
+export function checker(label: string, network: Network | undefined): Checker {
   const missing: string[] = [];
   const problems: string[] = [];
   /** What a standard type would have filled in, and whether a wrong one was given. */
@@ -41,18 +49,23 @@ export function checker(label: string, buses: EquipmentTable<Bus, BusInput> | un
     };
   const number = (wording: string, passes: (value: number) => boolean) =>
     rule<number>(wording, (value) => Number.isFinite(value) && passes(value));
+  const existing =
+    <Id extends number>(kind: string, table: () => Table<Id>) =>
+    (field: string, ref: Id | string | undefined): Id => {
+      if (ref !== undefined && table().has(ref)) return table().get(ref).id;
+      if (ref === undefined) missing.push(field);
+      else {
+        const hint = typeof ref === "string" ? closestNames(ref, namesOf(table())) : "";
+        fail(`${field} must be an existing ${kind}, got ${show(ref)}.${hint}`);
+      }
+      return NaN as Id;
+    };
 
   return {
     fail,
-    bus: (field, ref) => {
-      if (ref !== undefined && buses?.has(ref)) return buses.get(ref).id;
-      if (ref === undefined) missing.push(field);
-      else {
-        const hint = typeof ref === "string" ? closestNames(ref, namesOf(buses ?? [])) : "";
-        fail(`${field} must be an existing bus, got ${show(ref)}.${hint}`);
-      }
-      return NaN as BusId;
-    },
+    bus: existing<BusId>("bus", () => network!.buses),
+    line: existing<LineId>("line", () => network!.lines),
+    transformer: existing<TransformerId>("transformer", () => network!.transformers),
     text: rule("some text", (value) => typeof value === "string" && value !== ""),
     flag: rule("true or false", (value) => typeof value === "boolean"),
     oneOf: <T extends string>(field: string, value: T, options: readonly T[]) =>

@@ -12,13 +12,19 @@ export type LoadId = Id<"load">;
 export type StaticGeneratorId = Id<"staticGenerator">;
 export type GeneratorId = Id<"generator">;
 export type ShuntId = Id<"shunt">;
+export type SwitchId = Id<"switch">;
 
 /** A bus, by its name or by the id that addBus returned. */
 export type BusRef = BusId | string;
+export type LineRef = LineId | string;
+export type TransformerRef = TransformerId | string;
 
-export interface CommonInput {
+export interface NamedInput {
   /** Refers to this item later. Two items of the same kind cannot share a name. */
   name?: string | undefined;
+}
+
+export interface CommonInput extends NamedInput {
   /** Default true. */
   inService?: boolean | undefined;
 }
@@ -134,7 +140,9 @@ export interface GeneratorInput extends CommonInput {
   pMw: number;
   /** Voltage to hold, in per unit. Default 1. */
   vmPu?: number | undefined;
+  /** Lowest reactive power it can feed in. Below 0 it draws some. */
   minQMvar?: number | undefined;
+  /** Highest reactive power it can feed in. */
   maxQMvar?: number | undefined;
   /** Multiplies the active power. Default 1. */
   scaling?: number | undefined;
@@ -153,6 +161,22 @@ export interface ShuntInput extends CommonInput {
   step?: number | undefined;
 }
 
+/**
+ * A switch between a bus and one of these: toBus, line or transformer. Lines and transformers are connected without a
+ * switch too.
+ */
+export interface SwitchInput extends NamedInput {
+  bus: BusRef;
+  /** Name of another bus. A closed switch joins them. */
+  toBus?: BusRef | undefined;
+  /** Name of a line that ends at bus. If the switch is open, the line still has voltage from its other end. */
+  line?: LineRef | undefined;
+  /** Name of a transformer that ends at bus. */
+  transformer?: TransformerRef | undefined;
+  /** Default true. */
+  closed?: boolean | undefined;
+}
+
 /** A whole grid as plain data that can be stored as JSON. Equipment refers to buses by name. */
 export interface GridInput {
   name?: string | undefined;
@@ -166,6 +190,7 @@ export interface GridInput {
   staticGenerators?: StaticGeneratorInput[] | undefined;
   generators?: GeneratorInput[] | undefined;
   shunts?: ShuntInput[] | undefined;
+  switches?: SwitchInput[] | undefined;
 }
 
 export type Common = { readonly name: string | undefined; readonly inService: boolean };
@@ -238,4 +263,14 @@ export type Shunt = Common & {
   readonly pMw: number;
   readonly vnKv: number | undefined;
   readonly step: number;
+};
+export type Switch = {
+  readonly id: SwitchId;
+  readonly name: string | undefined;
+  readonly bus: BusId;
+  /** Exactly one of these three is given. */
+  readonly toBus: BusId | undefined;
+  readonly line: LineId | undefined;
+  readonly transformer: TransformerId | undefined;
+  readonly closed: boolean;
 };

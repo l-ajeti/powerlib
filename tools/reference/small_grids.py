@@ -1,4 +1,6 @@
 """Small hand-made grids, each covering a few modelling options."""
+import math
+
 import pandapower as pp
 
 CABLE = dict(r_ohm_per_km=0.208, x_ohm_per_km=0.08, c_nf_per_km=261.0, max_i_ka=0.27)
@@ -158,6 +160,131 @@ def transformer_step_up():
     return net
 
 
+def switch(net, bus, element, kind, closed=False):
+    """Kind is "b" for another bus, "l" for a line and "t" for a transformer."""
+    pp.create_switch(net, bus, element, kind, closed)
+
+
+def joined_buses():
+    """Closed switches in a chain and in a ring, sources that share a node, and a line next to a closed switch."""
+    net = pp.create_empty_network(f_hz=50, sn_mva=10)
+    a1, a2, b1, b2, b3, c1, c2, d, off, cut_off = buses(net, 10, 110)
+    net.bus.loc[off, "in_service"] = False
+    for bus in (a1, a2):
+        pp.create_ext_grid(net, bus, vm_pu=1.02)
+    for f, t, km in ((a1, b1, 30), (a2, b3, 20), (b2, c1, 25), (b3, c2, 15), (c1, d, 8)):
+        pp.create_line_from_parameters(net, f, t, length_km=km, **OVERHEAD)
+    for bus, other in ((a1, a2), (b1, b2), (b2, b3), (b3, b1), (c1, d), (c2, off), (off, cut_off)):
+        switch(net, bus, other, "b", closed=True)
+    switch(net, c1, c2, "b")
+    pp.create_gen(net, a2, p_mw=5, vm_pu=1.02, min_q_mvar=-60, max_q_mvar=60)
+    pp.create_gen(net, b2, p_mw=20, vm_pu=1.01, min_q_mvar=-10, max_q_mvar=10)
+    pp.create_gen(net, b3, p_mw=10, vm_pu=1.01, min_q_mvar=-10, max_q_mvar=30)
+    for bus, p in ((a2, 4), (b1, 35), (b3, 10), (c1, 15), (c2, 12), (d, 8), (cut_off, 3)):
+        pp.create_load(net, bus, p_mw=p, q_mvar=0.3 * p)
+    pp.create_sgen(net, b2, p_mw=6, q_mvar=1)
+    pp.create_shunt(net, b3, q_mvar=-5, p_mw=0.1)
+    pp.create_shunt(net, d, q_mvar=4)
+    return net
+
+
+def open_lines():
+    """Lines that are open at one end or both, and lines to buses that are out of service or have no supply."""
+    net = pp.create_empty_network(f_hz=50, sn_mva=1)
+    a, b, c, off, cut_off = buses(net, 5, 20)
+    net.bus.loc[off, "in_service"] = False
+    pp.create_ext_grid(net, a, vm_pu=1.02)
+
+    def line(f, t, km, open_at=(), **options):
+        index = pp.create_line_from_parameters(net, f, t, length_km=km, **CABLE, **options)
+        for bus in (f, t):
+            switch(net, bus, index, "l", closed=bus not in open_at)
+
+    line(a, b, 4)
+    line(a, b, 5, open_at=[b], parallel=2, g_us_per_km=5)
+    line(a, b, 6, open_at=[a], df=0.7)
+    line(a, b, 7, open_at=[a, b])
+    line(b, c, 3)
+    line(c, a, 9, open_at=[c])
+    line(a, off, 8)
+    line(off, cut_off, 2)
+    line(cut_off, b, 2, open_at=[b])
+    for bus, p in ((b, 2), (c, 1.5), (off, 1), (cut_off, 0.5)):
+        pp.create_load(net, bus, p_mw=p, q_mvar=0.3 * p)
+    return net
+
+
+def open_transformers():
+    """Transformers that are open on one side or both, and two to a bus that is out of service."""
+    net = pp.create_empty_network(f_hz=50, sn_mva=10)
+    hv, mv, lv, off, cut_off = [pp.create_bus(net, kv) for kv in (110, 20, 0.4, 0.4, 0.4)]
+    net.bus.loc[off, "in_service"] = False
+    pp.create_ext_grid(net, hv, vm_pu=1.03, va_degree=10)
+
+    def unit(high, low, base, open_at=(), **options):
+        transformer(net, high, low, base, shift_degree=150, tap_side="hv", tap_neutral=0, tap_step_percent=1.5,
+                    tap_changer_type="Ratio", **{"tap_pos": 0, **options})
+        for bus in (high, low):
+            switch(net, bus, net.trafo.index[-1], "t", closed=bus not in open_at)
+
+    for open_at in ([], [mv], [hv], [hv, mv]):
+        unit(hv, mv, SUBSTATION, open_at, tap_pos=3)
+    unit(mv, lv, DISTRIBUTION, parallel=2)
+    unit(mv, lv, DISTRIBUTION, [lv], parallel=2, tap_pos=-2)
+    unit(mv, lv, DISTRIBUTION, [mv], i0_percent=-0.8)
+    unit(mv, off, DISTRIBUTION)
+    unit(mv, off, DISTRIBUTION, [off])
+    unit(mv, cut_off, DISTRIBUTION, [mv])
+    for bus, p in ((mv, 9), (lv, 0.5), (cut_off, 0.1)):
+        pp.create_load(net, bus, p_mw=p, q_mvar=0.3 * p)
+    return net
+
+
+def sections_without_supply():
+    """Two sections with everything that a grid can have, one behind open switches and one with its external grid off."""
+    net = pp.create_empty_network(f_hz=50, sn_mva=1)
+    a, b = buses(net, 2, 20)
+    pp.create_ext_grid(net, a, vm_pu=1.01)
+    pp.create_line_from_parameters(net, a, b, length_km=4, **CABLE)
+    pp.create_load(net, b, p_mw=2, q_mvar=0.5)
+    for grid in (None, False):
+        c, d, e = [pp.create_bus(net, kv) for kv in (20, 20, 0.4)]
+        line = pp.create_line_from_parameters(net, c, d, length_km=3, **CABLE)
+        transformer(net, d, e, DISTRIBUTION, shift_degree=150)
+        pp.create_load(net, e, p_mw=0.2, q_mvar=0.05)
+        pp.create_sgen(net, d, p_mw=0.4)
+        pp.create_gen(net, c, p_mw=0.3, vm_pu=1.02)
+        pp.create_shunt(net, d, q_mvar=-0.2)
+        if grid is None:
+            tie = pp.create_line_from_parameters(net, b, c, length_km=2, **CABLE)
+            switch(net, c, tie, "l")
+            switch(net, b, d, "b")
+        else:
+            pp.create_ext_grid(net, c, in_service=grid)
+            switch(net, d, line, "l")
+    return net
+
+
+def reactive_limits():
+    """Generators at their upper limit, at their lower limit, within limits and with only one limit or none."""
+    net = pp.create_empty_network(f_hz=50, sn_mva=100)
+    a, at_most, at_least, within, pair1, pair2, one_limit, free = buses(net, 8, 110)
+    pp.create_ext_grid(net, a, vm_pu=1.01)
+    for f, t, km in ((a, at_most, 40), (at_most, at_least, 35), (at_least, a, 45), (a, within, 50), (within, pair1, 30),
+                     (pair2, one_limit, 25), (one_limit, a, 40), (within, free, 30)):
+        pp.create_line_from_parameters(net, f, t, length_km=km, **OVERHEAD)
+    switch(net, pair1, pair2, "b", closed=True)
+    for bus, p, vm, low, high in (
+        (at_most, 20, 1.03, -10, 5), (at_least, 15, 0.98, -2, 12), (within, 30, 1.01, -40, 40),
+        (pair1, 10, 1.04, -5, 5), (pair1, 8, 1.04, 3, 3), (pair2, 12, 1.04, 0, 6), (one_limit, 5, 1.03, math.nan, 2),
+        (free, 10, 1.02, math.nan, math.nan),
+    ):
+        pp.create_gen(net, bus, p_mw=p, vm_pu=vm, min_q_mvar=low, max_q_mvar=high)
+    for bus, p in ((at_most, 50), (at_least, 10), (within, 40), (pair1, 25), (pair2, 20), (one_limit, 30), (free, 15)):
+        pp.create_load(net, bus, p_mw=p, q_mvar=0.35 * p)
+    return net
+
+
 GRIDS = {
     "small_two_bus_line": (two_bus_line, {}),
     "small_line_options": (line_options, {}),
@@ -170,4 +297,10 @@ GRIDS = {
     "small_transformer_phase_shifters": (transformer_phase_shifters, {}),
     "small_transformer_no_load_current": (transformer_no_load_current, {}),
     "small_transformer_step_up": (transformer_step_up, {}),
+    "small_joined_buses": (joined_buses, {}),
+    "small_open_lines": (open_lines, {}),
+    "small_open_transformers_t": (open_transformers, {"transformer_model": "t"}),
+    "small_open_transformers_pi": (open_transformers, {"transformer_model": "pi"}),
+    "small_sections_without_supply": (sections_without_supply, {}),
+    "small_reactive_limits": (reactive_limits, {"reactive_limits": True}),
 }

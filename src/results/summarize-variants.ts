@@ -5,7 +5,7 @@ import { busName } from "../network/describe.ts";
 import { closestNames } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
-import { loadingsOf, number, SHORT_TABLE, sourcesOf, type SummaryOptions, tablesOf } from "./summarize.ts";
+import { loadingsOf, number, SHORT_TABLE, type SummaryOptions, tablesOf } from "./summarize.ts";
 
 /** One of several versions of a grid. */
 export interface Variant {
@@ -57,14 +57,13 @@ const TITLES = {
 };
 
 function valuesOf(network: Network, result: ConvergedPowerFlow): Record<keyof typeof TITLES, Map<string, string>> {
-  const { buses, lines, transformers } = tablesOf(network, result);
-  const { grids, generators } = sourcesOf(network, result);
+  const { buses, lines, transformers, sources } = tablesOf(network, result);
   const second = ({ rows }: typeof buses) => new Map(rows.map(({ cells: [name, value] }) => [name, value]));
   return {
     buses: second(buses),
     lines: second(lines),
     transformers: second(transformers),
-    sources: new Map([...grids, ...generators].map(({ name, pMw, qMvar }) => [name, `${number(pMw)} / ${number(qMvar)}`])),
+    sources: new Map(sources.rows.map(({ cells: [name, p, q, limit] }) => [name, `${p} / ${q}${limit ? ` ${limit}` : ""}`])),
   };
 }
 
@@ -78,9 +77,11 @@ function overview({ name, notes, network, result }: Variant): string {
   const { supplied, without, highest } = extremes(network, result);
   const at = ({ id, vmPu }: (typeof supplied)[number]): string => `${vmPu.toFixed(4)} ${busName(network, id)}`;
   const voltage = supplied.length === 0 ? "" : `${at(supplied[0])} to ${at(supplied[supplied.length - 1])}`;
-  const gap = without.length === 0 ? "" : `, none at ${shortList(without.map(({ id }) => busName(network, id)))}`;
+  const { unsuppliedLoadMw, lossesMw } = result.totals;
+  const cutOff = unsuppliedLoadMw > 0 ? ` (${number(unsuppliedLoadMw)} MW of load cut off)` : "";
+  const gap = without.length === 0 ? "" : `, none at ${shortList(without.map(({ id }) => busName(network, id)))}${cutOff}`;
   const loading = highest === undefined ? "unknown" : `${highest.loading.toFixed(1)} ${highest.label}`;
-  return [...start, `${voltage}${gap}`, loading, number(result.totals.lossesMw)].join(" | ");
+  return [...start, `${voltage}${gap}`, loading, number(lossesMw)].join(" | ");
 }
 
 function extremes(network: Network, result: ConvergedPowerFlow) {

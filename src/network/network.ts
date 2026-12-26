@@ -1,9 +1,9 @@
 import * as build from "./build-equipment.ts";
 import { type Checker, checker } from "./checker.ts";
 import type {
-  Bus, BusId, BusInput, CommonInput, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId,
-  GeneratorInput, GridInput, Line, LineId, LineInput, Load, LoadId, LoadInput, Shunt, ShuntId, ShuntInput,
-  StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Transformer, TransformerId, TransformerInput,
+  Bus, BusId, BusInput, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput,
+  GridInput, Line, LineId, LineInput, Load, LoadId, LoadInput, NamedInput, Shunt, ShuntId, ShuntInput, StaticGenerator,
+  StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, Transformer, TransformerId, TransformerInput,
 } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
 import { addEverything, fieldsOf, KIND_OF, type ListName, parseGrid, writeGrid } from "./grid-json.ts";
@@ -31,6 +31,7 @@ export class Network {
   readonly staticGenerators: EquipmentTable<StaticGenerator, StaticGeneratorInput>;
   readonly generators: EquipmentTable<Generator, GeneratorInput>;
   readonly shunts: EquipmentTable<Shunt, ShuntInput>;
+  readonly switches: EquipmentTable<Switch, SwitchInput>;
 
   constructor(options: NetworkOptions = {}) {
     this.name = options.name ?? undefined;
@@ -42,14 +43,14 @@ export class Network {
     check.positive("baseMva", this.baseMva);
     check.finish();
 
-    const table = <T extends Named, Input extends CommonInput>(
+    const table = <T extends Named, Input extends NamedInput>(
       list: ListName,
-      buildItem: (id: number, input: Input, check: Checker) => T,
+      buildItem: (id: number, input: Input, check: Checker, network: Network) => T,
     ) =>
       new EquipmentTable<T, Input>(KIND_OF[list], (id, input, label) => {
-        const check = checker(label, this.buses);
+        const check = checker(label, this);
         check.onlyKnown(input, fieldsOf(list));
-        const item = buildItem(id, input, check);
+        const item = buildItem(id, input, check, this);
         check.finish();
         return item;
       });
@@ -62,6 +63,7 @@ export class Network {
     this.staticGenerators = table("staticGenerators", build.buildStaticGenerator);
     this.generators = table("generators", build.buildGenerator);
     this.shunts = table("shunts", build.buildShunt);
+    this.switches = table("switches", build.buildSwitch);
   }
 
   /** Reads a grid from JSON text or plain data. If there are mistakes, the NetworkError lists all of them. */
@@ -115,5 +117,9 @@ export class Network {
 
   addShunt(input: ShuntInput): ShuntId {
     return this.shunts.add(input);
+  }
+
+  addSwitch(input: SwitchInput): SwitchId {
+    return this.switches.add(input);
   }
 }

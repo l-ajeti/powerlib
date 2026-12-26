@@ -1,8 +1,9 @@
 export { builtInEngine, type PowerFlowEngine, type PowerFlowOptions, runPowerFlow } from "./engine.ts";
 export type {
   Bus, BusId, BusInput, BusRef, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput,
-  GridInput, Line, LineId, LineInput, Load, LoadId, LoadInput, Shunt, ShuntId, ShuntInput, StaticGenerator,
-  StaticGeneratorId, StaticGeneratorInput, Transformer, TransformerId, TransformerInput,
+  GridInput, Line, LineId, LineInput, LineRef, Load, LoadId, LoadInput, Shunt, ShuntId, ShuntInput, StaticGenerator,
+  StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, Transformer, TransformerId, TransformerInput,
+  TransformerRef,
 } from "./network/equipment.ts";
 export type { TransformerModel } from "./model/transformer.ts";
 export { type ChangedGrid, changeGrid, type GridChanges } from "./network/change-grid.ts";

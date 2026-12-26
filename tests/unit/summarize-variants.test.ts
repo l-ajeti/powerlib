@@ -58,14 +58,27 @@ describe("the comparison of variants", () => {
     const heavy = variant("Heavy", { loads: [{ name: "South load", pMw: 900 }] });
     const text = summarizeVariants([heavy, out("Between", "To South")]);
     expect(row(text, "variant", "Heavy")[2]).toMatch(/^no solution\. The grid can carry only about \d+% of this load/);
-    expect(row(text, "variant", "Between and To South")[2]).toMatch(/^1\.\d{4} North to 1\.0200 Station, none at South$/);
+    expect(row(text, "variant", "Between and To South")[2]).toMatch(/^1\.\d{4} North to 1\.0200 Station, none at South \(4 MW of load cut off\)$/);
     expect(row(text, "voltage pu", "Between and To South").at(-1)).toBe("no voltage");
-    expect(text).not.toContain("connects this to an external grid");
+    expect(text).not.toContain("cut off from every external grid");
 
     const longer = variant("Longer", { lines: RING.lines!.map(({ name }) => ({ name: name!, lengthKm: 6 })), frequencyHz: 60 });
     expect(row(summarizeVariants([longer]), "variant", "Longer")[1]).toBe(
       'Line "To North": lengthKm 5 -> 6; Line "Between": lengthKm 5 -> 6; 2 more changes',
     );
+  });
+
+  test("shows open switches and generators at a limit", () => {
+    const grid: GridInput = {
+      ...RING,
+      generators: [{ name: "Hydro", bus: "South", pMw: 1, vmPu: 1.02, maxQMvar: 0.5 }],
+      switches: [{ name: "North switch", bus: "North", line: "Between" }],
+    };
+    const { network, ...open } = variant("Open", { switches: [{ name: "North switch", closed: false }] }, grid);
+    const result = runPowerFlow(network, { enforceReactiveLimits: true });
+    const text = summarizeVariants([{ ...open, network, result }]);
+    expect(row(text, "variant", "Open")[1]).toBe('Switch "North switch": closed true -> false');
+    expect(row(text, "supplies MW / Mvar", "Open")[2]).toBe("1 / 0.5 at maxQMvar");
   });
 
   test("names every warning once, with the variants it is about", () => {

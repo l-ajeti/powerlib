@@ -1,0 +1,139 @@
+import { type GridModel, PQ, PV } from "../model/grid-model.ts";
+import { type Solution, solveNewtonRaphson } from "./newton-raphson.ts";
+import { atShare, type OperatingPoint, raiseLoad } from "./raise-load.ts";
+
+export interface LimitedSolution extends Solution {
+  /** 1 at nodes where the generators run at their upper reactive limit, -1 at their lower one, 0 at all others. */
+  readonly limit: Int8Array;
+}
+
+const hasLimits = ({ type, qMin, qMax }: GridModel): boolean =>
+  type.some((kind, i) => kind === PV && (qMin[i] > -Infinity || qMax[i] < Infinity));
+
+/** The model in which generators at a limit no longer hold their voltage. */
+export const withoutLimited = (model: GridModel, limit: Int8Array): GridModel => ({
+  ...model,
+  type: model.type.map((kind, i) => (limit[i] === 0 ? kind : PQ)),
+});
+
+/**
+ * Finds the highest share of the load that the grid can carry with its generators inside their limits, starting from the
+ * points that raiseLoad found without limits.
+ *
+ * It searches from the top. With less load there can be none again, because generators at their lower limit then push
+ * the voltage up too far.
+ */
+export function highestWithLimits(
+  model: GridModel, path: readonly OperatingPoint[], tolerance: number, maxIterations: number,
+): OperatingPoint<LimitedSolution> {
+  const solveAt = (share: number): OperatingPoint<LimitedSolution> => {
+    const { solution: start } = path.filter((point) => point.share <= share).at(-1)!;
+    const loaded = atShare(model, share, start);
+    const free = solveNewtonRaphson(loaded, tolerance, maxIterations);
+    return { share, solution: applyLimits(loaded, free, tolerance, maxIterations) };
+  };
+  const top = path.at(-1)!.share;
+  let best = solveAt(top);
+  let tooHigh = top;
+  for (const part of [63 / 64, 31 / 32, 15 / 16, 7 / 8, 3 / 4, 1 / 2, 1 / 4, 1 / 8, 1 / 16, 0]) {
+    if (best.solution.status === "converged" || top === 0) break;
+    tooHigh = best.share;
+    best = solveAt(top * part);
+  }
+  if (best.solution.status !== "converged") return best;
+  while (tooHigh - best.share > Math.max(best.share / 100, 1e-8)) {
+    const next = solveAt((tooHigh + best.share) / 2);
+    if (next.solution.status === "converged") best = next;
+    else tooHigh = next.share;
+  }
+  return best;
+}
+
+/**
+ * Takes a solution in which generators hold their voltage at any cost, and stops those that would need more reactive
+ * power than their limits allow. They run at the limit instead, and the voltage at their node follows.
+ */
+export function applyLimits(model: GridModel, free: Solution, tolerance: number, maxIterations: number): LimitedSolution {
+  const { q, qMin, qMax } = model;
+  let solution: LimitedSolution = { ...free, limit: new Int8Array(model.nodeCount) };
+  if (!hasLimits(model) || free.status !== "converged") return solution;
+
+  // Going straight to the limits can end where there is no solution, although there is one. Then they are tightened bit
+  // by bit, starting from what each generator needs without them.
+  const needed = free.q.map((flowing, i) => flowing - q[i]);
+  const tightened = (share: number): GridModel => ({
+    ...model,
+    qMin: qMin.map((limit, i) => (needed[i] < limit ? limit + (1 - share) * (needed[i] - limit) : limit)),
+    qMax: qMax.map((limit, i) => (needed[i] > limit ? limit + (1 - share) * (needed[i] - limit) : limit)),
+  });
+  let share = 0;
+  let next = solution;
+  for (let step = 1; share < 1 && step > 0.05; ) {
+    const target = Math.min(1, share + step);
+    next = settle(tightened(target), solution, tolerance, maxIterations);
+    if (next.status === "converged") [share, solution] = [target, next];
+    else step /= 2;
+  }
+  return next;
+}
+
+/** How far off its set value a voltage can be before it counts as different, in per unit. */
+const VOLTAGE_MARGIN = 1e-8;
+const MOST_ROUNDS = 100;
+
+/** A generator node that should run at another limit, or at none, and by how much it is off, in per unit. */
+type Correction = { readonly node: number; readonly limit: number; readonly by: number };
+
+/**
+ * Finds out which generators have to run at a limit.
+ *
+ * At the upper limit the voltage has to end up below the one that the generator should hold, and at the lower limit
+ * above it. Otherwise the generator could still hold it, so it goes back to that.
+ */
+function settle(model: GridModel, start: LimitedSolution, tolerance: number, maxIterations: number): LimitedSolution {
+  const { type, q, vmStart: held, qMin, qMax } = model;
+  const limit = start.limit.slice();
+  const correctionsFor = ({ vm, q: flowing }: Solution): Correction[] => {
+    const corrections: Correction[] = [];
+    type.forEach((kind, node) => {
+      if (kind !== PV) return;
+      if (limit[node] !== 0) {
+        // Holding a voltage 0.01 pu away takes in the order of 0.1 pu of reactive power, hence the factor.
+        const off = (vm[node] - held[node]) * limit[node];
+        if (off > VOLTAGE_MARGIN) corrections.push({ node, limit: 0, by: 10 * off });
+        return;
+      }
+      const needed = flowing[node] - q[node];
+      const [above, below] = [needed - qMax[node], qMin[node] - needed];
+      if (above > 10 * tolerance) corrections.push({ node, limit: 1, by: above });
+      else if (below > 10 * tolerance) corrections.push({ node, limit: -1, by: below });
+    });
+    return corrections;
+  };
+
+  let { vm, va, iterations } = start;
+  for (let round = 1; ; round++) {
+    const current: GridModel = {
+      ...withoutLimited(model, limit),
+      q: q.map((known, i) => (limit[i] === 0 ? known : known + (limit[i] > 0 ? qMax[i] : qMin[i]))),
+      vmStart: vm.map((value, i) => (type[i] === PV && limit[i] === 0 ? held[i] : value)),
+      vaStart: va,
+    };
+    let solution = solveNewtonRaphson(current, tolerance, maxIterations);
+    iterations += solution.iterations;
+    if (solution.status !== "converged" && limit.includes(-1)) {
+      // Generators at their lower limit can push the voltage up so far that the solver does not get there by itself.
+      const { share, solution: raised } = raiseLoad(current, tolerance, maxIterations).at(-1)!;
+      if (share === 1) solution = raised;
+    }
+    if (solution.status !== "converged") return { ...solution, iterations, limit };
+    const corrections = correctionsFor(solution);
+    if (corrections.length === 0) return { ...solution, iterations, limit };
+    if (round === MOST_ROUNDS) return { ...solution, status: "max-iterations", iterations, limit };
+
+    // Correcting the worst ones often settles the others. Changing all at once can go too far.
+    const most = Math.max(...corrections.map(({ by }) => by));
+    for (const { node, limit: newLimit, by } of corrections) if (by >= most / 2) limit[node] = newLimit;
+    ({ vm, va } = solution);
+  }
+}

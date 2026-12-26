@@ -1,23 +1,19 @@
+import { findSupply } from "../model/supply.ts";
 import { describe } from "../network/describe.ts";
-import type { BusId } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import type { BusResult, EngineResult } from "../results/result-types.ts";
 import { biggestStep } from "./biggest-step.ts";
-import { andOthers, short } from "./findings.ts";
+import { andOthers, Findings, short } from "./findings.ts";
 
 type Solved = Extract<EngineResult, { converged: true }>;
 
 /** Warns about results that no real grid would show. They nearly always come from a mistake in the input. */
 export function checkResult(network: Network, result: Solved): string[] {
   const warnings: string[] = [];
-  const voltageOf = (bus: BusId): number | undefined => {
-    const { energised, vmPu } = result.buses[bus];
-    return energised ? vmPu : undefined;
-  };
   const checkVoltage = (buses: BusResult[], problem: string): void => {
     if (buses.length === 0) return;
     const [first, ...others] = buses.map((bus) => describe(network, "Bus", bus));
-    const step = biggestStep(network, voltageOf);
+    const step = biggestStep(network, findSupply(network), (bus) => result.buses[bus].vmPu);
     const where = step ? ` The largest voltage difference is ${short(step.pu)} pu, across ${step.label}.` : "";
     const voltage = `${short(buses[0].vmPu)} pu is far ${problem} what a real grid runs at.`;
     warnings.push(`${first}: ${voltage}${andOthers(others)}${where}`);
@@ -38,5 +34,24 @@ export function checkResult(network: Network, result: Solved): string[] {
     const hint = "Check its rating and the power that flows through it.";
     warnings.push(`${first}: ${short(overloaded[0].loadingPercent)}% loaded. ${hint}${andOthers(others)}`);
   }
-  return warnings;
+  return [...warnings, ...generatorsBeyondLimits(network, result)];
+}
+
+/** Warns about generators that hold their voltage with more reactive power than they can supply. */
+function generatorsBeyondLimits(network: Network, result: Solved): string[] {
+  const beyond = new Findings();
+  for (const { id, qMvar } of result.generators) {
+    const generator = network.generators.get(id);
+    const { inService, bus, vmPu, minQMvar = -Infinity, maxQMvar = Infinity } = generator;
+    if (!inService || !result.buses[bus].energised) continue;
+    const margin = Math.max(1e-6, 1e-3 * Math.abs(qMvar));
+    const warn = (field: string, limit: number): void => {
+      const hint = "With enforceReactiveLimits set to true, the generator stops at its limit and the voltage changes.";
+      const text = `holding ${Number(vmPu.toFixed(5))} pu takes ${short(qMvar)} Mvar, but ${field} is ${limit}. ${hint}`;
+      beyond.add(field, describe(network, "Generator", generator), text);
+    };
+    if (qMvar > maxQMvar + margin) warn("maxQMvar", maxQMvar);
+    if (qMvar < minQMvar - margin) warn("minQMvar", minQMvar);
+  }
+  return beyond.messages;
 }

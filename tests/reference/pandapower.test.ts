@@ -39,5 +39,6 @@ describe.each(READY)("%s", (name) => {
     const deviations = worstDeviations(file, result);
     expect(deviations.length).toBeGreaterThanOrEqual(12);
     expect(deviations.filter(({ error, allowed }) => !(error <= allowed))).toEqual([]);
+    expect(result.buses.map(({ energised }) => energised)).toEqual(file.expected.buses.map(({ vmPu }) => vmPu !== null));
   });
 });

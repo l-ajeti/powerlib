@@ -350,10 +350,12 @@ export const gridSchema = {
             description: "Voltage to hold, in per unit. Default 1."
           },
           minQMvar: {
-            type: "number"
+            type: "number",
+            description: "Lowest reactive power it can feed in. Below 0 it draws some."
           },
           maxQMvar: {
-            type: "number"
+            type: "number",
+            description: "Highest reactive power it can feed in."
           },
           scaling: {
             type: "number",
@@ -409,6 +411,43 @@ export const gridSchema = {
         additionalProperties: false
       },
       description: "A capacitor bank, reactor or other constant impedance to earth."
+    },
+    switches: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: {
+            type: "string",
+            description: "Refers to this item later. Two items of the same kind cannot share a name."
+          },
+          bus: {
+            type: "string",
+            description: "Name of a bus."
+          },
+          toBus: {
+            type: "string",
+            description: "Name of another bus. A closed switch joins them."
+          },
+          line: {
+            type: "string",
+            description: "Name of a line that ends at bus. If the switch is open, the line still has voltage from its other end."
+          },
+          transformer: {
+            type: "string",
+            description: "Name of a transformer that ends at bus."
+          },
+          closed: {
+            type: "boolean",
+            description: "Default true."
+          }
+        },
+        required: [
+          "bus"
+        ],
+        additionalProperties: false
+      },
+      description: "A switch between a bus and one of these: toBus, line or transformer. Lines and transformers are connected without a switch too."
     }
   },
   required: [

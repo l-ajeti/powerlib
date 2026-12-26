@@ -1,13 +1,19 @@
 import type { Checker } from "./checker.ts";
 import type {
   Bus, BusId, BusInput, Common, CommonInput, ExternalGrid, ExternalGridId, ExternalGridInput, FixedPower, Generator,
-  GeneratorId, GeneratorInput, Line, LineId, LineInput, Load, LoadId, LoadInput, Shunt, ShuntId, ShuntInput,
-  StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Transformer, TransformerId, TransformerInput,
+  GeneratorId, GeneratorInput, Line, LineId, LineInput, Load, LoadId, LoadInput, NamedInput, Shunt, ShuntId, ShuntInput,
+  StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, Transformer, TransformerId,
+  TransformerInput,
 } from "./equipment.ts";
+import type { Network } from "./network.ts";
 import { lineTypes, transformerTypes } from "./standard-types.ts";
+import { placeOf } from "./switch-place.ts";
+
+const nameIn = ({ name }: NamedInput, check: Checker): string | undefined =>
+  name === undefined ? undefined : check.text("name", name);
 
 const common = (input: CommonInput, check: Checker): Common => ({
-  name: input.name === undefined ? undefined : check.text("name", input.name),
+  name: nameIn(input, check),
   inService: check.flag("inService", input.inService ?? true),
 });
 
@@ -152,3 +158,26 @@ export const buildShunt = (id: number, input: ShuntInput, check: Checker): Shunt
   vnKv: input.vnKv === undefined ? undefined : check.positive("vnKv", input.vnKv),
   step: check.notNegative("step", input.step ?? 1),
 });
+
+export function buildSwitch(id: number, input: SwitchInput, check: Checker, network: Network): Switch {
+  const item: Switch = {
+    id: id as SwitchId,
+    name: nameIn(input, check),
+    bus: check.bus("bus", input.bus),
+    toBus: input.toBus === undefined ? undefined : check.bus("toBus", input.toBus),
+    line: input.line === undefined ? undefined : check.line("line", input.line),
+    transformer: input.transformer === undefined ? undefined : check.transformer("transformer", input.transformer),
+    closed: check.flag("closed", input.closed ?? true),
+  };
+  const { bus, toBus, line, transformer } = item;
+  const others = [toBus, line, transformer].filter((other) => other !== undefined);
+  if (others.length !== 1) {
+    check.fail(`it needs ${others.length === 0 ? "" : "only "}one of toBus, line and transformer.`);
+  } else if (bus === toBus) {
+    check.fail("bus and toBus are the same bus.");
+  } else if (toBus === undefined && bus >= 0 && others[0] >= 0) {
+    const place = placeOf(network, item);
+    if (typeof place === "string") check.fail(place);
+  }
+  return item;
+}

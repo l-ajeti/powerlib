@@ -29,7 +29,7 @@ describe("the load that a line can carry matches the exact formula", () => {
     // Up to the limit there is a solution, and beyond it the limit is what gets reported.
     for (const times of [0.98, 1.02, 1.5, 3, 40]) {
       const pMw = highestMva * times * cos;
-      const { share } = raiseLoad(buildGridModel(withLoad(network, pMw, pMw * tan)), 1e-9, 15);
+      const { share } = raiseLoad(buildGridModel(withLoad(network, pMw, pMw * tan)), 1e-9, 15).at(-1)!;
       if (times < 1) expect(share).toBe(1);
       else expect(share * times).toBeGreaterThan(0.985);
       expect(share * times).toBeLessThanOrEqual(1);
@@ -160,6 +160,11 @@ describe("when there is no solution, the reason names", () => {
     const result = runPowerFlow(network);
     expect(result).toMatchObject({ converged: false, warnings: [] });
     expect(result).toHaveProperty("reason", expect.stringMatching(/ Probable cause: pMw and qMvar are in kW and kvar instead of MW and Mvar\.$/));
+  });
+
+  test("the load even if it is a million times too large", () => {
+    const { reason } = reasonFor({ loads: [{ name: "Town load", bus: "Market", pMw: 4_000_000 }] });
+    expect(reason).toMatch(/^The grid can carry only about 0\.00\d+% of this load \(4,000,000 MW, .* Probable cause: Load "Town load": pMw is 4000000, /);
   });
 
   test("held voltages that do not fit together", () => {

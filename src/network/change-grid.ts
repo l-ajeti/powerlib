@@ -98,8 +98,9 @@ const NO_DIFFERENCE = "already like that";
 export const realChanges = (notes: readonly string[]): string[] => notes.filter((note) => !note.endsWith(`: ${NO_DIFFERENCE}.`));
 
 function difference(before: Item, after: Item, change: Item): string {
-  // Everything is in service unless it says otherwise.
-  const valueIn = (item: Item, field: string): unknown => item[field] ?? (field === "inService" ? true : undefined);
+  // Everything is in service and every switch closed, unless it says otherwise.
+  const isOnByDefault = (field: string): boolean => field === "inService" || field === "closed";
+  const valueIn = (item: Item, field: string): unknown => item[field] ?? (isOnByDefault(field) ? true : undefined);
   const inWords = (value: unknown): string => (value === undefined ? "unset" : JSON.stringify(value));
   const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
     (field) => JSON.stringify(valueIn(before, field)) !== JSON.stringify(valueIn(after, field)),

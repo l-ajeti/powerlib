@@ -72,16 +72,29 @@ Local transformer, 13.3, 0.05214, 0.01067, 0.00144`);
   test("says what has no supply, no limit or is out of service", () => {
     const [overhead, solar, street] = TOWN.lines;
     const text = summaryOf({ lines: [{ ...overhead, maxIKa: undefined }, solar, { ...street, inService: false }] });
-    expect(text).toContain('- Bus "Mill": no voltage, because nothing in service connects this to an external grid.');
+    expect(text).toContain('- Bus "Mill": no voltage, because this is cut off from every external grid. 0.05 MW of load there gets no power.');
     expect(text).toContain("Unknown for 1 line without maxIKa.");
     expect(text).toContain("\nMill, no voltage\n");
     expect(text).toContain("\nOverhead line, unknown, 0.04");
     expect(text).toContain("\nStreet cable, out of service\n");
   });
 
+  test("shows where a switch is open, and what has no voltage because of it", () => {
+    const switches = [{ bus: "Station", transformer: "Local transformer", closed: false }];
+    const text = summaryOf({ switches });
+    expect(text).toMatch(/\nLocal transformer, 0\.\d, .*, open at Station$/);
+    expect(text).toContain("\nStation, no voltage\nMill, no voltage\n");
+    expect(text).toContain("\nStreet cable, no voltage\n");
+  });
+
+  test("shows external grids and generators as a table on request", () => {
+    expect(summaryOf({}, { show: ["sources"] })).toMatch(/\n\nsource, MW and Mvar supplied\nSupply, -3\.888, 9\.286\nPower plant, 5, -8\.771$/);
+    expect(summaryOf({}, { show: ["Supply"] })).toMatch(/\n\nsource, MW and Mvar supplied\nSupply, -3\.888, 9\.286$/);
+  });
+
   test("does not take stand-in limits for real ones", () => {
     const { network, options } = buildNetwork(readGrid("case118"));
-    const text = summarize(network, runPowerFlow(network, options));
+    const text = summarize(network, runPowerFlow(network, { ...options, checks: false }));
     expect(text).toContain("Loading: unknown, because nothing has a limit (maxIKa of lines, snMva of transformers).");
     expect(text).toMatch(/All 53 generators together: supplies 3,8\d0 MW and /);
     expect(text.length).toBeLessThan(500);
@@ -100,7 +113,7 @@ describe("a grid that is too large to be shown in full", () => {
     const [, row] = feeder(40, { show: ["Cable 7"] }).split("\nline, loading %, current kA, MW and Mvar into the from end, losses MW\n");
     expect(row).toMatch(/^Cable 7, 27\.\d, 0\.11\d+, 4\.0\d+, .*$/);
     expect(feeder(40, { show: ["lines", "Cable 7"] }).match(/^Cable 7,/gm)).toHaveLength(1);
-    expect(feeder(40, { show: ["Cabel 7"] })).toContain('There is no bus, line or transformer named "Cabel 7". Closest names: "Cable 7"');
+    expect(feeder(40, { show: ["Cabel 7"] })).toContain('There is no bus, line, transformer or source named "Cabel 7". Closest names: "Cable 7"');
   });
 
   test("shows the most important rows of a very long table", () => {

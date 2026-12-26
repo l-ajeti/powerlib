@@ -79,6 +79,8 @@ describe("a wrong unit is caught, with the right value", () => {
     ["capacitor in kvar", "shunts", "Capacitor", { qMvar: times(1000) }, "1000 kvar is 1."],
     ["capacitor in kvar, with steps", "shunts", "Capacitor", { qMvar: -200, step: 5 }, "qMvar is -200 and step 5, 24.2 times what the lines and transformers at Substation can carry. qMvar is in Mvar per step, so 200 kvar is 0.2."],
     ["generator in kW", "generators", "Power plant", { pMw: times(1000) }, "5000 kW is 5."],
+    ["reactive limit in kvar", "generators", "Power plant", { maxQMvar: times(1000) }, "maxQMvar is 15000, 363 times what the lines and transformers at Substation can carry. maxQMvar is in Mvar, so 15000 kvar is 15."],
+    ["lower reactive limit in kvar", "generators", "Power plant", { minQMvar: -7500 }, "minQMvar is in Mvar, so 7500 kvar is 7.5."],
     ["held voltage in kV", "generators", "Power plant", { vmPu: 20.2 }, "20.2 kV is 1.01."],
     ["held voltage in percent", "externalGrids", "Supply", { vmPu: times(100) }, "vmPu is 102. It is a share of the bus voltage"],
   ])("%s", (_mistake, list, name, change, says) => {
@@ -99,7 +101,7 @@ describe("a wrong unit is caught, with the right value", () => {
     const cable = (name: string, lengthKm: number, factor: number) => ({
       ...TOWN.lines[1], name, lengthKm, rOhmPerKm: times(factor)(0.206), xOhmPerKm: times(factor)(0.116),
     });
-    const grid = (cables: object[]) => ({ ...TOWN, lines: [TOWN.lines[0], ...cables, TOWN.lines[2]] });
+    const grid = (cables: object[]) => ({ ...TOWN, lines: [TOWN.lines[0], ...cables, TOWN.lines[2]], switches: [] });
     expect(messagesFor(grid([cable("A", 0.6, 0.6), cable("B", 1.4, 1.4), cable("C", 2.5, 2.5)]))).toEqual([
       'Line "A", Line "B" and Line "C": rOhmPerKm and xOhmPerKm grow with the length, like values of the whole line. They belong to one km, so 0.1236 ohm over 0.6 km is 0.206.',
     ]);
@@ -146,8 +148,11 @@ describe("a wrong connection is caught, with the cause", () => {
     ["transformer for a slightly different voltage", "transformers", "Local transformer", { vnLvKv: 0.48 }, "vnLvKv is 0.48, 20% off the 0.4 kV of its bus."],
     ["neutral tap position left out", "transformers", "Main transformer", { tapPos: 8, tapNeutral: undefined, tapMin: 1, tapMax: 19 }, "tapNeutral is 0, not between tapMin 1 and tapMax 19."],
     ["tap position far too high", "transformers", "Main transformer", { tapPos: 25, tapMax: 30 }, "tapPos 25 changes the voltage by 37.5%."],
-    ["line left out of service", "lines", "Street cable", { inService: false }, 'Bus "Mill": no voltage, because nothing in service connects this'],
+    ["line left out of service", "lines", "Street cable", { inService: false }, 'Bus "Mill": no voltage, because this is cut off from every external grid. 0.05 MW of load there gets no power.'],
     ["solar power with the sign of a load", "staticGenerators", "Solar", { pMw: -3 }, "it draws power. Power fed in is positive."],
+    ["switch left open", "switches", "Solar switch", { closed: false }, 'Bus "Solar park": no voltage, because this is cut off from every external grid.'],
+    ["switch at the wrong end", "switches", "Solar switch", { bus: "Mill" }, 'bus is Mill, but Line "Solar cable" connects Market and Solar park.'],
+    ["switch between voltage levels", "switches", "Solar switch", { line: undefined, toBus: "Station" }, "it joins Market (20 kV) and Station (0.4 kV). That takes a transformer"],
     ["low-voltage cable at 20 kV", "lines", "Solar cable", { stdType: "NAYY 4x150 SE" }, 'stdType "NAYY 4x150 SE" is made for 1 kV, but the line has 20 kV.'],
   ])("%s", (_mistake, list, name, change, says) => {
     expect(messagesFor(town(list, name, change)).join("\n")).toMatch(says);
@@ -212,7 +217,9 @@ describe("results that no real grid would show", () => {
   });
 
   test("a voltage that is far too high", () => {
-    const messages = messagesFor({ ...TOWN, lines: lineOf(30), loads: [], staticGenerators: [{ bus: "Solar park", pMw: 14, qMvar: 5 }] });
+    const generators = [{ bus: "Substation", pMw: 5, vmPu: 1.01 }];
+    const staticGenerators = [{ bus: "Solar park", pMw: 14, qMvar: 5 }];
+    const messages = messagesFor({ ...TOWN, lines: lineOf(30), loads: [], generators, staticGenerators });
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatch(/^Bus "Solar park": 1\.\d+ pu is far above what a real grid runs at\..* across Line "Overhead line"\.$/);
   });
@@ -232,6 +239,10 @@ describe("the checks", () => {
     expect(messagesFor({ buses, externalGrids: [{ bus: "Station 0" }], lines })).toEqual([
       "Line 0 (Station 0 to Station 1): maxIKa is 319. It is in kA, so 319 A is 0.319. The same goes for Line 1 (Station 1 to Station 2), Line 2 (Station 2 to Station 3), Line 3 (Station 3 to Station 4), Line 4 (Station 4 to Station 5), Line 5 (Station 5 to Station 6) and 5 more.",
     ]);
+  });
+
+  test("accept a number that stands for no reactive limit", () => {
+    expect(messagesFor(town("generators", "Power plant", { minQMvar: -9999, maxQMvar: 1e9 }))).toEqual([]);
   });
 
   test("ignore equipment that is out of service", () => {

@@ -1,3 +1,4 @@
+import { isConnected, type Supply } from "../model/supply.ts";
 import { busName, describe } from "../network/describe.ts";
 import type { BusId, Line, Transformer } from "../network/equipment.ts";
 import type { Named } from "../network/names.ts";
@@ -8,9 +9,19 @@ import { converted, type Findings, short } from "./findings.ts";
 
 /** Warns about loads and generation that do not fit what they are connected to, which is usually kW given as MW. */
 export function checkPower(
-  network: Network, lines: readonly Line[], transformers: readonly Transformer[], warnings: Findings,
+  network: Network, supply: Supply, lines: readonly Line[], transformers: readonly Transformer[], warnings: Findings,
 ): void {
-  const capacityMva = capacityAtBuses(network, lines, transformers);
+  const capacityMva = capacityAtNodes(network, supply, lines, transformers);
+  /** Says why this much power cannot be right at a bus, if it cannot. */
+  const tooMuch = (bus: BusId, mva: number, highestKa: number): string | undefined => {
+    const kv = network.buses.get(bus).vnKv;
+    const capacity = capacityMva[supply.nodeOfBus[bus]] ?? 0;
+    const isKnown = capacity > 0 && capacity < Infinity;
+    if (mva <= (isKnown ? 3 * capacity : Math.sqrt(3) * kv * highestKa)) return undefined;
+    return isKnown
+      ? `${short(mva / capacity)} times what the lines and transformers at ${busName(network, bus)} can carry`
+      : `a current of ${short(mva / (Math.sqrt(3) * kv))} kA at ${kv} kV`;
+  };
   const check = (kind: string, item: Power, highestKa: number): void => {
     const { pMw, qMvar = 0, scaling = 1, step = 1 } = item;
     const label = describe(network, kind, item);
@@ -18,22 +29,13 @@ export function checkPower(
 
     // With a wrong factor every power would look wrong.
     const times = step * (isPercentage(scaling) ? 1 : scaling);
-    const mva = Math.hypot(pMw, qMvar) * times;
-    const kv = network.buses.get(item.bus).vnKv;
-    const capacity = capacityMva[item.bus];
-    const isKnown = capacity > 0 && capacity < Infinity;
-    if (mva <= (isKnown ? 3 * capacity : Math.sqrt(3) * kv * highestKa)) return;
-
-    const problem = isKnown
-      ? `${short(mva / capacity)} times what the lines and transformers at ${busName(network, item.bus)} can carry`
-      : `a current of ${short(mva / (Math.sqrt(3) * kv))} kA at ${kv} kV`;
+    const problem = tooMuch(item.bus, Math.hypot(pMw, qMvar) * times, highestKa);
+    if (problem === undefined) return;
     const mostlyP = Math.abs(pMw) >= Math.abs(qMvar);
     const [field, value, unit, smallUnit] = mostlyP ? ["pMw", pMw, "MW", "kW"] : ["qMvar", qMvar, "Mvar", "kvar"];
     const [factor, perStep] = item.step === undefined ? ["scaling", ""] : ["step", " per step"];
     const given = `${field} is ${value}${times === 1 ? "" : ` and ${factor} ${times}`}`;
-    const size = Math.abs(value);
-    const hint = `${field} is in ${unit}${perStep}, so ${size} ${smallUnit} is ${converted(size, 0.001)}.`;
-    warnings.add(`${kind} size`, label, `${given}, ${problem}. ${hint}`);
+    warnings.add(`${kind} size`, label, `${given}, ${problem}. ${unitHint(field, value, unit + perStep, smallUnit)}`);
   };
 
   for (const load of network.loads) if (load.inService) check("Load", load, highestLoadKa(network, load.bus));
@@ -45,11 +47,30 @@ export function checkPower(
       warnings.add("negative generation", describe(network, "Static generator", generator), text);
     }
   }
-  for (const generator of network.generators) if (generator.inService) check("Generator", generator, 60);
+  for (const generator of network.generators) {
+    if (!generator.inService) continue;
+    check("Generator", generator, LARGEST_GENERATOR_KA);
+    for (const field of ["minQMvar", "maxQMvar"] as const) {
+      const limit = generator[field];
+      if (limit === undefined || isStandIn(limit)) continue;
+      const problem = tooMuch(generator.bus, Math.abs(limit), LARGEST_GENERATOR_KA);
+      if (problem === undefined) continue;
+      const text = `${field} is ${limit}, ${problem}. ${unitHint(field, limit, "Mvar", "kvar")}`;
+      warnings.add(`Generator ${field}`, describe(network, "Generator", generator), text);
+    }
+  }
   for (const shunt of network.shunts) if (shunt.inService) check("Shunt", shunt, 6);
 }
 
 type Power = Named & { bus: BusId; pMw: number; qMvar?: number; scaling?: number; step?: number };
+
+const LARGEST_GENERATOR_KA = 60;
+
+/** Whether a limit such as 9999 or 1e9 only says that there is none. */
+const isStandIn = (limit: number): boolean => /^(9{3,}|10{3,})$/.test(String(Math.abs(limit)));
+
+const unitHint = (field: string, value: number, unit: string, smallUnit: string): string =>
+  `${field} is in ${unit}, so ${Math.abs(value)} ${smallUnit} is ${converted(Math.abs(value), 0.001)}.`;
 
 /** The highest current that a single load could draw at the voltage of its bus. */
 function highestLoadKa(network: Network, bus: BusId): number {
@@ -58,25 +79,31 @@ function highestLoadKa(network: Network, bus: BusId): number {
 }
 
 /**
- * What everything connected to a bus can carry together. Infinity when that is unknown, or at an external grid.
+ * What everything connected to a node can carry together. Infinity when that is unknown, or at an external grid.
  *
  * A limit in the wrong unit counts as unknown. Otherwise it would hide a load in the wrong unit.
  */
-function capacityAtBuses(network: Network, lines: readonly Line[], transformers: readonly Transformer[]): Float64Array {
-  const capacity = new Float64Array(network.buses.size);
+function capacityAtNodes(
+  network: Network, supply: Supply, lines: readonly Line[], transformers: readonly Transformer[],
+): Float64Array {
+  const { from, to, nodeOfBus, vaStart } = supply;
+  const capacity = new Float64Array(vaStart.length);
+  const add = (branch: number, mva: number): void => {
+    if (!isConnected(supply, branch)) return;
+    capacity[from[branch]] += mva;
+    capacity[to[branch]] += mva;
+  };
   for (const line of lines) {
     const kv = network.buses.get(line.fromBus).vnKv;
     const isWrong = isLimitInAmps(line, kv) || isPercentage(line.df);
     const mva = isWrong ? Infinity : Math.sqrt(3) * kv * (line.maxIKa ?? Infinity) * line.df * line.parallel;
-    capacity[line.fromBus] += mva;
-    capacity[line.toBus] += mva;
+    add(line.id, mva);
   }
   for (const transformer of transformers) {
     const isWrong = isRatingInKva(transformer) || isPercentage(transformer.df);
     const mva = isWrong ? Infinity : transformer.snMva * transformer.df * transformer.parallel;
-    capacity[transformer.hvBus] += mva;
-    capacity[transformer.lvBus] += mva;
+    add(network.lines.size + transformer.id, mva);
   }
-  for (const grid of network.externalGrids) if (grid.inService) capacity[grid.bus] = Infinity;
+  for (const grid of network.externalGrids) if (grid.inService) capacity[nodeOfBus[grid.bus]] = Infinity;
   return capacity;
 }
