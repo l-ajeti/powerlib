@@ -65,27 +65,34 @@ describe("the solution that a real grid would never reach is not reported", () =
     expect(result.warnings.join()).toMatch(/Bus "C": 3\.\d+ pu is far above what a real grid runs at/);
   });
 
-  test("when all its voltages look possible", () => {
+  // Two feeders at their second solution look like a usable one, because the signs of their determinants cancel out.
+  test.each([
+    ["when all its voltages look possible", 1, "unusable"],
+    ["in two feeders at the same time", 2, "converged"],
+  ])("%s", (_case, feeders, status) => {
     // Long overhead lines feed 70 km of cable, which lifts the voltage. pandapower confirms both solutions: a flat start
     // ends at 0.7011 pu at D, and raising the load in 100 steps ends at 1.4654 pu.
     const network = new Network({ frequencyHz: 50 });
-    for (const name of ["A", "B", "C", "D"]) network.addBus({ name, vnKv: 110 });
+    network.addBus({ name: "A", vnKv: 110 });
     network.addExternalGrid({ bus: "A" });
     const overhead = { rOhmPerKm: 0.1, xOhmPerKm: 0.46, cNfPerKm: 9 };
-    network.addLine({ fromBus: "A", toBus: "B", lengthKm: 30, ...overhead });
-    network.addLine({ fromBus: "B", toBus: "C", lengthKm: 110, ...overhead });
-    network.addLine({ fromBus: "C", toBus: "D", lengthKm: 70, rOhmPerKm: 0.02, xOhmPerKm: 0.1, cNfPerKm: 240 });
-    network.addLoad({ bus: "C", pMw: 70 });
-    network.addLoad({ bus: "D", pMw: 30 });
-    network.addShunt({ bus: "C", qMvar: -20 });
-    const inWords = (vm: Iterable<number>) => Array.from(vm, (value) => value.toFixed(4));
+    for (let i = 0; i < feeders; i++) {
+      const [b, c, d] = ["B", "C", "D"].map((name) => network.addBus({ name: `${name}${i || ""}`, vnKv: 110 }));
+      network.addLine({ fromBus: "A", toBus: b, lengthKm: 30, ...overhead });
+      network.addLine({ fromBus: b, toBus: c, lengthKm: 110, ...overhead });
+      network.addLine({ fromBus: c, toBus: d, lengthKm: 70, rOhmPerKm: 0.02, xOhmPerKm: 0.1, cNfPerKm: 240 });
+      network.addLoad({ bus: c, pMw: 70 });
+      network.addLoad({ bus: d, pMw: 30 });
+      network.addShunt({ bus: c, qMvar: -20 });
+    }
+    const inWords = (vm: Iterable<number>) => [...new Set(Array.from(vm, (value) => value.toFixed(4)))];
     const direct = solveNewtonRaphson(buildGridModel(network), 1e-9, 30);
-    expect([direct.status, ...inWords(direct.vm)]).toEqual(["unusable", "1.0000", "0.8782", "0.6936", "0.7011"]);
+    expect([direct.status, ...inWords(direct.vm)]).toEqual([status, "1.0000", "0.8782", "0.6936", "0.7011"]);
 
     const result = runPowerFlow(network);
     if (!result.converged) throw new Error(result.reason);
     expect(inWords(result.buses.map((bus) => bus.vmPu))).toEqual(["1.0000", "1.0648", "1.4408", "1.4654"]);
-    expect(result.warnings.join()).toContain('Bus "D": 1.47 pu is far above what a real grid runs at. The same goes for Bus "C".');
+    expect(result.warnings.join()).toContain('Bus "D": 1.47 pu is far above what a real grid runs at. The same goes for ');
   });
 
   test("in a loaded grid", () => {
@@ -93,13 +100,58 @@ describe("the solution that a real grid would never reach is not reported", () =
     const network = twoBuses(20, { lengthKm: 1, rOhmPerKm: 0, xOhmPerKm: 0.4, cNfPerKm: 0 });
     network.addLoad({ bus: "B", pMw: 400 });
     const model = buildGridModel(network);
-    const from = (vm: number, degrees: number) => {
-      const start = { ...model, vmStart: Float64Array.of(1, vm), vaStart: Float64Array.of(0, (degrees * Math.PI) / 180) };
-      const { status, vm: found } = solveNewtonRaphson(start, 1e-9, 30);
-      return [status, found[1].toFixed(3)];
+    const from = (vm: number, va: number) => {
+      const start = { ...model, vmStart: Float64Array.of(1, vm), vaStart: Float64Array.of(0, va) };
+      return solveNewtonRaphson(start, 1e-9, 30);
     };
-    expect(from(1, 0)).toEqual(["converged", "0.894"]);
-    expect(from(0.45, -63)).toEqual(["unusable", "0.447"]);
+    const usable = from(1, 0);
+    expect([usable.status, usable.vm[1].toFixed(3)]).toEqual(["converged", "0.894"]);
+    const other = from(0.45, -1.1);
+    expect([other.status, other.vm[1].toFixed(3)]).toEqual(["unusable", "0.447"]);
+    // It is no better if the calculation starts right there.
+    expect(from(other.vm[1], other.va[1]).status).toBe("unusable");
+  });
+
+  describe("on 650 to 760 km of 380 kV cable", () => {
+    // Nobody would build this, but few other grids are as good at leading a calculation astray. pandapower confirms all
+    // answers, raising the load in 2,000 steps from the voltages without load. It finds a solution up to 78% of the first
+    // load, and all of the other two.
+    type Cable = [from: number, lengthKm: number, pMw: number, qMvar: number];
+    const build = (cables: Cable[], vmPu = 1.05, rOhmPerKm = 0.02): Network => {
+      const network = new Network({ frequencyHz: 50 });
+      const buses = [network.addBus({ vnKv: 380 })];
+      network.addExternalGrid({ bus: buses[0], vmPu });
+      for (const [from, lengthKm, pMw, qMvar] of cables) {
+        const bus = network.addBus({ name: `End of cable ${buses.length}`, vnKv: 380 });
+        network.addLine({ fromBus: buses[from], toBus: bus, lengthKm, rOhmPerKm, xOhmPerKm: 0.13, cNfPerKm: 180 });
+        network.addLoad({ bus, pMw, qMvar });
+        buses.push(bus);
+      }
+      return network;
+    };
+    const voltages = (network: Network): string[] => {
+      const result = runPowerFlow(network);
+      if (!result.converged) throw new Error(result.reason);
+      return result.buses.map(({ vmPu }) => vmPu.toFixed(4));
+    };
+
+    test("where the full load has another solution, at 0.51 to 0.64 pu", () => {
+      const network = build([[0, 250, 1500, 300], [1, 250, -800, 0], [2, 200, 1200, -300]]);
+      expect(runPowerFlow(network)).toMatchObject({ converged: false, carriesPercent: 77 });
+    });
+
+    test("where the voltages change fast on the way to the right one", () => {
+      const network = build([[0, 150, 1500, -200], [1, 250, 1000, 0], [2, 100, 400, -100], [3, 150, -400, 0]]);
+      expect(voltages(network)).toEqual(["1.0500", "0.4740", "1.3295", "1.5738", "1.7210"]);
+    });
+
+    test("where the calculation first meets another solution, at 0.71 pu", () => {
+      const cables: Cable[] = [[0, 36, 0, 0], [1, 220, 100, 80], [2, 200, 700, 400], [1, 200, 600, 400], [4, 100, 400, 300]];
+      const network = build(cables, 1.06, 0.14);
+      network.addGenerator({ bus: "End of cable 4", pMw: 0, vmPu: 1 });
+      network.addShunt({ bus: "End of cable 3", pMw: 0, qMvar: -200 });
+      expect(voltages(network)).toEqual(["1.0600", "1.0258", "1.0159", "0.9382", "1.0000", "0.9664"]);
+    });
   });
 });
 

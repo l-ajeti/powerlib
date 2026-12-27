@@ -1,4 +1,4 @@
-/** Grids that powerlib supports so far. */
+/** All grids in this folder, from small to large. */
 export const READY = [
   "small_two_bus_line",
   "small_line_options",
@@ -29,6 +29,7 @@ export const READY = [
   "case57",
   "case118",
   "case300",
+  "case1354pegase",
   "cigre_hv",
   "cigre_mv",
   "cigre_lv",

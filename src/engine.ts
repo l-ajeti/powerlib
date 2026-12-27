@@ -10,6 +10,7 @@ import type { BusId } from "./network/equipment.ts";
 import type { Network } from "./network/network.ts";
 import { buildResult } from "./results/build-result.ts";
 import type { EngineResult, PowerFlowResult } from "./results/result-types.ts";
+import { isDoubtful } from "./solver/is-doubtful.ts";
 import { solveNewtonRaphson } from "./solver/newton-raphson.ts";
 import { type OperatingPoint, raiseLoad, weakestNode } from "./solver/raise-load.ts";
 import { applyLimits, highestWithLimits, type LimitedSolution, withoutLimited } from "./solver/reactive-limits.ts";
@@ -44,10 +45,7 @@ export const builtInEngine: PowerFlowEngine = {
     const maxIterations = options.maxIterations ?? 30;
     const free = solveNewtonRaphson(model, tolerance, maxIterations);
     const solution = applyLimits(model, free, tolerance, maxIterations);
-    // At zero volts rounding decides whether a solution seems usable, so low voltages need a closer look.
-    if (solution.status === "converged" && solution.vm.every((vm) => vm > 0.5)) {
-      return buildResult(network, model, solution);
-    }
+    if (solution.status === "converged" && !isDoubtful(model, solution)) return buildResult(network, model, solution);
 
     const mostIterations = Math.min(maxIterations, 10);
     const path = raiseLoad(model, tolerance, mostIterations);

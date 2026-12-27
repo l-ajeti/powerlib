@@ -9,8 +9,8 @@ import { ratedVoltages } from "./transformer.ts";
 export interface Supply {
   /** Node of each bus, or -1 for a bus without supply. Buses that closed switches join share a node. */
   readonly nodeOfBus: Int32Array;
-  /** Angle to start from at each node, in radians. It follows the phase shifts on the way from the external grid. */
-  readonly vaStart: Float64Array;
+  /** Angle of each node as long as no power flows, in radians. Transformers on the way from the external grid shift it. */
+  readonly vaUnloaded: Float64Array;
   /** The nodes at both ends of each line, then of each transformer. -1 where an end is open or without supply. */
   readonly from: Int32Array;
   readonly to: Int32Array;
@@ -59,7 +59,7 @@ export function findSupply(network: Network): Supply {
     for (const member of busesOfNode[i]) for (const { bus, turn } of neighbours[member]) reach(bus, angles[i] + turn);
   }
   const nodesAt = (ends: Int32Array): Int32Array => ends.map((bus) => (bus < 0 ? -1 : nodeOfBus[bus]));
-  return { nodeOfBus, vaStart: Float64Array.from(angles), from: nodesAt(from), to: nodesAt(to) };
+  return { nodeOfBus, vaUnloaded: Float64Array.from(angles), from: nodesAt(from), to: nodesAt(to) };
 }
 
 /** The buses at both ends of each line and transformer, or -1 where it is not connected, and its phase shift. */

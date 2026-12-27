@@ -36,7 +36,7 @@ The answers are short on purpose. They start with warnings about values that are
 
 Grids can have switches, so an AI can open or close one and see what changes. Generators stop at `minQMvar` and `maxQMvar` if a grid gives them, and the answer names those that can no longer hold their voltage. The library itself only does that with the option `enforceReactiveLimits`.
 
-Taking out every line of a grid with 118 buses takes about a second, and with 300 buses about 20 seconds. After 30 seconds it gives up and says so.
+Taking out every line takes about half a second in a grid with 118 buses, and 1.3 seconds with 300 buses. After 30 seconds it gives up and says so, which happens in grids with more than 1,000 buses.
 
 ## Tested with AI models
 

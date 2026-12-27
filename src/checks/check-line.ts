@@ -8,7 +8,7 @@ const SPEED_OF_LIGHT_KM_PER_S = 299_792;
 
 /**
  * Whether the limit of a line or transformer is a real one. pandapower writes 99,999 kA where none is known, and grids
- * converted from MATPOWER write exactly 9,900 MVA.
+ * converted from MATPOWER write exactly 9,900 MVA, or 99.999 or 9,999 for transformers.
  */
 export function hasLimit(item: Line, kv: number): boolean;
 export function hasLimit(item: Transformer): boolean;
@@ -16,7 +16,7 @@ export function hasLimit(item: Line | Transformer, kv = 0): boolean {
   if ("snMva" in item) return !isPlaceholder(item.snMva);
   return item.maxIKa !== undefined && item.maxIKa < 90_000 && !isPlaceholder(Math.sqrt(3) * kv * item.maxIKa);
 }
-const isPlaceholder = (mva: number): boolean => Math.abs(mva / 9900 - 1) < 0.001;
+const isPlaceholder = (mva: number): boolean => mva === 99.999 || mva === 9999 || Math.abs(mva / 9900 - 1) < 0.001;
 
 /** No line carries more than 10 kA. */
 export const isLimitInAmps = (line: Line, kv: number): boolean => (line.maxIKa ?? 0) > 10 && hasLimit(line, kv);
@@ -62,9 +62,11 @@ export function checkLine(line: Line, kv: number, frequencyHz: number, perKm: bo
  */
 export function linesWithTotalOhms(lines: readonly Line[]): Line[] {
   const known = lines.filter((line) => line.rOhmPerKm > 0 && line.xOhmPerKm > 0);
+  // Comparing all of them with each other takes long in a large grid, and a few hundred show the pattern as well.
+  const sample = known.filter((_, i) => i % Math.ceil(known.length / 500) === 0);
   const same = (a: number, b: number): boolean => Math.abs(a / b - 1) < 0.02;
   const suspects = known.filter((a) =>
-    known.some((b) => {
+    sample.some((b) => {
       const longer = a.lengthKm / b.lengthKm;
       if (longer > 0.8 && longer < 1.25) return false;
       return same(a.rOhmPerKm / b.rOhmPerKm, longer) && same(a.xOhmPerKm / b.xOhmPerKm, longer);

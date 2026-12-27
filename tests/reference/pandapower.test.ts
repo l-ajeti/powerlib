@@ -10,7 +10,7 @@ describe.each(READY)("%s", (name) => {
   test("the admittance matrix matches pandapower", () => {
     const { network, busOf, options } = buildNetwork(file);
     const { admittance, nodeOfBus } = buildGridModel(network, options.transformerModel);
-    const theirs = file.admittance!;
+    const theirs = file.admittance;
     const nodes = theirs.buses.map(([bus]) => nodeOfBus[busOf.get(bus)!]);
     const ours = new Map<string, [number, number]>();
     for (let i = 0; i < admittance.size; i++) {

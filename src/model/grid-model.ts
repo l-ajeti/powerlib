@@ -1,3 +1,4 @@
+import { eliminationOrder } from "../linalg/elimination-order.ts";
 import type { BusId } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import { labelOf, listed } from "../network/names.ts";
@@ -26,6 +27,8 @@ export interface GridModel {
   readonly vmStart: Float64Array;
   /** Angle to start from in radians. SLACK nodes hold it. */
   readonly vaStart: Float64Array;
+  /** Angle of each node as long as no power flows, in radians. Transformers shift it. */
+  readonly vaUnloaded: Float64Array;
   /** Known generation minus load at each node. Shunts are part of the admittance matrix instead. */
   readonly p: Float64Array;
   readonly q: Float64Array;
@@ -35,6 +38,8 @@ export interface GridModel {
   /** The lines, then the transformers, each in the order of the network. */
   readonly branches: Branches;
   readonly admittance: AdmittanceMatrix;
+  /** All nodes, in the order that makes solving fast. */
+  readonly order: Int32Array;
 }
 
 export function buildGridModel(
@@ -42,8 +47,8 @@ export function buildGridModel(
 ): GridModel {
   const { baseMva } = network;
   const supply = findSupply(network);
-  const { nodeOfBus, vaStart } = supply;
-  const nodeCount = vaStart.length;
+  const { nodeOfBus, vaUnloaded } = supply;
+  const nodeCount = vaUnloaded.length;
   const nodeOf = (bus: BusId): number => nodeOfBus[bus];
   const busAt = (node: number): string => {
     const buses = [...network.buses].filter(({ id }) => nodeOfBus[id] === node);
@@ -74,8 +79,8 @@ export function buildGridModel(
   for (const grid of network.externalGrids) {
     if (!active(grid)) continue;
     const node = nodeOf(grid.bus);
-    if (vaStart[node] !== radians(grid.vaDegree)) {
-      const angles = `${degrees(vaStart[node])} and ${grid.vaDegree} degrees`;
+    if (vaUnloaded[node] !== radians(grid.vaDegree)) {
+      const angles = `${degrees(vaUnloaded[node])} and ${grid.vaDegree} degrees`;
       throw new NetworkError(`Two different voltage angles are held at ${busAt(node)}: ${angles}.`);
     }
     holdVoltage(node, grid.vmPu, SLACK);
@@ -108,7 +113,9 @@ export function buildGridModel(
 
   const branches = buildBranches(network, supply, transformerModel);
   const admittance = buildAdmittance(nodeCount, branches, shuntG, shuntB);
-  return { baseMva, nodeCount, nodeOfBus, type, vmStart, vaStart, p, q, qMin, qMax, branches, admittance };
+  const order = eliminationOrder(admittance.start, admittance.column);
+  const start = { vmStart, vaStart: vaUnloaded, vaUnloaded };
+  return { baseMva, nodeCount, nodeOfBus, type, ...start, p, q, qMin, qMax, branches, admittance, order };
 }
 
 const radians = (angle: number): number => (angle * Math.PI) / 180;

@@ -86,8 +86,8 @@ function highestLoadKa(network: Network, bus: BusId): number {
 function capacityAtNodes(
   network: Network, supply: Supply, lines: readonly Line[], transformers: readonly Transformer[],
 ): Float64Array {
-  const { from, to, nodeOfBus, vaStart } = supply;
-  const capacity = new Float64Array(vaStart.length);
+  const { from, to, nodeOfBus, vaUnloaded } = supply;
+  const capacity = new Float64Array(vaUnloaded.length);
   const add = (branch: number, mva: number): void => {
     if (!isConnected(supply, branch)) return;
     capacity[from[branch]] += mva;

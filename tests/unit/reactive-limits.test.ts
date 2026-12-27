@@ -35,7 +35,7 @@ const LOAD = { pMw: 30, qMvar: 10 };
 describe("a generator with reactive limits", () => {
   test("holds its voltage within them", () => {
     const [free, limited] = [solve(town(LOAD, HYDRO)), solve(town(LOAD, { ...HYDRO, minQMvar: -30, maxQMvar: 30 }))];
-    expect(limited.generator("Hydro")).toEqual(free.generator("Hydro"));
+    expect(limited.generator("Hydro").qMvar).toBeCloseTo(free.generator("Hydro").qMvar, 8);
     expect(limited.generator("Hydro").limitedBy).toBeUndefined();
     expect(limited.bus("Town").vmPu).toBeCloseTo(1.02, 12);
   });

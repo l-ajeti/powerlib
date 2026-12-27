@@ -132,7 +132,7 @@ function settle(model: GridModel, start: LimitedSolution, tolerance: number, max
     if (round === MOST_ROUNDS) return { ...solution, status: "max-iterations", iterations, limit };
 
     // Correcting the worst ones often settles the others. Changing all at once can go too far.
-    const most = Math.max(...corrections.map(({ by }) => by));
+    const most = corrections.reduce((largest, { by }) => Math.max(largest, by), 0);
     for (const { node, limit: newLimit, by } of corrections) if (by >= most / 2) limit[node] = newLimit;
     ({ vm, va } = solution);
   }

@@ -69,15 +69,15 @@ export class Network {
   /** Reads a grid from JSON text or plain data. If there are mistakes, the NetworkError lists all of them. */
   static fromJSON(grid: GridInput | string): Network {
     const data = parseGrid(grid);
-    const problems: string[] = [];
+    let problems: readonly string[] = [];
     let network = new Network();
     try {
       network = new Network({ name: data.name, frequencyHz: data.frequencyHz });
     } catch (error) {
       if (!(error instanceof NetworkError)) throw error;
-      problems.push(...error.problems);
+      problems = error.problems;
     }
-    problems.push(...addEverything(network, data));
+    problems = [...problems, ...addEverything(network, data)];
     if (problems.length > 0) throw new NetworkError(problems);
     return network;
   }

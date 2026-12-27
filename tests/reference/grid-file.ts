@@ -12,7 +12,7 @@ export interface GridFile {
   baseMva: number;
   settings: { transformerModel: TransformerModel; enforceReactiveLimits: boolean };
   expected: Record<string, Row[]>;
-  admittance?: { buses: number[][]; row: number[]; col: number[]; g: number[]; b: number[] };
+  admittance: { buses: number[][]; row: number[]; col: number[]; g: number[]; b: number[] };
   [equipment: string]: unknown;
 }
 

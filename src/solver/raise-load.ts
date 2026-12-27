@@ -1,7 +1,8 @@
-import { solveDense } from "../linalg/dense.ts";
+import { solveSparse } from "../linalg/solve-sparse.ts";
 import { fromEntries } from "../linalg/sparse.ts";
 import { type GridModel, PQ } from "../model/grid-model.ts";
 import { PowerFlowEquations } from "./equations.ts";
+import { isDoubtful } from "./is-doubtful.ts";
 import { type Solution, solveNewtonRaphson } from "./newton-raphson.ts";
 
 /** The operating point of a grid with a share of its loads and generation, from 0 to 1. */
@@ -23,13 +24,32 @@ export function raiseLoad(model: GridModel, tolerance: number, maxIterations: nu
   };
   let highest = solveAt(0, unloadedVoltages(model));
   const path = [highest];
-  for (let step = 1; highest.share < 1 && step > highest.share / 100 && step > 1e-8; ) {
+  let precision = 0.01;
+  for (let step = 1; highest.share < 1 && step > highest.share * precision && step > 1e-8; ) {
     if (highest.solution.status !== "converged") break;
     const next = solveAt(Math.min(1, highest.share + step), highest.solution);
-    if (next.solution.status === "converged") path.push((highest = next));
-    else step /= 2;
+    if (isNext(model, next.solution, highest.solution)) {
+      path.push((highest = next));
+    } else {
+      step /= 2;
+      // If there is a solution that only seems too far away, smaller steps can still reach it.
+      precision = next.solution.status === "converged" ? 0.001 : 0.01;
+    }
   }
   return path;
+}
+
+/**
+ * Whether a solution follows from the last one when the load grows. The voltages of a real grid change steadily, so a
+ * doubtful one has to be close, within 0.1 pu everywhere.
+ */
+function isNext(model: GridModel, next: Solution, last: Solution): boolean {
+  const moved = (vm: number, i: number): number => {
+    const turned = next.va[i] - last.va[i];
+    return Math.hypot(vm - last.vm[i] * Math.cos(turned), last.vm[i] * Math.sin(turned));
+  };
+  if (next.status !== "converged") return false;
+  return !isDoubtful(model, next, last) || next.vm.every((vm, i) => moved(vm, i) < 0.1);
 }
 
 type Voltages = { readonly vm: Float64Array; readonly va: Float64Array };
@@ -53,17 +73,23 @@ export function weakestNode(model: GridModel, { vm, va }: Voltages): number {
     if (angleIndex[i] >= 0) growth[angleIndex[i]] = model.p[i];
     if (voltageIndex[i] >= 0) growth[voltageIndex[i]] = model.q[i];
   }
-  const relative = solveDense(jacobian, growth)?.x;
-  const change = vm.map((value, i) => (relative && voltageIndex[i] >= 0 ? Math.abs(relative[voltageIndex[i]] * value) : 0));
-  return change.indexOf(Math.max(...change));
+  const relative = solveSparse(jacobian, growth)?.x;
+  let weakest = 0;
+  let fastest = 0;
+  vm.forEach((value, i) => {
+    const change = relative && voltageIndex[i] >= 0 ? Math.abs(relative[voltageIndex[i]] * value) : 0;
+    if (change > fastest) [weakest, fastest] = [i, change];
+  });
+  return weakest;
 }
 
 /** Without load the voltages follow directly from the nodes that hold theirs, so no iteration can go astray. */
-function unloadedVoltages({ nodeCount, type, admittance, vmStart, vaStart }: GridModel): Voltages {
+function unloadedVoltages(model: GridModel): Voltages {
+  const { nodeCount, type, admittance, order, vmStart, vaUnloaded: vaStart } = model;
   const { start, column, g, b } = admittance;
   const index = new Int32Array(nodeCount).fill(-1);
   let size = 0;
-  for (let i = 0; i < nodeCount; i++) if (type[i] === PQ) index[i] = 2 * size++;
+  for (const i of order) if (type[i] === PQ) index[i] = 2 * size++;
 
   // No current flows into any of these nodes. The real and imaginary part of that give two rows per node.
   const entries: Array<[row: number, column: number, value: number]> = [];
@@ -84,7 +110,7 @@ function unloadedVoltages({ nodeCount, type, admittance, vmStart, vaStart }: Gri
       }
     }
   }
-  const v = solveDense(fromEntries(2 * size, entries), rhs)?.x;
+  const v = solveSparse(fromEntries(2 * size, entries), rhs)?.x;
   if (v === undefined) return { vm: vmStart, va: vaStart };
   const at = (i: number): [real: number, imaginary: number] => [v[index[i]], v[index[i] + 1]];
   return {

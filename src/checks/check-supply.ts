@@ -28,34 +28,35 @@ const LARGEST_WANTED_SHIFT = 25;
 export function checkLoops(
   network: Network, supply: Supply, lines: readonly Line[], transformers: readonly Transformer[], warnings: Findings,
 ): void {
-  const { from, to, vaStart } = supply;
+  const { from, to, vaUnloaded } = supply;
   /** How far apart the angles at both ends are, beyond the shift between them, in degrees. */
   const leftOver = (branch: number, lag: number): number => {
     if (!isConnected(supply, branch)) return 0;
-    const turns = (vaStart[from[branch]] - lag - vaStart[to[branch]]) / (2 * Math.PI);
+    const turns = (vaUnloaded[from[branch]] - lag - vaUnloaded[to[branch]]) / (2 * Math.PI);
     return Math.abs(turns - Math.round(turns)) * 360;
   };
   const closesBadLoop = (label: string, degrees: number): void => {
-    if (degrees <= LARGEST_WANTED_SHIFT) return;
     const problem = `the phase shifts do not add up in the loop it closes, ${short(degrees)} degrees are left over`;
     const hint =
       "Transformers in a loop need the same shiftDegree, and vaDegree of external grids includes the shift between them.";
     warnings.add("loop", label, `${problem}. That would drive a huge current. ${hint}`);
   };
   for (const line of lines) {
-    closesBadLoop(describe(network, "Line", line), leftOver(line.id, 0));
+    const degrees = leftOver(line.id, 0);
+    if (degrees > LARGEST_WANTED_SHIFT) closesBadLoop(describe(network, "Line", line), degrees);
   }
   const branchOf = ({ id }: Transformer): number => network.lines.size + id;
   for (const transformer of transformers) {
     const { shiftDegree } = transformer;
-    const label = describe(network, "Transformer", transformer);
     const branch = branchOf(transformer);
     const degrees = leftOver(branch, ratedVoltages(transformer).lag);
+    if (degrees <= LARGEST_WANTED_SHIFT) continue;
+    const label = describe(network, "Transformer", transformer);
     const twin = transformers.find((other) => {
       const isParallel = from[branchOf(other)] === from[branch] && to[branchOf(other)] === to[branch];
       return isParallel && other.shiftDegree !== shiftDegree;
     });
-    if (twin === undefined || degrees <= LARGEST_WANTED_SHIFT) {
+    if (twin === undefined) {
       closesBadLoop(label, degrees);
       continue;
     }

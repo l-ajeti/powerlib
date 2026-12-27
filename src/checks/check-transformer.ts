@@ -60,17 +60,18 @@ export function checkTransformer(network: Network, transformer: Transformer, war
 
 function checkRatedVoltage(network: Network, field: string, rated: number, bus: BusId, warn: Warn): void {
   const { vnKv } = network.buses.get(bus);
-  const off = short(Math.abs(rated / vnKv - 1) * 100);
-  if (Math.abs(rated / vnKv - 1) <= 0.15) return;
-  warn(field, `${field} is ${rated}, ${off}% off the ${vnKv} kV of its bus. The voltage behind it shifts by as much.`);
+  const off = Math.abs(rated / vnKv - 1);
+  if (off <= 0.15) return;
+  const problem = `${short(off * 100)}% off the ${vnKv} kV of its bus`;
+  warn(field, `${field} is ${rated}, ${problem}. The voltage behind it shifts by as much.`);
 }
 
 function checkShortCircuitVoltage({ snMva, vkPercent, vkrPercent }: Transformer, warn: Warn): void {
   const [vk, vkr] = [Math.abs(vkPercent), Math.abs(vkrPercent)];
   if (vk < 1 || vk > 60) {
-    warn("vkPercent", `vkPercent is ${vkPercent}, where 4 to 20 is normal. ${inPercent(vkPercent)}`);
+    warn("vkPercent", `vkPercent is ${vkPercent}, where 4 to 20 is normal. ${inPercent(vkPercent, 4, 20)}`);
   } else if (vkr > 0 && vkr < 0.1 && snMva < 100) {
-    warn("vkrPercent", `vkrPercent is ${vkrPercent}, where 0.2 to 2 is normal. ${inPercent(vkrPercent)}`);
+    warn("vkrPercent", `vkrPercent is ${vkrPercent}, where 0.2 to 2 is normal. ${inPercent(vkrPercent, 0.2, 2)}`);
   }
 }
 
@@ -83,10 +84,10 @@ function checkNoLoad({ snMva, pfeKw, i0Percent }: Transformer, warn: Warn): void
     const hint = `It is in kW, so ${pfeKw} MW is ${converted(pfeKw, 1000)}.`;
     warn("pfeKw", `pfeKw is ${pfeKw}, next to nothing for ${snMva} MVA. ${hint}`);
   } else if (Math.abs(i0Percent) > 10) {
-    warn("i0Percent", `i0Percent is ${i0Percent}, where 0.05 to 3 is normal. ${inPercent(i0Percent)}`);
+    warn("i0Percent", `i0Percent is ${i0Percent}, where 0.05 to 3 is normal. ${inPercent(i0Percent, 0.05, 3)}`);
   } else if (i0Percent > 0 && i0Percent < 0.3 * share) {
     // The no-load current feeds the iron losses. Nameplates are not exact, so only a large gap counts.
-    warn("i0Percent", `i0Percent is ${i0Percent}, but pfeKw alone needs ${short(share)}. ${inPercent(i0Percent)}`);
+    warn("i0Percent", `i0Percent is ${i0Percent}, but pfeKw alone needs ${short(share)}. ${inPercent(i0Percent, 0.05, 3)}`);
   }
 }
 
@@ -94,7 +95,8 @@ function checkTaps(transformer: Transformer, warn: Warn): void {
   const { vnHvKv, vnLvKv, tapPos, tapNeutral, tapMin, tapMax, tapStepPercent } = transformer;
   const step = Math.abs(tapStepPercent);
   if (step > 0 && (step < 0.1 || step > 15)) {
-    warn("tapStepPercent", `tapStepPercent is ${tapStepPercent}, where 0.5 to 2.5 is normal. ${inPercent(tapStepPercent)}`);
+    const hint = inPercent(tapStepPercent, 0.5, 2.5);
+    warn("tapStepPercent", `tapStepPercent is ${tapStepPercent}, where 0.5 to 2.5 is normal. ${hint}`);
   }
   if (tapMin !== undefined && tapMax !== undefined && (tapNeutral < tapMin || tapNeutral > tapMax)) {
     const hint = "It is usually the middle position.";
@@ -108,5 +110,9 @@ function checkTaps(transformer: Transformer, warn: Warn): void {
   }
 }
 
-const inPercent = (value: number): string =>
-  Math.abs(value) < 1 ? `It is in percent, so a share of ${value} is ${converted(value, 100)}.` : "It is in percent.";
+/** Suggests that the value is a share only if that would be normal. */
+const inPercent = (value: number, low: number, high: number): string => {
+  const percent = Math.abs(value) * 100;
+  const isShare = percent >= low && percent <= high;
+  return isShare ? `It is in percent, so a share of ${value} is ${converted(value, 100)}.` : "It is in percent.";
+};

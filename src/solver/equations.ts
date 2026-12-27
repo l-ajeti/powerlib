@@ -19,16 +19,18 @@ export class PowerFlowEquations {
   readonly #model: GridModel;
   /** For each admittance entry, where its four derivatives sit in the Jacobian, or -1. */
   readonly #slots: Int32Array;
+  /** The mismatch that rounding can leave at each node, per unit. */
+  readonly #rounding: Float64Array;
 
   constructor(model: GridModel) {
-    const { nodeCount, type, admittance } = model;
+    const { nodeCount, type, admittance, order } = model;
     this.#model = model;
     this.p = new Float64Array(nodeCount);
     this.q = new Float64Array(nodeCount);
     this.angleIndex = new Int32Array(nodeCount).fill(-1);
     this.voltageIndex = new Int32Array(nodeCount).fill(-1);
     let size = 0;
-    for (let i = 0; i < nodeCount; i++) {
+    for (const i of order) {
       if (type[i] !== SLACK) this.angleIndex[i] = size++;
       if (type[i] === PQ) this.voltageIndex[i] = size++;
     }
@@ -59,6 +61,15 @@ export class PowerFlowEquations {
       this.#slots[slot] = at;
     });
     this.jacobian = { size, start: columnStart, row: rowIndex, value: new Float64Array(rowIndex.length) };
+
+    // Every power is a sum of large numbers that nearly cancel out, so it can be off by their size times the precision of
+    // a number, for each of them. In 4,000 grids with very short lines, it was off by at most twice that size in all.
+    const { g, b } = admittance;
+    this.#rounding = Float64Array.from({ length: nodeCount }, (_, i) => {
+      let size = 0;
+      for (let k = start[i]; k < start[i + 1]; k++) size += Math.abs(g[k]) + Math.abs(b[k]);
+      return size * Number.EPSILON * (10 + start[i + 1] - start[i]);
+    });
   }
 
   /** Updates the powers, the mismatch and the Jacobian for the given voltages. */
@@ -106,6 +117,20 @@ export class PowerFlowEquations {
       if (this.angleIndex[i] >= 0) this.mismatch[this.angleIndex[i]] = this.#model.p[i] - p;
       if (this.voltageIndex[i] >= 0) this.mismatch[this.voltageIndex[i]] = this.#model.q[i] - q;
     }
+  }
+
+  /**
+   * Whether the mismatch is within the tolerance everywhere, or as small as rounding allows. Next to a line of one metre
+   * at 380 kV, that is more than the usual tolerance, and no further step can improve it.
+   */
+  isBalanced(tolerance: number): boolean {
+    for (let i = 0; i < this.#model.nodeCount; i++) {
+      const allowed = Math.max(tolerance, this.#rounding[i]);
+      for (const index of [this.angleIndex[i], this.voltageIndex[i]]) {
+        if (index >= 0 && !(Math.abs(this.mismatch[index]) <= allowed)) return false;
+      }
+    }
+    return true;
   }
 
   /** The node with the largest mismatch, and how large it is. */

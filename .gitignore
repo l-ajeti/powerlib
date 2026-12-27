@@ -2,6 +2,7 @@ node_modules/
 dist/
 *.tgz
 tools/reference/.venv/
+tools/reference/more/
 __pycache__/
 .DS_Store
 mcp/evals/runs/

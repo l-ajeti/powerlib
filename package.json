@@ -25,7 +25,7 @@
     "test": "vitest run --dir tests",
     "reference": "cd tools/reference && for script in generate outages limits standard_types; do .venv/bin/python $script.py || exit 1; done",
     "schema": "node tools/grid-schema.ts",
-    "accuracy": "node tools/accuracy.ts"
+    "bench": "node tools/bench.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

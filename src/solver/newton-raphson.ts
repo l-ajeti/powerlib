@@ -1,4 +1,4 @@
-import { solveDense } from "../linalg/dense.ts";
+import { solveSparse } from "../linalg/solve-sparse.ts";
 import { type GridModel, PQ, SLACK } from "../model/grid-model.ts";
 import { PowerFlowEquations } from "./equations.ts";
 
@@ -9,6 +9,11 @@ export interface Solution {
    * and passes zero at the highest load that the grid can carry.
    */
   readonly status: "converged" | "unusable" | "max-iterations" | "diverged" | "singular";
+  /**
+   * The sign of the determinant for each node together with all nodes before it in the elimination order. 0 is unknown.
+   * Nodes with a fixed voltage have 1.
+   */
+  readonly signs: Int8Array;
   readonly iterations: number;
   /** Largest power mismatch in per unit, and the node where it occurs. */
   readonly mismatch: number;
@@ -21,30 +26,42 @@ export interface Solution {
   readonly q: Float64Array;
 }
 
+/**
+ * How far the mismatch may rise above its lowest value so far. In thousands of runs that ended at a solution it never rose
+ * more than 30 times. Runs that go astray soon pass a million, and each of their steps takes longer.
+ */
+const LARGEST_RISE = 1000;
+
 export function solveNewtonRaphson(model: GridModel, tolerance: number, maxIterations: number): Solution {
   const equations = new PowerFlowEquations(model);
   const vm = model.vmStart.slice();
   const va = model.vaStart.slice();
-  let usable = true;
+  const signs = new Int8Array(model.nodeCount).fill(1);
+  let isUsable = true;
+  let lowest = Infinity;
 
   for (let iterations = 0; ; iterations++) {
     equations.evaluate(vm, va);
     const { node: worstNode, mismatch } = equations.worst();
     const finish = (status: Solution["status"]): Solution => {
       makeStandard(vm, va);
-      return { status, iterations, mismatch, worstNode, vm, va, p: equations.p, q: equations.q };
+      return { status, signs, iterations, mismatch, worstNode, vm, va, p: equations.p, q: equations.q };
     };
-    if (!Number.isFinite(mismatch)) return finish("diverged");
-    if (mismatch <= tolerance) return finish(usable ? "converged" : "unusable");
+    if (!Number.isFinite(mismatch) || mismatch > LARGEST_RISE * lowest) return finish("diverged");
+    lowest = Math.min(lowest, mismatch);
+    // Each step also shows whether the solution is usable, so there is always at least one.
+    if (iterations > 0 && equations.isBalanced(tolerance)) return finish(isUsable ? "converged" : "unusable");
     if (iterations >= maxIterations) return finish("max-iterations");
 
-    const solved = solveDense(equations.jacobian, equations.mismatch);
+    const solved = solveSparse(equations.jacobian, equations.mismatch);
     if (solved === undefined) return finish("singular");
-    usable = solved.positive;
-    const step = solved.x;
+    const { x: step } = solved;
+    isUsable = !(solved.signs[step.length - 1] < 0);
     for (let i = 0; i < model.nodeCount; i++) {
-      if (model.type[i] !== SLACK) va[i] += step[equations.angleIndex[i]];
+      if (model.type[i] === SLACK) continue;
+      va[i] += step[equations.angleIndex[i]];
       if (model.type[i] === PQ) vm[i] *= 1 + step[equations.voltageIndex[i]];
+      signs[i] = solved.signs[Math.max(equations.angleIndex[i], equations.voltageIndex[i])];
     }
   }
 }

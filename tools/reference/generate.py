@@ -18,7 +18,6 @@ from scipy.sparse import csr_matrix
 import small_grids
 
 OUT = Path(__file__).resolve().parents[2] / "tests" / "reference" / "grids"
-MAX_BUSES_FOR_ADMITTANCE = 400
 
 KNOWN_GRIDS = {
     "case4gs": pn.case4gs,
@@ -172,8 +171,6 @@ def reference(name, net, transformer_model="t", reactive_limits=False):
     for table, (ours, columns) in INPUTS.items():
         doc[ours] = rows(net[table], columns)
     doc["expected"] = {INPUTS[t][0]: rows(net[f"res_{t}"], c, keep_missing=True) for t, c in RESULTS.items()}
-    if len(net.bus) <= MAX_BUSES_FOR_ADMITTANCE:
-        doc["admittance"] = admittance(net)
     return doc
 
 
@@ -195,7 +192,8 @@ def main(wanted):
         sys.exit(f"unknown grids: {sorted(unknown)}")
     for name in wanted or grids:
         build, settings = grids[name]
-        doc = reference(name, build(), **settings)
+        net = build()
+        doc = {**reference(name, net, **settings), "admittance": admittance(net)}
         (OUT / f"{name}.json").write_text(text(doc) + "\n")
         print(f"{name:24} {len(doc['buses']):5} buses")
 

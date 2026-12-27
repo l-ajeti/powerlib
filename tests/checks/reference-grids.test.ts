@@ -17,6 +17,7 @@ const TRUE_FINDINGS: Record<string, RegExp[]> = {
   case39: [beyond("minQMvar", 6)],
   case118: [beyond("minQMvar", 8, 14, 15, 41, 46), beyond("maxQMvar", 44)],
   case300: [beyond("maxQMvar", 0, 1, 2, 3, 4, 21), beyond("minQMvar", 55), beyond("minQMvar", 58)],
+  case1354pegase: [beyond("maxQMvar", 15, 25, 41, 45, 57, 97)],
   example_simple: [beyond("maxQMvar", 0)],
   // pandapower has all 17 tap changers of this grid on the wrong side. On the other side, the lowest voltage is
   // 0.936 pu at this same bus, as IEEE published it.
