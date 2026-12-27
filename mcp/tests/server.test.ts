@@ -6,6 +6,7 @@ import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { TOWN } from "../../tests/checks/town.ts";
 import { Client, CLIENT_INFO, type ProtocolVersion } from "./client.ts";
+import { GUIDE, QUESTION, rightAnswer } from "./setup-guide.ts";
 
 const SERVER = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 const start = (version: ProtocolVersion = "2025-11-25") => Client.start(version, process.execPath, [SERVER]);
@@ -79,6 +80,10 @@ describe("a conversation", () => {
   };
   const idIn = (text: string): string => /grid-[0-9a-f]{10}/.exec(text)![0];
   const lowest = (text: string): number => Number(/Voltage: from ([\d.]+) pu/.exec(text)![1]);
+
+  test("gives the answer that the setup guide promises", async () => {
+    expect(GUIDE).toContain(rightAnswer(await run(QUESTION)));
+  });
 
   test("sends a grid once and then only changes, and every variant keeps its id", async () => {
     const town = await run({ grid: TOWN });

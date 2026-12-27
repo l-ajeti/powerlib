@@ -80,8 +80,10 @@ function allowedError(field: string, expected: number): number {
   return Math.max(1e-6, 1e-6 * Math.abs(expected));
 }
 
-/** The worst deviation from pandapower for every quantity, compared with what is allowed. */
-export function worstDeviations(file: GridFile, result: ConvergedPowerFlow): Deviation[] {
+/** The worst deviation from the expected results for every quantity, compared with what is allowed. */
+export function worstDeviations(
+  file: Pick<GridFile, "name" | "expected">, result: ConvergedPowerFlow,
+): Deviation[] {
   const worst = new Map<string, Deviation>();
   for (const [kind, rows] of Object.entries(file.expected)) {
     const actualRows = result[kind as "buses"] as unknown as Array<Record<string, number | undefined>> | undefined;

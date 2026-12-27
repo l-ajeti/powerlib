@@ -1,0 +1,122 @@
+import { existsSync, globSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, test } from "vitest";
+import * as powerlib from "../src/index.ts";
+import { gridSchema, Network, runPowerFlow } from "../src/index.ts";
+
+const ROOT = new URL("..", import.meta.url);
+const read = (path: string): string => readFileSync(new URL(path, ROOT), "utf8");
+const README = read("README.md");
+
+/** The words in `backticks`. */
+const codeIn = (text: string): string[] => [...text.matchAll(/`([^`]+)`/g)].map(([, code]) => code);
+/** The rows below the title row of a table in the README. */
+const table = (title: string): string[][] => {
+  const [, rows] = README.split(`${title}\n`)[1].split(/^\|[-|]+\n/m);
+  return rows.split("\n\n")[0].split("\n").map((row) => row.split("|").slice(1, -1).map((cell) => cell.trim()));
+};
+
+describe("the examples in the README print what it says", () => {
+  // The output follows as a block of text, or as a quote if it is one long line. Code without an import goes on from the
+  // example before it.
+  const example = /```ts\n([^]*?)```\n\n(?:```text\n([^]*?)\n```|> (.*))/g;
+  const examples = [...README.matchAll(example)].map(([, code, block, quote]) => ({ code, output: block ?? quote }));
+  test("all of them are found", () => expect(examples.length).toBe(README.split("```ts\n").length - 1));
+
+  test.each(examples.map((_, i) => i))("example %i", (i) => {
+    let first = i;
+    while (!examples[first].code.startsWith("import ")) first--;
+    const printed: string[][] = [];
+    const parts = examples.slice(first, i + 1).map(({ code }) => `printed.push([]);\n${code}`);
+    const code = parts.join("\n").replace(/^import (\{.*\}) from "powerlib";/m, "const $1 = powerlib;");
+    const log = (...words: unknown[]): unknown => printed.at(-1)!.push(words.join(" "));
+    new Function("powerlib", "printed", "console", code)(powerlib, printed, { log });
+    expect(printed.at(-1)!.join("\n")).toBe(examples[i].output);
+  });
+});
+
+describe("the tables in the README match the code", () => {
+  const VALUES: Record<string, unknown> = {
+    vnKv: 20, bus: "A", fromBus: "A", toBus: "B", hvBus: "A", lvBus: "B", lengthKm: 1, rOhmPerKm: 0.2, xOhmPerKm: 0.1,
+    cNfPerKm: 200, snMva: 1, vnHvKv: 20, vnLvKv: 20, vkPercent: 6, vkrPercent: 1, pMw: 1, qMvar: 1,
+  };
+  type List = Exclude<keyof typeof gridSchema.properties, "name" | "frequencyHz">;
+  const lists = Object.entries(gridSchema.properties).filter(([, { type }]) => type === "array").map(([list]) => list as List);
+
+  test.each(table("| Add it with | Required | Optional, with its default |"))("%s", (add, required, optional) => {
+    const [method] = codeIn(add);
+    const net = new Network();
+    for (const name of ["A", "B"]) net.addBus({ name, vnKv: 20 });
+    const given = codeIn(required).filter((field) => field in VALUES).map((field) => [field, VALUES[field]]);
+    const before = lists.map((list) => net[list].size);
+    const id = (net[method as "addBus"] as (input: unknown) => never)(Object.fromEntries(given));
+    const list = lists.find((name, i) => net[name].size > before[i])!;
+
+    const { items } = gridSchema.properties[list] as { items: { properties: object; required: readonly string[] } };
+    const known = Object.keys(items.properties).filter((field) => field !== "name" && field !== "inService");
+    expect([...codeIn(required), ...codeIn(optional.replaceAll("as `tapNeutral`", ""))].sort()).toEqual(known.sort());
+    expect(codeIn(required)).toEqual(expect.arrayContaining(items.required.filter((field) => field !== "name")));
+
+    const built = (net[list] as { get(id: never): object }).get(id);
+    for (const [, field, value] of optional.matchAll(/`(\w+)` (\d+|true|"\w+")/g)) {
+      expect(built).toHaveProperty(field, JSON.parse(value));
+    }
+  });
+
+  test("the lists of a grid in JSON", () => {
+    const [sentence] = README.split("A grid can also be plain JSON")[1].split(". ");
+    expect(codeIn(sentence).sort()).toEqual([...lists].sort());
+  });
+
+  test("the results", () => {
+    const result = runPowerFlow(Network.fromJSON({
+      buses: [{ name: "X", vnKv: 20 }, { name: "Y", vnKv: 20 }, { name: "Z", vnKv: 0.4 }],
+      externalGrids: [{ name: "X", bus: "X" }],
+      lines: [{ name: "X", fromBus: "X", toBus: "Y", lengthKm: 1, stdType: "NA2XS2Y 1x150 RM/25 12/20 kV" }],
+      transformers: [{ name: "X", hvBus: "Y", lvBus: "Z", stdType: "0.4 MVA 20/0.4 kV" }],
+      generators: [{ name: "X", bus: "Y", pMw: 0.1 }],
+      shunts: [{ name: "X", bus: "Y", qMvar: -0.1 }],
+    }));
+    const rows = table("| | Fields |").map(([what, fields]) => [codeIn(what)[0], codeIn(fields)] as const);
+    expect(rows.length).toBe(7);
+    for (const [what, fields] of rows) {
+      const item = new Function("result", "name", `return ${what};`)(result, "X") as object;
+      expect([what, ...Object.keys(item).filter((key) => key !== "id" && key !== "name").sort()]).toEqual([what, ...fields.sort()]);
+    }
+  });
+
+  test("the options", () => {
+    const [, options] = /interface PowerFlowOptions \{\n([^]*?)\n\}/.exec(read("src/engine.ts"))!;
+    const documented = [...options.matchAll(/\/\*\*([^]*?)\*\/\s+(\w+)\?:/g)].map(([, comment, name]) => [name, comment]);
+    const rows = table("| Option | Default | |").map(([name, value]) => [codeIn(name)[0], value.replaceAll("`", "")]);
+    expect(rows.map(([name]) => name).sort()).toEqual(documented.map(([name]) => name).sort());
+    for (const [name, value] of rows) {
+      expect(new Map(documented as [string, string][]).get(name)!.replace("Default:", "Default")).toContain(`Default ${value}`);
+    }
+  });
+});
+
+describe("the documentation", () => {
+  const isHidden = (path: string): boolean => /(^|\/)(node_modules|\.[^/]+)$/.test(path);
+  const pages = globSync("**/*.md", { cwd: fileURLToPath(ROOT), exclude: isHidden });
+  /** The part of a link that leads to a heading, the way GitHub makes it. */
+  const anchorOf = (heading: string): string =>
+    heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+
+  test.each(pages)("the links in %s lead somewhere", (page) => {
+    const text = read(page).replace(/```[^]*?```/g, "");
+    for (const [link, path, anchor] of text.matchAll(/\]\((?!https?:)([^)#]*)(?:#([^)]*))?\)/g)) {
+      const target = new URL(path, new URL(page, ROOT));
+      expect([link, existsSync(target)]).toEqual([link, true]);
+      if (anchor === undefined) continue;
+      const headings = [...readFileSync(target, "utf8").matchAll(/^#+ (.*)$/gm)].map(([, heading]) => anchorOf(heading));
+      expect(headings).toContain(anchor);
+    }
+  });
+
+  test("the settings in the setup guide are valid JSON", () => {
+    const blocks = [...read("mcp/README.md").matchAll(/```json\n([^]*?)```/g)];
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const [, json] of blocks) expect(Object.keys(JSON.parse(json))).toEqual(["mcpServers"]);
+  });
+});

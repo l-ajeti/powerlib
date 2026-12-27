@@ -1,8 +1,16 @@
 {
   "name": "powerlib-mcp",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "Power flow calculations for AI apps, over the Model Context Protocol",
+  "description": "Lets AI apps calculate voltages, loadings and losses in electricity grids, over the Model Context Protocol",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "power-flow",
+    "load-flow",
+    "electricity-grid"
+  ],
   "license": "MIT",
   "type": "module",
   "engines": {

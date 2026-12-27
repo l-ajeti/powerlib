@@ -4,13 +4,16 @@ powerlib should give the results that people already trust from other tools, and
 
 ## How results are checked
 
-Every run of the tests compares powerlib with **pandapower 3.5.6**:
+Every run of the tests compares powerlib with three independent sources:
 
-- **35 grids with 2 to 1,354 buses,** in every voltage, angle, power, current and loading. A voltage may differ by 1e-6 pu and an angle by 1e-4 degrees. Everything else may differ by 1e-6 or by a millionth of its value, whichever is larger. The admittance matrix has to match too.
-- **141 outages:** every line and transformer of three of these grids, taken out in turn.
-- **Six grids with reactive limits,** in which generators can no longer hold their voltage.
+- **pandapower 3.5.6:** 35 grids with 2 to 1,354 buses and 200 random ones with every kind of equipment, in every voltage, angle, power, current and loading. A voltage may differ by 1e-6 pu and an angle by 1e-4 degrees. Everything else may differ by 1e-6 or by a millionth of its value, whichever is larger. The admittance matrix has to match too. So do 141 outages, and grids whose generators can no longer hold their voltage.
+- **power-grid-model 1.13:** 31 of these grids, with both circuits for transformers. This is a separate program with its own equations, so it would show a mistake that powerlib shares with pandapower. No voltage differs by more than 4e-9 pu.
+- **The published solutions of the IEEE test cases** with 14, 30, 57 and 118 buses, built straight from the original files. They were calculated decades ago and have only three digits, so this is a coarse check. All voltages are within 0.0014 pu and 0.44 degrees, apart from [two misprints](../tests/reference/README.md#misprints-in-the-ieee-files), and the same generators reach their limits.
 
-The tests also check what has to be true in any grid, without a reference: the power balance at every bus, generation equal to load plus losses, and the solver's derivatives against numerical ones.
+The tests also check what has to be true in any grid, without a reference:
+
+- The power balance at every bus, generation equal to load plus losses, and the solver's derivatives against numerical ones.
+- That the voltages are the ones a real grid would reach. The equations can have other solutions too. So almost 500 random feeders are compared with the voltages that follow when their load grows from zero in small steps.
 
 Some checks take longer, or need data that is too large for this repository. They last ran on 27 December 2026:
 
@@ -20,7 +23,8 @@ Some checks take longer, or need data that is too large for this repository. The
 | 18 known grids with 24 to 9,241 buses and reactive limits | pandapower confirms all 16 solutions. The other two grids have none, in pandapower either |
 | 769 random grids with every kind of equipment | No wrong result. powerlib solves every grid that pandapower solves, and 21 more |
 | Every combination of generator limits in these random grids, at ten loads each | 4,929 of the 4,935 solutions found, none of them wrong. The six missed ones are at 87 to 97% of the highest load that the grid can carry |
-| 1.1 million cases of random feeders from 0.4 to 380 kV, at 50 to 130% of the highest load they can carry | No wrong voltages. In 15 cases powerlib found no solution although there is one, always with a voltage below 0.7 or above 2 pu. In 4 it was off by more than one point in how much of the load the grid can carry |
+| 540 of these random grids in power-grid-model, with both circuits for transformers | 1,079 of 1,080 calculations agree. In the last one, power-grid-model ends at a solution that a real grid would not reach |
+| 1.5 million cases of random feeders from 0.4 to 380 kV, at 50 to 130% of the highest load they can carry | No wrong voltages. In 56 cases powerlib found no solution although there is one, always with a voltage below 0.7 or above 2 pu |
 | 800,000 random systems of linear equations, 320,000 of them against exact arithmetic | No wrong answer |
 | 90 attempts of AI models at tasks with known answers | [All right](../mcp/evals/results/final.md) |
 
@@ -79,6 +83,7 @@ To repeat this, run `npm run bench`. For all grids, first run `.venv/bin/python 
 
 ## What can still go wrong
 
-- **Close to voltage collapse,** powerlib may not find a solution that just about exists. How much of the load a grid can carry is right to about one percentage point.
+- **Close to voltage collapse,** powerlib may not find a solution that just about exists. How much of the load a grid can carry is right to about one percentage point. In rare feeders, about 1 in 10,000 random ones, it is too low, because they could carry more with voltages below 0.7 pu.
 - **With very long, heavily loaded lines,** such as hundreds of kilometres at 380 kV, the equations have more than one solution. powerlib checks for signs of a wrong one and then takes a closer look. In grids made to provoke this, it overlooked 1 wrong solution in 4,709.
-- **An error shared with pandapower would go unnoticed.** powerlib uses the same equations for lines and transformers. A comparison with a second tool is still to be done.
+- **Two things are only compared with pandapower:** transformers that turn the voltage by other angles than multiples of 30 degrees, and generators at their reactive limits. power-grid-model does not support the first, and in some grids leaves a generator at a limit that no longer applies.
+- **The equations leave things out,** see [how equipment is modelled](modelling.md).
