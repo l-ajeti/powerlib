@@ -6,7 +6,7 @@ powerlib should give the results that people already trust from other tools, and
 
 Every run of the tests compares powerlib with three independent sources:
 
-- **pandapower 3.5.6:** 35 grids with 2 to 1,354 buses and 200 random ones with every kind of equipment, in every voltage, angle, power, current and loading. A voltage may differ by 1e-6 pu and an angle by 1e-4 degrees. Everything else may differ by 1e-6 or by a millionth of its value, whichever is larger. The admittance matrix has to match too. So do 141 outages, and grids whose generators can no longer hold their voltage.
+- **pandapower 3.5.6:** 35 grids with 2 to 1,354 buses and 200 random ones with every kind of equipment, in every voltage, angle, power, current and loading. A voltage may differ by 1e-6 pu and an angle by 1e-4 degrees. Everything else may differ by 1e-6 or by a millionth of its value, whichever is larger. The admittance matrix has to match too. So do 141 outages, and grids whose generators can no longer hold their voltage. One mistake in pandapower is corrected for this, see [below](#accuracy-and-time).
 - **power-grid-model 1.13:** 31 of these grids, with both circuits for transformers. This is a separate program with its own equations, so it would show a mistake that powerlib shares with pandapower. No voltage differs by more than 4e-9 pu.
 - **The published solutions of the IEEE test cases** with 14, 30, 57 and 118 buses, built straight from the original files. They were calculated decades ago and have only three digits, so this is a coarse check. All voltages are within 0.0014 pu and 0.44 degrees, apart from [two misprints](../tests/reference/README.md#misprints-in-the-ieee-files), and the same generators reach their limits.
 
@@ -77,6 +77,7 @@ The table shows the largest difference from pandapower in each grid, and how lon
 - The times include checking the input and calculating all results, but not reading a file.
 - Measured one grid at a time on an Apple M5 Pro, with Node 24.10 and Python 3.12. pandapower ran without numba, an optional package that makes it faster on large grids.
 - The three grids with 6,470 to 6,515 buses take longer than their size suggests, because the usual starting point leads nowhere there. powerlib then raises the load step by step from zero.
+- pandapower 3.5.6 ignores the sign of a negative `i0_percent`, which its next version [fixes](https://github.com/e2nIEE/pandapower/issues/3110). The comparison uses pandapower with this one point corrected. It matters in 11 of these grids: case118, case145, case300, case1888rte, case2848rte, case3120sp, case6470rte, case6495rte, case6515rte, GBnetwork and GBreducednetwork. With unchanged pandapower, their voltages differ by up to 0.021 pu, in case300.
 - With reactive limits, powerlib solves a grid several times over: 28 ms for case1354pegase, 0.6 s for case9241pegase, and 1 s for case3120sp, where 231 of 247 generators end up at a limit.
 
 To repeat this, run `npm run bench`. For all grids, first run `.venv/bin/python more_grids.py` in `tools/reference`.
