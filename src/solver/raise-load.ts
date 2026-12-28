@@ -16,16 +16,18 @@ export interface OperatingPoint<Found = Solution> {
  * points on the way, the highest share last. If the first one has not converged, there is no solution at any share.
  *
  * This takes longer than solving at the full load directly, but it cannot end at a solution that a real grid would
- * never reach.
+ * never reach. If only the full load matters, a larger smallest step gives up sooner.
  */
-export function raiseLoad(model: GridModel, tolerance: number, maxIterations: number): OperatingPoint[] {
+export function raiseLoad(
+  model: GridModel, tolerance: number, maxIterations: number, smallestStep = 1e-8,
+): OperatingPoint[] {
   const solveAt = (share: number, start: Voltages): OperatingPoint => {
     return { share, solution: solveNewtonRaphson(atShare(model, share, start), tolerance, maxIterations) };
   };
   let highest = solveAt(0, unloadedVoltages(model));
   const path = [highest];
   let precision = 0.01;
-  for (let step = 1; highest.share < 1 && step > highest.share * precision && step > 1e-8; ) {
+  for (let step = 1; highest.share < 1 && step > highest.share * precision && step > smallestStep; ) {
     if (highest.solution.status !== "converged") break;
     const next = solveAt(Math.min(1, highest.share + step), highest.solution);
     if (isNext(model, next.solution, highest.solution)) {

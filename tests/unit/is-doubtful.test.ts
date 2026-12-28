@@ -1,7 +1,7 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { Network } from "../../src/index.ts";
 import { buildGridModel } from "../../src/model/grid-model.ts";
-import { isDoubtful } from "../../src/solver/is-doubtful.ts";
+import { isDoubtful, isNoWorse } from "../../src/solver/is-doubtful.ts";
 import { solveNewtonRaphson } from "../../src/solver/newton-raphson.ts";
 
 /** A 20 kV cable and a transformer that turns the voltage by 150 degrees. */
@@ -37,4 +37,23 @@ test("what counts is whether a sign has changed, if there is a solution to compa
   expect(isDoubtful(model, other, other)).toBe(false);
   expect(isDoubtful(model, other, solution)).toBe(true);
   expect(isDoubtful(model, solution, other)).toBe(true);
+});
+
+describe("next to a known solution, a grid is under no more stress", () => {
+  const with_ = (vmTown: number, degrees = 0) => ({ vm: Float64Array.of(1, 0.98, vmTown), va: turned(2, degrees) });
+  test.each([
+    ["if nothing is different", with_(1), with_(1), true],
+    ["if a voltage is a little lower", with_(0.91), with_(1), true],
+    ["but not if it is much lower", with_(0.89), with_(1), false],
+    ["if it is much higher", with_(1), with_(0.7), true],
+    ["if an angle is a little larger", with_(1, 15), with_(1, 10), true],
+    ["but not if it is much larger", with_(1, 17), with_(1, 10), false],
+    ["nor if it is much larger in the other direction", with_(1, -20), with_(1, 10), false],
+    ["if it is much smaller", with_(1, 5), with_(1, 80), true],
+    ["if a whole region turns bit by bit", { vm: solution.vm, va: solution.va.map((angle, i) => angle + 0.09 * i) }, solution, true],
+    ["but never with a voltage below half the nominal one", with_(0.49), with_(0.52), false],
+    ["nor with more than 90 degrees across a transformer", with_(1, 95), with_(1, 92), false],
+  ])("%s", (_case, solution, known, expected) => {
+    expect(isNoWorse(model, solution, known)).toBe(expected);
+  });
 });

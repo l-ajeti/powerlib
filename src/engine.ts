@@ -10,7 +10,7 @@ import type { BusId } from "./network/equipment.ts";
 import type { Network } from "./network/network.ts";
 import { buildResult } from "./results/build-result.ts";
 import type { EngineResult, PowerFlowResult } from "./results/result-types.ts";
-import { isDoubtful } from "./solver/is-doubtful.ts";
+import { isDoubtful, isNoWorse } from "./solver/is-doubtful.ts";
 import { type Solution, solveNewtonRaphson } from "./solver/newton-raphson.ts";
 import { type OperatingPoint, raiseLoad, weakestNode } from "./solver/raise-load.ts";
 import {
@@ -68,7 +68,8 @@ function solveGrid(network: Network, options: PowerFlowOptions): SolvedGrid | Fa
   const limited = (free: Solution): LimitedSolution => applyLimits(model, free, tolerance, maxIterations);
   /** Whether a real grid could run like that. */
   const isUsable = (solution: LimitedSolution): boolean => solution.status === "converged" && !isDoubtful(model, solution);
-  const direct = limited(solveNewtonRaphson(model, tolerance, maxIterations));
+  const free = solveNewtonRaphson(model, tolerance, maxIterations);
+  const direct = limited(free);
   if (isUsable(direct)) return { model, solution: direct };
   if (hasLimits(model)) {
     // Generators that stop at their limits from the first step on can lead to a solution that is hard to reach otherwise.
@@ -83,10 +84,14 @@ function solveGrid(network: Network, options: PowerFlowOptions): SolvedGrid | Fa
     const careful = limited(solveCarefully(model, tolerance, maxIterations));
     if (isUsable(careful)) return { model, solution: careful };
   }
-  const top = highestWithLimits(model, path, tolerance, mostIterations);
+  const { share, solution } = path.at(-1)!;
+  const isSame = share === 1 && free.status === "converged" && isClose(free.vm, solution.vm) && isClose(free.va, solution.va);
+  const top = highestWithLimits(model, path, tolerance, mostIterations, isSame ? direct : undefined);
   if (top.share === 1 && top.solution.status === "converged") return { model, solution: top.solution };
-  return explainFailure(network, model, top, path.at(-1)!.share);
+  return explainFailure(network, model, top, share);
 }
+
+const isClose = (a: Float64Array, b: Float64Array): boolean => a.every((value, i) => Math.abs(value - b[i]) < 1e-6);
 
 /**
  * No real grid runs above this voltage, in per unit. With all generators at their lower limits, the equations can still
@@ -95,21 +100,30 @@ function solveGrid(network: Network, options: PowerFlowOptions): SolvedGrid | Fa
 const HIGH_PU = 1.2;
 const highest = ({ vm }: Solution): number => vm.reduce((most, value) => Math.max(most, value), 0);
 
-/**
- * An engine for many grids that differ only a little, such as by a line that fails. It starts from the voltages of the
- * first grid that it solved, which is several times faster. Where that leads nowhere, it searches like the built-in one.
- */
-export function engineWithMemory(): PowerFlowEngine {
+/** An engine for many grids that differ only a little, such as by a line that fails. */
+export interface EngineWithMemory extends PowerFlowEngine {
+  /** Starts from the voltages of the first grid that it solved. Undefined if that leads nowhere, or if there is none yet. */
+  solveQuickly(network: Network, options: PowerFlowOptions): EngineResult | undefined;
+}
+
+/** Tries the quick way first, which is several times faster, and then searches like the built-in engine. */
+export function engineWithMemory(): EngineWithMemory {
   let first: SolvedGrid | undefined;
-  return {
-    solve(network, options) {
+  const engine: EngineWithMemory = {
+    solveQuickly(network, options) {
       const near = first && solveNear(first, network, options);
-      const found = near ?? solveGrid(network, options);
+      return near && buildResult(network, near.model, near.solution);
+    },
+    solve(network, options) {
+      const near = engine.solveQuickly(network, options);
+      if (near) return near;
+      const found = solveGrid(network, options);
       if ("converged" in found) return found;
       first ??= found;
       return buildResult(network, found.model, found.solution);
     },
   };
+  return engine;
 }
 
 function solveNear(known: SolvedGrid, network: Network, options: PowerFlowOptions): SolvedGrid | undefined {
@@ -125,7 +139,8 @@ function solveNear(known: SolvedGrid, network: Network, options: PowerFlowOption
   });
   const { tolerance } = settingsFor(network, options);
   const solution = settle(model, { vm, va, limit, iterations: 0 }, tolerance, 10, 6);
-  if (solution.status !== "converged" || isDoubtful(model, solution)) return undefined;
+  if (solution.status !== "converged") return undefined;
+  if (isDoubtful(model, solution) && !isNoWorse(model, solution, { vm, va })) return undefined;
   const soars = highest(solution) > Math.max(HIGH_PU, highest(known.solution) + 0.05);
   return soars ? undefined : { model, solution };
 }

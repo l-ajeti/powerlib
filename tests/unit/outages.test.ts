@@ -43,6 +43,55 @@ describe("outages", () => {
     ]);
   });
 
+  describe("that need a longer search", () => {
+    // Without the direct line, the way through C is too long for so much load.
+    const network = new Network({ frequencyHz: 50 });
+    for (const name of ["A", "B", "C"]) network.addBus({ name, vnKv: 110 });
+    network.addExternalGrid({ bus: "A" });
+    for (const [name, lengthKm] of [["AB", 100], ["AC", 100], ["BC", 50]] as const) {
+      const [fromBus, toBus] = name;
+      network.addLine({ name, fromBus, toBus, lengthKm, rOhmPerKm: 0.06, xOhmPerKm: 0.4, cNfPerKm: 9 });
+    }
+    network.addLoad({ bus: "B", pMw: 80, qMvar: 25 });
+    afterEach(() => vi.restoreAllMocks());
+
+    test("come last, although this line carries the most", () => {
+      const outages = runOutages(network, ["lines"]);
+      expect(Array.from(outages, ({ name, result }) => [name, result.converged])).toEqual([["AC", true], ["BC", true], ["AB", false]]);
+      expect(outages.unfinished).toEqual([]);
+    });
+
+    test("start with what carries the most as well", () => {
+      const more = Network.fromJSON(network.toJSON());
+      more.loads.update(0 as never, { pMw: 100, qMvar: 100 / 3 });
+      const result = Array.from(runOutages(more, ["lines"]), ({ name, result }) => [name, result.converged]);
+      expect(result).toEqual([["AB", false], ["AC", false], ["BC", false]]);
+    });
+
+    test("are named if there is no time left for them", () => {
+      // Every look at the clock takes a millisecond: one at the start, and one before each outage.
+      let now = 0;
+      vi.spyOn(Date, "now").mockImplementation(() => now++);
+      const [line] = [...network.lines];
+      const run = (longestMs: number) => {
+        const outages = runOutages(network, ["lines"], { longestMs });
+        return [names(outages), outages.unfinished];
+      };
+      expect(run(3)).toEqual([["AC", "BC"], [{ name: "AB", list: "lines", id: line.id }]]);
+      expect(run(2)).toEqual([["AC"], [{ name: "AB", list: "lines", id: line.id }]]);
+      expect(run(0)).toEqual([[], []]);
+      expect(run(4)).toEqual([["AC", "BC", "AB"], []]);
+    });
+
+    test("start over with every loop", () => {
+      const outages = runOutages(network, ["lines"]);
+      for (const _ of outages) break;
+      expect(outages.unfinished.map(({ name }) => name)).toEqual(["AB"]);
+      expect(names(outages)).toEqual(["AC", "BC", "AB"]);
+      expect(outages.unfinished).toEqual([]);
+    });
+  });
+
   test("only take out one of several parallel circuits", () => {
     const changes = { lines: [{ name: "Solar cable", parallel: 3 }], transformers: [{ name: "Local transformer", parallel: 3 }] };
     const network = change(TOWN, changes);
@@ -124,6 +173,9 @@ describe("outages", () => {
       // The grid itself takes the first 10 ms.
       expect(names(run(35))).toEqual(["Power plant", "Main transformer", "Solar cable"]);
       expect(run(35).size).toBe(7);
+      const outages = run(35);
+      for (const _ of outages);
+      expect(outages.unfinished).toEqual([]);
       expect(names(run())).toHaveLength(7);
     });
   });

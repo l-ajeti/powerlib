@@ -3,7 +3,7 @@ import { describe } from "./network/describe.ts";
 import type { GridInput, LineId, StaticGeneratorId, TransformerId } from "./network/equipment.ts";
 import { KIND_OF, tableOf } from "./network/grid-json.ts";
 import type { Network } from "./network/network.ts";
-import type { ConvergedPowerFlow } from "./results/result-types.ts";
+import type { ConvergedPowerFlow, PowerFlowResult } from "./results/result-types.ts";
 import type { Variant } from "./results/summarize-variants.ts";
 
 /** The lists that each kind of outage goes through. */
@@ -27,6 +27,8 @@ export interface Outage extends Variant {
 export interface Outages extends Iterable<Outage> {
   /** How many there are. With longestMs, the loop can end before it has reached all of them. */
   readonly size: number;
+  /** After the loop: those that need a longer search, but there was no time left for it. They may have no solution. */
+  readonly unfinished: ReadonlyArray<Pick<Outage, "name" | "list" | "id">>;
 }
 
 export interface OutageOptions extends PowerFlowOptions {
@@ -35,44 +37,62 @@ export interface OutageOptions extends PowerFlowOptions {
 }
 
 /**
- * Takes everything of these kinds out of service, one at a time, and calculates the grid without it. What carries the
- * most power comes first. Of several circuits in parallel, only one fails.
+ * Takes everything of these kinds out of service, one at a time, and calculates the grid without it. Of several circuits
+ * in parallel, only one fails. Checks run once, on the whole grid, so outages have no warnings.
  *
  * Every outage starts from the voltages of the whole grid. That gives the same results as calculating each one on its
- * own, but is several times faster in large grids. Checks run once, on the whole grid, so outages have no warnings.
+ * own, but is several times faster in large grids. What carries the most power comes first. Where the quick way leads
+ * nowhere, often because there is no solution, a longer search follows at the end.
  */
 export function runOutages(network: Network, kinds: readonly OutageKind[], options: OutageOptions = {}): Outages {
   const { longestMs = Infinity, ...others } = options;
   const whole = network.copy();
   const lists = [...new Set(kinds)].flatMap((kind): ReadonlyArray<Outage["list"]> => LISTS[kind]);
-  const all = lists.flatMap((list) => [...whole[list]].filter(({ inService }) => inService).map(({ id }) => ({ list, id })));
+  const all = lists.flatMap((list) => {
+    return [...whole[list]].filter(({ inService }) => inService).map((item) => {
+      return { name: item.name ?? describe(whole, KIND_OF[list], item), list, id: item.id };
+    });
+  });
+  let unfinished: typeof all = [];
   return {
     size: all.length,
+    get unfinished() {
+      return unfinished;
+    },
     *[Symbol.iterator]() {
       const start = Date.now();
-      const engine = others.engine ?? engineWithMemory();
+      const isOver = (): boolean => Date.now() - start > longestMs;
+      const memory = engineWithMemory();
+      const engine = others.engine ?? memory;
       const result = runPowerFlow(whole, { ...others, engine });
       const power = new Map(all.map((item) => [item, result.converged ? powerThrough(whole, result, item) : 0]));
-      for (const { list, id } of [...all].sort((a, b) => power.get(b)! - power.get(a)!)) {
-        if (Date.now() - start > longestMs) return;
-        const changed = whole.copy();
-        const notes = [takeOut(changed, list, id)];
-        const item = tableOf(whole, list).get(id);
-        const name = item.name ?? describe(whole, KIND_OF[list], item);
-        const result = runPowerFlow(changed, { ...others, engine, checks: false });
-        yield { name, notes, list, id, network: changed, result };
+      const solve = (network: Network): PowerFlowResult => runPowerFlow(network, { ...others, engine, checks: false });
+
+      const hard = (unfinished = []) as typeof all;
+      for (const item of [...all].sort((a, b) => power.get(b)! - power.get(a)!)) {
+        if (isOver()) return;
+        const outage = takeOut(whole, item);
+        const quick = others.engine ? solve(outage.network) : memory.solveQuickly(outage.network, others);
+        if (quick) yield { ...outage, result: { warnings: [], ...quick } };
+        else hard.push(item);
+      }
+      while (hard.length > 0 && !isOver()) {
+        const outage = takeOut(whole, hard.shift()!);
+        yield { ...outage, result: solve(outage.network) };
       }
     },
   };
 }
 
-/** Takes one item out of service, or one of its parallel circuits, and says so. */
-function takeOut(network: Network, list: Outage["list"], id: number): string {
+/** The network without one item, or without one of its parallel circuits. */
+function takeOut(whole: Network, item: Pick<Outage, "name" | "list" | "id">): Omit<Outage, "result"> {
+  const { list, id } = item;
+  const network = whole.copy();
   const table = tableOf(network, list);
   const { parallel = 1 } = table.get(id) as { parallel?: number };
   const kind = KIND_OF[list].toLowerCase();
   table.update(id, parallel > 1 ? { parallel: parallel - 1 } : { inService: false });
-  return parallel > 1 ? `one of ${parallel} parallel ${kind}s out` : `${kind} out`;
+  return { ...item, notes: [parallel > 1 ? `one of ${parallel} parallel ${kind}s out` : `${kind} out`], network };
 }
 
 /** The apparent power in MVA that flows through one item, or through one of its parallel circuits. */

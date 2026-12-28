@@ -214,6 +214,26 @@ describe("the summary of outages", () => {
     expect(start(text)[1]).toBe("Problems after 2 of 2 outages, the worst first:");
   });
 
+  test("names the outages that would have taken a longer search", () => {
+    const network = ring({ southMw: 70, vmPu: 1.05 });
+    const outages = [...runOutages(network, ["lines"])];
+    const named = (...names: string[]) => names.map((name) => ({ name, list: "lines" as const, id: 0 }));
+    const textFor = (done: Outage[], extra: object) =>
+      start(summarizeOutages(Object.assign([...done], extra), { network, result: runPowerFlow(network) }));
+    expect(outages.map(({ name }) => name)).toEqual(["To North", "Between", "To Farm", "To South"]);
+    expect(textFor(outages, { size: 6, unfinished: named("Third", "Fourth") }).slice(1, 4)).toEqual([
+      "Problems after 6 of 6 outages, the worst first:", "- no solution (1): To South",
+      "- no solution found, but there was no time for a full search (2): Third and Fourth",
+    ]);
+    // Even if no other outage causes a problem, these might.
+    expect(textFor([], { size: 9, unfinished: named("To South") })).toEqual([
+      "There was only time for 1 of 9 outages, those of what carries the most power.",
+      expect.stringMatching(/^Even without an outage: /),
+      "Problems after 1 of 1 outages, the worst first:",
+      "- no solution found, but there was no time for a full search (1): To South",
+    ]);
+  });
+
   test("does not call unknown loadings fine", () => {
     const network = ring({ northMw: 2, southMw: 2, farmMw: 0 });
     for (const { id } of network.lines) network.lines.update(id, { maxIKa: undefined });

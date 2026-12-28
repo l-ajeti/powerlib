@@ -1,7 +1,7 @@
 import { shortList } from "../checks/findings.ts";
 import { busName } from "../network/describe.ts";
 import type { Network } from "../network/network.ts";
-import type { Outage } from "../outages.ts";
+import type { Outage, Outages } from "../outages.ts";
 import type { ConvergedPowerFlow } from "./result-types.ts";
 import { loadedName, loadingsOf, number, summarize, type SummaryOptions, whyUnknown } from "./summarize.ts";
 import { summarizeVariants, type Variant } from "./summarize-variants.ts";
@@ -29,7 +29,7 @@ const WORSE_PERCENT = 5;
  * memory.
  */
 export function summarizeOutages(
-  outages: Iterable<Outage> & { readonly size?: number | undefined },
+  outages: Iterable<Outage> & Partial<Pick<Outages, "size" | "unfinished">>,
   { network, result }: Pick<Variant, "network" | "result">,
   { most = 20, ...options }: OutageSummaryOptions = {},
 ): string {
@@ -61,15 +61,21 @@ export function summarizeOutages(
   const known = loadingsOf(network, result).length;
   const why = whyUnknown(network, known);
   const lines: string[] = [];
-  const total = outages.size ?? count;
-  if (count < total) lines.push(`There was only time for ${count} of ${total} outages, those of what carries the most power.`);
+  const unfinished = (outages.unfinished ?? []).map(({ name }) => name);
+  const reached = count + unfinished.length;
+  const total = outages.size ?? reached;
+  if (reached < total) {
+    lines.push(`There was only time for ${reached} of ${total} outages, those of what carries the most power.`);
+  }
   if (already.size > 0) {
     const names = [...already].map(([problem, items]) => `${problem} (${items})`);
     lines.push(`Even without an outage: ${names.join(", ")}. This only counts below where an outage makes it worse.`);
   }
-  if (bad > 0) {
-    lines.push(`Problems after ${bad} of ${count} outages, the worst first:`);
-    for (const [problem, { names }] of rankings) {
+  if (bad + unfinished.length > 0) {
+    lines.push(`Problems after ${bad + unfinished.length} of ${reached} outages, the worst first:`);
+    const groups = [...rankings].map(([problem, { names }]): [string, string[]] => [problem, names]);
+    groups.splice(1, 0, ["no solution found, but there was no time for a full search", unfinished]);
+    for (const [problem, names] of groups) {
       if (names.length > 0) lines.push(`- ${problem} (${names.length}): ${shortList(names, MOST_NAMES)}`);
     }
   } else if (already.size > 0) lines.push(`No outage adds a problem or makes one worse (${count} calculated).`);
