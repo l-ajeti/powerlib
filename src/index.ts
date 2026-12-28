@@ -17,9 +17,11 @@ export {
   type TransformerTypeName, transformerTypes,
 } from "./network/standard-types.ts";
 export type { EquipmentTable } from "./network/table.ts";
+export { type Outage, type OutageKind, type OutageOptions, type Outages, runOutages } from "./outages.ts";
 export type {
   BusResult, ConvergedPowerFlow, EngineResult, ExternalGridResult, FailedPowerFlow, GeneratorResult, LineResult,
   PowerFlowResult, ShuntResult, ThreeWindingTransformerResult, Totals, TransformerResult,
 } from "./results/result-types.ts";
 export { summarize, type SummaryOptions } from "./results/summarize.ts";
-export { summarizeOutages, summarizeVariants, type Variant, worstFirst } from "./results/summarize-variants.ts";
+export { type OutageSummaryOptions, summarizeOutages } from "./results/summarize-outages.ts";
+export { summarizeVariants, type Variant } from "./results/summarize-variants.ts";

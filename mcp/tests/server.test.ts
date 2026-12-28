@@ -146,7 +146,10 @@ describe("a conversation", () => {
     const id = idIn(await run({ grid: TOWN }));
     const twoCables = { lines: [{ name: "Solar cable", parallel: 2 }] };
     const text = await run({ gridId: id, changes: twoCables, outages: ["lines", "transformers"] });
-    expect(text).toContain("Problems after 4 of 5 outages: buses without supply (4).\nThe worst comes first.");
+    expect(text).toContain(
+      "Problems after 4 of 5 outages, the worst first:\n" +
+        "- buses without supply (4): Main transformer, Overhead line, Local transformer and Street cable\n\nvariant | ",
+    );
     expect(row(text, "Solar cable | ")[1]).toBe("one of 2 parallel lines out");
     expect(row(text, "Street cable | ").slice(1, 3)).toEqual(["line out", expect.stringMatching(/, none at Mill \(0\.05 MW of load cut off\)$/)]);
     expect(row(text, "Main transformer | ")[1]).toBe("transformer out");
@@ -155,7 +158,9 @@ describe("a conversation", () => {
       expect(row(generators, `${name} | `)[1]).toMatch(/generator out$/);
     }
     const tooMuch = await run({ gridId: id, changes: { loads: [{ name: "Town load", pMw: 60 }] }, outages: ["lines"] });
-    expect(tooMuch).toMatch(/\nNo solution\. The grid can carry only about \d+% .*\nNo outages were calculated, because this is the grid without any\.$/);
+    expect(tooMuch).toMatch(
+      /\nNo solution\. The grid can carry only about \d+% .*\nThat is the grid without any outage, so there is nothing to compare outages with\.$/,
+    );
     const allOut = { transformers: TOWN.transformers.map(({ name }) => ({ name, inService: false })) };
     expect(await refusal({ gridId: id, changes: allOut, outages: ["transformers"] })).toBe(
       "Nothing to take out: this grid has no transformers in service.",

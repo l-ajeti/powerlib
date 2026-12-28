@@ -40,7 +40,7 @@
     "reference": "cd tools/reference && for script in generate outages limits standard_types independent random_grids files matpower; do .venv/bin/python $script.py || exit 1; done",
     "schema": "node tools/grid-schema.ts",
     "package": "node tools/package.ts",
-    "bench": "node tools/bench.ts && node tools/compare-files.ts"
+    "bench": "node tools/bench.ts && node tools/compare-files.ts && node tools/bench-outages.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

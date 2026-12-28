@@ -25,8 +25,8 @@ export const andOthers = (labels: readonly string[]): string =>
   labels.length === 0 ? "" : ` The same goes for ${shortList(labels)}.`;
 
 /** Names the first few and counts the rest. */
-export const shortList = (labels: readonly string[]): string =>
-  listed(labels.length > 6 ? [...labels.slice(0, 5), `${labels.length - 5} more`] : labels);
+export const shortList = (labels: readonly string[], most = 6): string =>
+  listed(labels.length > most ? [...labels.slice(0, most - 1), `${labels.length - most + 1} more`] : labels);
 
 /** A calculated number, short enough to read. */
 export const short = (value: number): string => value.toLocaleString("en-US", { maximumSignificantDigits: 3 });

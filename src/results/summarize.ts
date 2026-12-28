@@ -4,6 +4,7 @@ import { findSupply } from "../model/supply.ts";
 import { firstPairOf } from "../model/three-windings.ts";
 import { busName, describe } from "../network/describe.ts";
 import type { BusId, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
+import { KIND_OF } from "../network/grid-json.ts";
 import { closestNames, listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
@@ -69,34 +70,41 @@ function voltageLine(network: Network, result: ConvergedPowerFlow): string {
 
 const lineHasLimit = (network: Network, line: Line): boolean => hasLimit(line, network.buses.get(line.fromBus).vnKv);
 
-/** The loading of everything that is in service and has a limit, highest first. */
-export function loadingsOf(network: Network, result: ConvergedPowerFlow): Array<{ label: string; loading: number }> {
-  const lines = [...network.lines].filter((line) => line.inService && lineHasLimit(network, line));
-  const transformers = [...network.transformers].filter((item) => item.inService && hasLimit(item));
-  const threeWindings = [...network.threeWindingTransformers].filter((item) => item.inService && hasLimit(item));
-  return [
-    ...lines.map((line) => ({ label: describe(network, "Line", line), loading: result.line(line.id).loadingPercent! })),
-    ...transformers.map((item) => {
-      return { label: describe(network, "Transformer", item), loading: result.transformer(item.id).loadingPercent };
-    }),
-    ...threeWindings.map((item) => {
-      const { loadingPercent } = result.threeWindingTransformer(item.id);
-      return { label: describe(network, "Three-winding transformer", item), loading: loadingPercent };
-    }),
-  ].sort((a, b) => b.loading - a.loading);
+interface Loaded {
+  readonly list: "lines" | "transformers" | "threeWindingTransformers";
+  readonly item: Line | Transformer | ThreeWindingTransformer;
+  readonly loading: number;
+}
+
+/** The loading of everything that is in service and has a limit. */
+export function loadingsOf(network: Network, result: ConvergedPowerFlow): Loaded[] {
+  const loaded: Loaded[] = [];
+  const add = (list: Loaded["list"], item: Loaded["item"], isKnown: boolean): void => {
+    if (item.inService && isKnown) loaded.push({ list, item, loading: result[list][item.id].loadingPercent! });
+  };
+  for (const line of network.lines) add("lines", line, lineHasLimit(network, line));
+  for (const item of network.transformers) add("transformers", item, hasLimit(item));
+  for (const item of network.threeWindingTransformers) add("threeWindingTransformers", item, hasLimit(item));
+  return loaded;
+}
+
+export const loadedName = (network: Network, { list, item }: Loaded): string => describe(network, KIND_OF[list], item);
+
+/** Goes after "unknown" if loadingsOf leaves out some lines, or knows none at all. */
+export function whyUnknown(network: Network, known: number): string | undefined {
+  if (known === 0) return ", because nothing has a limit (maxIKa of lines, snMva of transformers)";
+  const left = [...network.lines].filter((line) => line.inService && !lineHasLimit(network, line)).length;
+  return left === 0 ? undefined : ` for ${left} ${left === 1 ? "line" : "lines"} without maxIKa`;
 }
 
 function loadingLine(network: Network, result: ConvergedPowerFlow): string {
-  const items = loadingsOf(network, result);
-  if (items.length === 0) return "Loading: unknown, because nothing has a limit (maxIKa of lines, snMva of transformers).";
-
-  const inWords = items.map(({ label, loading }) => `${label} ${loading.toFixed(1)}%`);
+  const items = loadingsOf(network, result).sort((a, b) => b.loading - a.loading);
+  const why = whyUnknown(network, items.length);
+  if (items.length === 0) return `Loading: unknown${why}.`;
   const over = items.filter(({ loading }) => loading > 100).length;
-  const left = [...network.lines].filter((line) => line.inService && !lineHasLimit(network, line)).length;
-  const gap = left > 0 ? ` Unknown for ${left} ${left === 1 ? "line" : "lines"} without maxIKa.` : "";
-  return over > 0
-    ? `Loading: ${over} above 100%, ${shortList(inWords.slice(0, over))}.${gap}`
-    : `Loading: all below 100%, highest ${listed(inWords.slice(0, 3))}.${gap}`;
+  const first = items.slice(0, over > 0 ? over : 3).map((item) => `${loadedName(network, item)} ${item.loading.toFixed(1)}%`);
+  const known = over > 0 ? `${over} above 100%, ${shortList(first)}` : `all below 100%, highest ${listed(first)}`;
+  return `Loading: ${known}.${why === undefined ? "" : ` Unknown${why}.`}`;
 }
 
 function lossLine({ buses, totals }: ConvergedPowerFlow): string {

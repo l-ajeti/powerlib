@@ -1,13 +1,13 @@
 import { type GridModel, PQ, PV } from "../model/grid-model.ts";
 import { type Solution, solveNewtonRaphson } from "./newton-raphson.ts";
-import { atShare, type OperatingPoint, raiseLoad } from "./raise-load.ts";
+import { atShare, isNext, type OperatingPoint, raiseLoad } from "./raise-load.ts";
 
 export interface LimitedSolution extends Solution {
   /** 1 at nodes where the generators run at their upper reactive limit, -1 at their lower one, 0 at all others. */
   readonly limit: Int8Array;
 }
 
-const hasLimits = ({ type, qMin, qMax }: GridModel): boolean =>
+export const hasLimits = ({ type, qMin, qMax }: GridModel): boolean =>
   type.some((kind, i) => kind === PV && (qMin[i] > -Infinity || qMax[i] < Infinity));
 
 /** The model in which generators at a limit no longer hold their voltage. */
@@ -41,8 +41,17 @@ export function highestWithLimits(
     best = solveAt(top * part);
   }
   if (best.solution.status !== "converged") return best;
-  while (tooHigh - best.share > Math.max(best.share / 100, 1e-8)) {
-    const next = solveAt((tooHigh + best.share) / 2);
+
+  // Going on from there with the same generators at their limits can lead further than starting over.
+  const goOn = (share: number): OperatingPoint<LimitedSolution> | undefined => {
+    const { solution: last } = best;
+    const solution = settle(atShare(model, share, last), last, tolerance, maxIterations);
+    return isNext(model, solution, last) ? { share, solution } : undefined;
+  };
+  if (best.share < top) best = goOn(top) ?? best;
+  while (best.share < top && tooHigh - best.share > Math.max(best.share / 100, 1e-8)) {
+    const share = (tooHigh + best.share) / 2;
+    const next = goOn(share) ?? solveAt(share);
     if (next.solution.status === "converged") best = next;
     else tooHigh = next.share;
   }
@@ -85,12 +94,18 @@ const MOST_ROUNDS = 100;
 type Correction = { readonly node: number; readonly limit: number; readonly by: number };
 
 /**
- * Finds out which generators have to run at a limit.
+ * Finds out which generators have to run at a limit. It starts from the voltages and limits of another solution.
  *
  * At the upper limit the voltage has to end up below the one that the generator should hold, and at the lower limit
  * above it. Otherwise the generator could still hold it, so it goes back to that.
+ *
+ * If the start is close to the solution, a single step already shows which generators have to change, which takes about
+ * a third fewer steps in all. That can go round in circles, though, so only the first rounds can be quick.
  */
-function settle(model: GridModel, start: LimitedSolution, tolerance: number, maxIterations: number): LimitedSolution {
+export function settle(
+  model: GridModel, start: Pick<LimitedSolution, "vm" | "va" | "limit" | "iterations">, tolerance: number,
+  maxIterations: number, quickRounds = 0,
+): LimitedSolution {
   const { type, q, vmStart: held, qMin, qMax } = model;
   const limit = start.limit.slice();
   const correctionsFor = ({ vm, q: flowing }: Solution): Correction[] => {
@@ -112,6 +127,7 @@ function settle(model: GridModel, start: LimitedSolution, tolerance: number, max
   };
 
   let { vm, va, iterations } = start;
+  let isQuick = quickRounds > 0;
   for (let round = 1; ; round++) {
     const current: GridModel = {
       ...withoutLimited(model, limit),
@@ -119,21 +135,24 @@ function settle(model: GridModel, start: LimitedSolution, tolerance: number, max
       vmStart: vm.map((value, i) => (type[i] === PV && limit[i] === 0 ? held[i] : value)),
       vaStart: va,
     };
-    let solution = solveNewtonRaphson(current, tolerance, maxIterations);
+    let solution = solveNewtonRaphson(current, tolerance, isQuick ? 1 : maxIterations);
     iterations += solution.iterations;
-    if (solution.status !== "converged" && limit.includes(-1)) {
+    const isUnderWay = isQuick && solution.status === "max-iterations";
+    if (solution.status !== "converged" && !isUnderWay && limit.includes(-1)) {
       // Generators at their lower limit can push the voltage up so far that the solver does not get there by itself.
       const { share, solution: raised } = raiseLoad(current, tolerance, maxIterations).at(-1)!;
       if (share === 1) solution = raised;
     }
-    if (solution.status !== "converged") return { ...solution, iterations, limit };
+    if (solution.status !== "converged" && !isUnderWay) return { ...solution, iterations, limit };
     const corrections = correctionsFor(solution);
-    if (corrections.length === 0) return { ...solution, iterations, limit };
+    if (corrections.length === 0 && !isUnderWay) return { ...solution, iterations, limit };
     if (round === MOST_ROUNDS) return { ...solution, status: "max-iterations", iterations, limit };
 
-    // Correcting the worst ones often settles the others. Changing all at once can go too far.
-    const most = corrections.reduce((largest, { by }) => Math.max(largest, by), 0);
-    for (const { node, limit: newLimit, by } of corrections) if (by >= most / 2) limit[node] = newLimit;
+    // Far from the solution, changing all of them at once can go too far. Correcting the worst often settles the others.
+    const least = isQuick ? 0 : corrections.reduce((largest, { by }) => Math.max(largest, by), 0) / 2;
+    for (const { node, limit: newLimit, by } of corrections) if (by >= least) limit[node] = newLimit;
+    // Once nothing changes any more, it goes straight to the solution.
+    isQuick = round < quickRounds && corrections.length > 0;
     ({ vm, va } = solution);
   }
 }

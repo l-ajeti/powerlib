@@ -66,18 +66,25 @@ export function checkLine(line: Line, kv: number, frequencyHz: number, perKm: bo
  * by themselves, and only comparing lines gives them away.
  */
 export function linesWithTotalOhms(lines: readonly Line[]): Line[] {
-  const known = lines.filter((line) => line.rOhmPerKm > 0 && line.xOhmPerKm > 0);
-  // Comparing all of them with each other takes long in a large grid, and a few hundred show the pattern as well.
-  const sample = known.filter((_, i) => i % Math.ceil(known.length / 500) === 0);
-  const same = (a: number, b: number): boolean => Math.abs(a / b - 1) < 0.02;
-  const suspects = known.filter((a) =>
-    sample.some((b) => {
-      const longer = a.lengthKm / b.lengthKm;
-      if (longer > 0.8 && longer < 1.25) return false;
-      return same(a.rOhmPerKm / b.rOhmPerKm, longer) && same(a.xOhmPerKm / b.xOhmPerKm, longer);
-    }),
-  );
-  return suspects.length >= known.length / 2 ? suspects : [];
+  const byR = (a: { r: number }, b: { r: number }): number => a.r - b.r;
+  const known = lines
+    .filter((line) => line.rOhmPerKm > 0 && line.xOhmPerKm > 0)
+    .map((line) => ({ line, r: line.rOhmPerKm / line.lengthKm, x: line.xOhmPerKm / line.lengthKm }));
+  // Comparing all of them with each other takes long in a large grid, and a few hundred show the pattern as well. Sorted
+  // like this, only a few of those come into question for each line.
+  const sample = known.filter((_, i) => i % Math.ceil(known.length / 500) === 0).sort(byR);
+  const isSuspect = new Set<Line>();
+  let first = 0;
+  for (const { line, r, x } of [...known].sort(byR)) {
+    while (first < sample.length && r / sample[first].r >= 1.02) first++;
+    for (let i = first; i < sample.length && r / sample[i].r > 0.98; i++) {
+      const longer = line.lengthKm / sample[i].line.lengthKm;
+      if ((longer > 0.8 && longer < 1.25) || Math.abs(x / sample[i].x - 1) >= 0.02) continue;
+      isSuspect.add(line);
+      break;
+    }
+  }
+  return isSuspect.size >= known.length / 2 ? lines.filter((line) => isSuspect.has(line)) : [];
 }
 
 function checkType({ stdType, xOhmPerKm }: Line, kv: number, frequencyHz: number, warn: Warn): void {

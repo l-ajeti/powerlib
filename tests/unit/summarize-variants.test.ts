@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  changeGrid, type GridChanges, type GridInput, Network, runPowerFlow, summarizeOutages, summarizeVariants, type Variant,
-  worstFirst,
+  changeGrid, type GridChanges, type GridInput, Network, runPowerFlow, summarizeVariants, type Variant,
 } from "../../src/index.ts";
 
 const LINE = { rOhmPerKm: 0.206, xOhmPerKm: 0.116, cNfPerKm: 250, maxIKa: 0.319 };
@@ -114,18 +113,4 @@ describe("the comparison of variants", () => {
     expect(long).toContain("All 3 buses would be too much. Ask for some by name.\n\nvoltage pu | South\n0 | ");
     expect(long).not.toContain("line loading % |");
   });
-});
-
-test("outages are counted by problem, and the worst come first", () => {
-  const fine = [out("Between"), out("To North"), out("To South")];
-  const normal = variant("0", {});
-  expect(summarizeOutages(fine, normal)).toMatch(/^No problem after any of the 3 outages/);
-  const bad = [
-    fine[0], out("Between", "To South"), variant("Heavy", { loads: [{ name: "South load", pMw: 900 }] }),
-    variant("Loaded", { loads: [{ name: "South load", pMw: 25 }] }), fine[1],
-  ];
-  const counts = "Problems after 3 of 5 outages: no solution (1), buses without supply (1), loading above 100% (1).";
-  expect(summarizeOutages(bad, normal)).toBe(counts);
-  expect(summarizeOutages(bad, bad[3])).toBe(`Even without an outage: loading above 100%. ${counts}`);
-  expect(worstFirst(bad).map(({ name }) => name)).toEqual(["Heavy", "Loaded", "Between and To South", "To North", "Between"]);
 });

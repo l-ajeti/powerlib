@@ -194,7 +194,7 @@ if (!result.converged) console.log(result.reason);
 
 `new Network({ frequencyHz: 60 })` is for grids at 60 Hz. The default is 50.
 
-To build your own AI tool, start from the [MCP server](mcp/src/run-power-flow.ts). It uses `changeGrid`, `summarize`, `summarizeVariants` and `summarizeOutages`, which are part of the library.
+To build your own AI tool, start from the [MCP server](mcp/src/run-power-flow.ts). It uses `changeGrid`, `runOutages`, `summarize`, `summarizeVariants` and `summarizeOutages`, which are part of the library.
 
 ## What it leaves out
 

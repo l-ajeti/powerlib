@@ -13,7 +13,9 @@ import type { EngineResult, PowerFlowResult } from "./results/result-types.ts";
 import { isDoubtful } from "./solver/is-doubtful.ts";
 import { type Solution, solveNewtonRaphson } from "./solver/newton-raphson.ts";
 import { type OperatingPoint, raiseLoad, weakestNode } from "./solver/raise-load.ts";
-import { applyLimits, highestWithLimits, type LimitedSolution, withoutLimited } from "./solver/reactive-limits.ts";
+import {
+  applyLimits, hasLimits, highestWithLimits, type LimitedSolution, settle, withoutLimited,
+} from "./solver/reactive-limits.ts";
 import { solveCarefully } from "./solver/solve-carefully.ts";
 
 export interface PowerFlowOptions {
@@ -39,28 +41,94 @@ export interface PowerFlowEngine {
   solve(network: Network, options: PowerFlowOptions): EngineResult;
 }
 
+/** A grid with its voltages, in per unit. */
+interface SolvedGrid {
+  readonly model: GridModel;
+  readonly solution: LimitedSolution;
+}
+
+type FailedGrid = Extract<EngineResult, { converged: false }>;
+
 export const builtInEngine: PowerFlowEngine = {
   solve(network, options) {
-    const model = buildGridModel(network, options.transformerModel ?? network.transformerModel, options.enforceReactiveLimits);
-    const tolerance = (options.toleranceMva ?? 1e-8) / network.baseMva;
-    const maxIterations = options.maxIterations ?? 30;
-    /** The solution with limits that follows from this one, if a real grid could run like that. */
-    const usable = (free: Solution): LimitedSolution | undefined => {
-      const solution = applyLimits(model, free, tolerance, maxIterations);
-      return solution.status === "converged" && !isDoubtful(model, solution) ? solution : undefined;
-    };
-    const direct = usable(solveNewtonRaphson(model, tolerance, maxIterations));
-    if (direct) return buildResult(network, model, direct);
-
-    const mostIterations = Math.min(maxIterations, 10);
-    const path = raiseLoad(model, tolerance, mostIterations);
-    const careful = path.at(-1)!.share < 1 ? usable(solveCarefully(model, tolerance, maxIterations)) : undefined;
-    if (careful) return buildResult(network, model, careful);
-    const highest = highestWithLimits(model, path, tolerance, mostIterations);
-    if (highest.share === 1 && highest.solution.status === "converged") return buildResult(network, model, highest.solution);
-    return explainFailure(network, model, highest, path.at(-1)!.share);
+    const found = solveGrid(network, options);
+    return "converged" in found ? found : buildResult(network, found.model, found.solution);
   },
 };
+
+const settingsFor = ({ baseMva }: Network, { toleranceMva = 1e-8, maxIterations = 30 }: PowerFlowOptions) =>
+  ({ tolerance: toleranceMva / baseMva, maxIterations });
+
+const modelOf = (network: Network, { transformerModel, enforceReactiveLimits }: PowerFlowOptions): GridModel =>
+  buildGridModel(network, transformerModel ?? network.transformerModel, enforceReactiveLimits);
+
+function solveGrid(network: Network, options: PowerFlowOptions): SolvedGrid | FailedGrid {
+  const model = modelOf(network, options);
+  const { tolerance, maxIterations } = settingsFor(network, options);
+  const limited = (free: Solution): LimitedSolution => applyLimits(model, free, tolerance, maxIterations);
+  /** Whether a real grid could run like that. */
+  const isUsable = (solution: LimitedSolution): boolean => solution.status === "converged" && !isDoubtful(model, solution);
+  const direct = limited(solveNewtonRaphson(model, tolerance, maxIterations));
+  if (isUsable(direct)) return { model, solution: direct };
+  if (hasLimits(model)) {
+    // Generators that stop at their limits from the first step on can lead to a solution that is hard to reach otherwise.
+    const { vmStart: vm, vaStart: va, nodeCount } = model;
+    const solution = settle(model, { vm, va, limit: new Int8Array(nodeCount), iterations: 0 }, tolerance, maxIterations, 20);
+    if (isUsable(solution) && highest(solution) < HIGH_PU) return { model, solution };
+  }
+
+  const mostIterations = Math.min(maxIterations, 10);
+  const path = raiseLoad(model, tolerance, mostIterations);
+  if (path.at(-1)!.share < 1) {
+    const careful = limited(solveCarefully(model, tolerance, maxIterations));
+    if (isUsable(careful)) return { model, solution: careful };
+  }
+  const top = highestWithLimits(model, path, tolerance, mostIterations);
+  if (top.share === 1 && top.solution.status === "converged") return { model, solution: top.solution };
+  return explainFailure(network, model, top, path.at(-1)!.share);
+}
+
+/**
+ * No real grid runs above this voltage, in per unit. With all generators at their lower limits, the equations can still
+ * have a solution up there, next to a normal one.
+ */
+const HIGH_PU = 1.2;
+const highest = ({ vm }: Solution): number => vm.reduce((most, value) => Math.max(most, value), 0);
+
+/**
+ * An engine for many grids that differ only a little, such as by a line that fails. It starts from the voltages of the
+ * first grid that it solved, which is several times faster. Where that leads nowhere, it searches like the built-in one.
+ */
+export function engineWithMemory(): PowerFlowEngine {
+  let first: SolvedGrid | undefined;
+  return {
+    solve(network, options) {
+      const near = first && solveNear(first, network, options);
+      const found = near ?? solveGrid(network, options);
+      if ("converged" in found) return found;
+      first ??= found;
+      return buildResult(network, found.model, found.solution);
+    },
+  };
+}
+
+function solveNear(known: SolvedGrid, network: Network, options: PowerFlowOptions): SolvedGrid | undefined {
+  const model = modelOf(network, options);
+  const [vm, va] = [model.vmStart.slice(), model.vaStart.slice()];
+  const limit = new Int8Array(model.nodeCount);
+  // The nodes can have other numbers here, because a part of the grid may be cut off.
+  model.nodeOfBus.forEach((node, bus) => {
+    const before = known.model.nodeOfBus[bus];
+    if (node < 0 || before < 0) return;
+    [vm[node], va[node]] = [known.solution.vm[before], known.solution.va[before]];
+    if (model.type[node] === PV) limit[node] = known.solution.limit[before];
+  });
+  const { tolerance } = settingsFor(network, options);
+  const solution = settle(model, { vm, va, limit, iterations: 0 }, tolerance, 10, 6);
+  if (solution.status !== "converged" || isDoubtful(model, solution)) return undefined;
+  const soars = highest(solution) > Math.max(HIGH_PU, highest(known.solution) + 0.05);
+  return soars ? undefined : { model, solution };
+}
 
 /**
  * Calculates the voltages and power flows of a balanced three-phase network.
@@ -84,7 +152,7 @@ export function runPowerFlow(network: Network, options: PowerFlowOptions = {}): 
 /** Says how much of the load the grid can carry and where it gives out. */
 function explainFailure(
   network: Network, model: GridModel, { share, solution }: OperatingPoint<LimitedSolution>, shareWithoutLimits: number,
-): EngineResult {
+): FailedGrid {
   const busAt = (node: number): string =>
     describe(network, "bus", network.buses.get(model.nodeOfBus.indexOf(node) as BusId));
   // The search stops within 1 percent of the limit, so more digits would mean nothing.

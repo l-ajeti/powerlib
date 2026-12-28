@@ -43,7 +43,7 @@ export function raiseLoad(model: GridModel, tolerance: number, maxIterations: nu
  * Whether a solution follows from the last one when the load grows. The voltages of a real grid change steadily, so a
  * doubtful one has to be close, within 0.1 pu everywhere.
  */
-function isNext(model: GridModel, next: Solution, last: Solution): boolean {
+export function isNext(model: GridModel, next: Solution, last: Solution): boolean {
   const moved = (vm: number, i: number): number => {
     const turned = next.va[i] - last.va[i];
     return Math.hypot(vm - last.vm[i] * Math.cos(turned), last.vm[i] * Math.sin(turned));

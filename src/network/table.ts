@@ -6,10 +6,12 @@ import { lineTypes, threeWindingTransformerTypes, transformerTypes } from "./sta
 export class EquipmentTable<T extends Named, Input extends { name?: string | undefined }> implements Iterable<T> {
   readonly #kind: string;
   readonly #build: (id: number, input: Input, label: string) => T;
-  readonly #items: T[] = [];
+  #items: T[] = [];
   /** What was given for each item, with ids in place of the names of other equipment. */
-  readonly #inputs: Input[] = [];
-  readonly #idOfName = new Map<string, number>();
+  #inputs: Input[] = [];
+  #idOfName = new Map<string, number>();
+  /** Whether another table uses these too. Then this one needs its own before anything changes. */
+  #isShared = false;
 
   /** @internal */
   constructor(kind: string, build: (id: number, input: Input, label: string) => T) {
@@ -53,6 +55,14 @@ export class EquipmentTable<T extends Named, Input extends { name?: string | und
     return this.#inputs;
   }
 
+  /** Replaces everything in this table with what is in another one. Both can change on their own after that. @internal */
+  copyFrom(other: EquipmentTable<T, Input>): void {
+    this.#items = other.#items;
+    this.#inputs = other.#inputs;
+    this.#idOfName = other.#idOfName;
+    this.#isShared = other.#isShared = true;
+  }
+
   #find(ref: T["id"] | string): T | undefined {
     const id = typeof ref === "string" ? this.#idOfName.get(ref) : ref;
     return id === undefined ? undefined : this.#items[id];
@@ -63,6 +73,12 @@ export class EquipmentTable<T extends Named, Input extends { name?: string | und
     const item = this.#build(id, input, label);
     if (item.name !== undefined && (this.#idOfName.get(item.name) ?? id) !== id) {
       throw new NetworkError(`${label}: another ${this.#kind.toLowerCase()} already has this name.`);
+    }
+    if (this.#isShared) {
+      this.#items = this.#items.slice();
+      this.#inputs = this.#inputs.slice();
+      this.#idOfName = new Map(this.#idOfName);
+      this.#isShared = false;
     }
     const oldName = this.#items[id]?.name;
     if (oldName !== undefined) this.#idOfName.delete(oldName);

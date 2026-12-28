@@ -25,7 +25,7 @@ export type ListName = keyof typeof KIND_OF;
 const LISTS = Object.keys(KIND_OF) as ListName[];
 export const isList = (field: string): field is ListName => Object.hasOwn(KIND_OF, field);
 
-const tableOf = (network: Network, list: ListName): AnyTable => network[list] as unknown as AnyTable;
+export const tableOf = (network: Network, list: ListName): AnyTable => network[list] as unknown as AnyTable;
 
 /** The fields that equipment in this list can have. */
 export const fieldsOf = (list: ListName): readonly string[] => FIELDS[list];
@@ -90,6 +90,11 @@ export function addEverything(network: Network, grid: GridInput): string[] {
     }
   }
   return problems;
+}
+
+/** Puts everything from one network into another. The equipment itself never changes, so both can share it. */
+export function copyEverything(from: Network, to: Network): void {
+  for (const list of LISTS) tableOf(to, list).copyFrom(tableOf(from, list));
 }
 
 /** Names of lines and transformers with mistakes. */

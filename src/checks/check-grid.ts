@@ -57,7 +57,7 @@ export function checkGrid(network: Network): GridWarnings {
     }
   }
 
-  const [first, ...others] = linesWithTotalOhms(lines);
+  const [first, ...others] = isConverted ? [] : linesWithTotalOhms(lines);
   if (first !== undefined) {
     const names = shortList([first, ...others].map((line) => describe(network, "Line", line)));
     const perKmValue = converted(first.rOhmPerKm, 1 / first.lengthKm);

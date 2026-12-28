@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { type ConvergedPowerFlow, type Network, type PowerFlowResult, runPowerFlow } from "../../src/index.ts";
+import { type ConvergedPowerFlow, type Network, type PowerFlowResult, runOutages, runPowerFlow } from "../../src/index.ts";
+import { countLimited } from "../unit/count-limited.ts";
 import { buildNetwork, readGrid } from "./grid-file.ts";
 
 /** What pandapower calculates for known grids when their generators stop at their reactive limits. */
@@ -24,27 +25,31 @@ test.each(grids)("%s with reactive limits matches pandapower", (name, expected) 
   );
 });
 
-/** Generators hold their voltage, or are at a limit that explains why not. Returns how many are at a limit. */
-function countLimited(network: Network, result: ConvergedPowerFlow): number {
-  for (const { id, qMvar, limitedBy } of result.generators) {
-    const { bus, vmPu, minQMvar = -Infinity, maxQMvar = Infinity } = network.generators.get(id);
-    const actual = result.buses[bus].vmPu;
-    if (limitedBy === "maxQMvar") {
-      expect([qMvar, actual < vmPu]).toEqual([maxQMvar, true]);
-    } else if (limitedBy === "minQMvar") {
-      expect([qMvar, actual > vmPu]).toEqual([minQMvar, true]);
-    } else {
-      expect(actual).toBeCloseTo(vmPu, 9);
-      expect(qMvar).toBeGreaterThan(minQMvar - 1e-6);
-      expect(qMvar).toBeLessThan(maxQMvar + 1e-6);
-    }
-  }
-  return result.generators.filter(({ limitedBy }) => limitedBy !== undefined).length;
-}
-
 test.each(grids)("%s: each limit has a reason", (name) => {
   const { network, result } = solve(name, true);
   expect(countLimited(network, result)).toBeGreaterThan(0);
+});
+
+test.each(grids)("%s: outages end up the same as on their own, in fewer steps", (name) => {
+  const { network, options } = buildNetwork(readGrid(name));
+  const limited = { ...options, enforceReactiveLimits: true };
+  const outages = [...runOutages(network, ["lines", "transformers", "generators"], limited)];
+  const steps = { together: 0, alone: 0 };
+  for (const outage of outages) {
+    const [together, alone] = [outage.result, runPowerFlow(outage.network, { ...limited, checks: false })];
+    if (!together.converged || !alone.converged) {
+      expect(together).toEqual(alone);
+      continue;
+    }
+    countLimited(outage.network, together);
+    expect(together.generators.map(({ limitedBy }) => limitedBy)).toEqual(alone.generators.map(({ limitedBy }) => limitedBy));
+    expect(together.buses.map(({ vmPu }) => vmPu)).toEqual(alone.buses.map(({ vmPu }) => expect.closeTo(vmPu, 9)));
+    expect(together.maxMismatchMva).toBeLessThan(1e-8);
+    steps.together += together.iterations;
+    steps.alone += alone.iterations;
+  }
+  expect(outages.length).toBeGreaterThan(5);
+  expect(steps.together).toBeLessThan(0.75 * steps.alone);
 });
 
 /** Solves a known grid with a share of its loads and generation, and with one generator less if asked for. */

@@ -5,7 +5,7 @@ import { busName } from "../network/describe.ts";
 import { closestNames } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
-import { isWanted, loadingsOf, number, SHORT_TABLE, type SummaryOptions, tablesOf } from "./summarize.ts";
+import { isWanted, loadedName, loadingsOf, number, SHORT_TABLE, type SummaryOptions, tablesOf } from "./summarize.ts";
 
 /** One of several versions of a grid. */
 export interface Variant {
@@ -76,22 +76,29 @@ function overview({ name, notes, network, result }: Variant): string {
   const left = plain.length - inFull.length;
   const start = [name, [...inFull, ...(left > 0 ? [`${left} more changes`] : [])].join("; ")];
   if (!result.converged) return [...start, `no solution. ${result.reason}`].join(" | ");
-  const { supplied, without, highest } = extremes(network, result);
-  const at = ({ id, vmPu }: (typeof supplied)[number]): string => `${vmPu.toFixed(4)} ${busName(network, id)}`;
-  const voltage = supplied.length === 0 ? "" : `${at(supplied[0])} to ${at(supplied[supplied.length - 1])}`;
-  const { unsuppliedLoadMw, lossesMw } = result.totals;
-  const cutOff = unsuppliedLoadMw > 0 ? ` (${number(unsuppliedLoadMw)} MW of load cut off)` : "";
-  const gap = without.length === 0 ? "" : `, none at ${shortList(without.map(({ id }) => busName(network, id)))}${cutOff}`;
-  const loading = highest === undefined ? "unknown" : `${highest.loading.toFixed(1)} ${highest.label}`;
-  return [...start, `${voltage}${gap}`, loading, number(lossesMw)].join(" | ");
+  return [...start, voltageCell(network, result), loadingCell(network, result), number(result.totals.lossesMw)].join(" | ");
 }
 
-function extremes(network: Network, result: ConvergedPowerFlow) {
-  return {
-    supplied: result.buses.filter(({ energised }) => energised).sort((a, b) => a.vmPu - b.vmPu),
-    without: result.buses.filter(({ energised }) => !energised),
-    highest: loadingsOf(network, result).at(0),
-  };
+/** "0.8712 Village to 1.0200 Station and 3 more outside 0.9 to 1.1, none at Mill (0.05 MW of load cut off)" */
+function voltageCell(network: Network, { buses, totals }: ConvergedPowerFlow): string {
+  const supplied = buses.filter(({ energised }) => energised).sort((a, b) => a.vmPu - b.vmPu);
+  const without = buses.filter(({ id, energised }) => !energised && network.buses.get(id).inService);
+  const at = ({ id, vmPu }: (typeof supplied)[number]): string => `${vmPu.toFixed(4)} ${busName(network, id)}`;
+  const range = supplied.length === 0 ? "" : `${at(supplied[0])} to ${at(supplied[supplied.length - 1])}`;
+  const more = supplied.slice(1, -1).filter(({ vmPu }) => vmPu < 0.9 || vmPu > 1.1).length;
+  const outside = more === 0 ? "" : ` and ${more} more outside 0.9 to 1.1`;
+  const cutOff = totals.unsuppliedLoadMw > 0 ? ` (${number(totals.unsuppliedLoadMw)} MW of load cut off)` : "";
+  const gap = without.length === 0 ? "" : `, none at ${shortList(without.map(({ id }) => busName(network, id)))}${cutOff}`;
+  return `${range}${outside}${gap}`;
+}
+
+/** '132.1 Line "Main cable" and 2 more above 100' */
+function loadingCell(network: Network, result: ConvergedPowerFlow): string {
+  const loadings = loadingsOf(network, result);
+  if (loadings.length === 0) return "unknown";
+  const highest = loadings.reduce((most, one) => (one.loading > most.loading ? one : most));
+  const over = loadings.filter(({ loading }) => loading > 100).length;
+  return `${highest.loading.toFixed(1)} ${loadedName(network, highest)}${over > 1 ? ` and ${over - 1} more above 100` : ""}`;
 }
 
 /** Every warning once, with the variants it is about. The table itself says which buses have no supply. */
@@ -111,50 +118,4 @@ function warningsOf(variants: readonly Variant[]): string[] {
     ...[...about].map(([warning, names]) => `- ${whose(names)}: ${warning}`),
     "",
   ];
-}
-
-const PROBLEMS = ["no solution", "buses without supply", "voltage outside 0.9 to 1.1 pu", "loading above 100%"] as const;
-
-function problemsOf({ network, result }: Variant): Array<(typeof PROBLEMS)[number]> {
-  if (!result.converged) return ["no solution"];
-  const { supplied, without, highest } = extremes(network, result);
-  const found = [
-    false, without.length > 0, supplied.some(({ vmPu }) => vmPu < 0.9 || vmPu > 1.1), (highest?.loading ?? 0) > 100,
-  ];
-  return PROBLEMS.filter((_, i) => found[i]);
-}
-
-/** Says after how many outages there is which problem, and which one the grid has anyway. */
-export function summarizeOutages(outages: readonly Variant[], withoutOutage: Variant): string {
-  const anyway = problemsOf(withoutOutage);
-  const start = anyway.length === 0 ? "" : `Even without an outage: ${anyway.join(", ")}. `;
-  const problems = outages.map(problemsOf);
-  const bad = problems.filter((found) => found.length > 0).length;
-  if (bad === 0) {
-    const fine = "all voltages are within 0.9 to 1.1 pu, and no loading is above 100%";
-    return `${start}No problem after any of the ${outages.length} outages: ${fine}.`;
-  }
-  const counts = PROBLEMS.map((problem) => ({ problem, count: problems.filter((found) => found.includes(problem)).length }))
-    .filter(({ count }) => count > 0)
-    .map(({ problem, count }) => `${problem} (${count})`);
-  return `${start}Problems after ${bad} of ${outages.length} outages: ${counts.join(", ")}.`;
-}
-
-/** Puts variants without a solution first, then those with the most kinds of problems, then those with the highest loading. */
-export function worstFirst(variants: readonly Variant[]): Variant[] {
-  const severity = (variant: Variant): number[] => {
-    const { network, result } = variant;
-    if (!result.converged) return [Infinity, 0, 0];
-    const { supplied, highest } = extremes(network, result);
-    // The voltage decides if no loading is known.
-    const furthest = Math.max(0, ...supplied.map(({ vmPu }) => Math.abs(vmPu - 1)));
-    return [problemsOf(variant).length, highest?.loading ?? 0, furthest];
-  };
-  return variants
-    .map((variant) => ({ variant, severity: severity(variant) }))
-    .sort(({ severity: a }, { severity: b }) => {
-      const first = a.findIndex((value, i) => value !== b[i]);
-      return first < 0 ? 0 : b[first] - a[first];
-    })
-    .map(({ variant }) => variant);
 }

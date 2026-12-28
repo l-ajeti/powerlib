@@ -1,9 +1,11 @@
 import {
-  changeGrid, type GridChanges, type GridInput, gridSchema, Network, NetworkError, runPowerFlow, summarize,
+  changeGrid, type GridChanges, type GridInput, gridSchema, Network, NetworkError, type OutageKind, runPowerFlow, summarize,
 } from "powerlib";
-import { type Base, compareOutages, compareVariants, OPTIONS, OUTAGES } from "./compare.ts";
+import { type Base, compareOutages, compareVariants, OPTIONS } from "./compare.ts";
 import { GridStore } from "./grid-store.ts";
 import { type Tool, ToolError } from "./tool.ts";
+
+const OUTAGES: readonly OutageKind[] = ["lines", "transformers", "generators"];
 
 type Item = Record<string, unknown>;
 type ItemSchema = { readonly properties: Item; readonly required: readonly string[] };
@@ -193,7 +195,7 @@ function readVariants(value: unknown): GridChanges[] {
   });
 }
 
-function readOutages(value: unknown): Array<(typeof OUTAGES)[number]> {
+function readOutages(value: unknown): OutageKind[] {
   return readNames(value, "outages").map((name) => {
     const kind = OUTAGES.find((known) => known === name);
     if (kind === undefined) throw new ToolError(`outages can be ${OUTAGES.join(", ")}, not "${name}".`);

@@ -38,13 +38,14 @@ export class PowerFlowEquations {
 
     // Every pair of connected nodes gives up to four entries: P and Q by angle and by voltage.
     const { start, column } = admittance;
+    const indices = [this.angleIndex, this.voltageIndex];
     const visit = (use: (row: number, col: number, slot: number) => void): void => {
       for (let i = 0; i < nodeCount; i++) {
-        for (let k = start[i]; k < start[i + 1]; k++) {
-          const rows = [this.angleIndex[i], this.voltageIndex[i]];
-          const cols = [this.angleIndex[column[k]], this.voltageIndex[column[k]]];
-          for (let r = 0; r < 2; r++) {
-            for (let c = 0; c < 2; c++) if (rows[r] >= 0 && cols[c] >= 0) use(rows[r], cols[c], 4 * k + 2 * r + c);
+        for (let r = 0; r < 2; r++) {
+          const row = indices[r][i];
+          if (row < 0) continue;
+          for (let k = start[i]; k < start[i + 1]; k++) {
+            for (let c = 0; c < 2; c++) if (indices[c][column[k]] >= 0) use(row, indices[c][column[k]], 4 * k + 2 * r + c);
           }
         }
       }

@@ -102,6 +102,31 @@ describe("names", () => {
   });
 });
 
+test("a copy and its original can be changed on their own", () => {
+  const { network, line, load } = twoBuses();
+  network.loads.update(load, { name: "Mill" });
+  const before = JSON.stringify(network);
+  const copies = [network.copy(), network.copy()];
+  const copyOfCopy = copies[0].copy();
+
+  copies[0].loads.update("Mill", { name: "Old mill", pMw: 5 });
+  copies[0].addLoad({ name: "Mill", bus: "Main street", pMw: 1 });
+  copies[1].lines.update(line, { inService: false });
+  for (const same of [network, copyOfCopy]) {
+    expect(JSON.stringify(same)).toBe(before);
+    expect(() => same.loads.get("Old mill")).toThrow(NetworkError);
+    // What was given has to stay the same as well, because later changes build on it.
+    same.loads.update("Mill", { qMvar: 1 });
+    expect(same.loads.get("Mill")).toMatchObject({ pMw: 2, qMvar: 1 });
+  }
+  expect(Array.from(copies[0].loads, ({ name, pMw, qMvar }) => [name, pMw, qMvar])).toEqual([["Old mill", 5, 0.5], ["Mill", 1, 0]]);
+  expect([copies[1].lines.get(line).inService, copies[1].loads.get("Mill").qMvar]).toEqual([false, 0.5]);
+
+  network.addBus({ name: "New", vnKv: 20 });
+  expect([network, ...copies, copyOfCopy].map(({ buses }) => buses.size)).toEqual([3, 2, 2, 2]);
+  expect([copies[0].frequencyHz, copies[0].baseMva]).toEqual([network.frequencyHz, network.baseMva]);
+});
+
 test("changing a load changes the result", () => {
   const { network, to, load } = twoBuses();
   const before = runPowerFlow(network);

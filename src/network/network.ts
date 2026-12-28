@@ -8,7 +8,7 @@ import type {
   ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId, TransformerInput,
 } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
-import { addEverything, fieldsOf, KIND_OF, type ListName, parseGrid, writeGrid } from "./grid-json.ts";
+import { addEverything, copyEverything, fieldsOf, KIND_OF, type ListName, parseGrid, writeGrid } from "./grid-json.ts";
 import type { Named } from "./names.ts";
 import { EquipmentTable } from "./table.ts";
 
@@ -95,6 +95,13 @@ export class Network {
   /** The whole grid as plain data for Network.fromJSON. JSON.stringify(network) uses it too. */
   toJSON(): GridInput {
     return writeGrid(this);
+  }
+
+  /** A copy that can be changed on its own. @internal */
+  copy(): Network {
+    const copy = new Network(this);
+    copyEverything(this, copy);
+    return copy;
   }
 
   addBus(input: BusInput): BusId {
