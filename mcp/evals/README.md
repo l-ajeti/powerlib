@@ -58,6 +58,8 @@ Conversations are saved in `evals/runs`, which stays out of git. The same comman
 
 It only gets the tools of the test, without your settings, notes or other tools. Its Python code runs in a [sandbox](python/sandbox.sb) without internet, other programs or access to your files.
 
+If a plan pays, Claude Code also tells the model the email address of your account, as it does in every session. There is no setting against that. The address only goes to Anthropic, but a model can mention it in what it writes. So do not share the conversations in `evals/runs`.
+
 ## What the result does not say
 
 - Only Claude models are tested.

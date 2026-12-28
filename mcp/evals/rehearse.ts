@@ -11,7 +11,7 @@ import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { basename, join } from "node:path";
-import { type Arm, ARMS, MOST_PER_CONVERSATION, type Question, type Service } from "./conversation.ts";
+import { type Arm, ARMS, ask, MOST_PER_CONVERSATION, type Question, type Service } from "./conversation.ts";
 import { readResults, report } from "./report.ts";
 import { allQuestions, askAll } from "./run.ts";
 import { promptFor } from "./score.ts";
@@ -123,7 +123,8 @@ const server = createServer((request, response) => {
     };
     if (request.method !== "POST" || !request.url!.startsWith("/v1/messages?")) return refuse(404, "not part of the rehearsal");
     // Only the made-up key may arrive here. If it were a real login, the rehearsal would not be free.
-    if (request.headers["x-api-key"] !== FAKE_KEY || request.headers.authorization !== undefined) return refuse(401, "real login");
+    const logins = [request.headers["x-api-key"], request.headers.authorization].filter((login) => login !== undefined);
+    if (logins.length !== 1 || ![FAKE_KEY, `Bearer ${FAKE_KEY}`].includes(String(logins[0]))) return refuse(401, "real login");
     if (mood === "refuses") return refuse(401, "refused on purpose");
     bodies.push(body);
     const parsed = JSON.parse(body) as Request;
@@ -141,10 +142,11 @@ await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 
 const place = mkdtempSync(join(realpathSync(tmpdir()), "rehearsal-"));
 const home = join(place, "home");
-mkdirSync(join(home, ".claude"), { recursive: true });
-writeFileSync(join(home, ".claude/CLAUDE.md"), "PLANTED: personal notes that must not reach the model");
+const config = join(home, ".claude");
+mkdirSync(config, { recursive: true });
+writeFileSync(join(config, "CLAUDE.md"), "PLANTED: personal notes that must not reach the model");
 const hook = { hooks: [{ type: "command", command: "echo PLANTED" }] };
-writeFileSync(join(home, ".claude/settings.json"), JSON.stringify({ hooks: { SessionStart: [hook] } }));
+writeFileSync(join(config, "settings.json"), JSON.stringify({ hooks: { SessionStart: [hook] } }));
 
 const service: Service = {
   env: {
@@ -152,6 +154,7 @@ const service: Service = {
     ANTHROPIC_API_KEY: FAKE_KEY,
     // There is no login in this home, and nobody listens at this proxy, so nothing can reach the real service.
     HOME: home,
+    CLAUDE_CONFIG_DIR: config,
     HTTPS_PROXY: "http://127.0.0.1:9",
     HTTP_PROXY: "http://127.0.0.1:9",
     NO_PROXY: "127.0.0.1",
@@ -178,14 +181,30 @@ try {
   console.log(`\n${report(folder)}\n`);
 
   console.log("2. The model reads nothing personal, and gets no tools but those that belong to the test");
-  for (const body of bodies) {
-    // Claude Code also sends technical data of its own, with the user name of this computer. It does so in every session.
+  /** Claude Code also sends technical data of its own, with the user name of this computer. It does so in every session. */
+  const readByModel = (body: string): string => {
     const { system, messages, tools } = JSON.parse(body) as Request;
-    const read = JSON.stringify({ system, messages, tools }).toLowerCase();
-    for (const secret of ["planted", userInfo().username.toLowerCase()]) assert(!read.includes(secret), secret);
-    const names = tools!.map(({ name }) => name).sort();
+    return JSON.stringify({ system, messages, tools }).toLowerCase();
+  };
+  const personal = ["planted", userInfo().username.toLowerCase()];
+  for (const body of bodies) {
+    for (const secret of personal) assert(!readByModel(body).includes(secret), secret);
+    const names = (JSON.parse(body) as Request).tools!.map(({ name }) => name).sort();
     assert([["mcp__powerlib__find_standard_types", "mcp__powerlib__run_power_flow"], ["mcp__python__run_python"]].some((tools) => String(tools) === String(names)), String(names));
   }
+
+  // The same with a made-up account that has a plan.
+  const id = "00000000-0000-0000-0000-000000000000";
+  const address = "somebody@example.com";
+  const account = { accountUuid: id, organizationUuid: id, organizationName: "PLANTED", emailAddress: address };
+  writeFileSync(join(config, ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true, oauthAccount: account }));
+  const first = bodies.length;
+  await ask(questions[0], { env: { ...service.env, ANTHROPIC_API_KEY: "", CLAUDE_CODE_OAUTH_TOKEN: FAKE_KEY } });
+  const withPlan = bodies.slice(first).map(readByModel);
+  assert(withPlan.length > 0, "nothing arrived with the sign-in of a plan");
+  for (const secret of personal) assert(!withPlan.some((read) => read.includes(secret)), secret);
+  const isNamed = withPlan.some((read) => read.includes(address));
+  console.log(`   With the sign-in of a plan, ${isNamed ? "it also reads the email address of the account" : "this is the same"}`);
 
   console.log("3. Asking again only asks what is missing");
   const before = bodies.length;

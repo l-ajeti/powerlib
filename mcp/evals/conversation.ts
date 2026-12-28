@@ -39,7 +39,7 @@ const SYSTEM_PROMPT =
 
 /**
  * Claude Code stops a conversation at this cost in dollars. It counts models it does not know at the prices of Opus.
- * The most expensive conversation so far cost 16 cents.
+ * The most expensive conversation so far cost 48 cents. It asked a file with 322 switches ten times.
  */
 export const MOST_PER_CONVERSATION = 0.5;
 const LONGEST_CONVERSATION_MS = 15 * 60_000;
