@@ -1,5 +1,9 @@
 import { NetworkError } from "./errors.ts";
 
+/** What a file with something else in it can put into a message is limited. */
+const MOST_FIELDS = 10;
+const LONGEST_VALUE = 100;
+
 /** What everything with an id and an optional name has in common. */
 export type Named = { readonly id: number; readonly name: string | undefined };
 
@@ -46,14 +50,26 @@ export function probablyMeant(wanted: string, names: readonly string[]): string 
   return first !== undefined && first.distance <= Math.max(1, wanted.length / 3) ? first.name : undefined;
 }
 
-/** What to say about each given field that does not exist. */
-export const unknownFields = (input: object, fields: readonly string[]): string[] =>
-  Object.entries(input)
-    .filter(([field, value]) => value !== undefined && !fields.includes(field))
-    .map(([field]) => {
-      const meant = probablyMeant(field, fields);
-      return `"${field}" is not a field here. ${meant ? `Did you mean "${meant}"?` : `The fields are ${listed(fields)}.`}`;
-    });
+/** What to say about given fields that do not exist. */
+export function unknownFields(input: object, fields: readonly string[]): string[] {
+  const unknown = Object.keys(input).filter((field) => input[field as keyof object] !== undefined && !fields.includes(field));
+  const [similar, others]: [string[], string[]] = [[], []];
+  for (const field of unknown.slice(0, MOST_FIELDS)) {
+    const meant = probablyMeant(field, fields);
+    if (meant === undefined) others.push(`"${field}"`);
+    else similar.push(`"${field}" is not a field here. Did you mean "${meant}"?`);
+  }
+  if (unknown.length > MOST_FIELDS) others.push(`${unknown.length - MOST_FIELDS} more`);
+  if (others.length === 0) return similar;
+  const are = others.length === 1 ? "is not a field" : "are not fields";
+  return [...similar, `${listed(others)} ${are} here. The fields are ${listed(fields)}.`];
+}
+
+/** A value for a message. A long one is cut. */
+export function quoted(value: unknown): string {
+  const text = typeof value === "number" ? String(value) : (JSON.stringify(value) ?? String(value));
+  return text.length > LONGEST_VALUE ? `${text.slice(0, LONGEST_VALUE)}...` : text;
+}
 
 function byDistance(wanted: string, names: readonly string[]): Array<{ name: string; distance: number }> {
   // Capitals, spaces and underscores make no difference, so length_km finds lengthKm.

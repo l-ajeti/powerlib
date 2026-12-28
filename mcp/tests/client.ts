@@ -23,9 +23,9 @@ export class Client {
   /** Everything the server wrote that is not a protocol message. There should be nothing. */
   readonly noise: string[] = [];
 
-  private constructor(version: ProtocolVersion, command: string, args: readonly string[]) {
+  private constructor(version: ProtocolVersion, command: string, args: readonly string[], folder?: string) {
     this.#version = version;
-    this.#server = spawn(command, args, { stdio: "pipe" });
+    this.#server = spawn(command, args, { stdio: "pipe", cwd: folder });
     this.#ended = new Promise((resolve) => this.#server.once("exit", resolve));
     this.#server.stderr.on("data", (data) => this.noise.push(String(data)));
     createInterface({ input: this.#server.stdout }).on("line", (line) => {
@@ -38,8 +38,8 @@ export class Client {
     });
   }
 
-  static async start(version: ProtocolVersion, command: string, args: readonly string[]): Promise<Client> {
-    const client = new Client(version, command, args);
+  static async start(version: ProtocolVersion, command: string, args: readonly string[], folder?: string): Promise<Client> {
+    const client = new Client(version, command, args, folder);
     if (version === "2025-11-25") {
       await client.request("initialize", { protocolVersion: version, capabilities: {}, clientInfo: CLIENT_INFO });
       client.#send({ method: "notifications/initialized" });

@@ -1,16 +1,30 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CallToolResultSchema, DiscoverResultSchema, InitializeResultSchema, ListToolsResultSchema,
 } from "@modelcontextprotocol/core";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
-import { gridSchema } from "powerlib";
+import { gridSchema, Network, readGridFile, runPowerFlow, summarize } from "powerlib";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { TOWN } from "../../tests/checks/town.ts";
 import { Client, CLIENT_INFO, type ProtocolVersion } from "./client.ts";
 import { GUIDE, QUESTION, rightAnswer } from "./setup-guide.ts";
 
 const SERVER = fileURLToPath(new URL("../dist/index.js", import.meta.url));
-const start = (version: ProtocolVersion = "2025-11-25") => Client.start(version, process.execPath, [SERVER]);
+/** The server runs in the folder with grid files for tests, so their names are enough. */
+const FILES = fileURLToPath(new URL("../../tests/files/", import.meta.url));
+const start = (version: ProtocolVersion = "2025-11-25") => Client.start(version, process.execPath, [SERVER], FILES);
+
+/** The same grid with every list as a table. */
+const TOWN_IN_TABLES = Object.fromEntries(
+  Object.entries(TOWN).map(([field, value]) => {
+    if (!Array.isArray(value)) return [field, value];
+    const columns = Object.keys(value[0]);
+    return [field, { columns, rows: value.map((item: Record<string, unknown>) => columns.map((column) => item[column])) }];
+  }),
+);
 
 type ToolInfo = { name: string; description: string; inputSchema: { properties: Record<string, unknown> } };
 const toolsOf = async (client: Client) => (await client.request("tools/list")).tools as ToolInfo[];
@@ -44,7 +58,7 @@ describe("the description of the tools", () => {
   afterAll(() => client.stop());
 
   test("stays small, because every conversation pays for it", () => {
-    expect(JSON.stringify(tools).length).toBeLessThan(13_000);
+    expect(JSON.stringify(tools).length).toBeLessThan(13_400);
   });
 
   test("names every field of a transformer with three windings", () => {
@@ -62,6 +76,8 @@ describe("the description of the tools", () => {
     expect(valid({ grid: { ...TOWN, loads: [{ bus: "Mill", pMw: 1 }] } })).toBe(false);
     expect(valid({ grid: { ...TOWN, loads: [{ name: "L", bus: "Mill", p_mw: 1 }] } })).toBe(false);
     expect(valid({ gridId: "grid-1", change: {} })).toBe(false);
+    expect(valid({ gridFile: "~/grid.json", changes: { loads: [{ name: "*", scaling: 1.2 }] } })).toBe(true);
+    expect(valid({ gridTables: TOWN_IN_TABLES })).toBe(true);
     const variants = [{ name: "More", loads: [{ name: "Mill load", pMw: 1 }] }, {}];
     expect(valid({ gridId: "grid-1", variants })).toBe(true);
     expect(valid({ gridId: "grid-1", outages: ["lines", "transformers", "generators"] })).toBe(true);
@@ -91,6 +107,78 @@ describe("a conversation", () => {
 
   test("gives the answer that the setup guide promises", async () => {
     expect(GUIDE).toContain(rightAnswer(await run(QUESTION)));
+  });
+
+  test("opens a grid file, and goes on with its gridId", async () => {
+    const text = await run({ gridFile: "pandapower/example_3.4.1.json" });
+    const [first, contents, note] = text.split("\n");
+    expect(first).toMatch(/^gridId: grid-/);
+    expect(contents).toBe(
+      "From example_3.4.1.json: 59 buses (380, 110, 20, 10 and 0.4 kV), 1 external grid, 28 lines, 2 transformers, " +
+        "1 three-winding transformer, 27 loads, 11 static generators, 3 generators, 3 shunts and 88 switches.",
+    );
+    expect(note).toMatch(/^- /);
+    const { grid } = readGridFile(readFileSync(`${FILES}pandapower/example_3.4.1.json`, "utf8"));
+    const result = runPowerFlow(Network.fromJSON(grid), { enforceReactiveLimits: true });
+    expect(text.endsWith(summarize(Network.fromJSON(grid), result))).toBe(true);
+
+    const changes = { loads: [{ name: "*", scaling: 1.5 }] };
+    const more = await run({ gridId: idIn(text), changes });
+    expect(more).toMatch(/\nChanges:\n- Every load \(27\): scaling .* -> 1\.5/);
+    expect(more).not.toContain("example_3.4.1.json");
+    const inOne = await run({ gridFile: "pandapower/example_3.4.1.json", changes });
+    expect(inOne.split("\n").slice(1, 3)).toEqual([contents, note]);
+    expect(inOne.split("Changes:")[1]).toBe(more.split("Changes:")[1]);
+
+    // In a file that somebody wrote for powerlib, names can be missing. Changes still need them.
+    const folder = mkdtempSync(join(tmpdir(), "grid-"));
+    const nameless = join(folder, "town.json");
+    writeFileSync(nameless, JSON.stringify({ ...TOWN, lines: TOWN.lines.map(({ name: _, ...line }) => line), switches: [] }));
+    const open = { lines: [{ name: "Market to Solar park", inService: false }] };
+    expect(await run({ gridFile: nameless, changes: open })).toContain("\nMarket to Solar park, out of service\n");
+    rmSync(folder, { recursive: true });
+
+    const outages = await run({ gridFile: "matpower/generators.m", outages: ["lines"] });
+    expect(outages).toMatch(/\nFrom generators\.m: \d+ buses .*\n- [^]*\nvariant \| what is different/);
+  });
+
+  test("hears why a file cannot be used, and nothing else about it", async () => {
+    expect(await refusal({ gridFile: "matpower-results.ts" })).toMatch(/^gridFile must end with \.json or \.m\./);
+    expect(await refusal({ gridFile: "../../package.json" })).toBe(
+      "Nothing was calculated, because powerlib cannot use package.json:\n- This is not a grid file that powerlib can read. " +
+        "It reads its own JSON, grids that pandapower 2.0 or newer has saved with to_json, and case files of MATPOWER (.m).",
+    );
+    const wrong = await refusal({ gridFile: "matpower/generators.m", changes: { loads: [{ name: "Mill", pMw: 1 }] } });
+    expect(wrong).toMatch(/^From generators\.m: [^]*\nNothing was calculated, because of mistakes in changes:\n- There is no load named "Mill"/);
+    const missing = await refusal({ gridFile: "pandapower/example.json", changes: { loads: [] } });
+    expect(missing).toBe(`There is no file ${FILES}pandapower/example.json. Give its full path, such as ~/Documents/grid.json.`);
+  });
+
+  test("can send tables in place of lists, and it is the same grid", async () => {
+    const town = await run({ grid: TOWN });
+    expect(await run({ gridTables: TOWN_IN_TABLES })).toBe(town);
+    expect(await run({ grid: { ...TOWN, lines: TOWN_IN_TABLES.lines } })).toBe(town);
+    const { columns, rows } = TOWN_IN_TABLES.loads as { columns: string[]; rows: unknown[][] };
+    const withNull = { ...TOWN_IN_TABLES, loads: { columns: [...columns, "scaling"], rows: [[...rows[0], null], [...rows[1], 1.5]] } };
+    const loads = JSON.parse((await run({ gridTables: withNull, show: ["grid"] })).split("The grid as JSON:\n")[1]).loads;
+    expect(loads).toEqual([TOWN.loads[0], { ...TOWN.loads[1], scaling: 1.5 }]);
+  });
+
+  test("hears about mistakes in tables, once for each column or list", async () => {
+    const { buses, loads, ...others } = TOWN_IN_TABLES as Record<string, { columns: string[]; rows: unknown[][] }>;
+    const short = loads.rows.map((values) => values.slice(1));
+    const wrong = {
+      ...others, buses: { columns: ["name", "vn_kv", "zone"], rows: buses.rows.map((values) => [...values, 1]) },
+      loads: { columns: loads.columns, rows: [...short, ...short, ...short, "Mill"] }, shunts: { rows: [] },
+    };
+    expect(await refusal({ gridTables: wrong })).toBe(
+      "Nothing was calculated, because of mistakes in tables:\n" +
+        "- shunts needs columns and rows, such as {\"columns\": [\"name\", \"vnKv\"], \"rows\": [[\"A\", 20], [\"B\", 20]]}.\n" +
+        "- buses cannot have the columns vn_kv, zone. Its fields are name, inService, vnKv.\n" +
+        "- Each row in loads needs 4 values, one for each column, or null. But row 1 (\"Market\") has 3, row 2 (\"Mill\") has 3, " +
+        "row 3 (\"Market\") has 3, row 4 (\"Mill\") has 3, row 5 (\"Market\") has 3 and 2 more.",
+    );
+    expect(await refusal({ gridTables: { ...others, loads, buses, cables: loads } })).toContain('- "cables" is not a field of the grid.');
   });
 
   test("sends a grid once and then only changes, and every variant keeps its id", async () => {
@@ -214,6 +302,7 @@ describe("a conversation", () => {
     expect(row(compared.split("supplies MW / Mvar")[1], "Limited | ")[2]).toBe("5 / -3 at minQMvar");
     const sources = await run({ gridId: idIn(text), show: ["sources"] });
     expect(sources).toMatch(/\n\nsource, MW and Mvar supplied\nSupply, -3\.\d+, [\d.]+\nPower plant, 5, -3, at minQMvar$/);
+    expect(await run({ gridId: idIn(text), show: ["generators", "externalGrids"] })).toBe(sources);
   });
 
   test("gets details on request", async () => {
@@ -224,15 +313,53 @@ describe("a conversation", () => {
     expect(text).not.toContain("There is no");
   });
 
+  test("finds out what the grid says about a name, and what is connected to it", async () => {
+    const id = idIn(await run({ grid: TOWN }));
+    const data = async (...show: string[]) => JSON.parse((await run({ gridId: id, show })).split("\nIn the grid:\n")[1]);
+    expect(await data("Solar cable")).toEqual({ lines: [TOWN.lines[1]], switches: TOWN.switches });
+    expect(await data("Market", "Capacitor")).toEqual({
+      buses: [TOWN.buses[2]], lines: [TOWN.lines[0], TOWN.lines[1]], transformers: [TOWN.transformers[1]], loads: [TOWN.loads[0]],
+      shunts: TOWN.shunts, switches: TOWN.switches,
+    });
+    // Loads have no results of their own, but they do exist.
+    expect(await run({ gridId: id, show: ["Mill load"] })).not.toContain("There is no");
+    expect(await run({ gridId: id, show: ["Mil load"] })).toMatch(/\nThere is no bus, line, transformer or source named "Mil load"\. [^\n]*$/);
+  });
+
+  test("gets lists that have no results: the largest loads and the open switches", async () => {
+    const many = Array.from({ length: 120 }, (_, i) => ({ name: `Shop ${i}`, bus: "Mill", pMw: i / 1e6 / 3, ...(i === 7 && { scaling: 1000 }) }));
+    const { shunts: _, ...others } = TOWN;
+    const switches = [...TOWN.switches, { name: "Tie", bus: "Substation", toBus: "Solar park", closed: false }];
+    const text = await run({ grid: { ...others, loads: many, switches }, show: ["loads", "switches", "shunts"] });
+    const [, loads] = text.split("\n\nloads in the grid, largest first, 100 of 120:\n");
+    expect(loads.split("\n").slice(0, 3)).toEqual([
+      "name, bus, pMw, scaling", "Shop 7, Mill, 0.00000233333, 1000", "Shop 119, Mill, 0.0000396667, default",
+    ]);
+    expect(loads.split("\n\n")[0].split("\n")).toHaveLength(101);
+    expect(text).toContain(
+      "\n\nswitches in the grid, open ones first:\nname, bus, line, closed, toBus\n" +
+        "Tie, Substation, default, false, Solar park\nSolar switch, Market, Solar cable, true, default\n\nThe grid has no shunts.",
+    );
+  });
+
+  test("does not get a large grid as JSON", async () => {
+    const loads = Array.from({ length: 1000 }, (_, i) => ({ name: `Shop ${i}`, bus: "Mill", pMw: 1e-6 }));
+    const text = await run({ grid: { ...TOWN, loads }, show: ["grid", "Mill"] });
+    expect(text).toMatch(/\nIn the grid, the first 50 of 1002 items:\n\{.*\}\n\nThe grid is too large to show as JSON\. Put names in show/);
+    expect(text.length).toBeLessThan(10_000);
+  });
+
   test("gets single rows and whole tables of a grid that is too large to be shown in full", async () => {
     const buses = Array.from({ length: 21 }, (_, i) => ({ name: `Village ${i}`, vnKv: 20 }));
     const cable = { lengthKm: 1, stdType: "NA2XS2Y 1x240 RM/25 12/20 kV" };
     const lines = buses.slice(1).map(({ name }, i) => ({ name: `Cable ${i + 1}`, fromBus: buses[i].name, toBus: name, ...cable }));
-    const supply = { externalGrids: [{ name: "Supply", bus: "Village 0" }], loads: [{ name: "Load", bus: "Village 20", pMw: 4 }] };
+    const supply = { externalGrids: [{ name: "Supply", bus: "Village 0" }], loads: [{ name: "Village 20", bus: "Village 20", pMw: 4 }] };
     const short = await run({ grid: { buses, lines, ...supply } });
     expect(short).not.toContain("Cable 7");
     const long = await run({ gridId: idIn(short), show: ["Cable 7", "buses"] });
     expect(long.match(/^(Cable|Village) \d+(?=, \d)/gm)).toEqual([...buses.map(({ name }) => name), "Cable 7"]);
+    // A bus and a load share this name. The bus has results.
+    expect(await run({ gridId: idIn(short), show: ["Village 20"] })).toMatch(/\nVillage 20, 0\.9\d+, [^\n]*, 4, 0\n\nIn the grid:\n/);
   });
 
   test("can correct a grid without sending it again", async () => {
@@ -268,12 +395,15 @@ describe("a conversation", () => {
   });
 
   test("hears about arguments that do not exist or do not fit together", async () => {
-    expect(await refusal({ network: TOWN })).toBe("run_power_flow has no argument network. The arguments are grid, gridId, changes, variants, outages, show.");
-    expect(await refusal({})).toBe("Send a grid, or the gridId of an earlier answer.");
-    expect(await refusal(undefined)).toBe("Send a grid, or the gridId of an earlier answer.");
-    expect(await refusal({ changes: {} })).toBe("Send a grid, or the gridId of an earlier answer.");
-    expect(await refusal({ grid: TOWN, gridId: "grid-1" })).toContain("Send either grid or gridId, not both.");
-    expect(await refusal({ gridId: "grid-0123456789" })).toBe('There is no "grid-0123456789". Ids are forgotten when the server restarts, so send the whole grid again.');
+    expect(await refusal({ network: TOWN })).toBe("run_power_flow has no argument network. The arguments are grid, gridTables, gridFile, gridId, changes, variants, outages, show.");
+    for (const nothing of [{}, undefined, { changes: {} }, { gridId: "", gridFile: "", grid: null }]) {
+      expect(await refusal(nothing)).toBe("Send a grid, the path of a grid file as gridFile, or the gridId of an earlier answer.");
+    }
+    expect(await refusal({ grid: TOWN, gridId: "grid-1" })).toBe(
+      "Send only one of grid and gridId. To change the grid behind a gridId or in a file, use changes.",
+    );
+    expect(await refusal({ gridFile: ["a.json"] })).toBe("gridFile must be text.");
+    expect(await refusal({ gridId: "grid-0123456789" })).toBe('There is no "grid-0123456789". Ids are forgotten when the server restarts, so send the grid or its file again.');
     expect(await refusal({ gridId: "My village" })).toBe('There is no "My village". Use the gridId from the first line of an earlier answer.');
     expect(await refusal({ grid: "{" })).toContain("grid is not valid JSON: ");
     expect(await refusal({ grid: [] })).toBe("grid must be an object with lists such as buses and lines.");

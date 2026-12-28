@@ -1,7 +1,7 @@
 import type { GridInput } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
 import { gridSchema } from "./grid-schema.ts";
-import { listed, type Named, probablyMeant } from "./names.ts";
+import { listed, type Named, probablyMeant, quoted } from "./names.ts";
 import type { Network } from "./network.ts";
 import type { EquipmentTable } from "./table.ts";
 
@@ -101,7 +101,7 @@ export function copyEverything(from: Network, to: Network): void {
 type Broken = Record<Switched, Set<unknown>>;
 
 function add(network: Network, list: ListName, item: unknown, place: string, broken: Broken): readonly string[] {
-  if (!isObject(item)) return [`${place} must be an object, got ${JSON.stringify(item)}.`];
+  if (!isObject(item)) return [`${place} must be an object, got ${quoted(item)}.`];
   const input = readItem(item);
   // A switch on something broken is not reported as well.
   if (SWITCHED_LISTS.some((kind) => broken[kind].has(input[SWITCHED[kind]]))) return [];

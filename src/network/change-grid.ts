@@ -1,3 +1,4 @@
+import { shortList } from "../checks/findings.ts";
 import type { GridInput } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
 import {
@@ -9,7 +10,10 @@ import { withChanges } from "./table.ts";
 /** Null takes a value away, so that the default applies again. */
 type ChangeTo<Item> = { name: string } & { [Field in keyof Item]?: Item[Field] | null };
 
-/** Changes to a grid. An item changes the equipment that has its name. With a new name it adds equipment. */
+/**
+ * Changes to a grid. An item changes the equipment that has its name. With a new name it adds equipment. The name "*"
+ * changes everything in the list, such as the scaling of all loads.
+ */
 export type GridChanges = {
   [Field in keyof GridInput]?: NonNullable<GridInput[Field]> extends ReadonlyArray<infer Item>
     ? ReadonlyArray<ChangeTo<Item>>
@@ -23,6 +27,8 @@ export interface ChangedGrid {
 }
 
 type Item = Record<string, unknown>;
+
+const EVERYTHING = "*";
 
 /** Copies a grid with changes made to it. To take equipment out, set its inService to false. */
 export function changeGrid(grid: GridInput, changes: GridChanges): ChangedGrid {
@@ -63,12 +69,21 @@ function changeList(list: ListName, old: unknown, changes: unknown[], notes: str
       return;
     }
     const names = [...placeOf.keys()].filter((other) => other !== undefined);
+    const { name: _, ...fields } = given as Item;
+    const apply = (place: number): string => {
+      const before = readItem(items[place] as Item);
+      const after = readItem(withChanges(withoutCorrected(before, change, fieldsOf(list)), fields));
+      items[place] = after;
+      return difference(before, after, change);
+    };
     const place = placeOf.get(name);
     if (place !== undefined) {
-      const before = readItem(items[place] as Item);
-      const after = readItem(withChanges(withoutCorrected(before, change, fieldsOf(list)), given as Item));
-      items[place] = after;
-      notes.push(`${label}: ${difference(before, after, change)}.`);
+      notes.push(`${label}: ${apply(place)}.`);
+      return;
+    }
+    if (name === EVERYTHING) {
+      if (items.length === 0) problems.push(`There is nothing in ${list} to change.`);
+      else notes.push(`Every ${kind.toLowerCase()} (${items.length}): ${together([...items.keys()].map(apply))}.`);
       return;
     }
     const missing = requiredFieldsOf(list).filter((field) => change[field] === undefined);
@@ -96,6 +111,15 @@ const NO_DIFFERENCE = "already like that";
 
 /** Notes about what really changed. */
 export const realChanges = (notes: readonly string[]): string[] => notes.filter((note) => !note.endsWith(`: ${NO_DIFFERENCE}.`));
+
+/** What changed in all items of a list. The same thing is only said once. */
+function together(differences: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const text of differences) counts.set(text, (counts.get(text) ?? 0) + 1);
+  if (counts.size === 1) return differences[0];
+  const mostFirst = [...counts].sort(([, a], [, b]) => b - a);
+  return shortList(mostFirst.map(([text, count]) => `${text} (${count} of them)`));
+}
 
 function difference(before: Item, after: Item, change: Item): string {
   // Everything is in service and every switch closed, unless it says otherwise.

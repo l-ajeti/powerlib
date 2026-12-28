@@ -72,6 +72,35 @@ describe("changes to a grid", () => {
     expect(notes).toEqual(['Line "Solar cable": maxIKa 0.319 -> unset.', 'Bus "Mill": already like that.']);
   });
 
+  test("change everything in a list with the name *", () => {
+    const { grid, notes } = changeGrid(GRID, {
+      loads: [{ name: "*", scaling: 1.2 }, { name: "Mill load", scaling: 0.5 }], lines: [{ name: "*", stdType: "NAYY 4x50 SE" }],
+    });
+    expect(grid.loads).toEqual([{ ...GRID.loads![0], scaling: 1.2 }, { ...GRID.loads![1], scaling: 0.5 }]);
+    expect(grid.lines!.map(({ name, stdType, maxIKa }) => [name, stdType, maxIKa])).toEqual(
+      ["Overhead line", "Solar cable", "Street cable"].map((name) => [name, "NAYY 4x50 SE", undefined]),
+    );
+    const byType = 'stdType unset -> "NAYY 4x50 SE", which also sets rOhmPerKm, xOhmPerKm, cNfPerKm';
+    expect(notes).toEqual([
+      "Every load (2): scaling unset -> 1.2.", 'Load "Mill load": scaling 1.2 -> 0.5.',
+      `Every line (3): ${byType} and maxIKa.`,
+    ]);
+    expect(GRID).toEqual(TOWN);
+
+    // What was different before is told apart.
+    const loads = [1, 2, 2, 3].map((pMw, i) => ({ name: `L${i}`, bus: "Mill", pMw }));
+    expect(changeGrid({ ...GRID, loads }, { loads: [{ name: "*", pMw: 3 }] }).notes).toEqual([
+      "Every load (4): pMw 2 -> 3 (2 of them), pMw 1 -> 3 (1 of them) and already like that (1 of them).",
+    ]);
+    expect(changeGrid(GRID, { switches: [{ name: "*", closed: true }] }).notes).toEqual(["Every switch (1): already like that."]);
+    // Unless something really has that name.
+    const starred = changeGrid({ ...GRID, loads: [{ ...loads[0], name: "*" }, loads[1]] }, { loads: [{ name: "*", pMw: 9 }] });
+    expect(starred.grid.loads!.map(({ pMw }) => pMw)).toEqual([9, 2]);
+    expect(problemsWith({ threeWindingTransformers: [{ name: "*", tapPos: 1 }] })).toEqual([
+      "There is nothing in threeWindingTransformers to change.",
+    ]);
+  });
+
   test("read numbers as names", () => {
     const grid = { buses: [{ name: 1, vnKv: 20 }], externalGrids: [{ name: "Grid", bus: 1 }] } as unknown as GridInput;
     expect(Network.fromJSON(grid).buses.get("1").vnKv).toBe(20);

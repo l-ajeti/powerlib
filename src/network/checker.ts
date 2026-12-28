@@ -2,7 +2,7 @@ import type {
   BusId, BusRef, LineId, LineRef, ThreeWindingTransformerId, ThreeWindingTransformerRef, TransformerId, TransformerRef,
 } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
-import { closestNames, listed, type Named, namesOf, unknownFields } from "./names.ts";
+import { closestNames, listed, type Named, namesOf, quoted, unknownFields } from "./names.ts";
 import type { Network } from "./network.ts";
 import { renamedLineTypes } from "./standard-types.ts";
 
@@ -47,7 +47,7 @@ export function checker(label: string, network: Network | undefined): Checker {
     <T>(wording: string, passes: (value: T) => boolean) =>
     (field: string, value: T | undefined): T => {
       if (value === undefined) missing.push(field);
-      else if (!passes(value)) fail(`${field} must be ${wording}, got ${show(value)}.`);
+      else if (!passes(value)) fail(`${field} must be ${wording}, got ${quoted(value)}.`);
       return value as T;
     };
   const number = (wording: string, passes: (value: number) => boolean) =>
@@ -59,7 +59,7 @@ export function checker(label: string, network: Network | undefined): Checker {
       if (ref === undefined) missing.push(field);
       else {
         const hint = typeof ref === "string" ? closestNames(ref, namesOf(table())) : "";
-        fail(`${field} must be an existing ${kind}, got ${show(ref)}.${hint}`);
+        fail(`${field} must be an existing ${kind}, got ${quoted(ref)}.${hint}`);
       }
       return NaN as Id;
     };
@@ -75,7 +75,7 @@ export function checker(label: string, network: Network | undefined): Checker {
     text: rule("some text", (value) => typeof value === "string" && value !== ""),
     flag: rule("true or false", (value) => typeof value === "boolean"),
     oneOf: <T extends string>(field: string, value: T, options: readonly T[]) =>
-      rule<T>(options.map(show).join(" or "), (choice) => options.includes(choice))(field, value),
+      rule<T>(options.map(quoted).join(" or "), (choice) => options.includes(choice))(field, value),
     number: number("a number", () => true),
     positive: number("greater than 0", (value) => value > 0),
     notNegative: number("0 or more", (value) => value >= 0),
@@ -92,7 +92,7 @@ export function checker(label: string, network: Network | undefined): Checker {
           corrected === undefined
             ? closestNames(String(stdType), Object.keys(types))
             : `${why} Use "${corrected}", which has those of the bundle.`;
-        fail(`stdType ${show(stdType)} does not exist.${hint}`);
+        fail(`stdType ${quoted(stdType)} does not exist.${hint}`);
         return input;
       }
       const given = Object.entries(input).filter(([, value]) => value !== undefined);
@@ -112,5 +112,3 @@ export function checker(label: string, network: Network | undefined): Checker {
     },
   };
 }
-
-const show = (value: unknown): string => (typeof value === "number" ? String(value) : JSON.stringify(value));

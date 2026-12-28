@@ -1,6 +1,7 @@
 import type { GridInput } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import { isObject } from "../network/grid-json.ts";
+import { clean } from "./grid-draft.ts";
 import { isMatpower, readMatpower } from "./matpower.ts";
 import { readPandapower, TOO_OLD } from "./pandapower.ts";
 import { parseJson } from "./parse-json.ts";
@@ -19,7 +20,7 @@ export function readGridFile(text: string): GridFile {
     const data = parseJson(content);
     if (isObject(data)) {
       if (data._class === "pandapowerNet") return readPandapower(data);
-      if (Array.isArray(data.buses)) return { grid: data as unknown as GridInput, notes: [] };
+      if (Array.isArray(data.buses)) return { grid: tidy(data) as GridInput, notes: [] };
       if ("std_types" in data && "f_hz" in data) throw new NetworkError(TOO_OLD);
     }
   } else if (isMatpower(content)) {
@@ -29,4 +30,12 @@ export function readGridFile(text: string): GridFile {
     "This is not a grid file that powerlib can read. It reads its own JSON, grids that pandapower 2.0 or newer has saved " +
       "with to_json, and case files of MATPOWER (.m).",
   );
+}
+
+/** Cuts long text and takes out line breaks, which other formats do while they are read. The rest stays as it is. */
+function tidy(value: unknown): unknown {
+  if (typeof value === "string") return value.length > 100 || /[\p{C}\p{Zl}\p{Zp}]/u.test(value) ? clean(value) : value;
+  if (Array.isArray(value)) return value.map(tidy);
+  if (!isObject(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([field, item]) => [tidy(field), tidy(item)]));
 }

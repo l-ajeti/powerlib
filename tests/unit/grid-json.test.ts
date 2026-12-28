@@ -128,6 +128,19 @@ describe("mistakes in JSON", () => {
     ]);
   });
 
+  test("are named once for all fields that make no sense, and only the first ones if it is not a grid at all", () => {
+    const [bus] = problemsWith({ buses: [{ name: "A", vnKv: 20, driver: 1, colour: "red", vn_kv: 20 }], externalGrids: [] });
+    expect(bus).toBe(
+      'Bus "A": "vn_kv" is not a field here. Did you mean "vnKv"? "driver" and "colour" are not fields here. ' +
+        "The fields are name, inService and vnKv.",
+    );
+    const timetable = { name: "B", vnKv: ["x".repeat(500)], ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`stop${i}`, i])) };
+    const [other] = problemsWith({ buses: [timetable, "y".repeat(500)], externalGrids: [] });
+    expect(other).toContain(`vnKv must be greater than 0, got ["${"x".repeat(98)}....`);
+    expect(other).toContain('"stop9" and 20 more are not fields here.');
+    expect(problemsWith({ buses: ["y".repeat(500)] })[0]).toBe(`buses[0] must be an object, got "${"y".repeat(99)}....`);
+  });
+
   test("shorten a very long message, but keep every problem", () => {
     const loads = Array.from({ length: 50 }, () => ({ bus: "Houses" }));
     const problems = problemsWith({ loads });

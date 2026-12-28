@@ -1,0 +1,100 @@
+import type { GridChanges, GridInput, OutageKind } from "powerlib";
+import { openGridFile } from "./grid-file.ts";
+import type { GridStore } from "./grid-store.ts";
+import { withoutTables } from "./grid-tables.ts";
+import { ToolError } from "./tool.ts";
+
+export const OUTAGES: readonly OutageKind[] = ["lines", "transformers", "generators"];
+/** A grid comes in one of these. */
+const WAYS = ["grid", "gridTables", "gridFile", "gridId"] as const;
+
+type Item = Record<string, unknown>;
+
+/** The grid that everything starts from. For a file, about says what is in it. */
+export function readStart(store: GridStore, args: Item): { start: GridInput; about: readonly string[] } {
+  const given = WAYS.filter((way) => isGiven(args[way]) && args[way] !== "");
+  if (given.length === 0) {
+    throw new ToolError("Send a grid, the path of a grid file as gridFile, or the gridId of an earlier answer.");
+  }
+  if (given.length > 1) {
+    throw new ToolError(`Send only one of ${given.join(" and ")}. To change the grid behind a gridId or in a file, use changes.`);
+  }
+  const [way] = given;
+  const value = args[way];
+  if (way === "grid" || way === "gridTables") return { start: withDefaultNames(withoutTables(readObject(value, way))), about: [] };
+  if (typeof value !== "string") throw new ToolError(`${way} must be text.`);
+  if (way === "gridId") return { start: store.get(value), about: [] };
+  const { grid, about } = openGridFile(value);
+  return { start: withDefaultNames(grid), about };
+}
+
+export const readChanges = (value: unknown): GridChanges => (isGiven(value) ? readObject(value, "changes") : {});
+
+/** What to add to the answer. External grids and generators share the table of sources. */
+export const readShow = (value: unknown): string[] =>
+  readNames(value, "show").map((name) => (name === "externalGrids" || name === "generators" ? "sources" : name));
+
+function readNames(value: unknown, field: string): string[] {
+  const names = typeof value === "string" ? [value] : (value ?? []);
+  if (Array.isArray(names) && names.every((name) => typeof name === "string")) return names;
+  throw new ToolError(`${field} must be a list of names.`);
+}
+
+export function readVariants(value: unknown): GridChanges[] {
+  const list = readJson(value ?? [], "variants");
+  return (Array.isArray(list) ? list : [list]).map((given, i) => {
+    const variant = readObject<GridChanges & { changes?: GridChanges }>(given, `variants[${i}]`);
+    // Models like to put the changes one level deeper, next to a name.
+    const { changes, ...others } = variant;
+    return changes === undefined ? variant : { ...others, ...changes };
+  });
+}
+
+export function readOutages(value: unknown): OutageKind[] {
+  return readNames(value, "outages").map((name) => {
+    const kind = OUTAGES.find((known) => known === name);
+    if (kind === undefined) throw new ToolError(`outages can be ${OUTAGES.join(", ")}, not "${name}".`);
+    return kind;
+  });
+}
+
+/** Models sometimes send JSON as text. */
+function readJson(value: unknown, name: string): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch (error) {
+    throw new ToolError(`${name} is not valid JSON: ${(error as Error).message}`);
+  }
+}
+
+function readObject<T extends object>(value: unknown, name: string): T {
+  const data = readJson(value, name);
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    throw new ToolError(`${name} must be an object with lists such as buses and lines.`);
+  }
+  return data as T;
+}
+
+const isGiven = (value: unknown): boolean => value !== undefined && value !== null;
+
+/** Names equipment after what it connects, in case the model left names out. */
+function withDefaultNames(grid: object): GridInput {
+  const named = (items: unknown): unknown => {
+    if (!Array.isArray(items)) return items;
+    const taken = new Set(items.map((item) => item?.name));
+    return items.map((item: Item | null) => {
+      if (typeof item !== "object" || item === null || isGiven(item.name)) return item;
+      const others = item.toBus ?? item.lvBus ?? item.line ?? item.transformer ?? item.threeWindingTransformer;
+      const ends = [item.fromBus ?? item.hvBus ?? item.bus, [item.mvBus, others].filter(isGiven).join(" and ")];
+      const plain = ends.filter((end) => isGiven(end) && end !== "").join(" to ");
+      let name = plain;
+      for (let i = 2; taken.has(name); i++) name = `${plain} (${i})`;
+      taken.add(name);
+      return { ...item, name };
+    });
+  };
+  return Object.fromEntries(
+    Object.entries(grid).map(([field, value]) => [field, field === "buses" ? value : named(value)]),
+  ) as unknown as GridInput;
+}

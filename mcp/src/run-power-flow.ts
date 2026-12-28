@@ -1,18 +1,17 @@
-import {
-  changeGrid, type GridChanges, type GridInput, gridSchema, Network, NetworkError, type OutageKind, runPowerFlow, summarize,
-} from "powerlib";
+import { changeGrid, type GridChanges, type GridInput, gridSchema, Network, runPowerFlow } from "powerlib";
 import { type Base, compareOutages, compareVariants, OPTIONS } from "./compare.ts";
+import { gridAsJson, summarizeWithData } from "./grid-details.ts";
 import { GridStore } from "./grid-store.ts";
-import { type Tool, ToolError } from "./tool.ts";
-
-const OUTAGES: readonly OutageKind[] = ["lines", "transformers", "generators"];
+import { EXAMPLE } from "./grid-tables.ts";
+import { OUTAGES, readChanges, readOutages, readShow, readStart, readVariants } from "./read-arguments.ts";
+import { correctable, type Tool, ToolError } from "./tool.ts";
 
 type Item = Record<string, unknown>;
 type ItemSchema = { readonly properties: Item; readonly required: readonly string[] };
 
 const DESCRIPTION = `Calculates voltages, power flows, loading and losses of a balanced three-phase AC grid, with the same results as pandapower. Use it for every question that depends on these numbers. Generators stop at minQMvar and maxQMvar.
 
-Send the whole grid once. The answer contains its gridId. After that, send only the gridId and changes. To compare options, send them all as variants in one call. To see what failures do, use outages. Both also work in the first call, together with the grid.
+Send the whole grid once, as grid, gridTables or gridFile. The answer contains its gridId. After that, send only the gridId and changes. To compare options, send them all as variants in one call. To see what failures do, use outages. Both also work in the first call, together with the grid.
 
 Read the warnings before you use the numbers. They name values that are probably wrong. Do not make up electrical data. If a line or transformer comes without any, use a stdType from find_standard_types, and tell the user.`;
 
@@ -51,6 +50,18 @@ const INPUT_SCHEMA = {
       description:
         "The whole grid. Names are unique within a list. Leave out what you do not know, except for required fields.",
     },
+    gridTables: {
+      type: "object",
+      description:
+        `In place of grid if it has more than about 10 buses. The same lists and fields, but as tables, which are much ` +
+        `shorter: {"buses": ${EXAMPLE}}. null stands for what you do not know.`,
+    },
+    gridFile: {
+      type: "string",
+      description:
+        "Path of a grid file, in place of grid: from pandapower (to_json), MATPOWER (.m), or JSON like grid. Do not read " +
+        "or copy the file yourself.",
+    },
     gridId: { type: "string", description: "The gridId of an earlier answer, in place of grid." },
     changes: {
       type: "object",
@@ -59,9 +70,9 @@ const INPUT_SCHEMA = {
       }),
       additionalProperties: false,
       description:
-        "Changes to make first, in the same lists and with the same fields as in grid. An item with an existing name " +
-        "changes only the fields it gives. An item with a new name is added. inService: false takes equipment out. " +
-        "null sets a field back to its default.",
+        "Changes to make first, with the same lists and fields as in grid. An item with an existing name changes only the " +
+        'fields it gives, one with a new name is added, and "*" changes every item in the list. inService: false takes ' +
+        "equipment out. null sets a field back to its default.",
     },
     variants: {
       type: "array",
@@ -79,8 +90,9 @@ const INPUT_SCHEMA = {
       type: "array",
       items: { type: "string" },
       description:
-        'Details to add to the short answer: "buses", "lines", "transformers" or "sources" for a whole table, names of ' +
-        'equipment for single ones, or "grid" for the grid as JSON. A small grid always comes with its tables.',
+        'Details to add to the short answer: a list such as "buses" or "loads", or "sources", for a whole table, names for ' +
+        'single items, their data and what is connected to them, or "grid" for the grid as JSON. A small grid always ' +
+        "comes with its tables.",
     },
   },
   additionalProperties: false,
@@ -93,28 +105,21 @@ export function runPowerFlowTool(): Tool {
     title: "Run power flow",
     description: DESCRIPTION,
     inputSchema: INPUT_SCHEMA,
-    run: ({ grid, gridId, changes, variants, outages, show }) => {
-      if ((grid ?? undefined) === undefined && typeof gridId !== "string") {
-        throw new ToolError("Send a grid, or the gridId of an earlier answer.");
-      }
-      if ((grid ?? undefined) !== undefined && (gridId ?? undefined) !== undefined) {
-        throw new ToolError("Send either grid or gridId, not both. To change the grid behind a gridId, use changes.");
-      }
-      const [options, kinds] = [readVariants(variants), readOutages(outages)];
+    run: ({ changes, variants, outages, show, ...ways }) => {
+      const [options, kinds, details] = [readVariants(variants), readOutages(outages), readShow(show)];
       if (options.length > 0 && kinds.length > 0) {
         throw new ToolError("Send either variants or outages. For the outages of one variant, make it with changes.");
       }
-      const start = typeof gridId === "string" ? store.get(gridId) : withDefaultNames(readObject(grid, "grid"));
-      const base = calculate(store, start, (changes ?? undefined) && readObject(changes, "changes"));
-      const names = readNames(show, "show");
-      const wanted = names.filter((name) => name !== "grid");
+      const { start, about } = readStart(store, ways);
+      const base = calculate(store, start, about, readChanges(changes));
+      const names = details.filter((name) => name !== "grid");
       const answer =
         options.length > 0
-          ? compareVariants(base, options, wanted)
+          ? compareVariants(base, options, names)
           : kinds.length > 0
-            ? compareOutages(base, kinds, wanted)
-            : summarize(base.network, base.result, { show: wanted });
-      const asJson = names.includes("grid") ? ["", "The grid as JSON:", JSON.stringify(base.network)] : [];
+            ? compareOutages(base, kinds, names)
+            : summarizeWithData(base.network, base.result, names);
+      const asJson = details.includes("grid") ? [gridAsJson(base.network)] : [];
       return [`gridId: ${base.id}`, ...base.done, answer, ...asJson].join("\n");
     },
   };
@@ -122,18 +127,19 @@ export function runPowerFlowTool(): Tool {
 
 interface Calculated extends Base {
   readonly id: string;
-  /** Says what the changes did. */
+  /** Says what is in the file, and what the changes did. */
   readonly done: readonly string[];
 }
 
-function calculate(store: GridStore, start: GridInput, changes: GridChanges | undefined): Calculated {
+function calculate(store: GridStore, start: GridInput, about: readonly string[], changes: GridChanges): Calculated {
   const startId = store.keep(start);
   const { grid, notes } = correctable(
-    () => changeGrid(start, changes ?? {}),
-    (mistakes) => `Nothing was calculated, because of mistakes in changes:\n${mistakes}\nThe grid is still ${startId}.`,
+    () => changeGrid(start, changes),
+    (mistakes) =>
+      [...about, "Nothing was calculated, because of mistakes in changes:", mistakes, `The grid is still ${startId}.`].join("\n"),
   );
   const id = store.keep(grid);
-  const done = notes.length === 0 ? [] : ["Changes:", ...notes.map((note) => `- ${note}`)];
+  const done = [...about, ...(notes.length === 0 ? [] : ["Changes:", ...notes.map((note) => `- ${note}`)])];
   const kept = id === startId ? id : `${id} with these changes, and as ${startId} without them`;
   const { network, result } = correctable(
     () => {
@@ -149,79 +155,4 @@ function calculate(store: GridStore, start: GridInput, changes: GridChanges | un
       ].join("\n"),
   );
   return { id, done, grid, network, result };
-}
-
-/** Does something that fails with a NetworkError if the model made a mistake, and explains it to the model. */
-function correctable<T>(action: () => T, explain: (mistakes: string) => string): T {
-  try {
-    return action();
-  } catch (error) {
-    if (!(error instanceof NetworkError)) throw error;
-    throw new ToolError(explain(error.message.replace(/^/gm, "- ")));
-  }
-}
-
-/** Models sometimes send JSON as text. */
-function readJson(value: unknown, name: string): unknown {
-  if (typeof value !== "string") return value;
-  try {
-    return JSON.parse(value);
-  } catch (error) {
-    throw new ToolError(`${name} is not valid JSON: ${(error as Error).message}`);
-  }
-}
-
-function readObject<T extends object>(value: unknown, name: string): T {
-  const data = readJson(value, name);
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    throw new ToolError(`${name} must be an object with lists such as buses and lines.`);
-  }
-  return data as T;
-}
-
-function readNames(value: unknown, field: string): string[] {
-  const names = typeof value === "string" ? [value] : (value ?? []);
-  if (Array.isArray(names) && names.every((name) => typeof name === "string")) return names;
-  throw new ToolError(`${field} must be a list of names.`);
-}
-
-function readVariants(value: unknown): GridChanges[] {
-  const list = readJson(value ?? [], "variants");
-  return (Array.isArray(list) ? list : [list]).map((given, i) => {
-    const variant = readObject<GridChanges & { changes?: GridChanges }>(given, `variants[${i}]`);
-    // Models like to put the changes one level deeper, next to a name.
-    const { changes, ...others } = variant;
-    return changes === undefined ? variant : { ...others, ...changes };
-  });
-}
-
-function readOutages(value: unknown): OutageKind[] {
-  return readNames(value, "outages").map((name) => {
-    const kind = OUTAGES.find((known) => known === name);
-    if (kind === undefined) throw new ToolError(`outages can be ${OUTAGES.join(", ")}, not "${name}".`);
-    return kind;
-  });
-}
-
-const isGiven = (value: unknown): boolean => value !== undefined && value !== null;
-
-/** Names equipment after what it connects, in case the model left names out. */
-function withDefaultNames(grid: GridInput): GridInput {
-  const named = (items: unknown): unknown => {
-    if (!Array.isArray(items)) return items;
-    const taken = new Set(items.map((item) => item?.name));
-    return items.map((item: Item | null) => {
-      if (typeof item !== "object" || item === null || (item.name ?? undefined) !== undefined) return item;
-      const others = item.toBus ?? item.lvBus ?? item.line ?? item.transformer ?? item.threeWindingTransformer;
-      const ends = [item.fromBus ?? item.hvBus ?? item.bus, [item.mvBus, others].filter(isGiven).join(" and ")];
-      const plain = ends.filter((end) => isGiven(end) && end !== "").join(" to ");
-      let name = plain;
-      for (let i = 2; taken.has(name); i++) name = `${plain} (${i})`;
-      taken.add(name);
-      return { ...item, name };
-    });
-  };
-  return Object.fromEntries(
-    Object.entries(grid).map(([field, value]) => [field, field === "buses" ? value : named(value)]),
-  ) as unknown as GridInput;
 }

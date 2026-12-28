@@ -22,7 +22,7 @@ export class GridStore {
     if (grid === undefined) {
       // Models sometimes send the name of the grid instead.
       const hint = /^grid-[0-9a-f]{10}$/.test(id)
-        ? "Ids are forgotten when the server restarts, so send the whole grid again."
+        ? "Ids are forgotten when the server restarts, so send the grid or its file again."
         : "Use the gridId from the first line of an earlier answer.";
       throw new ToolError(`There is no "${id}". ${hint}`);
     }

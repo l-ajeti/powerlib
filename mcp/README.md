@@ -79,18 +79,36 @@ To update it, start the app again. `npx` looks for the newest version at every s
 
 To remove it, use the same command with `remove powerlib`, such as `claude mcp remove powerlib`, or delete the `powerlib` part from the settings file.
 
+## Ask about a grid file
+
+If your grid is in a file, give the path of the file in your question:
+
+> Take the grid in ~/Documents/oberrhein.json. Which lines are overloaded if one of the two transformers fails?
+
+It can open:
+
+- grids that [pandapower](https://www.pandapower.org) 2.0 or newer has saved with `pandapower.to_json(net, "grid.json")`
+- case files of [MATPOWER](https://matpower.org), which end with `.m`
+- JSON with the lists and fields that [powerlib itself uses](../README.md#describe-a-grid)
+
+To copy the path of a file on a Mac, select it in Finder and press Option+Command+C. On Windows, right-click it and choose "Copy as path". Do not attach the file to the chat, because powerlib cannot see attachments.
+
+The first time, macOS may ask whether the app can open files in that folder. If you said no by mistake, you can change it in System Settings under Privacy & Security, Files and Folders.
+
+The file stays on your computer, and powerlib never changes it. The AI only sees the answers. They begin with what is in the file, and name everything that was converted or left out. powerlib only opens files that end with `.json` or `.m`, and if one of them is something else, the answer does not repeat what is in it.
+
 ## What it offers
 
 | Tool | What it does |
 |---|---|
-| `run_power_flow` | Calculates a grid. It remembers the grid, so the next question only has to send what changes. One call can compare up to 100 variants, or take out every line, transformer or generator in turn. |
+| `run_power_flow` | Calculates a grid, from the question or from a file. It remembers the grid, so the next question only has to send what changes. One call can compare up to 100 variants, or take out every line, transformer or generator in turn. |
 | `find_standard_types` | Lists standard cables, overhead lines and transformers with their data. |
 
 The answers are short on purpose. They start with warnings about values that are probably wrong. If there is no solution, they say how much of the load the grid can carry, and the probable cause.
 
 Grids can have switches, so an AI can open or close one and see what changes. Generators stop at `minQMvar` and `maxQMvar` if a grid gives them, and the answer names those that can no longer hold their voltage. The library itself only does that with the option `enforceReactiveLimits`.
 
-Taking out every line takes about half a second in a grid with 118 buses, and 1.3 seconds with 300 buses. After 30 seconds it gives up and says so, which happens in grids with more than 1,000 buses.
+Taking out every line and transformer takes about 0.1 seconds in a grid with 118 buses, and 9 seconds with 1,354 buses. What carries the most power comes first. In much larger grids it stops after about 30 seconds, and the answer says how many are missing.
 
 ## Tested with AI models
 

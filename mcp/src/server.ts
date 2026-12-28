@@ -8,7 +8,8 @@ const { version } = JSON.parse(readFileSync(new URL("../package.json", import.me
 
 const INSTRUCTIONS =
   "powerlib calculates voltages, loadings and losses in AC power grids. Use run_power_flow whenever a question depends " +
-  "on them, instead of estimating or writing your own solver. Units: kV, MW, Mvar, MVA, kA, km, percent.";
+  "on them, instead of estimating or writing your own solver. It also opens grid files of pandapower and MATPOWER. " +
+  "Units: kV, MW, Mvar, MVA, kA, km, percent.";
 
 export function createServer(): McpServer {
   const server = new McpServer({ name: "powerlib", version }, { instructions: INSTRUCTIONS });
