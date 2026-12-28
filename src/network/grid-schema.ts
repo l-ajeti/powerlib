@@ -11,6 +11,14 @@ export const gridSchema = {
       type: "number",
       description: "Default 50. North America uses 60."
     },
+    transformerModel: {
+      type: "string",
+      enum: [
+        "t",
+        "pi"
+      ],
+      description: "Circuit used for transformers. Default \"t\"."
+    },
     buses: {
       type: "array",
       items: {

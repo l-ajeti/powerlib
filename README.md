@@ -186,7 +186,7 @@ if (!result.converged) console.log(result.reason);
 | Option | Default | |
 |---|---|---|
 | `enforceReactiveLimits` | `false` | Stops generators at `minQMvar` and `maxQMvar`. Without it, a warning names those beyond their limits |
-| `transformerModel` | `"t"` | The circuit for transformers. `"pi"` is what power-grid-model uses |
+| `transformerModel` | `"t"` | The circuit for transformers. `"pi"` is what power-grid-model uses. A grid can also hold its own choice |
 | `toleranceMva` | `1e-8` | The largest power error accepted at any bus |
 | `maxIterations` | `30` | |
 | `checks` | `true` | `false` leaves out the warnings, and accepts unlikely input |

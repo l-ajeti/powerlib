@@ -20,7 +20,7 @@ export interface PowerFlowOptions {
   toleranceMva?: number | undefined;
   /** Default 30. */
   maxIterations?: number | undefined;
-  /** Circuit used for transformers. Default "t". */
+  /** Circuit used for transformers. Default "t", unless the network has its own choice. */
   transformerModel?: TransformerModel | undefined;
   /**
    * Stop generators at minQMvar and maxQMvar. They cannot hold their voltage then. Default false, which only warns about
@@ -40,7 +40,7 @@ export interface PowerFlowEngine {
 
 export const builtInEngine: PowerFlowEngine = {
   solve(network, options) {
-    const model = buildGridModel(network, options.transformerModel, options.enforceReactiveLimits);
+    const model = buildGridModel(network, options.transformerModel ?? network.transformerModel, options.enforceReactiveLimits);
     const tolerance = (options.toleranceMva ?? 1e-8) / network.baseMva;
     const maxIterations = options.maxIterations ?? 30;
     const free = solveNewtonRaphson(model, tolerance, maxIterations);

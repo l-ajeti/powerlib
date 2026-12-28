@@ -19,6 +19,10 @@ export function hasLimit(item: Line | Transformer | ThreeWindingTransformer, kv 
 }
 const isPlaceholder = (mva: number): boolean => mva === 99.999 || mva === 9999 || Math.abs(mva / 9900 - 1) < 0.001;
 
+/** Whether a line only stands for an impedance, so that nothing about it is per km. */
+export const isImpedance = ({ lengthKm, cNfPerKm, maxIKa }: Line): boolean =>
+  lengthKm === 1 && cNfPerKm === 0 && maxIKa === undefined;
+
 /** No line carries more than 10 kA. */
 export const isLimitInAmps = (line: Line, kv: number): boolean => (line.maxIKa ?? 0) > 10 && hasLimit(line, kv);
 

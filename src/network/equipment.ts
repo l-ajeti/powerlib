@@ -240,6 +240,8 @@ export interface GridInput {
   name?: string | undefined;
   /** Default 50. North America uses 60. */
   frequencyHz?: number | undefined;
+  /** Circuit used for transformers. Default "t". */
+  transformerModel?: "t" | "pi" | undefined;
   buses: BusInput[];
   externalGrids: ExternalGridInput[];
   lines?: LineInput[] | undefined;

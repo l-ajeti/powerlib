@@ -172,11 +172,13 @@ function checkNoLoad(snMva: number, pfeKw: number, i0Percent: number, warn: Warn
 function checkTaps(transformer: Transformer | ThreeWindingTransformer, warn: Warn): void {
   const { tapPos, tapNeutral, tapMin, tapMax, tapStepPercent } = transformer;
   const step = Math.abs(tapStepPercent);
-  if (step > 0 && (step < 0.1 || step > 15)) {
+  // With a single position, the step is not a real one. It only gives the right voltage, as in grids from files.
+  const isFixed = tapMin !== undefined && tapMin === tapMax;
+  if (!isFixed && step > 0 && (step < 0.1 || step > 15)) {
     const hint = inPercent(tapStepPercent, 0.5, 2.5);
     warn("tapStepPercent", `tapStepPercent is ${tapStepPercent}, where 0.5 to 2.5 is normal. ${hint}`);
   }
-  if (tapMin !== undefined && tapMax !== undefined && (tapNeutral < tapMin || tapNeutral > tapMax)) {
+  if (!isFixed && tapMin !== undefined && tapMax !== undefined && (tapNeutral < tapMin || tapNeutral > tapMax)) {
     const hint = "It is usually the middle position.";
     warn("tapNeutral", `tapNeutral is ${tapNeutral}, not between tapMin ${tapMin} and tapMax ${tapMax}. ${hint}`);
   }

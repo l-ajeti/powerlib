@@ -3,7 +3,7 @@ import { busName, describe } from "../network/describe.ts";
 import { NetworkError } from "../network/errors.ts";
 import type { Network } from "../network/network.ts";
 import { switchProblem } from "../network/switch-place.ts";
-import { checkLine, linesWithTotalOhms } from "./check-line.ts";
+import { checkLine, isImpedance, linesWithTotalOhms } from "./check-line.ts";
 import { checkPower } from "./check-power.ts";
 import { checkLoops, checkSupply } from "./check-supply.ts";
 import { checkTransformer, impedanceMismatch, voltageMismatch } from "./check-transformer.ts";
@@ -43,7 +43,7 @@ export function checkGrid(network: Network): GridWarnings {
       const ends = `${busName(network, line.fromBus)} (${from} kV) and ${busName(network, line.toBus)} (${to} kV)`;
       wrong.add("ends", label, `it joins ${ends}. That takes a transformer, or one of them has the wrong vnKv.`);
     } else {
-      checkLine(line, from, frequencyHz, perKm, warnAbout("Line", label));
+      checkLine(line, from, frequencyHz, perKm && !isImpedance(line), warnAbout("Line", label));
     }
   }
 

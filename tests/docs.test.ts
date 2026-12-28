@@ -42,7 +42,7 @@ describe("the tables in the README match the code", () => {
     qMvar: 1, snHvMva: 1, snMvMva: 1, snLvMva: 1, vkHvPercent: 6, vkMvPercent: 6, vkLvPercent: 6, vkrHvPercent: 1,
     vkrMvPercent: 1, vkrLvPercent: 1,
   };
-  type List = Exclude<keyof typeof gridSchema.properties, "name" | "frequencyHz">;
+  type List = Exclude<keyof typeof gridSchema.properties, "name" | "frequencyHz" | "transformerModel">;
   const lists = Object.entries(gridSchema.properties).filter(([, { type }]) => type === "array").map(([list]) => list as List);
 
   test.each(table("| Add it with | Required | Optional, with its default |"))("%s", (add, required, optional) => {

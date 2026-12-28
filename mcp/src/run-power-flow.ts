@@ -32,10 +32,11 @@ function withNames({ items, ...list }: { items: ItemSchema }): object {
   return { ...list, items: { ...items, properties, required: [...new Set(["name", ...items.required])] } };
 }
 
+/** The circuit for transformers makes a tiny difference. Files can set it, but it is not worth a line in the description. */
+const { transformerModel: _, ...DESCRIBED } = gridSchema.properties;
+
 const eachField = (change: (schema: Item, isList: boolean) => object): Item =>
-  Object.fromEntries(
-    Object.entries(gridSchema.properties).map(([field, schema]) => [field, change(schema, schema.type === "array")]),
-  );
+  Object.fromEntries(Object.entries(DESCRIBED).map(([field, schema]) => [field, change(schema, schema.type === "array")]));
 
 const gridFields = eachField((schema, isList) => (isList ? withNames(schema as { items: ItemSchema }) : schema));
 

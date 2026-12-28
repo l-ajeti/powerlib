@@ -144,6 +144,7 @@ export function writeGrid(network: Network): GridInput {
   const grid: Record<string, unknown> = {};
   if (network.name !== undefined) grid.name = network.name;
   grid.frequencyHz = network.frequencyHz;
+  if (network.transformerModel !== "t") grid.transformerModel = network.transformerModel;
   for (const list of LISTS) {
     const items = tableOf(network, list).inputs.map((input, id) => {
       const fields = Object.entries(input).map(([field, value]) => {

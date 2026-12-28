@@ -1,3 +1,4 @@
+import type { TransformerModel } from "../model/transformer.ts";
 import * as build from "./build-equipment.ts";
 import { type Checker, checker } from "./checker.ts";
 import type {
@@ -15,6 +16,8 @@ export interface NetworkOptions {
   name?: string | undefined;
   /** Default 50. */
   frequencyHz?: number | undefined;
+  /** Circuit used for transformers. Default "t". */
+  transformerModel?: TransformerModel | undefined;
   /** Base power for the per-unit calculation. It does not change the results. Default 1. */
   baseMva?: number | undefined;
 }
@@ -23,6 +26,7 @@ export interface NetworkOptions {
 export class Network {
   readonly name: string | undefined;
   readonly frequencyHz: number;
+  readonly transformerModel: TransformerModel;
   readonly baseMva: number;
   readonly buses: EquipmentTable<Bus, BusInput>;
   readonly externalGrids: EquipmentTable<ExternalGrid, ExternalGridInput>;
@@ -38,10 +42,12 @@ export class Network {
   constructor(options: NetworkOptions = {}) {
     this.name = options.name ?? undefined;
     this.frequencyHz = options.frequencyHz ?? 50;
+    this.transformerModel = options.transformerModel ?? "t";
     this.baseMva = options.baseMva ?? 1;
     const check = checker("The network", undefined);
     if (this.name !== undefined) check.text("name", this.name);
     check.positive("frequencyHz", this.frequencyHz);
+    check.oneOf("transformerModel", this.transformerModel, ["t", "pi"]);
     check.positive("baseMva", this.baseMva);
     check.finish();
 
@@ -75,7 +81,8 @@ export class Network {
     let problems: readonly string[] = [];
     let network = new Network();
     try {
-      network = new Network({ name: data.name, frequencyHz: data.frequencyHz });
+      const { name, frequencyHz, transformerModel } = data;
+      network = new Network({ name, frequencyHz, transformerModel });
     } catch (error) {
       if (!(error instanceof NetworkError)) throw error;
       problems = error.problems;
