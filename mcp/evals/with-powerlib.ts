@@ -2,16 +2,21 @@
  * The right answers a second time, with powerlib. This is written from the questions and shares nothing with answers.py,
  * so a slip in one of them shows up as a difference.
  */
+import { readFileSync } from "node:fs";
 import {
-  changeGrid, type ConvergedPowerFlow, type GridChanges, type GridInput, type LineTypeName, Network, runPowerFlow,
+  changeGrid, type ConvergedPowerFlow, type GridChanges, type GridInput, type LineTypeName, Network, readGridFile,
+  runOutages, runPowerFlow,
 } from "powerlib";
-import { readQuestion, type Value } from "./tasks.ts";
+import { ALL_TASKS, readQuestion, type Value } from "./tasks.ts";
 
 type Answer = Record<string, Value>;
 interface Solution {
   readonly grid: GridInput;
-  answer(run: (changes?: GridChanges) => ConvergedPowerFlow): Answer;
+  answer(run: (changes?: GridChanges) => ConvergedPowerFlow, grid: GridInput): Answer;
 }
+
+/** As in the server. */
+const OPTIONS = { enforceReactiveLimits: true };
 
 // Parts of grids. Everything has a name, so that changes can refer to it.
 
@@ -31,6 +36,10 @@ const load = (bus: string, pMw: number, qMvar: number) => ({ name: bus, bus, pMw
 /** A load with its cos phi, inductive. */
 const loadAt = (cosPhi: number, bus: string, pMw: number) => load(bus, pMw, pMw * Math.tan(Math.acos(cosPhi)));
 const off = (name: string) => ({ name, inService: false });
+
+/** The grid in the file that a question is about. */
+export const gridOf = (id: string): GridInput =>
+  readGridFile(readFileSync(new URL(ALL_TASKS[id].file!, import.meta.url), "utf8")).grid;
 
 // Numbers from the text of a question
 
@@ -61,6 +70,9 @@ function ownLine(cells: string[], metres = 1, nanofarad = 1) {
 
 const smallest = <T>(items: readonly T[], by: (item: T) => number) => items.reduce((a, b) => (by(b) < by(a) ? b : a));
 const heaviest = (result: ConvergedPowerFlow) => smallest(result.lines, ({ loadingPercent }) => -loadingPercent!);
+/** The heaviest loading of a line or transformer. */
+const worstOf = ({ lines, transformers }: ConvergedPowerFlow) =>
+  smallest([...lines, ...transformers].filter((item) => item.loadingPercent! > 0), (item) => -item.loadingPercent!);
 const from = (first: number, last: number) => Array.from({ length: last - first + 1 }, (_, i) => first + i);
 
 /** The largest value up to a limit for which something still works. */
@@ -406,14 +418,103 @@ export const SOLUTIONS: Record<string, Solution> = {
       return smallest(options.filter(({ loadingPercent }) => loadingPercent <= 100), ({ degrees }) => degrees);
     },
   },
+
+  "load-growth": {
+    get grid() { return gridOf("load-growth"); },
+    answer: (run, { loads = [] }) => {
+      const result = run({ loads: loads.map(({ name, scaling = 1 }) => ({ name: name!, scaling: scaling * 1.2 })) });
+      const lowest = smallest(result.buses, ({ vmPu }) => vmPu);
+      const transformerPercent = Math.max(...result.transformers.map(({ loadingPercent }) => loadingPercent));
+      return { lowestAt: lowest.name!, lowestKv: 20 * lowest.vmPu, transformerPercent };
+    },
+  },
+
+  "village-solar": {
+    get grid() { return gridOf("village-solar"); },
+    answer: (run, { buses }) => {
+      const street = buses.filter(({ vnKv }) => vnKv === 0.4).map(({ name }) => name!);
+      const highestKw = largest(250, (kw) => {
+        const solar = { name: "Barn", bus: "loadbus_3_16", pMw: kw / 1000 };
+        const result = run({ loads: [{ name: "*", scaling: 0.1 }], staticGenerators: [solar] });
+        return street.every((bus) => 400 * result.bus(bus).vmPu <= 412) && worstOf(result).loadingPercent! <= 100;
+      });
+      return { highestKw };
+    },
+  },
+
+  "cable-fault": {
+    get grid() { return gridOf("cable-fault"); },
+    answer: (run, { switches = [], loads = [] }) => {
+      const open = switches.filter(({ closed }) => closed === false).map(({ name }) => name!);
+      const options = open.map((name) => ({ name, result: run({ lines: [off("Line 39")], switches: [{ name, closed: true }] }) }));
+      const { name, result } = options.find(({ result }) => {
+        return worstOf(result).loadingPercent! <= 100 && loads.every(({ bus }) => result.bus(bus as string).energised);
+      })!;
+      const line = heaviest(result);
+      return { switch: name, line: line.name!, loadingPercent: line.loadingPercent! };
+    },
+  },
+
+  "does-not-converge": {
+    get grid() { return gridOf("does-not-converge"); },
+    answer: (run, { lines = [] }) => {
+      const byLength = [...lines].sort((a, b) => a.lengthKm - b.lengthKm);
+      const longest = byLength.at(-1)!;
+      // A hundred times too long, compared with the ones next to it.
+      const result = run({ lines: [{ name: longest.name!, lengthKm: longest.lengthKm / 100 }] });
+      return { mistake: longest.name!, voltageV: 400 * result.bus("Bus R18").vmPu };
+    },
+  },
+
+  "plant-generator": {
+    get grid() { return gridOf("plant-generator"); },
+    answer: (run, { loads = [] }) => {
+      const loading = (scaling: number) => {
+        const changes = { staticGenerators: [off("Industry Generator")], loads: [{ name: "Industry Load", scaling }] };
+        return run(changes).threeWindingTransformer("HV-MV-MV-Trafo").loadingPercent;
+      };
+      const { pMw } = loads.find(({ name }) => name === "Industry Load")!;
+      return { loadingPercent: loading(1), highestMw: pMw * largest(1, (share) => loading(share) <= 100) };
+    },
+  },
+
+  "worst-line": {
+    get grid() { return gridOf("worst-line"); },
+    answer: (run, { lines = [], generators = [] }) => {
+      const failures = lines.map(({ name }) => ({ name: name!, percent: worstOf(run({ lines: [off(name!)] })).loadingPercent! }));
+      const worst = smallest(failures, ({ percent }) => -percent);
+      const { name, pMw } = generators.find(({ bus }) => bus === "bus 35")!;
+      const plantMw = largest(pMw, (mw) => {
+        return worstOf(run({ lines: [off(worst.name)], generators: [{ name: name!, pMw: mw }] })).loadingPercent! <= 100;
+      });
+      return { line: worst.name, loadingPercent: worst.percent, plantMw };
+    },
+  },
+
+  "line-maintenance": {
+    get grid() { return gridOf("line-maintenance"); },
+    answer: (_run, grid) => {
+      const network = Network.fromJSON(changeGrid(grid, { lines: [off("line 3205-1644")] }).grid);
+      let worst = { outage: "", overloaded: "", loadingPercent: 0 };
+      let left = 300;
+      // Those that carry the most power come first. answers.py goes through all of them.
+      for (const { name, result } of runOutages(network, ["lines"], OPTIONS)) {
+        if (left-- === 0) break;
+        if (!result.converged) continue;
+        const { name: overloaded, loadingPercent } = worstOf(result);
+        if (loadingPercent! > worst.loadingPercent) worst = { outage: name, overloaded: overloaded!, loadingPercent: loadingPercent! };
+      }
+      return worst;
+    },
+  },
 };
 
 /** What powerlib answers to a question. */
 export function answerOf(id: string): Answer {
   const { grid, answer } = SOLUTIONS[id];
   return answer((changes = {}) => {
-    const result = runPowerFlow(Network.fromJSON(changeGrid(grid, changes).grid));
+    const result = runPowerFlow(Network.fromJSON(changeGrid(grid, changes).grid), OPTIONS);
     if (!result.converged) throw new Error(`${id}: ${result.reason}`);
     return result;
-  });
+  }, grid);
 }

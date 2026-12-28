@@ -1,14 +1,22 @@
 """Work out the right answers to the questions with pandapower, and save them in answers.json.
 
-Tables are read from the questions themselves, so that both always hold the same numbers.
+Tables are read from the questions themselves, so that both always hold the same numbers. The grid files are in files/,
+and those from MATPOWER in tools/reference/more/matpower/. Without the latter, their answers stay as they are.
 """
 import json
 import logging
 import math
+import sys
 import warnings
+from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 import pandapower as pp
+from pandapower.topology import unsupplied_buses
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 warnings.filterwarnings("ignore")
 logging.disable(logging.CRITICAL)
@@ -19,6 +27,11 @@ FAIR = {
     "pi circuit for transformers": {"transformers": "pi"},
     "loading at the less loaded end of a line": {"line_end": min},
     "pandapower's own resistance for NAYY 4x120 SE, which is too low": {"resistance": "pandapower"},
+}
+FAIR_FOR_FILES = {
+    "pi circuit for transformers": {"transformers": "pi"},
+    "loading from the power in MVA, not from the current": {"loading": "power"},
+    "generators without reactive limits": {"limits": False},
 }
 way = {}
 
@@ -76,7 +89,10 @@ def tables(question):
 # Reading results
 
 def solve(net, init="dc"):
-    pp.runpp(net, init=init, trafo_model=way.get("transformers", "t"), tolerance_mva=1e-8, max_iteration=30, numba=False)
+    pp.runpp(
+        net, init=init, trafo_model=way.get("transformers", "t"), trafo_loading=way.get("loading", "current"),
+        tolerance_mva=1e-8, max_iteration=30, numba=False,
+    )
 
 
 def kv(net, bus):
@@ -394,32 +410,258 @@ def phase_shifter():
             return {"degrees": degrees, "loadingPercent": percent}
 
 
+# The questions about grid files
+
+def open_file(name):
+    return pp.from_json(str(HERE / "files" / f"{name}.json"))
+
+
+def load_growth():
+    net = open_file("town")
+    net.load.scaling *= 1.2
+    solve(net)
+    lowest = net.bus.name[net.res_bus.vm_pu.idxmin()]
+    return {"lowestAt": lowest, "lowestKv": kv(net, lowest), "transformerPercent": net.res_trafo.loading_percent.max()}
+
+
+def village_solar():
+    net = open_file("village")
+    net.load.scaling *= 0.1
+    pp.create_sgen(net, at(net, "loadbus_3_16"), 0)
+
+    def allowed(kw):
+        net.sgen.loc[0, "p_mw"] = kw / 1000
+        solve(net)
+        loading = max(net.res_line.loading_percent.max(), net.res_trafo.loading_percent.max())
+        return 400 * net.res_bus.vm_pu[net.bus.vn_kv < 1].max() <= 412 and loading <= 100
+
+    return {"highestKw": boundary(allowed, 0, 250)}
+
+
+def cable_fault():
+    net = open_file("oberrhein")
+    net.line.loc[net.line.name == "Line 39", "in_service"] = False
+    good = []
+    for row in net.switch.index[~net.switch.closed]:
+        net.switch.loc[row, "closed"] = True
+        if not net.load.bus.isin(unsupplied_buses(net)).any():
+            solve(net)
+            name, percent = heaviest(line_loadings(net))
+            if max(percent, net.res_trafo.loading_percent.max()) <= 100:
+                good.append({"switch": net.switch.name[row], "line": name, "loadingPercent": percent})
+        net.switch.loc[row, "closed"] = False
+    assert len(good) == 1, good
+    return good[0]
+
+
+def does_not_converge():
+    net = open_file("settlement")
+    try:
+        solve(net)
+        raise AssertionError("it does converge")
+    except pp.LoadflowNotConverged:
+        pass
+    # All its neighbours are 35 m long.
+    net.line.loc[net.line.name == "Line R4-R5", "length_km"] = 0.035
+    solve(net)
+    return {"mistake": "Line R4-R5", "voltageV": 1000 * kv(net, "Bus R18")}
+
+
+def plant_generator():
+    net = open_file("region")
+    net.sgen.loc[net.sgen.name == "Industry Generator", "in_service"] = False
+    plant = net.load.name == "Industry Load"
+
+    def loading(share):
+        net.load.loc[plant, "scaling"] = share
+        solve(net)
+        return net.res_trafo3w.loading_percent[0]
+
+    share = boundary(lambda share: loading(share) <= 100, 0, 1)
+    return {"loadingPercent": loading(1), "highestMw": share * net.load.p_mw[plant].iloc[0]}
+
+
+def coast_line():
+    # pandapower can calculate the compensator (SVC) in this file, and powerlib cannot. So there is no answer with it.
+    assert len(open_file("coast").svc) == 1
+    return {"voltageKv": None}
+
+
+# The questions about MATPOWER files. They are solved with MATPOWER's equations.
+
+REFERENCE = HERE.parents[1] / "tools" / "reference"
+MATPOWER = REFERENCE / "more" / "matpower"
+PQ, REF, ISOLATED = 1, 3, 4
+
+
+def matpower():
+    sys.path.insert(0, str(REFERENCE))
+    import matpower as equations
+
+    return equations
+
+
+def settle(case, limits, start=None):
+    """The solved case. Generators stay at a reactive limit if they would need more than that to hold their voltage."""
+    bus, gen, branch = case["bus"].copy(), case["gen"].copy(), case["branch"]
+    if start is not None:
+        bus[:, 7:9] = start["bus"][:, 7:9]
+    place = {number: row for row, number in enumerate(bus[:, 0])}
+    ends = [np.array([place[number] for number in branch[:, end]]) for end in (0, 1)]
+    on = branch[:, 10] > 0
+    links = coo_matrix((np.ones(on.sum()), (ends[0][on], ends[1][on])), shape=(len(bus), len(bus)))
+    part = connected_components(links, directed=False)[1]
+    bus[part != part[bus[:, 1] == REF][0], 1] = ISOLATED
+    at = np.array([place[number] for number in gen[:, 0]])
+    assert len(set(at)) == len(at), "several generators at one bus"
+    free = (gen[:, 7] > 0) & (bus[at, 1] == 2)
+    held = np.zeros(len(gen)) if start is None else start["held"] * free
+
+    for _ in range(50):
+        bus[at[free], 1] = np.where(held[free] != 0, PQ, 2)
+        gen[:, 2] = np.select([held > 0, held < 0], [gen[:, 3], gen[:, 4]], 0)
+        solution = matpower().solve({**case, "bus": bus, "gen": gen})
+        if solution is None:
+            return None
+        _, v, flows = solution
+        assert np.isfinite(v).all()
+        size = np.full(len(bus), np.nan)
+        size[bus[:, 1] != ISOLATED] = abs(v)
+        angle = np.zeros(len(bus))
+        angle[bus[:, 1] != ISOLATED] = np.degrees(np.angle(v))
+        supplied = bus[:, 3] - bus[:, 5] * size**2
+        for end, column in ((0, 1), (1, 3)):
+            np.add.at(supplied, ends[end], np.nan_to_num(flows[:, column]))
+        above = supplied[at] > gen[:, 3] + 1e-6
+        below = supplied[at] < gen[:, 4] - 1e-6
+        now = np.where(above, 1, np.where(below, -1, 0))
+        # Once at a limit, a generator stays there until that would take its voltage beyond what it is meant to hold.
+        now = np.where((held > 0) & (size[at] <= gen[:, 5] + 1e-9), 1, now * (held == 0))
+        now = np.where((held < 0) & (size[at] >= gen[:, 5] - 1e-9), -1, now)
+        now = now * free
+        if not limits or (now == held).all():
+            power = np.hypot(flows[:, [0, 2]], flows[:, [1, 3]])
+            solved = np.where(np.isnan(size)[:, None], bus[:, 7:9], np.column_stack([size, angle]))
+            return {"bus": np.column_stack([bus[:, :7], solved]), "held": held, "power": power, "size": [size[end] for end in ends]}
+        held = now
+    raise AssertionError("the generators do not settle")
+
+
+def loadings_of(case, solution, loading):
+    """In percent of the limit in MVA, at nominal voltage unless it is compared with the power itself."""
+    amount = solution["power"] if loading == "power" else solution["power"] / np.column_stack(solution["size"])
+    limit = np.where(case["branch"][:, 5] > 0, case["branch"][:, 5], np.inf)
+    return np.nan_to_num(100 * amount.max(axis=1) / limit)
+
+
+def lines_of(case):
+    return [(row, name) for row, name in enumerate(matpower().names_of(case)) if name.startswith("line")]
+
+
+def switched_off(case, row):
+    branch = case["branch"].copy()
+    branch[row, 10] = 0
+    return {**case, "branch": branch}
+
+
+def after_losing(task):
+    """The heaviest loading without one line, and where it is. None if there is no solution."""
+    case, base, row, loading, limits = task
+    case = switched_off(case, row)
+    solution = settle(case, limits, base)
+    if solution is None:
+        return None
+    percent = loadings_of(case, solution, loading)
+    return float(percent.max()), int(percent.argmax())
+
+
+def worst_failure(case, loading, limits):
+    """The line that is worst to lose, what is overloaded then, and how heavily."""
+    base = settle(case, limits)
+    lines = [(row, name) for row, name in lines_of(case) if case["branch"][row, 10] > 0]
+    tasks = [(case, base, row, loading, limits) for row, _ in lines]
+    if len(tasks) < 100:
+        found = [after_losing(task) for task in tasks]
+    else:
+        with ProcessPoolExecutor() as workers:
+            found = list(workers.map(after_losing, tasks, chunksize=20))
+    names = list(matpower().names_of(case))
+    (percent, where), outage = max((result, name) for result, (_, name) in zip(found, lines) if result is not None)
+    return outage, names[where], percent
+
+
+@lru_cache
+def redispatch(loading, limits):
+    case = matpower().read(MATPOWER / "case39.m")
+    outage, _, percent = worst_failure(case, loading, limits)
+    case = switched_off(case, dict((name, row) for row, name in lines_of(case))[outage])
+    plant = case["gen"][:, 0] == 35
+
+    def allowed(mw):
+        case["gen"][plant, 1] = mw
+        return loadings_of(case, settle(case, limits), loading).max() <= 100
+
+    return {"line": outage, "loadingPercent": percent, "plantMw": boundary(allowed, 0, case["gen"][plant, 1][0])}
+
+
+def worst_line():
+    return redispatch(way.get("loading"), way.get("limits", True))
+
+
+@lru_cache
+def second_failure(loading, limits):
+    case = matpower().read(MATPOWER / "case1354pegase.m")
+    out = dict((name, row) for row, name in lines_of(case))["line 3205-1644"]
+    return dict(zip(["outage", "overloaded", "loadingPercent"], worst_failure(switched_off(case, out), loading, limits)))
+
+
+def line_maintenance():
+    return second_failure(way.get("loading"), way.get("limits", True))
+
+
 QUESTIONS = [
     village_voltage, car_park_cable, barn_solar, ring_losses, bakery_typo,
     tap_position, data_centre, regional_table, transformer_outage, wind_voltage,
     factory_cable, transformer_size, heat_pumps, feeder_table, day_losses,
     capacitor_steps, island_city, line_outages, limit_typo, phase_shifter,
 ]
+QUESTIONS_ABOUT_FILES = [
+    load_growth, village_solar, cable_fault, does_not_converge, plant_generator, coast_line, worst_line, line_maintenance,
+]
+NEED_MATPOWER = [worst_line, line_maintenance]
 
 
 def tidy(answer):
     return {key: float(f"{value:.5g}") if isinstance(value, float) else value for key, value in answer.items()}
 
 
-def main():
-    answers = {}
-    for question in QUESTIONS:
+def work_out(question):
+    """The right answer, and those that count as well."""
+    if question in NEED_MATPOWER and not MATPOWER.exists():
+        return None
+    way.clear()
+    right = tidy(question())
+    others = {}
+    for name, settings in (FAIR if question in QUESTIONS else FAIR_FOR_FILES).items():
         way.clear()
-        right = tidy(question())
-        others = {}
-        for name, settings in FAIR.items():
-            way.clear()
-            way.update(settings)
-            other = tidy(question())
-            if other != right:
-                others[name] = other
-        answers[question.__name__.replace("_", "-")] = {"right": right, **({"alsoFair": others} if others else {})}
-    (HERE / "answers.json").write_text(json.dumps(answers, indent=2) + "\n")
+        way.update(settings)
+        other = tidy(question())
+        if other != right:
+            others[name] = other
+    return {"right": right, **({"alsoFair": others} if others else {})}
+
+
+def main():
+    path = HERE / "answers.json"
+    before = json.loads(path.read_text())
+    questions = QUESTIONS + QUESTIONS_ABOUT_FILES
+    names = [question.__name__.replace("_", "-") for question in questions]
+    with ProcessPoolExecutor() as workers:
+        answers = dict(zip(names, workers.map(work_out, questions)))
+    for name in [name for name, answer in answers.items() if answer is None]:
+        print(f"{name}: not worked out again, because {MATPOWER} is missing")
+        answers[name] = before[name]
+    path.write_text(json.dumps(answers, indent=2) + "\n")
 
 
 if __name__ == "__main__":

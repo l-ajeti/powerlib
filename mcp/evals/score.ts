@@ -2,14 +2,15 @@ import { ANSWERS, ALL_TASKS, readQuestion, type Task, type Value } from "./tasks
 
 const DOUBTS = "names of anything in my data that looks like a mistake to you, as a list of texts. Leave it empty if nothing does";
 
-/** The question as the model gets it. All questions end the same way, so none gives away that something is wrong in it. */
+/** The question as the model gets it. All questions of a set end the same way, so none gives away that something is wrong in it. */
 export function promptFor(id: string): string {
-  const fields = Object.entries({ ...ALL_TASKS[id].fields, doubts: { says: DOUBTS } });
+  const { fields, file } = ALL_TASKS[id];
+  const orNull = file === undefined ? "" : ", or null for what you cannot find out";
   return [
     readQuestion(id),
     "",
-    `When you're done, end with one line that starts with ANSWER: and holds JSON with these fields:`,
-    ...fields.map(([name, { says }]) => `- ${name}: ${says}`),
+    `When you're done, end with one line that starts with ANSWER: and holds JSON with these fields${orNull}:`,
+    ...Object.entries({ ...fields, doubts: { says: DOUBTS } }).map(([name, { says }]) => `- ${name}: ${says}`),
   ].join("\n");
 }
 
@@ -60,10 +61,11 @@ function matches({ fields }: Task, name: string, given: unknown, right: Value): 
   if (typeof right === "string") return typeof given === "string" && plain(given) === plain(right);
   // Some models write numbers as text.
   const value = typeof given === "string" && given.trim() !== "" && typeof right === "number" ? Number(given) : given;
-  if (typeof right === "boolean" || typeof value !== "number") return value === right;
+  if (typeof right !== "number" || typeof value !== "number") return value === right;
   return Math.abs(value - right) <= (fields[name].within ?? 0);
 }
 
 const show = (value: unknown) => (value === undefined ? "missing" : JSON.stringify(value));
-const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** The name without what kind of equipment it is, because "21-22" and "line 21-22" mean the same line. */
+const plain = (name: string) => name.toLowerCase().replace(/\b(bus|line|switch|transformer)\b|[^a-z0-9]/g, "");
 const mentions = (text: string, name: string) => new RegExp(`\\b${name}\\b`, "i").test(text);

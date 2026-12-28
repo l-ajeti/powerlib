@@ -2,18 +2,27 @@
 
 Twenty questions that people could ask about their grid, each with a known answer. Models answer them twice: once with powerlib's tools, and once by writing Python code with pandapower. What counts is the share of right answers, not whether a calculation finishes.
 
+Eight more questions are about grid files, and only asked with powerlib.
+
 ## The questions
 
 They are in [questions](questions), exactly as the models get them. Half are about distribution grids, half about transmission grids. Two of them contain a typo that a good answer has to point out.
 
 - **Practice:** ten questions that may be used to improve powerlib.
 - **Final:** ten other questions of the same kinds, only for the result. Do not change powerlib because of them, or the result means nothing any more.
+- **Files:** eight questions about a grid in `~/Documents`, to find out what trips models up when they open files. In one of the files, a value is wrong. Another one has equipment that powerlib cannot calculate, so the right answer is that there is none.
 
 [tasks.ts](tasks.ts) says what each answer has to contain, and how far off a number may be.
 
 ## The right answers
 
 [answers.py](answers.py) works them out with pandapower and saves them in `answers.json`. [with-powerlib.ts](with-powerlib.ts) does it again with powerlib, written separately from the questions. The tests check that both agree within 0.01%, that other fair ways to calculate also count as right, and that typical slips do not.
+
+## The grid files
+
+[files.py](files.py) makes the six in [files](files). Five are example grids from pandapower, some of them changed, and covered by [its licence](../../tests/reference/PANDAPOWER-LICENSE).
+
+The questions worst-line and line-maintenance are about `case39.m` and `case1354pegase.m`, which [come with MATPOWER](https://github.com/MATPOWER/matpower/tree/master/data) and are not ours to share. They belong in `tools/reference/more/matpower/`. Without them, the tests leave these two questions out. Their right answers come from MATPOWER's equations.
 
 ## Results
 
@@ -41,7 +50,7 @@ node evals/run.ts first-try --budget 5 --plan pro
 - `--budget` is a limit in dollars at list prices. No conversation starts if it could exceed it.
 - `--plan` names the plan that pays: the one your `claude` command is signed in to, or `api` if `ANTHROPIC_API_KEY` is set. If it is another one, nothing starts.
 - To use another account than usual, give it a folder of its own and sign in there once with `CLAUDE_CONFIG_DIR=~/.claude-pro claude auth login`. Then put the same `CLAUDE_CONFIG_DIR=~/.claude-pro` in front of the command above.
-- `--set final`, `--models haiku,sonnet`, `--arms powerlib`, `--tasks ring-losses`, `--attempts 3` and `--parallel 2` choose what to run.
+- `--set final` or `--set files`, `--models haiku,sonnet`, `--arms powerlib`, `--tasks ring-losses`, `--attempts 3` and `--parallel 2` choose what to run.
 
 Conversations are saved in `evals/runs`, which stays out of git. The same command continues where it stopped, and `node evals/report.ts first-try` shows the results again.
 

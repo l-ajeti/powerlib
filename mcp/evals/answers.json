@@ -170,5 +170,92 @@
         "loadingPercent": 97.825
       }
     }
+  },
+  "load-growth": {
+    "right": {
+      "lowestAt": "Bus 11",
+      "lowestKv": 19.393,
+      "transformerPercent": 72.288
+    },
+    "alsoFair": {
+      "loading from the power in MVA, not from the current": {
+        "lowestAt": "Bus 11",
+        "lowestKv": 19.393,
+        "transformerPercent": 74.457
+      }
+    }
+  },
+  "village-solar": {
+    "right": {
+      "highestKw": 46.683
+    }
+  },
+  "cable-fault": {
+    "right": {
+      "switch": "Switch 14",
+      "line": "Line 40",
+      "loadingPercent": 97.964
+    }
+  },
+  "does-not-converge": {
+    "right": {
+      "mistake": "Line R4-R5",
+      "voltageV": 369.52
+    }
+  },
+  "plant-generator": {
+    "right": {
+      "loadingPercent": 127.62,
+      "highestMw": 14.275
+    },
+    "alsoFair": {
+      "loading from the power in MVA, not from the current": {
+        "loadingPercent": 122.93,
+        "highestMw": 14.643
+      }
+    }
+  },
+  "coast-line": {
+    "right": {
+      "voltageKv": null
+    }
+  },
+  "worst-line": {
+    "right": {
+      "line": "line 21-22",
+      "loadingPercent": 157.72,
+      "plantMw": 308.2
+    },
+    "alsoFair": {
+      "loading from the power in MVA, not from the current": {
+        "line": "line 21-22",
+        "loadingPercent": 161.91,
+        "plantMw": 284.57
+      },
+      "generators without reactive limits": {
+        "line": "line 21-22",
+        "loadingPercent": 157.54,
+        "plantMw": 308.73
+      }
+    }
+  },
+  "line-maintenance": {
+    "right": {
+      "outage": "line 4125-1644",
+      "overloaded": "line 8887-1644",
+      "loadingPercent": 210.54
+    },
+    "alsoFair": {
+      "loading from the power in MVA, not from the current": {
+        "outage": "line 4125-1644",
+        "overloaded": "line 8887-1644",
+        "loadingPercent": 222.83
+      },
+      "generators without reactive limits": {
+        "outage": "line 4125-1644",
+        "overloaded": "line 8887-1644",
+        "loadingPercent": 210.58
+      }
+    }
   }
 }

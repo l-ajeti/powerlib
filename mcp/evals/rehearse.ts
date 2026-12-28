@@ -10,12 +10,12 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir, userInfo } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { type Arm, ARMS, MOST_PER_CONVERSATION, type Question, type Service } from "./conversation.ts";
 import { readResults, report } from "./report.ts";
 import { allQuestions, askAll } from "./run.ts";
 import { promptFor } from "./score.ts";
-import { ALL_TASKS, ANSWERS, readQuestion } from "./tasks.ts";
+import { ALL_TASKS, ANSWERS, readQuestion, TASKS } from "./tasks.ts";
 import { SOLUTIONS } from "./with-powerlib.ts";
 
 const FAKE_KEY = "not-a-real-key";
@@ -66,6 +66,12 @@ function play({ messages, tools = [] }: Request): Block {
 function callTool(arm: Arm, task: string, withSlip: boolean): Block {
   if (arm === "pandapower") {
     return { type: "tool_use", name: "mcp__python__run_python", input: { code: withSlip ? "import pandapowr" : pythonFor(task) } };
+  }
+  const { file } = ALL_TASKS[task];
+  if (file !== undefined) {
+    // powerlib refuses the file of coast-line, which counts as an error of the tool.
+    const input = { gridFile: withSlip ? "~/Documents/nothing.json" : `~/Documents/${basename(file)}` };
+    return { type: "tool_use", name: "mcp__powerlib__run_power_flow", input };
   }
   const grid = SOLUTIONS[task]?.grid ?? SOLUTIONS["ring-losses"].grid;
   return { type: "tool_use", name: "mcp__powerlib__run_power_flow", input: { grid: withSlip ? { ...grid, cables: [] } : grid } };
@@ -155,18 +161,18 @@ const service: Service = {
 };
 
 try {
-  console.log("1. All questions with both sets of tools");
+  console.log("1. All questions with both sets of tools, and those about files with powerlib");
   const questions = allQuestions(tasks, ["sonnet"], Object.keys(ARMS) as Arm[], 1);
   const folder = join(place, "all");
   assert.equal(await askAll(questions, folder, { budget: 100, parallel: 6 }, service), undefined);
   const results = readResults(folder);
-  assert.equal(results.length, 2 * tasks.length);
+  assert.equal(results.length, 2 * tasks.length - Object.keys(TASKS.files).length);
   for (const { task, arm, ...result } of results) {
     const plan = planFor(task, arm);
     const what = `${task}, ${arm}, planned: ${plan}. ${JSON.stringify(result)}`;
     const slips = plan === "right after a slip" ? 1 : 0;
     assert.equal(result.correct, plan.startsWith("right"), what);
-    assert.deepEqual([result.toolCalls, result.toolErrors], [slips + 1, slips], what);
+    assert.deepEqual([result.toolCalls, result.toolErrors], [slips + 1, slips + (task === "coast-line" ? 1 : 0)], what);
     assert(Math.abs(result.cost - (slips + 2) * SONNET_REQUEST) < 1e-9, what);
   }
   console.log(`\n${report(folder)}\n`);

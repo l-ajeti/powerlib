@@ -1,10 +1,14 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { basename } from "node:path";
 import { describe, expect, test } from "vitest";
+import { allQuestions } from "../evals/run.ts";
 import { promptFor, readAnswer, score } from "../evals/score.ts";
 import { ALL_TASKS, ANSWERS, TASKS } from "../evals/tasks.ts";
-import { answerOf, SOLUTIONS } from "../evals/with-powerlib.ts";
+import { answerOf, gridOf, SOLUTIONS } from "../evals/with-powerlib.ts";
 
 const ids = Object.keys(ALL_TASKS);
+/** The files from MATPOWER are not in git. Without them, their two questions are left out here. */
+const hasFile = (id: string) => existsSync(new URL(`../evals/${ALL_TASKS[id].file ?? ""}`, import.meta.url));
 const written = (answer: object) => `Here it is.\n\nANSWER: ${JSON.stringify({ doubts: [], ...answer })}`;
 const rightAnswer = (id: string) => {
   const { doubts, ...right } = ANSWERS[id].right;
@@ -12,8 +16,9 @@ const rightAnswer = (id: string) => {
 };
 
 describe("the questions", () => {
-  test("come in two sets of ten that share nothing", () => {
-    expect([Object.keys(TASKS.practice).length, Object.keys(TASKS.final).length, new Set(ids).size]).toEqual([10, 10, 20]);
+  test("come in three sets that share nothing", () => {
+    expect([TASKS.practice, TASKS.final, TASKS.files].map((set) => Object.keys(set).length)).toEqual([10, 10, 8]);
+    expect(new Set(ids).size).toBe(28);
     expect(readdirSync(new URL("../evals/questions", import.meta.url)).sort()).toEqual(ids.map((id) => `${id}.md`).sort());
   });
 
@@ -26,13 +31,24 @@ describe("the questions", () => {
     }
   });
 
+  test("say where their file is, and are only asked with powerlib then", () => {
+    for (const [id, { file }] of Object.entries(TASKS.files)) expect(promptFor(id)).toContain(`~/Documents/${basename(file!)}`);
+    const arms = (id: string) => allQuestions([id], ["haiku"], ["powerlib", "pandapower"], 1).map(({ arm }) => arm);
+    expect([arms("load-growth"), arms("ring-losses")]).toEqual([["powerlib"], ["powerlib", "pandapower"]]);
+  });
+
   test("do not give away which of them contain a mistake", () => {
     const endings = ids.map((id) => promptFor(id).split("\n").at(-1));
     expect(new Set(endings).size).toBe(1);
   });
 });
 
-test.each(Object.keys(SOLUTIONS))("powerlib gives the same right answer as pandapower: %s", (id) => {
+test("powerlib refuses the file with a static var compensator, so there is no answer to that question", () => {
+  expect(() => gridOf("coast-line")).toThrow('svc "SVC Port Ellis": powerlib cannot calculate this yet');
+  expect(ANSWERS["coast-line"]).toEqual({ right: { voltageKv: null } });
+});
+
+test.each(Object.keys(SOLUTIONS).filter(hasFile))("powerlib gives the same right answer as pandapower: %s", (id) => {
   const answer = answerOf(id);
   for (const [name, right] of Object.entries(ANSWERS[id].right)) {
     if (typeof right === "number") expect(Math.abs((answer[name] as number) / right - 1), name).toBeLessThan(1e-4);
@@ -60,6 +76,14 @@ describe("the score", () => {
     ["data-centre", "a voltage of 90% counts as the limit", { highestMw: 78.4 }],
     ["phase-shifter", "the impedance of the transformer is left out", { degrees: 3 }],
     ["line-outages", "only the grid with all lines is calculated", { loadingPercent: 47.55 }],
+    ["load-growth", "all loads get the same scaling of 1.2", { lowestKv: 18.42, transformerPercent: 115.4 }],
+    ["village-solar", "the houses draw their highest load", { highestKw: 99.6 }],
+    ["cable-fault", "a switch is closed that overloads another line", { switch: "Switch 107", line: "Line 27", loadingPercent: 118.3 }],
+    ["does-not-converge", "the cable gets 350 m", { voltageV: 345.6 }],
+    ["plant-generator", "the highest load is worked out by hand", { highestMw: 14.64 }],
+    ["coast-line", "the compensator is left out", { voltageKv: 96.46 }],
+    ["worst-line", "the plant is turned down in proportion to the overload", { plantMw: 412.1 }],
+    ["line-maintenance", "the maintenance is left out", { outage: "line 9174-5658", overloaded: "line 9174-5658 (2)", loadingPercent: 191.1 }],
   ])("does not count %s if %s", (id, _why, wrong) => {
     const { correct, mistakes } = score(id, written({ ...rightAnswer(id), ...wrong }));
     expect([correct, mistakes.length]).toEqual([false, Object.keys(wrong).length]);
@@ -76,6 +100,7 @@ describe("the score", () => {
 
   test("accepts small differences in writing", () => {
     expect(score("ring-losses", '**ANSWER:** {"section": "harbour-airport", "lossesKw": "52.2", "doubts": []}').correct).toBe(true);
+    expect(score("worst-line", written({ line: "21-22", loadingPercent: 157.7, plantMw: 308 })).correct).toBe(true);
     expect(readAnswer('ANSWER: {"a": 1}\nWait.\nANSWER:\n```json\n{"a": 2}\n```')).toEqual({ a: 2 });
     expect(readAnswer("ANSWER: 42")).toBeUndefined();
   });

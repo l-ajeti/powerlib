@@ -1,6 +1,7 @@
 /**
  * Asks AI models the questions, once with powerlib and once with Python and pandapower. This costs money. Run it with
  *   node evals/run.ts <name> --budget <dollars> --plan <plan> [--set practice] [--models haiku,sonnet,opus] [--attempts 1]
+ * The sets are practice, final and files. Questions about files are only asked with powerlib.
  * Conversations are saved in evals/runs/<name>. Run it again with the same name to continue where it stopped.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -64,8 +65,9 @@ export async function askAll(questions: readonly Question[], folder: string, lim
 
 /** Every question to every model with every set of tools. Ordered so that an early stop leaves complete comparisons. */
 export function allQuestions(tasks: readonly string[], models: readonly Model[], arms: readonly Arm[], attempts: number): Question[] {
+  const armsFor = (task: string) => arms.filter((arm) => arm === "powerlib" || ALL_TASKS[task].file === undefined);
   return Array.from({ length: attempts }, (_, i) => i + 1).flatMap((attempt) =>
-    models.flatMap((model) => tasks.flatMap((task) => arms.map((arm) => ({ task, arm, model, attempt })))),
+    models.flatMap((model) => tasks.flatMap((task) => armsFor(task).map((arm) => ({ task, arm, model, attempt })))),
   );
 }
 

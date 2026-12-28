@@ -1,10 +1,11 @@
 /** Starts Claude Code for one question and reads what came out. */
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promptFor } from "./score.ts";
+import { ALL_TASKS } from "./tasks.ts";
 
 /** Dollars per million tokens. From https://platform.claude.com/docs/en/about-claude/pricing on 25 December 2026. */
 export const MODELS = {
@@ -36,8 +37,11 @@ const SYSTEM_PROMPT =
   "You help people who plan and run electricity grids. Nobody can answer questions while you work, so if something is " +
   "missing, make a sensible assumption and say so.";
 
-/** Claude Code stops a conversation at this cost in dollars. It counts models it does not know at the prices of Opus. */
-export const MOST_PER_CONVERSATION = 1;
+/**
+ * Claude Code stops a conversation at this cost in dollars. It counts models it does not know at the prices of Opus.
+ * The most expensive conversation so far cost 16 cents.
+ */
+export const MOST_PER_CONVERSATION = 0.5;
 const LONGEST_CONVERSATION_MS = 15 * 60_000;
 
 export interface Service {
@@ -67,8 +71,14 @@ export function payingPlan(): string {
 /** Asks one question, and returns everything Claude Code reports about it, one JSON object per line. */
 export async function ask({ task, arm, model }: Question, { env = {} }: Service = {}): Promise<string> {
   const work = mkdtempSync(join(realpathSync(tmpdir()), "grid-"));
+  const { file } = ALL_TASKS[task];
+  if (file !== undefined) {
+    mkdirSync(join(work, "Documents"));
+    copyFileSync(here(file), join(work, "Documents", basename(file)));
+  }
   const { server, start } = ARMS[arm];
-  const servers = { mcpServers: { [server]: { command: process.execPath, args: start(work) } } };
+  // For the tools, this folder is the user's home. So ~/Documents holds the file, and nothing of whoever runs this.
+  const servers = { mcpServers: { [server]: { command: process.execPath, args: start(work), env: { HOME: work } } } };
   const options = {
     "--model": MODELS[model].id,
     "--effort": "medium",

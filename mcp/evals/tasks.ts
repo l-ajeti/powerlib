@@ -12,14 +12,21 @@ export interface Field {
 
 export interface Task {
   readonly fields: Readonly<Record<string, Field>>;
+  /** The grid file that the question is about, as a path from this folder. The model finds it in ~/Documents. */
+  readonly file?: string;
 }
 
-export type TaskSet = "practice" | "final";
-export type Value = number | boolean | string;
+export type TaskSet = "practice" | "final" | "files";
+/** null means that there is no right answer, only the insight that powerlib cannot give one. */
+export type Value = number | boolean | string | null;
+
+/** Case files that come with MATPOWER. They are not in git, because its licence does not cover them. */
+const MATPOWER = "../../tools/reference/more/matpower";
 
 /**
  * Practice tasks may be used to improve powerlib. The final ones are only for the result, so that it stays honest.
  * Both sets have the same kinds of questions: first five about distribution grids, then five about transmission grids.
+ * The third set has questions about grid files, which are only asked with powerlib.
  */
 export const TASKS: Record<TaskSet, Record<string, Task>> = {
   practice: {
@@ -145,9 +152,65 @@ export const TASKS: Record<TaskSet, Record<string, Task>> = {
       },
     },
   },
+  files: {
+    "load-growth": {
+      file: "files/town.json",
+      fields: {
+        lowestAt: { says: "bus with the lowest voltage" },
+        lowestKv: { says: "voltage there in kV", within: 0.02 },
+        transformerPercent: { says: "loading of the more heavily loaded transformer in %", within: 1 },
+      },
+    },
+    "village-solar": {
+      file: "files/village.json",
+      fields: { highestKw: { says: "highest solar power in kW", within: 1 } },
+    },
+    "cable-fault": {
+      file: "files/oberrhein.json",
+      fields: {
+        switch: { says: "name of the switch to close" },
+        line: { says: "name of the line that is loaded most heavily then" },
+        loadingPercent: { says: "its loading in %", within: 1 },
+      },
+    },
+    "does-not-converge": {
+      file: "files/settlement.json",
+      fields: {
+        mistake: { says: "only the name of the item in the file that has the wrong value" },
+        voltageV: { says: "line-to-line voltage at Bus R18 with the right value in V", within: 1 },
+      },
+    },
+    "plant-generator": {
+      file: "files/region.json",
+      fields: {
+        loadingPercent: { says: "loading of the most heavily loaded winding if the plant goes on as usual in %", within: 1 },
+        highestMw: { says: "highest load of the plant that the transformer can carry in MW", within: 0.1 },
+      },
+    },
+    "coast-line": {
+      file: "files/coast.json",
+      fields: { voltageKv: { says: "voltage in Port Ellis after the failure in kV" } },
+    },
+    "worst-line": {
+      file: `${MATPOWER}/case39.m`,
+      fields: {
+        line: { says: "name of the line that is the worst one to lose" },
+        loadingPercent: { says: "loading of whatever is overloaded most heavily then in %", within: 1 },
+        plantMw: { says: "highest power of the plant at bus 35 with which nothing is overloaded in MW", within: 5 },
+      },
+    },
+    "line-maintenance": {
+      file: `${MATPOWER}/case1354pegase.m`,
+      fields: {
+        outage: { says: "name of the line that has to fail" },
+        overloaded: { says: "name of the line that is overloaded then" },
+        loadingPercent: { says: "its loading in %", within: 1 },
+      },
+    },
+  },
 };
 
-export const ALL_TASKS: Record<string, Task> = { ...TASKS.practice, ...TASKS.final };
+export const ALL_TASKS: Record<string, Task> = { ...TASKS.practice, ...TASKS.final, ...TASKS.files };
 
 const readText = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
