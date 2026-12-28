@@ -1,7 +1,6 @@
 {
   "name": "powerlib",
   "version": "0.1.0",
-  "private": true,
   "description": "Power flow for electricity grids: voltages, loadings and losses. For AI apps, Node and the browser.",
   "keywords": [
     "power-flow",
@@ -22,6 +21,8 @@
     "node": ">=22"
   },
   "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

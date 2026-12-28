@@ -10,28 +10,20 @@ Your AI can do this for you. Tell it:
 
 It works in AI apps that can start programs on your computer, such as those below. In a web browser or on a phone, Claude and ChatGPT cannot do that.
 
-### 1. Get powerlib
+### 1. Check Node
 
-It needs git, and Node 22 or newer. `node --version` shows which one you have, and [nodejs.org](https://nodejs.org) has the current LTS version. powerlib is not on npm yet, so make a copy of it and build it:
-
-```bash
-git clone https://github.com/l-ajeti/powerlib.git
-cd powerlib && npm ci && npm run build
-cd mcp && npm ci && npm run build
-```
-
-On macOS, do this in a folder outside Documents, Desktop and Downloads. macOS protects those, and the app may not be allowed to open powerlib there.
+powerlib needs Node 22 or newer. `node --version` shows which one you have, and [nodejs.org](https://nodejs.org) has the current LTS version.
 
 ### 2. Add powerlib to the app
 
-Replace `/path/to/powerlib` with the full path of the new folder. Some apps have a command for it:
+Some apps have a command for it:
 
 | App | Command |
 |---|---|
-| Claude Code | `claude mcp add --scope user powerlib -- node /path/to/powerlib/mcp/dist/index.js` |
-| Codex and the ChatGPT desktop app | `codex mcp add powerlib -- node /path/to/powerlib/mcp/dist/index.js` |
-| GitHub Copilot, also in VS Code | `copilot mcp add powerlib -- node /path/to/powerlib/mcp/dist/index.js` |
-| Antigravity | `agy mcp add powerlib -- node /path/to/powerlib/mcp/dist/index.js` |
+| Claude Code | `claude mcp add --scope user powerlib -- npx -y powerlib-mcp` |
+| Codex and the ChatGPT desktop app | `codex mcp add powerlib -- npx -y powerlib-mcp` |
+| GitHub Copilot, also in VS Code | `copilot mcp add powerlib -- npx -y powerlib-mcp` |
+| Antigravity | `agy mcp add powerlib -- npx -y powerlib-mcp` |
 
 The others have a settings file:
 
@@ -46,12 +38,12 @@ Add this to it, and keep what is already there:
 ```json
 {
   "mcpServers": {
-    "powerlib": { "command": "node", "args": ["/path/to/powerlib/mcp/dist/index.js"] }
+    "powerlib": { "command": "npx", "args": ["-y", "powerlib-mcp"] }
   }
 }
 ```
 
-Most other apps take the same JSON. VS Code can also do it without the `copilot` command: choose "MCP: Add Server" from the Command Palette, then "Command (stdio)", and enter `node /path/to/powerlib/mcp/dist/index.js`.
+Most other apps take the same JSON. VS Code can also do it without the `copilot` command: choose "MCP: Add Server" from the Command Palette, then "Command (stdio)", and enter `npx -y powerlib-mcp`.
 
 ### 3. Check that it works
 
@@ -63,19 +55,27 @@ The right answer is 0.962 pu or 19.2 kV, 59.5%, and 0.22 MW. The app may first a
 
 ### If it does not work
 
-- **The app cannot find `node`.** This is common if Node was installed with nvm. Write the full path in place of `node`. The command `command -v node` shows it.
-- **It does not start on Windows.** In a settings file, write the path with `/`, or double every `\`.
-- **It does not start on macOS, although the path is right.** powerlib may be in Documents, Desktop or Downloads. If macOS asks whether `node` may open the folder, allow it. Otherwise move powerlib somewhere else, and change the path.
+- **The app cannot find `npx`.** This is common if Node was installed with nvm. Find the folder of Node with `dirname "$(command -v node)"`. Then give the full path of `npx`, and tell it where Node is:
+
+  ```json
+  {
+    "mcpServers": {
+      "powerlib": {
+        "command": "/Users/me/.nvm/versions/node/v24.10.0/bin/npx",
+        "args": ["-y", "powerlib-mcp"],
+        "env": { "PATH": "/Users/me/.nvm/versions/node/v24.10.0/bin:/usr/bin:/bin" }
+      }
+    }
+  }
+  ```
+
+- **It does not start on Windows.** Use `"command": "cmd"` and `"args": ["/c", "npx", "-y", "powerlib-mcp"]`.
+- **The first start takes too long.** `npx` downloads powerlib then, and some apps only wait ten seconds. Run `npx -y powerlib-mcp` once in a terminal. When it goes quiet, stop it with Ctrl+C and open the app again.
 - **The AI answers without calculating.** Begin the question with "Use powerlib".
 
 ### Update or remove it
 
-To update it, run this in the folder `powerlib`, and start the app again:
-
-```bash
-git pull && npm ci && npm run build
-cd mcp && npm ci && npm run build
-```
+To update it, start the app again. `npx` looks for the newest version at every start. Without internet, it tries for more than a minute before it starts powerlib, and some apps give up sooner.
 
 To remove it, use the same command with `remove powerlib`, such as `claude mcp remove powerlib`, or delete the `powerlib` part from the settings file.
 

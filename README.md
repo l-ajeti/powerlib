@@ -19,14 +19,11 @@ This works in Claude Code, the Claude desktop app, ChatGPT, Codex, Cursor, VS Co
 
 ## Use it in code
 
-It needs Node 22 or a current browser. powerlib is not on npm yet, so get it from here:
-
 ```bash
-git clone https://github.com/l-ajeti/powerlib.git
-cd powerlib && npm ci && npm run build
+npm install powerlib
 ```
 
-Then add it to your own project with `npm install /path/to/powerlib`. Save this there as `grid.mjs`, and run it with `node grid.mjs`:
+It needs Node 22 or a current browser. Save this as `grid.mjs`, and run it with `node grid.mjs`:
 
 ```ts
 import { Network, runPowerFlow } from "powerlib";
@@ -80,10 +77,10 @@ for (const pMw of [0.35, 0.4, 0.45]) {
 0.45 MW: 117.2 %
 ```
 
-In a web page without a build step, put a copy of the folder `dist` next to the page, and import it inside `<script type="module">`:
+In a web page without a build step, import it from a CDN, inside `<script type="module">`:
 
 ```js
-import { Network, runPowerFlow } from "./dist/index.js";
+import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.1/dist/index.js";
 ```
 
 ## Describe a grid
