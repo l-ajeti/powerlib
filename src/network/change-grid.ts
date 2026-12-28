@@ -20,7 +20,9 @@ type ChangeTo<Item> = { name: string } & {
 /**
  * Changes to a grid. An item changes the equipment that has its name. With a new name it adds equipment. The name "*"
  * changes everything in the list, such as the scaling of all loads. A number can also change relative to what it is, so
- * a scaling of "+20%" raises all loads by a fifth, even if each has a scaling of its own.
+ * a scaling of "+20%" raises all loads by a fifth, even if each has a scaling of its own. Generators and static
+ * generators are easy to mix up, so a change finds its item in either list, and so it does for transformers with two and
+ * three windings.
  */
 export type GridChanges = {
   [Field in keyof GridInput]?: NonNullable<GridInput[Field]> extends ReadonlyArray<infer Item>
@@ -37,6 +39,11 @@ export interface ChangedGrid {
 type Item = Record<string, unknown>;
 
 const EVERYTHING = "*";
+/** In which of these two lists something is can be hard to know. */
+const TWIN_OF: { readonly [list in ListName]?: ListName } = {
+  generators: "staticGenerators", staticGenerators: "generators",
+  transformers: "threeWindingTransformers", threeWindingTransformers: "transformers",
+};
 /** What a relative change starts from if a field is not set. */
 const WHEN_UNSET: Readonly<Record<string, number>> = { scaling: 1, vmPu: 1, df: 1, qMvar: 0 };
 /** With more different results than this, a note about all items only gives an example. */
@@ -47,14 +54,20 @@ export function changeGrid(grid: GridInput, changes: GridChanges): ChangedGrid {
   const copy: Item = { ...grid };
   const notes: string[] = [];
   const problems: string[] = [];
-  const listsWith = (name: string): ListName[] => LISTS.filter((list) => {
+  const misplaced: Array<readonly [ListName, unknown]> = [];
+  // A bus often has the same name as something at it. But taking out a load must never take out the bus.
+  const listsFor = (change: Item): ListName[] => LISTS.filter((list) => {
     const items = copy[list];
-    return Array.isArray(items) && items.some((item) => isObject(item) && readItem(item).name === name);
+    if (list === "buses" || !Array.isArray(items) || unknownFields(change, fieldsOf(list)).length > 0) return false;
+    return items.some((item) => isObject(item) && readItem(item).name === change.name);
   });
+  const change = (list: ListName, given: unknown[]): void => {
+    copy[list] = changeList(list, copy[list], given, { notes, problems, misplaced, listsFor });
+  };
   for (const [field, value] of Object.entries(changes)) {
     if (value === undefined || value === null) continue;
     if (isList(field)) {
-      if (Array.isArray(value)) copy[field] = changeList(field, copy[field], value, { notes, problems, listsWith });
+      if (Array.isArray(value)) change(field, value);
       else problems.push(`${field} must be a list.`);
     } else if (GRID_FIELDS.includes(field)) {
       notes.push(`${field} is now ${JSON.stringify(value)}.`);
@@ -63,6 +76,7 @@ export function changeGrid(grid: GridInput, changes: GridChanges): ChangedGrid {
       problems.push(unknownGridField(field));
     }
   }
+  for (const [list, given] of misplaced) change(list, [given]);
   if (problems.length > 0) throw new NetworkError(problems);
   return { grid: copy as unknown as GridInput, notes };
 }
@@ -70,11 +84,14 @@ export function changeGrid(grid: GridInput, changes: GridChanges): ChangedGrid {
 interface Report {
   readonly notes: string[];
   readonly problems: string[];
-  /** The lists that have an item with this name. */
-  readonly listsWith: (name: string) => ListName[];
+  /** Changes to something that is in another list, which comes first. */
+  readonly misplaced: Array<readonly [ListName, unknown]>;
+  /** The lists in which there is something with the name and the fields of a change. */
+  readonly listsFor: (change: Item) => ListName[];
 }
 
-function changeList(list: ListName, old: unknown, changes: unknown[], { notes, problems, listsWith }: Report): unknown[] {
+function changeList(list: ListName, old: unknown, changes: unknown[], report: Report): unknown[] {
+  const { notes, problems, misplaced, listsFor } = report;
   const kind = KIND_OF[list];
   const items = Array.isArray(old) ? [...old] : [];
   const placeOf = new Map(items.map((item, i) => [isObject(item) ? readItem(item).name : undefined, i]));
@@ -87,6 +104,14 @@ function changeList(list: ListName, old: unknown, changes: unknown[], { notes, p
     }
     const label = labelOf(kind, i, name);
     const unknown = unknownFields(change, fieldsOf(list));
+    const missing = requiredFieldsOf(list).filter((field) => change[field] === undefined);
+    const isNew = name !== EVERYTHING && !placeOf.has(name);
+    const others = isNew && unknown.length + missing.length > 0 ? listsFor(change) : [];
+    const twin = others.find((other) => other === TWIN_OF[list]);
+    if (twin !== undefined) {
+      misplaced.push([twin, given]);
+      return;
+    }
     if (unknown.length > 0) {
       problems.push(`${label}: ${unknown.join(" ")}`);
       return;
@@ -135,9 +160,7 @@ function changeList(list: ListName, old: unknown, changes: unknown[], { notes, p
       else applyTo([...items.keys()], `Every ${kind.toLowerCase()} (${items.length})`);
       return;
     }
-    const missing = requiredFieldsOf(list).filter((field) => change[field] === undefined);
     if (missing.length > 0) {
-      const others = listsWith(name).filter((other) => unknownFields(change, fieldsOf(other)).length === 0);
       const hint = others.length > 0
         ? ` There is one in ${listed(others)}, so put this change there.`
         : `${closestNames(name, names)} To add a new one, give ${listed(missing)} as well.`;
@@ -146,7 +169,8 @@ function changeList(list: ListName, old: unknown, changes: unknown[], { notes, p
     }
     placeOf.set(name, items.push(change) - 1);
     const similar = probablyMeant(name, names);
-    notes.push(`${label} added${similar === undefined ? "" : `, although there is a "${similar}" already`}.`);
+    const values = Object.entries(change).filter(([field]) => field !== "name").map(([field, value]) => `${field} ${quoted(value)}`);
+    notes.push(`${label} added (${values.join(", ")})${similar === undefined ? "" : `, although there is a "${similar}" already`}.`);
   });
   return items;
 }

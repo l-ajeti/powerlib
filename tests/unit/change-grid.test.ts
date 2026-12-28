@@ -33,14 +33,20 @@ describe("changes to a grid", () => {
       lines: [{ name: "Farm cable", fromBus: "Station", toBus: "Farm", lengthKm: 0.3, stdType: "NAYY 4x150 SE" }],
       shunts: [{ name: "Reactor", bus: "Farm", qMvar: 0.01 }],
     });
-    expect(notes).toEqual(['Bus "Farm" added.', 'Line "Farm cable" added.', 'Shunt "Reactor" added.']);
+    expect(notes).toEqual([
+      'Bus "Farm" added (vnKv 0.4).',
+      'Line "Farm cable" added (fromBus "Station", toBus "Farm", lengthKm 0.3, stdType "NAYY 4x150 SE").',
+      'Shunt "Reactor" added (bus "Farm", qMvar 0.01).',
+    ]);
     expect(Network.fromJSON(grid).lines.size).toBe(4);
   });
 
   test("open and add switches", () => {
     const tie = { name: "Tie", bus: "Market", toBus: "Solar park", closed: false };
     const { grid, notes } = changeGrid(GRID, { switches: [{ name: "Solar switch", closed: false }, tie] });
-    expect(notes).toEqual(['Switch "Solar switch": closed true -> false.', 'Switch "Tie" added.']);
+    expect(notes).toEqual([
+      'Switch "Solar switch": closed true -> false.', 'Switch "Tie" added (bus "Market", toBus "Solar park", closed false).',
+    ]);
     expect([...Network.fromJSON(grid).switches].map(({ name, closed }) => [name, closed])).toEqual([["Solar switch", false], ["Tie", false]]);
     expect(problemsWith({ switches: [{ name: "Solar swich", closed: false }] })).toEqual([
       'There is no switch named "Solar swich". Closest names: "Solar switch". To add a new one, give bus as well.',
@@ -49,7 +55,32 @@ describe("changes to a grid", () => {
 
   test("mention a similar name, because the new item may have been meant to change the old one", () => {
     const { notes } = changeGrid(GRID, { loads: [{ name: "Mill Load 1", bus: "Mill", pMw: 0.2 }] });
-    expect(notes).toEqual(['Load "Mill Load 1" added, although there is a "Mill load" already.']);
+    expect(notes).toEqual(['Load "Mill Load 1" added (bus "Mill", pMw 0.2), although there is a "Mill load" already.']);
+  });
+
+  test("find generators and transformers in the other list for them", () => {
+    const three = {
+      name: "Three windings", hvBus: "National grid", mvBus: "Substation", lvBus: "Solar park", stdType: "63/25/38 MVA 110/20/10 kV",
+    } as const;
+    const { grid, notes } = changeGrid({ ...GRID, threeWindingTransformers: [three] }, {
+      generators: [{ name: "Solar", inService: false }], staticGenerators: [{ name: "Power plant", vmPu: "+1%" }],
+      transformers: [{ name: "Three windings", tapPos: -2 }], threeWindingTransformers: [{ name: "Local transformer", tapPos: 1 }],
+    } as unknown as GridChanges);
+    expect(notes).toEqual([
+      'Static generator "Solar": inService true -> false.', 'Generator "Power plant": vmPu 1.01 -> 1.0201.',
+      'Three-winding transformer "Three windings": tapPos unset -> -2.', 'Transformer "Local transformer": tapPos 0 -> 1.',
+    ]);
+    expect(grid).toEqual({
+      ...GRID,
+      staticGenerators: [{ ...GRID.staticGenerators![0], inService: false }],
+      generators: [{ ...GRID.generators![0], vmPu: 1.0201 }],
+      transformers: [GRID.transformers![0], { ...GRID.transformers![1], tapPos: 1 }],
+      threeWindingTransformers: [{ ...three, tapPos: -2 }],
+    });
+    // With all that a new one needs, it is a new one.
+    const added = changeGrid(GRID, { generators: [{ name: "Solar", bus: "Solar park", pMw: 1, vmPu: 1 }] });
+    expect(added.notes).toEqual(['Generator "Solar" added (bus "Solar park", pMw 1, vmPu 1).']);
+    expect(added.grid.staticGenerators).toEqual(GRID.staticGenerators);
   });
 
   test("replace all values that a standard type sets when the type changes", () => {
@@ -181,10 +212,18 @@ describe("mistakes in the changes", () => {
   });
 
   test("say which list a name is in", () => {
-    expect(problemsWith({ generators: [{ name: "Solar", inService: false }], loads: [{ name: "Mill", pMw: 1 }] })).toEqual([
-      'There is no generator named "Solar". There is one in staticGenerators, so put this change there.',
-      // The bus with this name has no pMw.
-      'There is no load named "Mill". Closest names: "Mill load", "Town load". To add a new one, give bus as well.',
+    expect(
+      problemsWith({
+        lines: [{ name: "Main transformer", inService: false }], loads: [{ name: "Mill", inService: false }],
+        generators: [{ name: "Solar", maxQMvar: 1 }], staticGenerators: [{ name: "Solarr", inService: false }],
+      }),
+    ).toEqual([
+      'There is no line named "Main transformer". There is one in transformers, so put this change there.',
+      // There is a bus with this name. But without it, more than the load would be gone.
+      'There is no load named "Mill". Closest names: "Mill load", "Town load". To add a new one, give bus and pMw as well.',
+      // A static generator does not have such a limit.
+      'There is no generator named "Solar". Closest names: "Power plant". To add a new one, give bus and pMw as well.',
+      'There is no static generator named "Solarr". Closest names: "Solar". To add a new one, give bus and pMw as well.',
     ]);
   });
 

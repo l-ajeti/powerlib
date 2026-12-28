@@ -288,7 +288,7 @@ describe("a conversation", () => {
     expect(row(compared, "Open | ").slice(1, 3)).toEqual([
       'Switch "Solar switch": closed true -> false', expect.stringMatching(/, none at Solar park$/),
     ]);
-    expect(row(compared, "Joined | ")[1]).toBe('Switch "Coupler" added');
+    expect(row(compared, "Joined | ")[1]).toBe('Switch "Coupler" added (bus "Substation", toBus "Market")');
     expect(await refusal({ gridId: id, changes: { switches: [{ name: "S", bus: "Mill", line: "Solar cable" }] } })).toContain(
       '- Switch "S": bus is Mill, but Line "Solar cable" connects Market and Solar park.',
     );
@@ -348,9 +348,8 @@ describe("a conversation", () => {
     expect(parseFloat(row(compared, "More | ")[2])).toBeCloseTo(lowest(more), 3);
     expect(await refusal({ gridId: id, changes: { loads: [{ name: "*", scaling: "120%" }] } })).toContain('scaling "120%" is not clear.');
     // Both lists feed power into the grid, so it is easy to mix them up.
-    expect(await refusal({ gridId: id, changes: { generators: [{ name: "Solar", inService: false }] } })).toContain(
-      '- There is no generator named "Solar". There is one in staticGenerators, so put this change there.\n',
-    );
+    const without = await run({ gridId: id, variants: [{ name: "Night", generators: [{ name: "Solar", inService: false }] }] });
+    expect(row(without, "Night | ")[1]).toBe('Static generator "Solar": inService true -> false');
   });
 
   test("finds out what the grid says about a name, and what is connected to it", async () => {
