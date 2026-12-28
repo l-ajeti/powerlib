@@ -11,6 +11,9 @@ OUT = Path(__file__).resolve().parents[2] / "src" / "network" / "standard-types.
 LINE = ["r_ohm_per_km", "x_ohm_per_km", "c_nf_per_km", "max_i_ka"]
 TRANSFORMER = ["sn_mva", "vn_hv_kv", "vn_lv_kv", "vk_percent", "vkr_percent", "pfe_kw", "i0_percent", "shift_degree",
                "tap_side", "tap_neutral", "tap_min", "tap_max", "tap_step_percent"]
+THREE_WINDINGS = [f"{field}_{side}_{unit}" for field, unit in [("sn", "mva"), ("vn", "kv"), ("vk", "percent"), ("vkr", "percent")]
+                  for side in ("hv", "mv", "lv")] + ["pfe_kw", "i0_percent", "shift_mv_degree", "shift_lv_degree",
+                                                     "tap_side", "tap_neutral", "tap_min", "tap_max", "tap_step_percent"]
 
 # What pandapower has, and what is right.
 #
@@ -55,10 +58,11 @@ def main():
             types["line"][name][field] = right
     lines = {RENAMED.get(name, name): {"kind": {"cs": "cable", "ol": "overhead"}[data["type"]], "vnKv": made_for_kv(name, data),
                     **{camel(field): data[field] for field in LINE}} for name, data in types["line"].items()}
-    transformers = {}
-    for name, data in types["trafo"].items():
-        assert data["tap_changer_type"] == "Ratio" and data["tap_step_degree"] == 0, name
-        transformers[name] = {camel(field): data[field] for field in TRANSFORMER}
+    def transformers(kind, fields):
+        for name, data in types[kind].items():
+            assert data["tap_changer_type"] == "Ratio" and data.get("tap_step_degree", 0) == 0, name
+        return {name: {camel(field): data[field] for field in fields} for name, data in types[kind].items()}
+
     OUT.write_text(f"""// Written by tools/reference/standard_types.py from pandapower {pp.__version__}. The licence is in THIRD-PARTY-NOTICES.
 // {", ".join(CORRECTED)}
 // are corrected. The script says why.
@@ -75,11 +79,17 @@ export const renamedLineTypes = {{
 
 /** Standard transformers. */
 export const transformerTypes = {{
-{table(transformers)}
+{table(transformers("trafo", TRANSFORMER))}
+}} as const;
+
+/** Standard transformers with three windings. */
+export const threeWindingTransformerTypes = {{
+{table(transformers("trafo3w", THREE_WINDINGS))}
 }} as const;
 
 export type LineTypeName = keyof typeof lineTypes;
 export type TransformerTypeName = keyof typeof transformerTypes;
+export type ThreeWindingTransformerTypeName = keyof typeof threeWindingTransformerTypes;
 """)
 
 

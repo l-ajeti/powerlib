@@ -15,8 +15,8 @@ const withSwitches = (...switches: SwitchInput[]): Network => Network.fromJSON({
 
 describe("a switch is refused", () => {
   test.each([
-    ["without a second end", { bus: "Market" }, "it needs one of toBus, line and transformer."],
-    ["with two of them", { bus: "Market", toBus: "Mill", line: "Solar cable" }, "it needs only one of toBus, line and transformer."],
+    ["without a second end", { bus: "Market" }, "it needs one of toBus, line, transformer and threeWindingTransformer."],
+    ["with two of them", { bus: "Market", toBus: "Mill", line: "Solar cable" }, "it needs only one of toBus, line, transformer and threeWindingTransformer."],
     ["between a bus and itself", { bus: "Market", toBus: "Market" }, "bus and toBus are the same bus."],
     ["on a line that ends elsewhere", { bus: "Mill", line: "Solar cable" }, 'bus is Mill, but Line "Solar cable" connects Market and Solar park.'],
     [
@@ -30,7 +30,7 @@ describe("a switch is refused", () => {
     ["with a word for closed", { bus: "Market", line: "Solar cable", closed: "no" }, 'closed must be true or false, got "no".'],
     [
       "with inService", { bus: "Market", line: "Solar cable", inService: false },
-      '"inService" is not a field here. The fields are name, bus, toBus, line, transformer and closed.',
+      '"inService" is not a field here. The fields are name, bus, toBus, line, transformer, threeWindingTransformer and closed.',
     ],
     [
       "between two voltages", { bus: "Market", toBus: "Mill" },

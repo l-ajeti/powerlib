@@ -4,8 +4,11 @@ import json
 import pandapower as pp
 
 from generate import KNOWN_GRIDS, OUT, solve
+from small_grids import three_winding_supply
 
-GRIDS = ["cigre_hv", "case39", "case57"]
+GRIDS = {name: KNOWN_GRIDS[name] for name in ["cigre_hv", "case39", "case57"]}
+GRIDS["small_three_windings_supply"] = three_winding_supply
+KINDS = {"line": "lines", "trafo": "transformers", "trafo3w": "threeWindingTransformers"}
 
 
 def outage(net, table, index):
@@ -18,17 +21,18 @@ def outage(net, table, index):
     finally:
         net[table].at[index, "in_service"] = True
     voltages = net.res_bus.vm_pu
-    losses = net.res_line.pl_mw.sum() + net.res_trafo.pl_mw.sum()
+    losses = sum(net[f"res_{kind}"].pl_mw.sum() for kind in KINDS)
     return [float(voltages.min()), float(voltages.max()), int(voltages.isna().sum()), float(losses)]
 
 
 def main():
     lines = []
-    for name in GRIDS:
-        net = KNOWN_GRIDS[name]()
-        for table, ours in [("line", "lines"), ("trafo", "transformers")]:
+    for name, build in GRIDS.items():
+        net = build()
+        for table, ours in KINDS.items():
             rows = ",\n".join(json.dumps(outage(net, table, index)) for index in net[table].index)
-            lines.append(f'"{name} {ours}": [\n{rows}\n]')
+            if rows:
+                lines.append(f'"{name} {ours}": [\n{rows}\n]')
     (OUT.parent / "outages.json").write_text("{\n" + ",\n".join(lines) + "\n}\n")
 
 

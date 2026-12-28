@@ -2,18 +2,24 @@
 
 It only knows the pi circuit for transformers. For the T circuit, a transformer becomes two halves with the magnetising
 branch between them. Reactive limits are left out, because it can leave a generator at one that no longer applies.
+
+Transformers with three windings are only compared with their pi circuit. It splits the size of their impedances among
+the windings, where pandapower and powerlib split resistance and reactance. Both are the same if resistance has the same
+share in all three, so the grids it solves have such transformers. Otherwise it is off by about 0.001 MW.
 """
 import json
 import math
 
 from power_grid_model import (
-    BranchSide, ComponentType as Kind, DatasetType, LoadGenType, PowerGridModel, WindingType, initialize_array,
+    Branch3Side, BranchSide, ComponentType as Kind, DatasetType, LoadGenType, PowerGridModel, WindingType,
+    initialize_array,
 )
 
 from generate import OUT, text
 
 LEFT_OUT = {
-    "case1354pegase", "small_transformer_phase_shifters",  # It shifts phases in steps of 30 degrees only.
+    # It shifts phases in steps of 30 degrees only, and has no tap changers at the star point.
+    "case1354pegase", "small_transformer_phase_shifters", "small_three_windings_t", "small_three_windings_pi",
     "small_joined_buses",  # It cannot have a generator at the bus of an external grid.
     "case300",  # It finds no solution.
 }
@@ -108,6 +114,34 @@ def solve(grid, circuit):
             x1=math.sqrt(vk**2 - vkr**2) / 2 * ohm, c1=0, tan1=0, i_n=math.nan)
         transformers[item["id"]] = upper, lower
 
+    three_windings = {}
+    for item in grid.get("threeWindingTransformers", []):
+        if not item["inService"]:
+            continue
+        assert circuit == "pi" and not item["tapAtStarPoint"] and not item.get("tapStepDegree"), "unsupported"
+        sides = {"Hv": item["hvBus"], "Mv": item["mvBus"], "Lv": item["lvBus"]}
+        volts = {side: item[f"vn{side}Kv"] * 1e3 for side in sides}
+        va = {side: item[f"sn{side}Mva"] * 1e6 for side in sides}
+        clocks = {"Hv": 0, "Mv": round(item["shiftMvDegree"] / 30), "Lv": round(item["shiftLvDegree"] / 30)}
+        assert all(clocks[side] * 30 == item[f"shift{side}Degree"] for side in ("Mv", "Lv")), "unsupported phase shift"
+        tap = item.get("tapSide", "hv").capitalize()
+        values = {}
+        for number, (side, bus) in enumerate(sides.items(), 1):
+            closed = ("t3", item["id"], bus) not in opened and in_service[bus]
+            winding = WindingType.delta if clocks[side] % 2 else WindingType.wye_n
+            values.update({f"node_{number}": node[bus], f"status_{number}": closed, f"u{number}": volts[side],
+                           f"sn_{number}": va[side], f"winding_{number}": winding})
+        for pair, side, ends_of_pair in [("12", "Hv", ("Hv", "Mv")), ("23", "Mv", ("Mv", "Lv")), ("13", "Lv", ("Hv", "Lv"))]:
+            smaller = min(va[end] for end in ends_of_pair)
+            values.update({f"uk_{pair}": item[f"vk{side}Percent"] / 100,
+                           f"pk_{pair}": item[f"vkr{side}Percent"] / 100 * smaller})
+        three_windings[item["id"]] = add(
+            Kind.three_winding_transformer, **values, i0=item["i0Percent"] / 100, p0=item["pfeKw"] * 1e3,
+            clock_12=clocks["Mv"] % 12, clock_13=clocks["Lv"] % 12, tap_min=-100, tap_max=100,
+            tap_side={"Hv": Branch3Side.side_1, "Mv": Branch3Side.side_2, "Lv": Branch3Side.side_3}[tap],
+            tap_nom=item.get("tapNeutral", 0), tap_pos=item.get("tapPos", 0),
+            tap_size=item.get("tapStepPercent", 0) / 100 * volts[tap])
+
     def appliance(kind, item, **values):
         return add(kind, node=node[item["bus"]], status=item["inService"] and in_service[item["bus"]], **values)
 
@@ -135,7 +169,15 @@ def solve(grid, circuit):
                   found[last]["q_to"] / 1e6, found[first]["i_from"] / 1e3, found[last]["i_to"] / 1e3]
         return dict(zip(names, values))
 
-    return {
+    def windings(item):
+        if item["id"] not in three_windings:
+            return dict.fromkeys(THREE_WINDINGS, 0)
+        row = found[three_windings[item["id"]]]
+        return {field: value for number, side in enumerate(("Hv", "Mv", "Lv"), 1) for field, value in [
+            (f"p{side}Mw", row[f"p_{number}"] / 1e6), (f"q{side}Mvar", row[f"q_{number}"] / 1e6),
+            (f"i{side}Ka", row[f"i_{number}"] / 1e3)]}
+
+    results = {
         "buses": [{"id": bus, "vmPu": found[n]["u_pu"], "vaDegree": math.degrees(found[n]["u_angle"])}
                   if found[n]["energized"] else {"id": bus, "vmPu": None, "vaDegree": None} for bus, n in node.items()],
         "lines": [{"id": line, **ends(n, n, LINE_ENDS), "loadingPercent": found[n]["loading"] * 100}
@@ -146,10 +188,16 @@ def solve(grid, circuit):
         "externalGrids": [{"id": item, "pMw": found[n]["p"] / 1e6, "qMvar": found[n]["q"] / 1e6}
                           for item, n in sources.items()],
     }
+    if "threeWindingTransformers" in grid:
+        results["threeWindingTransformers"] = [
+            {"id": item["id"], **windings(item)} for item in grid["threeWindingTransformers"]]
+    return results
 
 
 LINE_ENDS = ["pFromMw", "qFromMvar", "pToMw", "qToMvar", "iFromKa", "iToKa"]
 TRANSFORMER_ENDS = ["pHvMw", "qHvMvar", "pLvMw", "qLvMvar", "iHvKa", "iLvKa"]
+THREE_WINDINGS = [f"{field}{side}{unit}" for side in ("Hv", "Mv", "Lv")
+                  for field, unit in [("p", "Mw"), ("q", "Mvar"), ("i", "Ka")]]
 
 
 def rounded(value):
@@ -167,7 +215,8 @@ def main():
             continue
         # Without no-load losses and currents, both circuits are the same.
         no_load = [item["i0Percent"] for item in grid["transformers"] if item["i0Percent"] or item["pfeKw"]]
-        for circuit in ["t", "pi"] if no_load and min(no_load) >= 0 else ["t"]:
+        circuits = ["t", "pi"] if no_load and min(no_load) >= 0 else ["t"]
+        for circuit in ["pi"] if "threeWindingTransformers" in grid else circuits:
             found = solve(grid, circuit)
             results[f"{grid['name']} {circuit}"] = {
                 kind: [{field: rounded(value) for field, value in row.items()} for row in rows]

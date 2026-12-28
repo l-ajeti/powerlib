@@ -2,19 +2,23 @@ export { builtInEngine, type PowerFlowEngine, type PowerFlowOptions, runPowerFlo
 export type {
   Bus, BusId, BusInput, BusRef, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput,
   GridInput, Line, LineId, LineInput, LineRef, Load, LoadId, LoadInput, Shunt, ShuntId, ShuntInput, StaticGenerator,
-  StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, Transformer, TransformerId, TransformerInput,
-  TransformerRef,
+  StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
+  ThreeWindingTransformerId, ThreeWindingTransformerInput, ThreeWindingTransformerRef, Transformer, TransformerId,
+  TransformerInput, TransformerRef,
 } from "./network/equipment.ts";
 export type { TransformerModel } from "./model/transformer.ts";
 export { type ChangedGrid, changeGrid, type GridChanges } from "./network/change-grid.ts";
 export { NetworkError } from "./network/errors.ts";
 export { gridSchema } from "./network/grid-schema.ts";
 export { Network, type NetworkOptions } from "./network/network.ts";
-export { type LineTypeName, lineTypes, type TransformerTypeName, transformerTypes } from "./network/standard-types.ts";
+export {
+  type LineTypeName, lineTypes, type ThreeWindingTransformerTypeName, threeWindingTransformerTypes,
+  type TransformerTypeName, transformerTypes,
+} from "./network/standard-types.ts";
 export type { EquipmentTable } from "./network/table.ts";
 export type {
   BusResult, ConvergedPowerFlow, EngineResult, ExternalGridResult, FailedPowerFlow, GeneratorResult, LineResult,
-  PowerFlowResult, ShuntResult, Totals, TransformerResult,
+  PowerFlowResult, ShuntResult, ThreeWindingTransformerResult, Totals, TransformerResult,
 } from "./results/result-types.ts";
 export { summarize, type SummaryOptions } from "./results/summarize.ts";
 export { summarizeOutages, summarizeVariants, type Variant, worstFirst } from "./results/summarize-variants.ts";

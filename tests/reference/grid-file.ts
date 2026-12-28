@@ -23,6 +23,7 @@ const ADDERS = {
   externalGrids: "addExternalGrid",
   lines: "addLine",
   transformers: "addTransformer",
+  threeWindingTransformers: "addThreeWindingTransformer",
   loads: "addLoad",
   staticGenerators: "addStaticGenerator",
   generators: "addGenerator",
@@ -30,14 +31,15 @@ const ADDERS = {
   switches: "addSwitch",
 } as const;
 
-const BUS_FIELDS = ["bus", "fromBus", "toBus", "hvBus", "lvBus"];
+const BUS_FIELDS = ["bus", "fromBus", "toBus", "hvBus", "mvBus", "lvBus"];
 
-/** pandapower says in et what a switch connects its bus to: a bus (b), a line (l) or a transformer (t). */
+/** pandapower says in et what a switch connects its bus to: a bus (b), a line (l) or a transformer (t, or t3). */
 function switchInput(row: Record<string, unknown>, idsOf: Record<string, Map<number, number>>): Record<string, unknown> {
   const { bus, element, et, closed } = row;
   if (et === "b") return { bus, toBus: element, closed };
   if (et === "l") return { bus, line: idsOf.lines.get(element as number), closed };
   if (et === "t") return { bus, transformer: idsOf.transformers.get(element as number), closed };
+  if (et === "t3") return { bus, threeWindingTransformer: idsOf.threeWindingTransformers.get(element as number), closed };
   throw new Error(`unknown kind of switch: ${et}`);
 }
 
@@ -54,7 +56,7 @@ export function buildNetwork(file: GridFile): {
   const idsOf: Record<string, Map<number, number>> = { buses: busOf };
   for (const [kind, adder] of Object.entries(ADDERS)) {
     const ids = (idsOf[kind] = new Map());
-    for (const { id, ...row } of file[kind] as Row[]) {
+    for (const { id, ...row } of (file[kind] ?? []) as Row[]) {
       const input: Record<string, unknown> = kind === "switches" ? switchInput(row, idsOf) : { ...row };
       for (const field of BUS_FIELDS) if (field in input) input[field] = busOf.get(input[field] as number);
       ids.set(id, (network[adder] as (input: unknown) => number)(input));

@@ -1,17 +1,19 @@
 import { isConnected, type Supply } from "../model/supply.ts";
+import { firstPairOf } from "../model/three-windings.ts";
 import { busName, describe } from "../network/describe.ts";
-import type { BusId, Line, Transformer } from "../network/equipment.ts";
+import type { BusId, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import type { Named } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { checkFactor, isLimitInAmps, isPercentage } from "./check-line.ts";
-import { isRatingInKva } from "./check-transformer.ts";
+import { ratingsInKva, windingsOf } from "./check-transformer.ts";
 import { converted, type Findings, short } from "./findings.ts";
 
 /** Warns about loads and generation that do not fit what they are connected to, which is usually kW given as MW. */
 export function checkPower(
-  network: Network, supply: Supply, lines: readonly Line[], transformers: readonly Transformer[], warnings: Findings,
+  network: Network, supply: Supply, lines: readonly Line[], transformers: readonly Transformer[],
+  threeWindings: readonly ThreeWindingTransformer[], warnings: Findings,
 ): void {
-  const capacityMva = capacityAtNodes(network, supply, lines, transformers);
+  const capacityMva = capacityAtNodes(network, supply, lines, transformers, threeWindings);
   /** Says why this much power cannot be right at a bus, if it cannot. */
   const tooMuch = (bus: BusId, mva: number, highestKa: number): string | undefined => {
     const kv = network.buses.get(bus).vnKv;
@@ -85,6 +87,7 @@ function highestLoadKa(network: Network, bus: BusId): number {
  */
 function capacityAtNodes(
   network: Network, supply: Supply, lines: readonly Line[], transformers: readonly Transformer[],
+  threeWindings: readonly ThreeWindingTransformer[],
 ): Float64Array {
   const { from, to, nodeOfBus, vaUnloaded } = supply;
   const capacity = new Float64Array(vaUnloaded.length);
@@ -100,9 +103,18 @@ function capacityAtNodes(
     add(line.id, mva);
   }
   for (const transformer of transformers) {
-    const isWrong = isRatingInKva(transformer) || isPercentage(transformer.df);
+    const isWrong = ratingsInKva(transformer).length > 0 || isPercentage(transformer.df);
     const mva = isWrong ? Infinity : transformer.snMva * transformer.df * transformer.parallel;
     add(network.lines.size + transformer.id, mva);
+  }
+  for (const transformer of threeWindings) {
+    const k = firstPairOf(network, transformer);
+    const nodes = [from[k], to[k], to[k + 1]];
+    if (nodes.filter((node) => node >= 0).length < 2) continue;
+    const isWrong = ratingsInKva(transformer).length > 0;
+    windingsOf(transformer).forEach(({ snMva }, side) => {
+      if (nodes[side] >= 0) capacity[nodes[side]] += isWrong ? Infinity : snMva;
+    });
   }
   for (const grid of network.externalGrids) if (grid.inService) capacity[nodeOfBus[grid.bus]] = Infinity;
   return capacity;

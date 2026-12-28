@@ -1,16 +1,18 @@
 import { hasLimit } from "../checks/check-line.ts";
 import { short, shortList } from "../checks/findings.ts";
 import { findSupply } from "../model/supply.ts";
+import { firstPairOf } from "../model/three-windings.ts";
 import { busName, describe } from "../network/describe.ts";
-import type { BusId, Line, Transformer } from "../network/equipment.ts";
+import type { BusId, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import { closestNames, listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
 
 export interface SummaryOptions {
   /**
-   * Tables to add ("buses", "lines", "transformers" or "sources"), or names of single items in them. Sources are the
-   * external grids and generators.
+   * Tables to add ("buses", "lines", "transformers" or "sources"), or names of single items in them. Transformers with
+   * three windings have a table of their own, which comes with "transformers". Sources are the external grids and
+   * generators.
    */
   show?: readonly string[] | undefined;
 }
@@ -33,7 +35,7 @@ export function summarize(network: Network, result: PowerFlowResult, options: Su
   const shown = Object.entries(tables).filter(
     ([name, { rows }]) => {
       const isShort = rows.length > 0 && rows.length <= SHORT_TABLE && name !== "sources";
-      return isShort || wanted.includes(name);
+      return isShort || isWanted(name, wanted, rows.length);
     },
   );
   const inFull = shown.flatMap(([, { rows }]) => (rows.length <= LONGEST_TABLE ? rows.map(({ cells }) => cells[0]) : []));
@@ -53,6 +55,10 @@ export function summarize(network: Network, result: PowerFlowResult, options: Su
   ].join("\n");
 }
 
+/** Whether this table was asked for. Transformers with three windings come with all others, if there are any. */
+export const isWanted = (table: string, wanted: readonly string[], count: number): boolean =>
+  wanted.includes(table) || (table === "threeWindingTransformers" && count > 0 && wanted.includes("transformers"));
+
 function voltageLine(network: Network, result: ConvergedPowerFlow): string {
   const buses = result.buses.filter((bus) => bus.energised).sort((a, b) => a.vmPu - b.vmPu);
   const at = (bus: (typeof buses)[number]): string => `${bus.vmPu.toFixed(3)} pu at ${busName(network, bus.id)}`;
@@ -67,10 +73,15 @@ const lineHasLimit = (network: Network, line: Line): boolean => hasLimit(line, n
 export function loadingsOf(network: Network, result: ConvergedPowerFlow): Array<{ label: string; loading: number }> {
   const lines = [...network.lines].filter((line) => line.inService && lineHasLimit(network, line));
   const transformers = [...network.transformers].filter((item) => item.inService && hasLimit(item));
+  const threeWindings = [...network.threeWindingTransformers].filter((item) => item.inService && hasLimit(item));
   return [
     ...lines.map((line) => ({ label: describe(network, "Line", line), loading: result.line(line.id).loadingPercent! })),
     ...transformers.map((item) => {
       return { label: describe(network, "Transformer", item), loading: result.transformer(item.id).loadingPercent };
+    }),
+    ...threeWindings.map((item) => {
+      const { loadingPercent } = result.threeWindingTransformer(item.id);
+      return { label: describe(network, "Three-winding transformer", item), loading: loadingPercent };
     }),
   ].sort((a, b) => b.loading - a.loading);
 }
@@ -157,23 +168,23 @@ interface Table {
 /** A calculated number with four digits. */
 export const number = (value: number): string => String(Number(value.toPrecision(4)));
 
-type TableName = "buses" | "lines" | "transformers" | "sources";
+type TableName = "buses" | "lines" | "transformers" | "threeWindingTransformers" | "sources";
 
 /** The second cell of each row is what matters most: the voltage of a bus, or the loading of a line or transformer. */
 export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<TableName, Table> {
   const { from, to } = findSupply(network);
-  /** The row of a line or transformer. Its position counts all lines first, then all transformers. */
+  /** The row of a line or transformer. The node at each of its ends says whether it is open there. */
   const branch = (
-    position: number, item: Line | Transformer, ends: readonly [BusId, BusId], loading: number | undefined,
-    values: readonly number[],
+    item: Line | Transformer | ThreeWindingTransformer, ends: ReadonlyArray<readonly [bus: BusId, node: number]>,
+    loading: number | undefined, values: ReadonlyArray<number | string>,
   ) => {
-    const [first, second] = ends.map((bus) => busName(network, bus));
-    const [fromIsOpen, toIsOpen] = [from[position] < 0, to[position] < 0];
-    let cells = [loading?.toFixed(1) ?? "unknown", ...values.map(number)];
+    const [first, ...others] = ends.map(([bus]) => busName(network, bus));
+    const open = ends.filter(([, node]) => node < 0).map(([bus]) => busName(network, bus));
+    let cells = [loading?.toFixed(1) ?? "unknown", ...values.map((value) => (typeof value === "string" ? value : number(value)))];
     if (!item.inService) cells = ["out of service"];
-    else if (fromIsOpen && toIsOpen) cells = ["no voltage"];
-    else if (fromIsOpen || toIsOpen) cells.push(`open at ${fromIsOpen ? first : second}`);
-    return { cells: [item.name ?? `${first} to ${second}`, ...cells], weight: loading ?? 0 };
+    else if (open.length === ends.length) cells = ["no voltage"];
+    else if (open.length > 0) cells.push(`open at ${listed(open)}`);
+    return { cells: [item.name ?? `${first} to ${listed(others)}`, ...cells], weight: loading ?? 0 };
   };
   return {
     buses: {
@@ -189,7 +200,7 @@ export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<T
         const line = network.lines.get(id);
         const loading = lineHasLimit(network, line) ? loadingPercent : undefined;
         const values = [Math.max(iFromKa, iToKa), pFromMw, qFromMvar, plMw];
-        return branch(id, line, [line.fromBus, line.toBus], loading, values);
+        return branch(line, [[line.fromBus, from[id]], [line.toBus, to[id]]], loading, values);
       }),
     },
     transformers: {
@@ -197,8 +208,24 @@ export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<T
       rows: result.transformers.map(({ id, loadingPercent, pHvMw, qHvMvar, plMw }) => {
         const item = network.transformers.get(id);
         const loading = hasLimit(item) ? loadingPercent : undefined;
-        const position = network.lines.size + id;
-        return branch(position, item, [item.hvBus, item.lvBus], loading, [pHvMw, qHvMvar, plMw]);
+        const k = network.lines.size + id;
+        return branch(item, [[item.hvBus, from[k]], [item.lvBus, to[k]]], loading, [pHvMw, qHvMvar, plMw]);
+      }),
+    },
+    threeWindingTransformers: {
+      title:
+        "three-winding transformer, highest loading %, loading of the high, medium and low-voltage winding %, " +
+        "MW and Mvar into each of them, losses MW",
+      rows: result.threeWindingTransformers.map((found) => {
+        const item = network.threeWindingTransformers.get(found.id);
+        const k = firstPairOf(network, item);
+        const ends = [[item.hvBus, from[k]], [item.mvBus, to[k]], [item.lvBus, to[k + 1]]] as const;
+        const isKnown = hasLimit(item);
+        const each = [found.loadingHvPercent, found.loadingMvPercent, found.loadingLvPercent];
+        return branch(item, ends, isKnown ? found.loadingPercent : undefined, [
+          ...each.map((loading) => (isKnown ? loading.toFixed(1) : "unknown")),
+          found.pHvMw, found.qHvMvar, found.pMvMw, found.qMvMvar, found.pLvMw, found.qLvMvar, found.plMw,
+        ]);
       }),
     },
     sources: {

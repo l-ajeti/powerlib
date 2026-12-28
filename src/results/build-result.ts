@@ -1,11 +1,13 @@
 import { type GridModel, SLACK } from "../model/grid-model.ts";
-import type { BusId, Generator, Line, Transformer } from "../network/equipment.ts";
+import { firstPairOf, PAIRS } from "../model/three-windings.ts";
+import type { BusId, Generator, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import { lookupIn } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { Solution } from "../solver/newton-raphson.ts";
 import type { LimitedSolution } from "../solver/reactive-limits.ts";
 import type {
-  BusResult, EngineResult, ExternalGridResult, GeneratorResult, LineResult, ShuntResult, TransformerResult,
+  BusResult, EngineResult, ExternalGridResult, GeneratorResult, LineResult, ShuntResult, ThreeWindingTransformerResult,
+  TransformerResult,
 } from "./result-types.ts";
 
 /** Turns the solved node voltages back into results for each piece of equipment. */
@@ -97,7 +99,10 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
 
   const lines = Array.from(network.lines, (line) => lineResult(network, model, solution, line));
   const transformers = Array.from(network.transformers, (item) => transformerResult(network, model, solution, item));
-  const lossesMw = sum([...lines, ...transformers].map(({ plMw }) => plMw));
+  const threeWindingTransformers = Array.from(network.threeWindingTransformers, (item) => {
+    return threeWindingResult(network, model, solution, item);
+  });
+  const lossesMw = sum([...lines, ...transformers, ...threeWindingTransformers].map(({ plMw }) => plMw));
   const buses = Array.from(network.buses, (bus): BusResult => {
     const node = nodeOfBus[bus.id];
     const energised = node >= 0;
@@ -119,6 +124,7 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
     buses,
     lines,
     transformers,
+    threeWindingTransformers,
     externalGrids,
     generators,
     shunts,
@@ -126,6 +132,7 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
     bus: lookupIn("bus", buses),
     line: lookupIn("line", lines),
     transformer: lookupIn("transformer", transformers),
+    threeWindingTransformer: lookupIn("three-winding transformer", threeWindingTransformers),
     externalGrid: lookupIn("external grid", externalGrids),
     generator: lookupIn("generator", generators),
     shunt: lookupIn("shunt", shunts),
@@ -212,6 +219,46 @@ function transformerResult(
     iHvKa,
     iLvKa,
     loadingPercent: (throughputMva / (snMva * df * parallel)) * 100,
+  };
+}
+
+function threeWindingResult(
+  network: Network,
+  model: GridModel,
+  solution: Solution,
+  transformer: ThreeWindingTransformer,
+): ThreeWindingTransformerResult {
+  const { id, name, hvBus, mvBus, lvBus, snHvMva, snMvMva, snLvMva, vnHvKv, vnMvKv, vnLvKv } = transformer;
+  const p = [0, 0, 0];
+  const q = [0, 0, 0];
+  PAIRS.forEach(([a, b], k) => {
+    const flow = branchFlow(model, solution, firstPairOf(network, transformer) + k);
+    p[a] += flow.pFrom;
+    q[a] += flow.qFrom;
+    p[b] += flow.pTo;
+    q[b] += flow.qTo;
+  });
+  const i = [hvBus, mvBus, lvBus].map((bus, side) => currentAt(network, model, solution, bus, p[side], q[side]));
+  const ratedKa = [snHvMva / vnHvKv, snMvMva / vnMvKv, snLvMva / vnLvKv].map((ratio) => ratio / Math.sqrt(3));
+  const loading = i.map((ka, side) => (ka / ratedKa[side]) * 100);
+  return {
+    id,
+    name,
+    pHvMw: p[0],
+    qHvMvar: q[0],
+    pMvMw: p[1],
+    qMvMvar: q[1],
+    pLvMw: p[2],
+    qLvMvar: q[2],
+    plMw: sum(p),
+    qlMvar: sum(q),
+    iHvKa: i[0],
+    iMvKa: i[1],
+    iLvKa: i[2],
+    loadingHvPercent: loading[0],
+    loadingMvPercent: loading[1],
+    loadingLvPercent: loading[2],
+    loadingPercent: Math.max(...loading),
   };
 }
 

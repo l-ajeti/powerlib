@@ -1,7 +1,10 @@
 """Solves random grids with every kind of equipment, to find mistakes that nobody thought to look for.
 
-Left out are grids that pandapower cannot solve, and those where powerlib differs on purpose: a generator joined to an
-external grid, or one that pandapower keeps at a reactive limit although it could hold its voltage again.
+Left out are grids that pandapower cannot solve, and those where powerlib differs on purpose:
+- a generator joined to an external grid, or one that pandapower keeps at a reactive limit although it could hold its
+  voltage again
+- three windings whose high-voltage bus is out of service. pandapower drops their iron losses then, although the other two
+  windings still have voltage, and keeps them if a switch opens that winding.
 """
 import math
 import random
@@ -10,14 +13,15 @@ from concurrent.futures import ProcessPoolExecutor
 import pandapower as pp
 
 from generate import OUT, reference, text
-from small_grids import CABLE, DISTRIBUTION, OVERHEAD, SUBSTATION, transformer
+from small_grids import CABLE, DISTRIBUTION, OVERHEAD, SUBSTATION, three_windings, transformer
 
 COUNT = 200
 # Per voltage in kV: number of buses, length of a line in km, usual power in MW.
-LEVELS = {110: ((2, 5), (5, 40), 25), 20: ((2, 6), (0.5, 6), 2), 0.4: ((0, 4), (0.05, 0.4), 0.06)}
+LEVELS = {110: ((2, 5), (5, 40), 25), 20: ((2, 6), (0.5, 6), 2), 10: ((0, 3), (0.3, 3), 1), 0.4: ((0, 4), (0.05, 0.4), 0.06)}
 # What the tests take for granted if a value is missing.
-DEFAULTS = {"inService": True, "closed": True, "parallel": 1, "df": 1, "scaling": 1, "gUsPerKm": 0, "step": 1}
-FROM_THE_REST = {"plMw", "qlMvar", "iFromKa", "iToKa", "iHvKa", "iLvKa"}
+DEFAULTS = {"inService": True, "closed": True, "parallel": 1, "df": 1, "scaling": 1, "gUsPerKm": 0, "step": 1,
+            "tapAtStarPoint": False}
+FROM_THE_REST = {"plMw", "qlMvar", "iFromKa", "iToKa", "iHvKa", "iMvKa", "iLvKa"}
 
 
 def build(seed):
@@ -66,6 +70,13 @@ def build(seed):
                         tap_pos=pick.randint(-3, 3), tap_step_percent=1.25, tap_changer_type="Ratio",
                         parallel=pick.choice([1, 1, 2]), in_service=not chance(0.07))
             switches(net.trafo.index[-1], "t", *ends)
+    shift_lv = pick.choice([0, 30, 330])
+    for _ in range(pick.randint(1, 2) if buses[10] else 0):
+        ends = [pick.choice(buses[kv]) for kv in (110, 20, 10)]
+        tap = pick.choice(["hv", "mv", "lv"]), pick.randint(-2, 4), 1.25, pick.choice([0, 0, 0, 90]), "Ratio"
+        three_windings(net, *ends, tap, shift_mv_degree=150, shift_lv_degree=shift_lv, tap_at_star_point=chance(0.3),
+                       vkr_mv_percent=pick.choice([0.13, 0.3]), in_service=not chance(0.07))
+        switches(net.trafo3w.index[-1], "t3", *ends)
 
     pp.create_ext_grid(net, buses[110][0], vm_pu=held[110], va_degree=pick.choice([0, 0, 15]))
     if chance(0.25):
@@ -96,6 +107,11 @@ def build(seed):
 def differs_on_purpose(net, reactive_limits):
     node = net._pd2ppc_lookups["bus"]
     supplied = net.res_bus.vm_pu.notna()
+    opened = net.switch[(net.switch.et == "t3") & ~net.switch.closed]
+    for index, item in net.trafo3w[net.trafo3w.in_service].iterrows():
+        is_open = ((opened.element == index) & (opened.bus == item.hv_bus)).any()
+        if not is_open and not net.bus.in_service[item.hv_bus] and (supplied[item.mv_bus] or supplied[item.lv_bus]):
+            return True
     generators = net.gen[net.gen.in_service & supplied[net.gen.bus].values]
     grids = net.ext_grid[net.ext_grid.in_service]
     if set(node[generators.bus]) & set(node[grids.bus]):

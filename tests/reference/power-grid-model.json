@@ -1969,6 +1969,74 @@
 {"id": 0, "pMw": 3.55060850646, "qMvar": -0.29772734488}
 ]
 },
+"small_open_three_windings_pi pi": {
+"buses": [
+{"id": 0, "vmPu": 1.03, "vaDegree": 10.0},
+{"id": 1, "vmPu": 0.973196375468, "vaDegree": -144.129603486},
+{"id": 2, "vmPu": 0.962536145019, "vaDegree": 34.0231902338},
+{"id": 3, "vmPu": 0.985076090454, "vaDegree": -142.420087358},
+{"id": 4, "vmPu": 0.977850722895, "vaDegree": 36.2824547877},
+{"id": 5, "vmPu": null, "vaDegree": null},
+{"id": 6, "vmPu": null, "vaDegree": null},
+{"id": 7, "vmPu": null, "vaDegree": null},
+{"id": 8, "vmPu": 0.999905139661, "vaDegree": 39.9965237773},
+{"id": 9, "vmPu": 0.999905139661, "vaDegree": -140.003476223}
+],
+"lines": [],
+"transformers": [],
+"externalGrids": [
+{"id": 0, "pMw": 104.593531152, "qMvar": 41.0275995228}
+],
+"threeWindingTransformers": [
+{"id": 0, "pHvMw": 24.5297901278, "qHvMvar": 9.60925981569, "iHvKa": 0.134246930908, "pMvMw": -20.5120387478, "qMvMvar": -6.01341174038, "iMvKa": 0.634047479251, "pLvMw": -3.94099562993, "qLvMvar": -1.40249739314, "iLvKa": 0.250912362786},
+{"id": 1, "pHvMw": 0.0, "qHvMvar": 0.0, "iHvKa": 0.0, "pMvMw": 11.73917574, "qMvMvar": 4.00946249962, "iMvKa": 0.367964294749, "pLvMw": -11.697417974, "qLvMvar": -3.54140994352, "iLvKa": 0.733087339684},
+{"id": 2, "pHvMw": 14.4621965317, "qHvMvar": 5.85102884917, "iHvKa": 0.0794987922962, "pMvMw": 0.0, "qMvMvar": 0.0, "iMvKa": 0.0, "pLvMw": -14.3939985073, "qLvMvar": -4.10461806445, "iLvKa": 0.897801530282},
+{"id": 3, "pHvMw": 25.7059569023, "qHvMvar": 10.1719034422, "iHvKa": 0.140874088418, "pMvMw": -25.6301428236, "qMvMvar": -8.02283168671, "iMvKa": 0.796632175781, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0},
+{"id": 4, "pHvMw": 0.0, "qHvMvar": 0.0, "iHvKa": 0.0, "pMvMw": 0.0, "qMvMvar": 0.0, "iMvKa": 0.0, "pLvMw": 0.0324121112468, "qLvMvar": 0.0485254011168, "iLvKa": 0.00350023685066},
+{"id": 5, "pHvMw": 0.0, "qHvMvar": 0.0, "iHvKa": 0.0, "pMvMw": 0.0331486549358, "qMvMvar": 0.0496126141793, "iMvKa": 0.00176990039089, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0},
+{"id": 6, "pHvMw": 0.034996750978, "qHvMvar": 0.0523817804735, "iHvKa": 0.000321018020843, "pMvMw": 0.0, "qMvMvar": 0.0, "iMvKa": 0.0, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0},
+{"id": 7, "pHvMw": 0.0, "qHvMvar": 0.0, "iHvKa": 0.0, "pMvMw": 0.0, "qMvMvar": 0.0, "iMvKa": 0.0, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0},
+{"id": 8, "pHvMw": 14.0496436838, "qHvMvar": 5.01397685166, "iHvKa": 0.0760161970641, "pMvMw": -10.0, "qMvMvar": -3.0, "iMvKa": 0.305951683924, "pLvMw": -4.0, "qLvMvar": -1.2, "iLvKa": 0.246569895883},
+{"id": 9, "pHvMw": 0.034996750978, "qHvMvar": 0.0523817804736, "iHvKa": 0.000321018020843, "pMvMw": 0.0, "qMvMvar": 0.0, "iMvKa": 0.0, "pLvMw": 1.82660687862e-14, "qLvMvar": -2.17713355165e-14, "iLvKa": 1.64092815905e-15},
+{"id": 10, "pHvMw": 0.0349967509781, "qHvMvar": 0.0523817804737, "iHvKa": 0.000321018020844, "pMvMw": 5.90432082235e-14, "qMvMvar": -2.47234959277e-13, "iMvKa": 7.33845381965e-15, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0},
+{"id": 11, "pHvMw": 0.034996750978, "qHvMvar": 0.0523817804735, "iHvKa": 0.000321018020843, "pMvMw": 0.0, "qMvMvar": 0.0, "iMvKa": 0.0, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0},
+{"id": 12, "pHvMw": 25.7059569023, "qHvMvar": 10.1719034422, "iHvKa": 0.140874088418, "pMvMw": -25.6301428236, "qMvMvar": -8.02283168671, "iMvKa": 0.796632175781, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0}
+]
+},
+"small_open_three_windings_t pi": {
+"buses": [
+{"id": 0, "vmPu": 1.03, "vaDegree": 10.0},
+{"id": 1, "vmPu": 0.973196375468, "vaDegree": -144.129603486},
+{"id": 2, "vmPu": 0.962536145019, "vaDegree": 34.0231902338},
+{"id": 3, "vmPu": 0.985076090454, "vaDegree": -142.420087358},
+{"id": 4, "vmPu": 0.977850722895, "vaDegree": 36.2824547877},
+{"id": 5, "vmPu": null, "vaDegree": null},
+{"id": 6, "vmPu": null, "vaDegree": null},
+{"id": 7, "vmPu": null, "vaDegree": null},
+{"id": 8, "vmPu": 0.999905139661, "vaDegree": 39.9965237773},
+{"id": 9, "vmPu": 0.999905139661, "vaDegree": -140.003476223}
+],
+"lines": [],
+"transformers": [],
+"externalGrids": [
+{"id": 0, "pMw": 104.593531152, "qMvar": 41.0275995228}
+],
+"threeWindingTransformers": [
+{"id": 0, "pHvMw": 24.5297901278, "qHvMvar": 9.60925981569, "iHvKa": 0.134246930908, "pMvMw": -20.5120387478, "qMvMvar": -6.01341174038, "iMvKa": 0.634047479251, "pLvMw": -3.94099562993, "qLvMvar": -1.40249739314, "iLvKa": 0.250912362786},
+{"id": 1, "pHvMw": 0.0, "qHvMvar": 0.0, "iHvKa": 0.0, "pMvMw": 11.73917574, "qMvMvar": 4.00946249962, "iMvKa": 0.367964294749, "pLvMw": -11.697417974, "qLvMvar": -3.54140994352, "iLvKa": 0.733087339684},
+{"id": 2, "pHvMw": 14.4621965317, "qHvMvar": 5.85102884917, "iHvKa": 0.0794987922962, "pMvMw": 0.0, "qMvMvar": 0.0, "iMvKa": 0.0, "pLvMw": -14.3939985073, "qLvMvar": -4.10461806445, "iLvKa": 0.897801530282},
+{"id": 3, "pHvMw": 25.7059569023, "qHvMvar": 10.1719034422, "iHvKa": 0.140874088418, "pMvMw": -25.6301428236, "qMvMvar": -8.02283168671, "iMvKa": 0.796632175781, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0},
+{"id": 4, "pHvMw": 0.0, "qHvMvar": 0.0, "iHvKa": 0.0, "pMvMw": 0.0, "qMvMvar": 0.0, "iMvKa": 0.0, "pLvMw": 0.0324121112468, "qLvMvar": 0.0485254011168, "iLvKa": 0.00350023685066},
+{"id": 5, "pHvMw": 0.0, "qHvMvar": 0.0, "iHvKa": 0.0, "pMvMw": 0.0331486549358, "qMvMvar": 0.0496126141793, "iMvKa": 0.00176990039089, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0},
+{"id": 6, "pHvMw": 0.034996750978, "qHvMvar": 0.0523817804735, "iHvKa": 0.000321018020843, "pMvMw": 0.0, "qMvMvar": 0.0, "iMvKa": 0.0, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0},
+{"id": 7, "pHvMw": 0.0, "qHvMvar": 0.0, "iHvKa": 0.0, "pMvMw": 0.0, "qMvMvar": 0.0, "iMvKa": 0.0, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0},
+{"id": 8, "pHvMw": 14.0496436838, "qHvMvar": 5.01397685166, "iHvKa": 0.0760161970641, "pMvMw": -10.0, "qMvMvar": -3.0, "iMvKa": 0.305951683924, "pLvMw": -4.0, "qLvMvar": -1.2, "iLvKa": 0.246569895883},
+{"id": 9, "pHvMw": 0.034996750978, "qHvMvar": 0.0523817804736, "iHvKa": 0.000321018020843, "pMvMw": 0.0, "qMvMvar": 0.0, "iMvKa": 0.0, "pLvMw": 1.82660687862e-14, "qLvMvar": -2.17713355165e-14, "iLvKa": 1.64092815905e-15},
+{"id": 10, "pHvMw": 0.0349967509781, "qHvMvar": 0.0523817804737, "iHvKa": 0.000321018020844, "pMvMw": 5.90432082235e-14, "qMvMvar": -2.47234959277e-13, "iMvKa": 7.33845381965e-15, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0},
+{"id": 11, "pHvMw": 0.034996750978, "qHvMvar": 0.0523817804735, "iHvKa": 0.000321018020843, "pMvMw": 0.0, "qMvMvar": 0.0, "iMvKa": 0.0, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0},
+{"id": 12, "pHvMw": 25.7059569023, "qHvMvar": 10.1719034422, "iHvKa": 0.140874088418, "pMvMw": -25.6301428236, "qMvMvar": -8.02283168671, "iMvKa": 0.796632175781, "pLvMw": 0.0, "qLvMvar": 0.0, "iLvKa": 0.0}
+]
+},
 "small_open_transformers_pi t": {
 "buses": [
 {"id": 0, "vmPu": 1.03, "vaDegree": 10.0},
@@ -2095,6 +2163,28 @@
 "externalGrids": [
 {"id": 0, "pMw": 2.00850678992, "qMvar": 0.303697440125},
 {"id": 1, "pMw": 0.0, "qMvar": 0.0}
+]
+},
+"small_three_windings_supply pi": {
+"buses": [
+{"id": 0, "vmPu": 0.968285040825, "vaDegree": -1.96520360216},
+{"id": 1, "vmPu": 0.951046448342, "vaDegree": -3.8985902422},
+{"id": 2, "vmPu": 1.01, "vaDegree": -150.0},
+{"id": 3, "vmPu": 1.02, "vaDegree": -28.7642256084},
+{"id": 4, "vmPu": 0.993868967448, "vaDegree": 30.5631023943}
+],
+"lines": [
+{"id": 0, "pFromMw": 30.2877860046, "qFromMvar": 7.52498791088, "pToMw": -30.0, "qToMvar": -7.5, "iFromKa": 0.169167707672, "iToKa": 0.170659584335, "loadingPercent": 23.0621059913}
+],
+"transformers": [
+{"id": 0, "pHvMw": -7.2596530061, "qHvMvar": -8.04667606953, "pLvMw": 7.29393180259, "qLvMvar": 8.65879930055, "iHvKa": 0.0587452633763, "iLvKa": 0.323587530714}
+],
+"externalGrids": [
+{"id": 0, "pMw": 30.4612772107, "qMvar": 1.9274669579}
+],
+"threeWindingTransformers": [
+{"id": 0, "pHvMw": -11.1555065784, "qHvMvar": 3.23931836263, "iHvKa": 0.0629667707355, "pMvMw": 6.20213595157, "qMvMvar": -7.29602457652, "iMvKa": 0.273696369114, "pLvMw": 5.0, "qLvMvar": 4.65959784221, "iLvKa": 0.386859035073},
+{"id": 1, "pHvMw": -11.8726264202, "qHvMvar": -2.71763020399, "iHvKa": 0.0660206183803, "pMvMw": 11.9652094566, "qMvMvar": -0.685307766133, "iMvKa": 0.342546456352, "pLvMw": -0.0493887762228, "qLvMvar": 3.95110209783, "iLvKa": 0.229542137236}
 ]
 },
 "small_transformer_no_load_current t": {

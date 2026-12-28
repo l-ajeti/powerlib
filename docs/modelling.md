@@ -6,7 +6,7 @@ This page gives the equations behind the results, so that you can check them or 
 
 powerlib calculates the steady state of a balanced three-phase grid. All three phases carry the same, so one circuit stands for all of them.
 
-It leaves out short circuits, unbalanced grids, transformers with three windings, loads that depend on the voltage, HVDC, and anything that changes with time.
+It leaves out short circuits, unbalanced grids, loads that depend on the voltage, HVDC, and anything that changes with time.
 
 ## Units and signs
 
@@ -62,6 +62,30 @@ A tap changer changes the rated voltage of its side, `tapSide`. It is `tapPos - 
 
 The impedance applies to the rated voltages at the present tap position. A turn on the high-voltage side adds to `shiftDegree`, and one on the low-voltage side reduces it.
 
+### Three windings
+
+A transformer with three windings is a star: each winding has an impedance of its own, and all three meet at one point. The nameplate gives the impedance between every two windings instead, each in per unit of the smaller rating of the two:
+
+```text
+z between high and medium voltage  from vkHvPercent and vkrHvPercent
+z between medium and low voltage   from vkMvPercent and vkrMvPercent
+z between high and low voltage     from vkLvPercent and vkrLvPercent
+```
+
+Nameplates often list them in another order. Brought to the rating of the high-voltage winding, they give the impedance of each winding:
+
+```text
+z of the high-voltage winding    = (z high-medium + z high-low - z medium-low) / 2
+z of the medium-voltage winding  = (z high-medium + z medium-low - z high-low) / 2
+z of the low-voltage winding     = (z high-low + z medium-low - z high-medium) / 2
+```
+
+- One of the three is often slightly negative. That is normal, since the windings share their magnetic field.
+- Iron losses and no-load current belong to the high-voltage winding. `i0Percent` is on its rating.
+- `shiftMvDegree` and `shiftLvDegree` say how far each side lags behind the high-voltage side.
+- The tap changer can be at any winding. With `tapAtStarPoint`, it is behind the impedance of its winding, so that this stays the same in every position.
+- Each winding has a loading of its own, from its current and its own rating. `loadingPercent` is the highest of them.
+
 ## Loads, static generators and shunts
 
 - **Loads and static generators** have constant power, whatever the voltage is: `pMw` and `qMvar` times `scaling`.
@@ -83,7 +107,7 @@ A generator at its upper limit can no longer keep the voltage up, so the voltage
 
 - **A closed switch between two buses** joins them into one, without any impedance.
 - **An open switch at a line or transformer** disconnects that end. The other end stays connected, so a line still draws its charging current.
-- **A line to a bus that is out of service** is open at that end. A transformer goes out of service with its bus, unless an open switch separates them.
+- **A line to a bus that is out of service** is open at that end. A transformer goes out of service with its bus, unless an open switch separates them. With three windings, only the one at that bus is open, and the other two stay connected.
 - **Buses that no external grid reaches** have no voltage. Their `energised` is false, their `vmPu` is 0, and their loads count as `unsuppliedLoadMw`. A generator alone does not supply them.
 
 ## How a solution is found
@@ -126,5 +150,6 @@ The results match those of pandapower 3.5.6, apart from these cases:
 - **Static generators.** With reactive limits on, pandapower limits these too. In powerlib their reactive power is always the given one.
 - **Generators at the bus of an external grid.** pandapower lets them supply all of the reactive power there, unless limits are on. powerlib always stops them at their limits.
 - **A transformer next to a bus that is out of service.** pandapower finds no solution for some grids where this cuts off supply. powerlib solves them.
+- **Three windings with the high-voltage bus out of service.** pandapower leaves out the iron losses then, although the other two windings still have voltage. powerlib keeps them, as both do if a switch opens that winding.
 
 Two of pandapower's own test cases differ from the original data: 16 tap changers in case300 and all 17 in case57 are on the wrong side. powerlib gives the same results as pandapower for these files, but neither matches the published solution of the IEEE grid.

@@ -6,7 +6,8 @@ import type { Network } from "../network/network.ts";
 import { type AdmittanceMatrix, type Branches, buildAdmittance, openEnd } from "./admittance.ts";
 import { writeLine } from "./line.ts";
 import { findSupply, type Supply } from "./supply.ts";
-import { type TransformerModel, writeTransformer } from "./transformer.ts";
+import { firstPairOf, writeThreeWindings } from "./three-windings.ts";
+import { radians, type TransformerModel, writeTransformer } from "./transformer.ts";
 
 /** Power is fixed, voltage follows. */
 export const PQ = 0;
@@ -35,7 +36,7 @@ export interface GridModel {
   /** Lowest and highest reactive power of the generators at each PV node together. Infinite where there is no limit. */
   readonly qMin: Float64Array;
   readonly qMax: Float64Array;
-  /** The lines, then the transformers, each in the order of the network. */
+  /** The lines, then the transformers, then the pairs of windings of each transformer with three. */
   readonly branches: Branches;
   readonly admittance: AdmittanceMatrix;
   /** All nodes, in the order that makes solving fast. */
@@ -118,11 +119,10 @@ export function buildGridModel(
   return { baseMva, nodeCount, nodeOfBus, type, ...start, p, q, qMin, qMax, branches, admittance, order };
 }
 
-const radians = (angle: number): number => (angle * Math.PI) / 180;
 const degrees = (angle: number): number => Number(((angle * 180) / Math.PI).toPrecision(12));
 
 function buildBranches(network: Network, { from, to }: Supply, transformerModel: TransformerModel): Branches {
-  const { lines, transformers, buses, frequencyHz, baseMva } = network;
+  const { lines, transformers, threeWindingTransformers, buses, frequencyHz, baseMva } = network;
   const count = from.length;
   const y = new Float64Array(8 * count);
   const hasSupply = (k: number): boolean => from[k] >= 0 || to[k] >= 0;
@@ -136,7 +136,15 @@ function buildBranches(network: Network, { from, to }: Supply, transformerModel:
     if (!hasSupply(k)) continue;
     writeTransformer(y, 8 * k, transformer, buses.get(hvBus).vnKv, buses.get(lvBus).vnKv, transformerModel, baseMva);
   }
-  for (let k = 0; k < count; k++) {
+  for (const transformer of threeWindingTransformers) {
+    const { hvBus, mvBus, lvBus } = transformer;
+    const first = firstPairOf(network, transformer);
+    const isOpen = [from[first] < 0, to[first] < 0, to[first + 1] < 0];
+    if (isOpen.every(Boolean)) continue;
+    const busKv = [hvBus, mvBus, lvBus].map((bus) => buses.get(bus).vnKv);
+    writeThreeWindings(y, 8 * first, transformer, busKv, isOpen, transformerModel, baseMva);
+  }
+  for (let k = 0; k < lines.size + transformers.size; k++) {
     if (hasSupply(k) && from[k] < 0) openEnd(y, 8 * k, "from");
     if (hasSupply(k) && to[k] < 0) openEnd(y, 8 * k, "to");
   }

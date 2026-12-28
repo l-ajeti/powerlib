@@ -1,6 +1,6 @@
 /**
- * Branches between nodes. A line or transformer that is not connected has -1 at both ends. One that is open at one end
- * has the node of its other end twice.
+ * Branches between nodes. One that is not connected has -1 at both ends. One that is open at one end has the node of its
+ * other end twice.
  */
 export interface Branches {
   readonly count: number;

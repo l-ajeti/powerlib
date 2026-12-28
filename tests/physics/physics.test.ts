@@ -35,6 +35,15 @@ describe.each(READY)("%s", (name) => {
       p[transformer.lvBus] += flow.pLvMw;
       q[transformer.lvBus] += flow.qLvMvar;
     }
+    for (const { id, hvBus, mvBus, lvBus } of network.threeWindingTransformers) {
+      const flow = result.threeWindingTransformer(id);
+      p[hvBus] += flow.pHvMw;
+      q[hvBus] += flow.qHvMvar;
+      p[mvBus] += flow.pMvMw;
+      q[mvBus] += flow.qMvMvar;
+      p[lvBus] += flow.pLvMw;
+      q[lvBus] += flow.qLvMvar;
+    }
     for (const power of [p, q]) {
       const balance = power.map((_, bus) => power.reduce((sum, value, other) => sum + (group[other] === bus ? value : 0), 0));
       expect(Math.max(...balance.map(Math.abs))).toBeLessThan(1e-6);

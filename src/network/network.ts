@@ -3,7 +3,8 @@ import { type Checker, checker } from "./checker.ts";
 import type {
   Bus, BusId, BusInput, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput,
   GridInput, Line, LineId, LineInput, Load, LoadId, LoadInput, NamedInput, Shunt, ShuntId, ShuntInput, StaticGenerator,
-  StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, Transformer, TransformerId, TransformerInput,
+  StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
+  ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId, TransformerInput,
 } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
 import { addEverything, fieldsOf, KIND_OF, type ListName, parseGrid, writeGrid } from "./grid-json.ts";
@@ -27,6 +28,7 @@ export class Network {
   readonly externalGrids: EquipmentTable<ExternalGrid, ExternalGridInput>;
   readonly lines: EquipmentTable<Line, LineInput>;
   readonly transformers: EquipmentTable<Transformer, TransformerInput>;
+  readonly threeWindingTransformers: EquipmentTable<ThreeWindingTransformer, ThreeWindingTransformerInput>;
   readonly loads: EquipmentTable<Load, LoadInput>;
   readonly staticGenerators: EquipmentTable<StaticGenerator, StaticGeneratorInput>;
   readonly generators: EquipmentTable<Generator, GeneratorInput>;
@@ -59,6 +61,7 @@ export class Network {
     this.externalGrids = table("externalGrids", build.buildExternalGrid);
     this.lines = table("lines", build.buildLine);
     this.transformers = table("transformers", build.buildTransformer);
+    this.threeWindingTransformers = table("threeWindingTransformers", build.buildThreeWindingTransformer);
     this.loads = table("loads", build.buildLoad);
     this.staticGenerators = table("staticGenerators", build.buildStaticGenerator);
     this.generators = table("generators", build.buildGenerator);
@@ -101,6 +104,10 @@ export class Network {
 
   addTransformer(input: TransformerInput): TransformerId {
     return this.transformers.add(input);
+  }
+
+  addThreeWindingTransformer(input: ThreeWindingTransformerInput): ThreeWindingTransformerId {
+    return this.threeWindingTransformers.add(input);
   }
 
   addLoad(input: LoadInput): LoadId {

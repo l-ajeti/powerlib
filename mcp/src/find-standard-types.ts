@@ -1,4 +1,4 @@
-import { lineTypes, transformerTypes } from "powerlib";
+import { lineTypes, threeWindingTransformerTypes, transformerTypes } from "powerlib";
 import { type Tool, ToolError } from "./tool.ts";
 
 const KINDS = ["cable", "overhead line", "transformer"] as const;
@@ -56,18 +56,41 @@ function lines(kind: "cable" | "overhead", kv: number | undefined): string {
 
 function transformers(kv: number | undefined): string {
   const near = (rated: number): boolean => kv === undefined || Math.abs(rated / kv - 1) < 0.15;
-  const found = Object.entries(transformerTypes).filter(([, type]) => near(type.vnHvKv) || near(type.vnLvKv));
-  if (found.length === 0) {
+  const two = Object.entries(transformerTypes).filter(([, type]) => near(type.vnHvKv) || near(type.vnLvKv));
+  const three = Object.entries(threeWindingTransformerTypes).filter(([, type]) => {
+    return near(type.vnHvKv) || near(type.vnMvKv) || near(type.vnLvKv);
+  });
+  if (two.length + three.length === 0) {
     const pairs = new Set(Object.values(transformerTypes).map((type) => `${type.vnHvKv}/${type.vnLvKv}`));
     return `There are no standard transformers for ${kv} kV, only for ${[...pairs].join(", ")} kV.`;
   }
-  return [
-    `Standard transformers${kv === undefined ? "" : ` for ${kv} kV`}:`,
-    "stdType | snMva | vkPercent | vkrPercent | pfeKw | i0Percent | shiftDegree | tap changer",
-    ...found.map(([name, type]) => {
-      const { snMva, vkPercent, vkrPercent, pfeKw, i0Percent, shiftDegree } = type;
-      const taps = `${type.tapSide}, ${type.tapMin} to ${type.tapMax}, ${type.tapStepPercent}% per step`;
-      return [name, snMva, vkPercent, vkrPercent, pfeKw, i0Percent, shiftDegree, taps].join(" | ");
-    }),
-  ].join("\n");
+  const forKv = kv === undefined ? "" : ` for ${kv} kV`;
+  const tables = [];
+  if (two.length > 0) {
+    tables.push([
+      `Standard transformers${forKv}:`,
+      "stdType | snMva | vkPercent | vkrPercent | pfeKw | i0Percent | shiftDegree | tap changer",
+      ...two.map(([name, type]) => {
+        const { snMva, vkPercent, vkrPercent, pfeKw, i0Percent, shiftDegree } = type;
+        return [name, snMva, vkPercent, vkrPercent, pfeKw, i0Percent, shiftDegree, tapsOf(type)].join(" | ");
+      }),
+    ]);
+  }
+  if (three.length > 0) {
+    tables.push([
+      `Standard transformers with three windings${forKv}, for the list threeWindingTransformers:`,
+      "stdType | MVA of each winding | vkHvPercent, vkMvPercent, vkLvPercent | vkrHvPercent, vkrMvPercent, vkrLvPercent | " +
+        "pfeKw | i0Percent | tap changer",
+      ...three.map(([name, type]) => {
+        const { snHvMva, snMvMva, snLvMva, vkHvPercent, vkMvPercent, vkLvPercent, pfeKw, i0Percent } = type;
+        const { vkrHvPercent, vkrMvPercent, vkrLvPercent } = type;
+        const each = [[snHvMva, snMvMva, snLvMva], [vkHvPercent, vkMvPercent, vkLvPercent], [vkrHvPercent, vkrMvPercent, vkrLvPercent]];
+        return [name, ...each.map((values) => values.join(", ")), pfeKw, i0Percent, tapsOf(type)].join(" | ");
+      }),
+    ]);
+  }
+  return tables.map((table) => table.join("\n")).join("\n\n");
 }
+
+const tapsOf = (type: { tapSide: string; tapMin: number; tapMax: number; tapStepPercent: number }): string =>
+  `${type.tapSide}, ${type.tapMin} to ${type.tapMax}, ${type.tapStepPercent}% per step`;

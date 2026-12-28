@@ -50,6 +50,11 @@ INPUTS = {
                                "pfe_kw", "i0_percent", "shift_degree", "tap_side", "tap_neutral", "tap_pos",
                                "tap_step_percent", "tap_step_degree", "tap_changer_type", "parallel", "df",
                                "in_service"]),
+    "trafo3w": ("threeWindingTransformers", [
+        "hv_bus", "mv_bus", "lv_bus", "sn_hv_mva", "sn_mv_mva", "sn_lv_mva", "vn_hv_kv", "vn_mv_kv", "vn_lv_kv",
+        "vk_hv_percent", "vk_mv_percent", "vk_lv_percent", "vkr_hv_percent", "vkr_mv_percent", "vkr_lv_percent", "pfe_kw",
+        "i0_percent", "shift_mv_degree", "shift_lv_degree", "tap_side", "tap_neutral", "tap_pos", "tap_step_percent",
+        "tap_step_degree", "tap_changer_type", "tap_at_star_point", "in_service"]),
     "load": ("loads", ["bus", "p_mw", "q_mvar", "scaling", "in_service"]),
     "sgen": ("staticGenerators", ["bus", "p_mw", "q_mvar", "scaling", "in_service"]),
     "gen": ("generators", ["bus", "p_mw", "vm_pu", "min_q_mvar", "max_q_mvar", "scaling", "in_service"]),
@@ -63,6 +68,8 @@ RESULTS = {
              "loading_percent"],
     "trafo": ["p_hv_mw", "q_hv_mvar", "p_lv_mw", "q_lv_mvar", "pl_mw", "ql_mvar", "i_hv_ka", "i_lv_ka",
               "loading_percent"],
+    "trafo3w": ["p_hv_mw", "q_hv_mvar", "p_mv_mw", "q_mv_mvar", "p_lv_mw", "q_lv_mvar", "pl_mw", "ql_mvar", "i_hv_ka",
+                "i_mv_ka", "i_lv_ka", "loading_percent"],
     "gen": ["p_mw", "q_mvar", "vm_pu", "va_degree"],
     "shunt": ["p_mw", "q_mvar"],
 }
@@ -92,7 +99,7 @@ def camel(name):
 
 
 def clean(value):
-    if value is None or value is pd.NA or (isinstance(value, str) and value == "None"):
+    if value is None or value is pd.NA or (isinstance(value, str) and value in ("None", "nan")):
         return None
     if isinstance(value, (bool, np.bool_)):
         return bool(value)
@@ -132,7 +139,7 @@ def refuse_unsupported(name, net):
 
 
 def admittance(net):
-    """pandapower's admittance matrix by bus group, with its helper buses for open line ends eliminated."""
+    """pandapower's admittance matrix by bus group, without its helper buses for open ends and three windings."""
     internal = net._ppc["internal"]
     matrix = internal["Ybus"].toarray()
     lookup = net._pd2ppc_lookups["bus"]
@@ -168,9 +175,12 @@ def reference(name, net, transformer_model="t", reactive_limits=False, tolerance
         "frequencyHz": float(net.f_hz),
         "baseMva": float(net.sn_mva),
     }
-    for table, (ours, columns) in INPUTS.items():
+    # Few grids have transformers with three windings.
+    present = [table for table in INPUTS if table != "trafo3w" or len(net.trafo3w)]
+    for table in present:
+        ours, columns = INPUTS[table]
         doc[ours] = rows(net[table], columns)
-    doc["expected"] = {INPUTS[t][0]: rows(net[f"res_{t}"], c, keep_missing=True) for t, c in RESULTS.items()}
+    doc["expected"] = {INPUTS[t][0]: rows(net[f"res_{t}"], c, keep_missing=True) for t, c in RESULTS.items() if t in present}
     return doc
 
 

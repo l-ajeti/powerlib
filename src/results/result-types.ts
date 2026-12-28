@@ -1,5 +1,5 @@
 import type {
-  BusId, ExternalGridId, GeneratorId, LineId, ShuntId, TransformerId,
+  BusId, ExternalGridId, GeneratorId, LineId, ShuntId, ThreeWindingTransformerId, TransformerId,
 } from "../network/equipment.ts";
 
 interface Identity<Id> {
@@ -48,6 +48,28 @@ export interface TransformerResult extends Identity<TransformerId> {
   readonly loadingPercent: number;
 }
 
+export interface ThreeWindingTransformerResult extends Identity<ThreeWindingTransformerId> {
+  /** Power entering the transformer on each side. */
+  readonly pHvMw: number;
+  readonly qHvMvar: number;
+  readonly pMvMw: number;
+  readonly qMvMvar: number;
+  readonly pLvMw: number;
+  readonly qLvMvar: number;
+  /** Power lost in the transformer. */
+  readonly plMw: number;
+  readonly qlMvar: number;
+  readonly iHvKa: number;
+  readonly iMvKa: number;
+  readonly iLvKa: number;
+  /** Current in each winding as a share of its rated current. */
+  readonly loadingHvPercent: number;
+  readonly loadingMvPercent: number;
+  readonly loadingLvPercent: number;
+  /** The highest of the three. */
+  readonly loadingPercent: number;
+}
+
 /** Power supplied by the wider grid. Negative means export. */
 export interface ExternalGridResult extends Identity<ExternalGridId> {
   readonly pMw: number;
@@ -91,6 +113,7 @@ export interface ConvergedPowerFlow extends Checked {
   readonly buses: readonly BusResult[];
   readonly lines: readonly LineResult[];
   readonly transformers: readonly TransformerResult[];
+  readonly threeWindingTransformers: readonly ThreeWindingTransformerResult[];
   readonly externalGrids: readonly ExternalGridResult[];
   readonly generators: readonly GeneratorResult[];
   readonly shunts: readonly ShuntResult[];
@@ -99,6 +122,7 @@ export interface ConvergedPowerFlow extends Checked {
   bus(ref: BusId | string): BusResult;
   line(ref: LineId | string): LineResult;
   transformer(ref: TransformerId | string): TransformerResult;
+  threeWindingTransformer(ref: ThreeWindingTransformerId | string): ThreeWindingTransformerResult;
   externalGrid(ref: ExternalGridId | string): ExternalGridResult;
   generator(ref: GeneratorId | string): GeneratorResult;
   shunt(ref: ShuntId | string): ShuntResult;

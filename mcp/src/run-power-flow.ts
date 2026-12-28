@@ -14,6 +14,18 @@ Send the whole grid once. The answer contains its gridId. After that, send only 
 
 Read the warnings before you use the numbers. They name values that are probably wrong. Do not make up electrical data. If a line or transformer comes without any, use a stdType from find_standard_types, and tell the user.`;
 
+/** Few grids have these, so their fields are only named here. In full, they would take up a fifth of all descriptions. */
+const THREE_WINDINGS = {
+  type: "array",
+  items: { type: "object", required: ["name", "hvBus", "mvBus", "lvBus"] },
+  description:
+    "Transformers with three windings: hvBus, mvBus, lvBus, and either stdType or snHvMva, snMvMva, snLvMva, vnHvKv, " +
+    "vnMvKv, vnLvKv, vkHvPercent (high to medium voltage), vkMvPercent (medium to low), vkLvPercent (high to low), each " +
+    "on the smaller rating of the two, and vkrHvPercent, vkrMvPercent, vkrLvPercent. Optional: shiftMvDegree, " +
+    'shiftLvDegree, tapSide "hv", "mv" or "lv", tapAtStarPoint, and as in transformers inService, pfeKw, i0Percent, ' +
+    "tapPos, tapNeutral, tapMin, tapMax, tapStepPercent, tapStepDegree, tapChangerType.",
+};
+
 /** Names are optional in powerlib itself. Here every item needs one, because changes refer to equipment by name. */
 function withNames({ items, ...list }: { items: ItemSchema }): object {
   const properties = { ...items.properties, name: { type: "string" } };
@@ -25,12 +37,14 @@ const eachField = (change: (schema: Item, isList: boolean) => object): Item =>
     Object.entries(gridSchema.properties).map(([field, schema]) => [field, change(schema, schema.type === "array")]),
   );
 
+const gridFields = eachField((schema, isList) => (isList ? withNames(schema as { items: ItemSchema }) : schema));
+
 const INPUT_SCHEMA = {
   type: "object",
   properties: {
     grid: {
       ...gridSchema,
-      properties: eachField((schema, isList) => (isList ? withNames(schema as { items: ItemSchema }) : schema)),
+      properties: { ...gridFields, threeWindingTransformers: THREE_WINDINGS },
       description:
         "The whole grid. Names are unique within a list. Leave out what you do not know, except for required fields.",
     },
@@ -186,6 +200,8 @@ function readOutages(value: unknown): Array<(typeof OUTAGES)[number]> {
   });
 }
 
+const isGiven = (value: unknown): boolean => value !== undefined && value !== null;
+
 /** Names equipment after what it connects, in case the model left names out. */
 function withDefaultNames(grid: GridInput): GridInput {
   const named = (items: unknown): unknown => {
@@ -193,8 +209,9 @@ function withDefaultNames(grid: GridInput): GridInput {
     const taken = new Set(items.map((item) => item?.name));
     return items.map((item: Item | null) => {
       if (typeof item !== "object" || item === null || (item.name ?? undefined) !== undefined) return item;
-      const ends = [item.fromBus ?? item.hvBus ?? item.bus, item.toBus ?? item.lvBus ?? item.line ?? item.transformer];
-      const plain = ends.filter((end) => (end ?? undefined) !== undefined).join(" to ");
+      const others = item.toBus ?? item.lvBus ?? item.line ?? item.transformer ?? item.threeWindingTransformer;
+      const ends = [item.fromBus ?? item.hvBus ?? item.bus, [item.mvBus, others].filter(isGiven).join(" and ")];
+      const plain = ends.filter((end) => isGiven(end) && end !== "").join(" to ");
       let name = plain;
       for (let i = 2; taken.has(name); i++) name = `${plain} (${i})`;
       taken.add(name);

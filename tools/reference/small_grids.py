@@ -160,8 +160,79 @@ def transformer_step_up():
     return net
 
 
+# The resistances are 2% of each impedance, so that power-grid-model gives exact results. See independent.py.
+THREE_WINDINGS = dict(
+    sn_hv_mva=63, sn_mv_mva=40, sn_lv_mva=25, vn_hv_kv=110, vn_mv_kv=20, vn_lv_kv=10, vk_hv_percent=11, vk_mv_percent=6.5,
+    vk_lv_percent=17.5, vkr_hv_percent=0.22, vkr_mv_percent=0.13, vkr_lv_percent=0.35, pfe_kw=35, i0_percent=0.1)
+
+
+def three_windings(net, hv, mv, lv, tap=None, **options):
+    """A tap changer is given as (side, position, step in percent, step in degrees, type). The neutral position is 1."""
+    if tap:
+        side, position, percent, degree, kind = tap
+        options.update(tap_side=side, tap_pos=position, tap_neutral=1, tap_step_percent=percent, tap_step_degree=degree,
+                       tap_changer_type=kind)
+    return pp.create_transformer3w_from_parameters(net, hv, mv, lv, **{**THREE_WINDINGS, **options})
+
+
+def three_winding_transformers():
+    """Tap changers on each side, at the bus or at the star point, phase shifts, both standard types and odd nameplates."""
+    net = pp.create_empty_network(f_hz=50, sn_mva=10)
+    hv = pp.create_bus(net, 110)
+    pp.create_ext_grid(net, hv, vm_pu=1.02, va_degree=5)
+
+    def unit(p_mv, p_lv, mv_kv=20, lv_kv=10, std_type=None, **options):
+        mv, lv = pp.create_bus(net, mv_kv), pp.create_bus(net, lv_kv)
+        if std_type:
+            pp.create_transformer3w(net, hv, mv, lv, std_type, **options)
+        else:
+            three_windings(net, hv, mv, lv, **options)
+        pp.create_load(net, mv, p_mw=p_mv, q_mvar=0.3 * p_mv)
+        pp.create_load(net, lv, p_mw=p_lv, q_mvar=0.2 * p_lv)
+        return mv, lv
+
+    unit(25, 12)
+    unit(18, 15, std_type="63/25/38 MVA 110/20/10 kV", tap_pos=-3)
+    unit(12, 20, lv_kv=10, mv_kv=10, std_type="63/25/38 MVA 110/10/10 kV", tap_pos=4)
+    unit(20, 10, shift_mv_degree=0, shift_lv_degree=150)
+    unit(20, 10, shift_mv_degree=150, shift_lv_degree=330, vn_hv_kv=115, vn_mv_kv=21, vn_lv_kv=10.5)
+    for star in (False, True):
+        unit(22, 11, tap=("hv", 5, 1.2, 0, "Ratio"), tap_at_star_point=star)
+        unit(22, 11, tap=("mv", -4, 1.5, 0, "Ratio"), tap_at_star_point=star, shift_mv_degree=150)
+        unit(22, 11, tap=("lv", 6, 0.8, 0, "Ratio"), tap_at_star_point=star, shift_lv_degree=30)
+        unit(15, 9, tap=("mv", 4, 1.25, 90, "Ratio"), tap_at_star_point=star)
+        unit(15, 9, tap=("hv", -3, 1.25, 60, "Ratio"), tap_at_star_point=star)
+    unit(15, 9, tap=("hv", 3, 0, 1.5, "Ideal"))
+    unit(15, 9, tap=("lv", -2, 0, 2, "Ideal"))
+    # The medium-voltage winding has a negative share here, then hardly any at all.
+    unit(30, 8, sn_mv_mva=63, sn_lv_mva=63, vk_hv_percent=10.5, vk_mv_percent=6.5, vk_lv_percent=17.5)
+    unit(30, 8, sn_mv_mva=63, sn_lv_mva=63, vk_hv_percent=10, vk_mv_percent=6, vk_lv_percent=16.001,
+         vkr_hv_percent=0.3, vkr_mv_percent=0.18, vkr_lv_percent=0.48)
+    unit(10, 5, i0_percent=0, pfe_kw=0)
+    unit(10, 5, i0_percent=0.02)
+    pp.create_transformer3w_from_parameters(
+        net, hv, *unit(1, 1), **{**THREE_WINDINGS, "vk_hv_percent": 12}, in_service=False)
+    return net
+
+
+def three_winding_supply():
+    """Supply from the medium-voltage side, a generator at the low-voltage side, and another transformer in parallel."""
+    net = pp.create_empty_network(f_hz=50, sn_mva=100)
+    hv, far, mv, lv, tertiary = [pp.create_bus(net, kv) for kv in (110, 110, 20, 10, 10)]
+    pp.create_ext_grid(net, mv, vm_pu=1.01, va_degree=-150)
+    three_windings(net, hv, mv, lv, tap=("hv", -2, 1.5, 0, "Ratio"), shift_mv_degree=150, shift_lv_degree=30)
+    three_windings(net, hv, mv, tertiary, tap=("mv", 3, 1.5, 0, "Ratio"), shift_mv_degree=150, shift_lv_degree=330)
+    transformer(net, hv, mv, SUBSTATION, shift_degree=150)
+    pp.create_line_from_parameters(net, hv, far, length_km=35, **OVERHEAD)
+    pp.create_gen(net, lv, p_mw=8, vm_pu=1.02)
+    pp.create_shunt(net, tertiary, q_mvar=-4, p_mw=0.05)
+    for bus, p in ((far, 30), (mv, 5), (lv, 3)):
+        pp.create_load(net, bus, p_mw=p, q_mvar=0.25 * p)
+    return net
+
+
 def switch(net, bus, element, kind, closed=False):
-    """Kind is "b" for another bus, "l" for a line and "t" for a transformer."""
+    """Kind is "b" for another bus, "l" for a line, "t" for a transformer and "t3" for one with three windings."""
     pp.create_switch(net, bus, element, kind, closed)
 
 
@@ -240,6 +311,32 @@ def open_transformers():
     return net
 
 
+def open_three_windings():
+    """Three windings with one, two or all of them open, and next to buses that are out of service or have no supply."""
+    net = pp.create_empty_network(f_hz=50, sn_mva=10)
+    hv, mv, lv = [pp.create_bus(net, kv) for kv in (110, 20, 10)]
+    pp.create_ext_grid(net, hv, vm_pu=1.03, va_degree=10)
+
+    def unit(open_at=(), mv=mv, lv=lv, **options):
+        index = three_windings(net, hv, mv, lv, shift_mv_degree=150, shift_lv_degree=330,
+                               tap=("hv", 3, 1.5, 0, "Ratio"), **options)
+        for bus in (hv, mv, lv):
+            switch(net, bus, index, "t3", closed=bus not in open_at)
+
+    for open_at in ([], [hv], [mv], [lv], [hv, mv], [hv, lv], [mv, lv], [hv, mv, lv]):
+        unit(open_at)
+    alone, alone_too, off, off_too, cut_off = [pp.create_bus(net, kv) for kv in (20, 10, 20, 10, 10)]
+    net.bus.loc[[off, off_too], "in_service"] = False
+    unit(mv=alone, lv=alone_too)
+    unit(mv=off, lv=pp.create_bus(net, 10))
+    unit(mv=pp.create_bus(net, 20), lv=off_too)
+    unit(mv=off, lv=off_too)
+    unit([cut_off], lv=cut_off)
+    for bus, p in ((mv, 60), (lv, 30), (alone, 10), (alone_too, 4), (cut_off, 5)):
+        pp.create_load(net, bus, p_mw=p, q_mvar=0.3 * p)
+    return net
+
+
 def sections_without_supply():
     """Two sections with everything that a grid can have, one behind open switches and one with its external grid off."""
     net = pp.create_empty_network(f_hz=50, sn_mva=1)
@@ -302,5 +399,10 @@ GRIDS = {
     "small_open_transformers_t": (open_transformers, {"transformer_model": "t"}),
     "small_open_transformers_pi": (open_transformers, {"transformer_model": "pi"}),
     "small_sections_without_supply": (sections_without_supply, {}),
+    "small_three_windings_t": (three_winding_transformers, {"transformer_model": "t"}),
+    "small_three_windings_pi": (three_winding_transformers, {"transformer_model": "pi"}),
+    "small_three_windings_supply": (three_winding_supply, {}),
+    "small_open_three_windings_t": (open_three_windings, {"transformer_model": "t"}),
+    "small_open_three_windings_pi": (open_three_windings, {"transformer_model": "pi"}),
     "small_reactive_limits": (reactive_limits, {"reactive_limits": True}),
 }

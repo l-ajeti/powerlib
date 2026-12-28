@@ -5,7 +5,7 @@ import { busName } from "../network/describe.ts";
 import { closestNames } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
-import { loadingsOf, number, SHORT_TABLE, type SummaryOptions, tablesOf } from "./summarize.ts";
+import { isWanted, loadingsOf, number, SHORT_TABLE, type SummaryOptions, tablesOf } from "./summarize.ts";
 
 /** One of several versions of a grid. */
 export interface Variant {
@@ -28,10 +28,10 @@ export function summarizeVariants(variants: readonly Variant[], options: Summary
   });
   const wanted = options.show ?? [];
   const known = new Set<string>();
-  const tables = (["buses", "lines", "transformers", "sources"] as const).flatMap((kind) => {
+  const tables = (Object.keys(TITLES) as Array<keyof typeof TITLES>).flatMap((kind) => {
     const names = [...new Set(solved.flatMap(({ values }) => [...values[kind].keys()]))];
     for (const name of [kind, ...names]) known.add(name);
-    const inFull = names.length <= SHORT_TABLE || wanted.includes(kind);
+    const inFull = names.length <= SHORT_TABLE || isWanted(kind, wanted, names.length);
     const tooLong = names.length * solved.length > MOST_NUMBERS;
     const columns = inFull && !tooLong ? names : names.filter((name) => wanted.includes(name));
     const note = inFull && tooLong ? ["", `All ${names.length} ${kind} would be too much. Ask for some by name.`] : [];
@@ -53,16 +53,18 @@ const TITLES = {
   buses: "voltage pu",
   lines: "line loading %",
   transformers: "transformer loading %",
+  threeWindingTransformers: "three-winding transformer loading %",
   sources: "supplies MW / Mvar",
 };
 
 function valuesOf(network: Network, result: ConvergedPowerFlow): Record<keyof typeof TITLES, Map<string, string>> {
-  const { buses, lines, transformers, sources } = tablesOf(network, result);
+  const { buses, lines, transformers, threeWindingTransformers, sources } = tablesOf(network, result);
   const second = ({ rows }: typeof buses) => new Map(rows.map(({ cells: [name, value] }) => [name, value]));
   return {
     buses: second(buses),
     lines: second(lines),
     transformers: second(transformers),
+    threeWindingTransformers: second(threeWindingTransformers),
     sources: new Map(sources.rows.map(({ cells: [name, p, q, limit] }) => [name, `${p} / ${q}${limit ? ` ${limit}` : ""}`])),
   };
 }

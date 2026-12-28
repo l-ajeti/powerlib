@@ -2,12 +2,12 @@ import type { Checker } from "./checker.ts";
 import type {
   Bus, BusId, BusInput, Common, CommonInput, ExternalGrid, ExternalGridId, ExternalGridInput, FixedPower, Generator,
   GeneratorId, GeneratorInput, Line, LineId, LineInput, Load, LoadId, LoadInput, NamedInput, Shunt, ShuntId, ShuntInput,
-  StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, Transformer, TransformerId,
-  TransformerInput,
+  StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
+  ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId, TransformerInput,
 } from "./equipment.ts";
 import type { Network } from "./network.ts";
-import { lineTypes, transformerTypes } from "./standard-types.ts";
-import { placeOf } from "./switch-place.ts";
+import { lineTypes, threeWindingTransformerTypes, transformerTypes } from "./standard-types.ts";
+import { notAtBus } from "./switch-place.ts";
 
 const nameIn = ({ name }: NamedInput, check: Checker): string | undefined =>
   name === undefined ? undefined : check.text("name", name);
@@ -69,7 +69,7 @@ export function buildTransformer(id: number, given: TransformerInput, check: Che
     pfeKw: check.notNegative("pfeKw", input.pfeKw ?? 0),
     i0Percent: check.number("i0Percent", input.i0Percent ?? 0),
     shiftDegree: check.number("shiftDegree", input.shiftDegree ?? 0),
-    ...tapChanger(input, check),
+    ...tapChanger(input, ["hv", "lv"], check),
     df: check.positive("df", input.df ?? 1),
     parallel: check.positive("parallel", input.parallel ?? 1),
   };
@@ -82,12 +82,61 @@ export function buildTransformer(id: number, given: TransformerInput, check: Che
   return transformer;
 }
 
-function tapChanger(input: TransformerInput, check: Checker) {
+export function buildThreeWindingTransformer(
+  id: number, given: ThreeWindingTransformerInput, check: Checker,
+): ThreeWindingTransformer {
+  const input = check.withStandardType(given, threeWindingTransformerTypes);
+  const positive = <Field extends keyof ThreeWindingTransformerInput>(field: Field): number =>
+    check.positive(field, input[field] as number | undefined);
+  const transformer: ThreeWindingTransformer = {
+    id: id as ThreeWindingTransformerId,
+    ...common(input, check),
+    hvBus: check.bus("hvBus", input.hvBus),
+    mvBus: check.bus("mvBus", input.mvBus),
+    lvBus: check.bus("lvBus", input.lvBus),
+    stdType: input.stdType,
+    snHvMva: positive("snHvMva"),
+    snMvMva: positive("snMvMva"),
+    snLvMva: positive("snLvMva"),
+    vnHvKv: positive("vnHvKv"),
+    vnMvKv: positive("vnMvKv"),
+    vnLvKv: positive("vnLvKv"),
+    vkHvPercent: positive("vkHvPercent"),
+    vkMvPercent: positive("vkMvPercent"),
+    vkLvPercent: positive("vkLvPercent"),
+    vkrHvPercent: check.number("vkrHvPercent", input.vkrHvPercent),
+    vkrMvPercent: check.number("vkrMvPercent", input.vkrMvPercent),
+    vkrLvPercent: check.number("vkrLvPercent", input.vkrLvPercent),
+    pfeKw: check.notNegative("pfeKw", input.pfeKw ?? 0),
+    i0Percent: check.number("i0Percent", input.i0Percent ?? 0),
+    shiftMvDegree: check.number("shiftMvDegree", input.shiftMvDegree ?? 0),
+    shiftLvDegree: check.number("shiftLvDegree", input.shiftLvDegree ?? 0),
+    ...tapChanger(input, ["hv", "mv", "lv"], check),
+    tapAtStarPoint: check.flag("tapAtStarPoint", input.tapAtStarPoint ?? false),
+  };
+  const buses = ["hvBus", "mvBus", "lvBus"] as const;
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) {
+    if (transformer[buses[a]] === transformer[buses[b]]) check.fail(`${buses[a]} and ${buses[b]} are the same bus.`);
+  }
+  for (const [vk, vkr] of [["vkHvPercent", "vkrHvPercent"], ["vkMvPercent", "vkrMvPercent"], ["vkLvPercent", "vkrLvPercent"]] as const) {
+    if (Math.abs(transformer[vkr]) > transformer[vk]) {
+      check.fail(`${vkr} (${transformer[vkr]}) cannot be larger than ${vk} (${transformer[vk]}).`);
+    }
+  }
+  return transformer;
+}
+
+type TapField =
+  | "tapPos" | "tapNeutral" | "tapMin" | "tapMax" | "tapStepPercent" | "tapStepDegree" | "tapChangerType";
+
+function tapChanger<Side extends string>(
+  input: Pick<TransformerInput, TapField> & { tapSide?: Side | undefined }, sides: readonly Side[], check: Checker,
+) {
   const optional = (field: "tapMin" | "tapMax"): number | undefined =>
     input[field] === undefined ? undefined : check.number(field, input[field]);
   const tapNeutral = check.number("tapNeutral", input.tapNeutral ?? 0);
   const tap = {
-    tapSide: input.tapSide === undefined ? undefined : check.oneOf("tapSide", input.tapSide, ["hv", "lv"]),
+    tapSide: input.tapSide === undefined ? undefined : check.oneOf("tapSide", input.tapSide, sides),
     tapPos: check.number("tapPos", input.tapPos ?? tapNeutral),
     tapNeutral,
     tapMin: optional("tapMin"),
@@ -167,17 +216,22 @@ export function buildSwitch(id: number, input: SwitchInput, check: Checker, netw
     toBus: input.toBus === undefined ? undefined : check.bus("toBus", input.toBus),
     line: input.line === undefined ? undefined : check.line("line", input.line),
     transformer: input.transformer === undefined ? undefined : check.transformer("transformer", input.transformer),
+    threeWindingTransformer:
+      input.threeWindingTransformer === undefined
+        ? undefined
+        : check.threeWindingTransformer("threeWindingTransformer", input.threeWindingTransformer),
     closed: check.flag("closed", input.closed ?? true),
   };
-  const { bus, toBus, line, transformer } = item;
-  const others = [toBus, line, transformer].filter((other) => other !== undefined);
+  const { bus, toBus, line, transformer, threeWindingTransformer } = item;
+  const others = [toBus, line, transformer, threeWindingTransformer].filter((other) => other !== undefined);
   if (others.length !== 1) {
-    check.fail(`it needs ${others.length === 0 ? "" : "only "}one of toBus, line and transformer.`);
+    const which = "toBus, line, transformer and threeWindingTransformer";
+    check.fail(`it needs ${others.length === 0 ? "" : "only "}one of ${which}.`);
   } else if (bus === toBus) {
     check.fail("bus and toBus are the same bus.");
   } else if (toBus === undefined && bus >= 0 && others[0] >= 0) {
-    const place = placeOf(network, item);
-    if (typeof place === "string") check.fail(place);
+    const problem = notAtBus(network, item);
+    if (problem !== undefined) check.fail(problem);
   }
   return item;
 }

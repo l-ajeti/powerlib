@@ -3,6 +3,7 @@ import {
   CallToolResultSchema, DiscoverResultSchema, InitializeResultSchema, ListToolsResultSchema,
 } from "@modelcontextprotocol/core";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
+import { gridSchema } from "powerlib";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { TOWN } from "../../tests/checks/town.ts";
 import { Client, CLIENT_INFO, type ProtocolVersion } from "./client.ts";
@@ -43,7 +44,14 @@ describe("the description of the tools", () => {
   afterAll(() => client.stop());
 
   test("stays small, because every conversation pays for it", () => {
-    expect(JSON.stringify(tools).length).toBeLessThan(12_000);
+    expect(JSON.stringify(tools).length).toBeLessThan(13_000);
+  });
+
+  test("names every field of a transformer with three windings", () => {
+    const { grid } = tools[0].inputSchema.properties as { grid: { properties: Record<string, { description: string }> } };
+    const { description } = grid.properties.threeWindingTransformers;
+    const fields = Object.keys(gridSchema.properties.threeWindingTransformers.items.properties);
+    expect(fields.filter((field) => field !== "name" && !new RegExp(`\\b${field}\\b`).test(description))).toEqual([]);
   });
 
   test("matches what the server accepts", () => {
@@ -151,6 +159,23 @@ describe("a conversation", () => {
     const allOut = { transformers: TOWN.transformers.map(({ name }) => ({ name, inService: false })) };
     expect(await refusal({ gridId: id, changes: allOut, outages: ["transformers"] })).toBe(
       "Nothing to take out: this grid has no transformers in service.",
+    );
+  });
+
+  test("takes out transformers with three windings as well, and names them after their ends", async () => {
+    const [main, local] = TOWN.transformers;
+    const unit = { hvBus: "National grid", mvBus: "Substation", lvBus: "Works", stdType: "63/25/38 MVA 110/20/10 kV" };
+    const grid = {
+      ...TOWN, buses: [...TOWN.buses, { name: "Works", vnKv: 10 }], transformers: [local],
+      threeWindingTransformers: [{ ...unit, shiftMvDegree: main.shiftDegree }],
+      switches: [{ bus: "Substation", threeWindingTransformer: "National grid to Substation and Works" }],
+    };
+    const text = await run({ grid, outages: ["transformers"], show: ["transformers"] });
+    expect(row(text, "National grid to Substation and Works | ")[1]).toBe("three-winding transformer out");
+    expect(text).toMatch(/\nthree-winding transformer loading % \| National grid to Substation and Works\n/);
+    const changes = { threeWindingTransformers: [{ name: "National grid to Substation and Works", tapPos: 3 }] };
+    expect(await run({ gridId: idIn(text), changes })).toContain(
+      '- Three-winding transformer "National grid to Substation and Works": tapPos unset -> 3.',
     );
   });
 
@@ -292,7 +317,14 @@ The data of a bundle are those of all its conductors together.`,
     const limits = rows.map((row) => Number(row.split(" | ")[2]));
     expect(limits).toEqual([...limits].sort((a, b) => a - b));
     expect(await find({ kind: "overhead line", vnKv: 765 })).toBe("There are no standard overhead lines for 765 kV, only for 1, 10, 20, 110, 220, 380 kV.");
-    expect((await find({ kind: "transformer", vnKv: 20 })).match(/^[\d.]+ MVA .*20/gm)).toHaveLength(6);
+    const [two, three] = (await find({ kind: "transformer", vnKv: 20 })).split("\n\n");
+    expect(two.match(/^[\d.]+ MVA .*20/gm)).toHaveLength(6);
+    expect(three).toBe(
+      `Standard transformers with three windings for 20 kV, for the list threeWindingTransformers:
+stdType | MVA of each winding | vkHvPercent, vkMvPercent, vkLvPercent | vkrHvPercent, vkrMvPercent, vkrLvPercent | pfeKw | i0Percent | tap changer
+63/25/38 MVA 110/20/10 kV | 63, 25, 38 | 10.4, 10.4, 10.4 | 0.28, 0.32, 0.35 | 35 | 0.89 | hv, -10 to 10, 1.2% per step`,
+    );
+    expect(await find({ kind: "transformer", vnKv: 380 })).not.toContain("three windings");
     expect(await find({ kind: "cable", vnKv: "20 kV" })).toBe("vnKv must be a voltage in kV.");
     expect(await find({ kind: "transformer", vnKv: 33 })).toContain("only for 380/110, 220/110, 110/20, 110/10, 20/0.4, 10/0.4 kV.");
   });

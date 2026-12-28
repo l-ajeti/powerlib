@@ -37,8 +37,10 @@ describe("the examples in the README print what it says", () => {
 
 describe("the tables in the README match the code", () => {
   const VALUES: Record<string, unknown> = {
-    vnKv: 20, bus: "A", fromBus: "A", toBus: "B", hvBus: "A", lvBus: "B", lengthKm: 1, rOhmPerKm: 0.2, xOhmPerKm: 0.1,
-    cNfPerKm: 200, snMva: 1, vnHvKv: 20, vnLvKv: 20, vkPercent: 6, vkrPercent: 1, pMw: 1, qMvar: 1,
+    vnKv: 20, bus: "A", fromBus: "A", toBus: "B", hvBus: "A", mvBus: "C", lvBus: "B", lengthKm: 1, rOhmPerKm: 0.2,
+    xOhmPerKm: 0.1, cNfPerKm: 200, snMva: 1, vnHvKv: 20, vnMvKv: 20, vnLvKv: 20, vkPercent: 6, vkrPercent: 1, pMw: 1,
+    qMvar: 1, snHvMva: 1, snMvMva: 1, snLvMva: 1, vkHvPercent: 6, vkMvPercent: 6, vkLvPercent: 6, vkrHvPercent: 1,
+    vkrMvPercent: 1, vkrLvPercent: 1,
   };
   type List = Exclude<keyof typeof gridSchema.properties, "name" | "frequencyHz">;
   const lists = Object.entries(gridSchema.properties).filter(([, { type }]) => type === "array").map(([list]) => list as List);
@@ -46,7 +48,7 @@ describe("the tables in the README match the code", () => {
   test.each(table("| Add it with | Required | Optional, with its default |"))("%s", (add, required, optional) => {
     const [method] = codeIn(add);
     const net = new Network();
-    for (const name of ["A", "B"]) net.addBus({ name, vnKv: 20 });
+    for (const name of ["A", "B", "C"]) net.addBus({ name, vnKv: 20 });
     const given = codeIn(required).filter((field) => field in VALUES).map((field) => [field, VALUES[field]]);
     const before = lists.map((list) => net[list].size);
     const id = (net[method as "addBus"] as (input: unknown) => never)(Object.fromEntries(given));
@@ -58,7 +60,7 @@ describe("the tables in the README match the code", () => {
     expect(codeIn(required)).toEqual(expect.arrayContaining(items.required.filter((field) => field !== "name")));
 
     const built = (net[list] as { get(id: never): object }).get(id);
-    for (const [, field, value] of optional.matchAll(/`(\w+)` (\d+|true|"\w+")/g)) {
+    for (const [, field, value] of optional.matchAll(/`(\w+)` (\d+|true|false|"\w+")/g)) {
       expect(built).toHaveProperty(field, JSON.parse(value));
     }
   });
@@ -70,15 +72,16 @@ describe("the tables in the README match the code", () => {
 
   test("the results", () => {
     const result = runPowerFlow(Network.fromJSON({
-      buses: [{ name: "X", vnKv: 20 }, { name: "Y", vnKv: 20 }, { name: "Z", vnKv: 0.4 }],
+      buses: [{ name: "X", vnKv: 20 }, { name: "Y", vnKv: 20 }, { name: "Z", vnKv: 0.4 }, { name: "V", vnKv: 110 }, { name: "W", vnKv: 10 }],
       externalGrids: [{ name: "X", bus: "X" }],
       lines: [{ name: "X", fromBus: "X", toBus: "Y", lengthKm: 1, stdType: "NA2XS2Y 1x150 RM/25 12/20 kV" }],
       transformers: [{ name: "X", hvBus: "Y", lvBus: "Z", stdType: "0.4 MVA 20/0.4 kV" }],
+      threeWindingTransformers: [{ name: "X", hvBus: "V", mvBus: "X", lvBus: "W", stdType: "63/25/38 MVA 110/20/10 kV" }],
       generators: [{ name: "X", bus: "Y", pMw: 0.1 }],
       shunts: [{ name: "X", bus: "Y", qMvar: -0.1 }],
     }));
     const rows = table("| | Fields |").map(([what, fields]) => [codeIn(what)[0], codeIn(fields)] as const);
-    expect(rows.length).toBe(7);
+    expect(rows.length).toBe(8);
     for (const [what, fields] of rows) {
       const item = new Function("result", "name", `return ${what};`)(result, "X") as object;
       expect([what, ...Object.keys(item).filter((key) => key !== "id" && key !== "name").sort()]).toEqual([what, ...fields.sort()]);

@@ -1,4 +1,4 @@
-import type { LineTypeName, TransformerTypeName } from "./standard-types.ts";
+import type { LineTypeName, ThreeWindingTransformerTypeName, TransformerTypeName } from "./standard-types.ts";
 
 declare const kind: unique symbol;
 
@@ -8,6 +8,7 @@ export type BusId = Id<"bus">;
 export type ExternalGridId = Id<"externalGrid">;
 export type LineId = Id<"line">;
 export type TransformerId = Id<"transformer">;
+export type ThreeWindingTransformerId = Id<"threeWindingTransformer">;
 export type LoadId = Id<"load">;
 export type StaticGeneratorId = Id<"staticGenerator">;
 export type GeneratorId = Id<"generator">;
@@ -18,6 +19,7 @@ export type SwitchId = Id<"switch">;
 export type BusRef = BusId | string;
 export type LineRef = LineId | string;
 export type TransformerRef = TransformerId | string;
+export type ThreeWindingTransformerRef = ThreeWindingTransformerId | string;
 
 export interface NamedInput {
   /** Refers to this item later. Two items of the same kind cannot share a name. */
@@ -111,6 +113,60 @@ export interface TransformerInput extends CommonInput {
   parallel?: number | undefined;
 }
 
+/**
+ * A transformer with three windings. Needs a stdType, or the rated power and voltage of each winding and the
+ * short-circuit voltages between them.
+ */
+export interface ThreeWindingTransformerInput extends CommonInput {
+  hvBus: BusRef;
+  mvBus: BusRef;
+  lvBus: BusRef;
+  /** Name of a standard type, such as "63/25/38 MVA 110/20/10 kV". It fills in the nameplate values below. */
+  stdType?: ThreeWindingTransformerTypeName | undefined;
+  /** Rated power of each winding in MVA. */
+  snHvMva?: number | undefined;
+  snMvMva?: number | undefined;
+  snLvMva?: number | undefined;
+  /** Rated voltage of each winding. */
+  vnHvKv?: number | undefined;
+  vnMvKv?: number | undefined;
+  vnLvKv?: number | undefined;
+  /** Short-circuit voltage between high and medium voltage, in percent on the smaller of their two ratings. */
+  vkHvPercent?: number | undefined;
+  /** The same between medium and low voltage. */
+  vkMvPercent?: number | undefined;
+  /** The same between high and low voltage. */
+  vkLvPercent?: number | undefined;
+  /** Resistive part of vkHvPercent. */
+  vkrHvPercent?: number | undefined;
+  vkrMvPercent?: number | undefined;
+  vkrLvPercent?: number | undefined;
+  /** Iron losses in kW. Default 0. */
+  pfeKw?: number | undefined;
+  /** No-load current in percent of the rated current of the high-voltage winding. Default 0. */
+  i0Percent?: number | undefined;
+  /** How far the medium-voltage side lags behind the high-voltage side. Default 0. */
+  shiftMvDegree?: number | undefined;
+  /** How far the low-voltage side lags behind the high-voltage side. Default 0. */
+  shiftLvDegree?: number | undefined;
+  /** Which winding has the tap changer. */
+  tapSide?: "hv" | "mv" | "lv" | undefined;
+  /** Present tap position. Default: tapNeutral. */
+  tapPos?: number | undefined;
+  /** Tap position at which the rated voltages apply. Default 0. */
+  tapNeutral?: number | undefined;
+  tapMin?: number | undefined;
+  tapMax?: number | undefined;
+  /** Voltage added per tap, in percent of the rated voltage. */
+  tapStepPercent?: number | undefined;
+  /** With "Ratio", the angle at which that voltage is added. With "Ideal", the phase shift per tap. Default 0. */
+  tapStepDegree?: number | undefined;
+  /** "Ratio" changes the voltage. "Ideal" only shifts the phase. Default "Ratio". */
+  tapChangerType?: "Ratio" | "Ideal" | undefined;
+  /** Whether the taps are behind the impedance of their winding, at the point where all three meet. Default false. */
+  tapAtStarPoint?: boolean | undefined;
+}
+
 /** Constant power drawn from the grid. */
 export interface LoadInput extends CommonInput {
   bus: BusRef;
@@ -162,8 +218,8 @@ export interface ShuntInput extends CommonInput {
 }
 
 /**
- * A switch between a bus and one of these: toBus, line or transformer. Lines and transformers are connected without a
- * switch too.
+ * A switch between a bus and one of these: toBus, line, transformer or threeWindingTransformer. Lines and transformers
+ * are connected without a switch too.
  */
 export interface SwitchInput extends NamedInput {
   bus: BusRef;
@@ -173,6 +229,8 @@ export interface SwitchInput extends NamedInput {
   line?: LineRef | undefined;
   /** Name of a transformer that ends at bus. */
   transformer?: TransformerRef | undefined;
+  /** Name of a transformer with three windings, one of them at bus. */
+  threeWindingTransformer?: ThreeWindingTransformerRef | undefined;
   /** Default true. */
   closed?: boolean | undefined;
 }
@@ -186,6 +244,7 @@ export interface GridInput {
   externalGrids: ExternalGridInput[];
   lines?: LineInput[] | undefined;
   transformers?: TransformerInput[] | undefined;
+  threeWindingTransformers?: ThreeWindingTransformerInput[] | undefined;
   loads?: LoadInput[] | undefined;
   staticGenerators?: StaticGeneratorInput[] | undefined;
   generators?: GeneratorInput[] | undefined;
@@ -239,6 +298,38 @@ export type Transformer = Common & {
   readonly df: number;
   readonly parallel: number;
 };
+export type ThreeWindingTransformer = Common & {
+  readonly id: ThreeWindingTransformerId;
+  readonly hvBus: BusId;
+  readonly mvBus: BusId;
+  readonly lvBus: BusId;
+  readonly stdType: ThreeWindingTransformerTypeName | undefined;
+  readonly snHvMva: number;
+  readonly snMvMva: number;
+  readonly snLvMva: number;
+  readonly vnHvKv: number;
+  readonly vnMvKv: number;
+  readonly vnLvKv: number;
+  readonly vkHvPercent: number;
+  readonly vkMvPercent: number;
+  readonly vkLvPercent: number;
+  readonly vkrHvPercent: number;
+  readonly vkrMvPercent: number;
+  readonly vkrLvPercent: number;
+  readonly pfeKw: number;
+  readonly i0Percent: number;
+  readonly shiftMvDegree: number;
+  readonly shiftLvDegree: number;
+  readonly tapSide: "hv" | "mv" | "lv" | undefined;
+  readonly tapPos: number;
+  readonly tapNeutral: number;
+  readonly tapMin: number | undefined;
+  readonly tapMax: number | undefined;
+  readonly tapStepPercent: number;
+  readonly tapStepDegree: number;
+  readonly tapChangerType: "Ratio" | "Ideal";
+  readonly tapAtStarPoint: boolean;
+};
 export type FixedPower = Common & {
   readonly bus: BusId;
   readonly pMw: number;
@@ -268,9 +359,10 @@ export type Switch = {
   readonly id: SwitchId;
   readonly name: string | undefined;
   readonly bus: BusId;
-  /** Exactly one of these three is given. */
+  /** Exactly one of these four is given. */
   readonly toBus: BusId | undefined;
   readonly line: LineId | undefined;
   readonly transformer: TransformerId | undefined;
+  readonly threeWindingTransformer: ThreeWindingTransformerId | undefined;
   readonly closed: boolean;
 };

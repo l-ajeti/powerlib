@@ -1,7 +1,8 @@
 import { isConnected, type Supply } from "../model/supply.ts";
+import { firstPairOf, PAIRS, windingLags } from "../model/three-windings.ts";
 import { ratedVoltages } from "../model/transformer.ts";
 import { describe } from "../network/describe.ts";
-import type { BusId, Line, Transformer } from "../network/equipment.ts";
+import type { BusId, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import { type Findings, short, shortList } from "./findings.ts";
 
@@ -26,7 +27,8 @@ const LARGEST_WANTED_SHIFT = 25;
 
 /** Warns about phase shifts that do not add up around a loop. */
 export function checkLoops(
-  network: Network, supply: Supply, lines: readonly Line[], transformers: readonly Transformer[], warnings: Findings,
+  network: Network, supply: Supply, lines: readonly Line[], transformers: readonly Transformer[],
+  threeWindings: readonly ThreeWindingTransformer[], warnings: Findings,
 ): void {
   const { from, to, vaUnloaded } = supply;
   /** How far apart the angles at both ends are, beyond the shift between them, in degrees. */
@@ -35,10 +37,9 @@ export function checkLoops(
     const turns = (vaUnloaded[from[branch]] - lag - vaUnloaded[to[branch]]) / (2 * Math.PI);
     return Math.abs(turns - Math.round(turns)) * 360;
   };
-  const closesBadLoop = (label: string, degrees: number): void => {
+  const closesBadLoop = (label: string, degrees: number, field = "shiftDegree"): void => {
     const problem = `the phase shifts do not add up in the loop it closes, ${short(degrees)} degrees are left over`;
-    const hint =
-      "Transformers in a loop need the same shiftDegree, and vaDegree of external grids includes the shift between them.";
+    const hint = `Transformers in a loop need the same ${field}, and vaDegree of external grids includes the shift between them.`;
     warnings.add("loop", label, `${problem}. That would drive a huge current. ${hint}`);
   };
   for (const line of lines) {
@@ -63,5 +64,13 @@ export function checkLoops(
     const other = `${describe(network, "Transformer", twin)} next to it has ${twin.shiftDegree}`;
     const hint = "That would drive a huge current. Transformers in parallel need the same shiftDegree.";
     warnings.add("parallel", label, `shiftDegree is ${shiftDegree}, but ${other}. ${hint}`);
+  }
+  for (const transformer of threeWindings) {
+    const lags = windingLags(transformer);
+    const first = firstPairOf(network, transformer);
+    const degrees = Math.max(...PAIRS.map(([a, b], k) => leftOver(first + k, lags[b] - lags[a])));
+    if (degrees <= LARGEST_WANTED_SHIFT) continue;
+    const label = describe(network, "Three-winding transformer", transformer);
+    closesBadLoop(label, degrees, "phase shift (here shiftMvDegree and shiftLvDegree)");
   }
 }

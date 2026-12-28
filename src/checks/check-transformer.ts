@@ -1,81 +1,159 @@
-import { ratedVoltages } from "../model/transformer.ts";
+import { add, times } from "../linalg/complex.ts";
+import { windingImpedances } from "../model/three-windings.ts";
+import { tapEffect } from "../model/transformer.ts";
 import { busName } from "../network/describe.ts";
-import type { BusId, Transformer } from "../network/equipment.ts";
+import type { BusId, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import { checkFactor, hasLimit, type Warn } from "./check-line.ts";
 import { converted, short } from "./findings.ts";
 
-/** The rated voltages have to be near the voltages of the buses, or something is connected the wrong way. */
-export function voltageMismatch(network: Network, transformer: Transformer): string | undefined {
-  const { hvBus, lvBus, vnHvKv, vnLvKv } = transformer;
-  const [hvKv, lvKv] = [network.buses.get(hvBus).vnKv, network.buses.get(lvBus).vnKv];
-  const near = (a: number, b: number): boolean => Math.max(a, b) <= 1.5 * Math.min(a, b);
-  if (near(vnHvKv, hvKv) && near(vnLvKv, lvKv)) return undefined;
+/** One winding of a transformer, and the names of the fields that describe it. */
+interface Winding {
+  readonly bus: BusId;
+  readonly busField: string;
+  readonly vnKv: number;
+  readonly vnField: string;
+  readonly snMva: number;
+  readonly snField: string;
+}
 
-  if (near(vnHvKv, lvKv) && near(vnLvKv, hvKv)) {
-    const swapped = vnHvKv > vnLvKv ? "hvBus and lvBus" : "vnHvKv and vnLvKv";
-    const rating = `it is rated ${vnHvKv}/${vnLvKv} kV, but hvBus has ${hvKv} kV and lvBus has ${lvKv} kV`;
-    return `${rating}. ${swapped} look swapped.`;
+/** The windings from high to low voltage. */
+export function windingsOf(item: Transformer | ThreeWindingTransformer): Winding[] {
+  const winding = (side: "Hv" | "Mv" | "Lv", bus: BusId, vnKv: number, snMva: number, snField: string): Winding => {
+    return { bus, busField: `${side.toLowerCase()}Bus`, vnKv, vnField: `vn${side}Kv`, snMva, snField };
+  };
+  if ("snMva" in item) {
+    return [
+      winding("Hv", item.hvBus, item.vnHvKv, item.snMva, "snMva"),
+      winding("Lv", item.lvBus, item.vnLvKv, item.snMva, "snMva"),
+    ];
   }
-  const sides = [["vnHvKv", vnHvKv, "hvBus", hvBus, hvKv], ["vnLvKv", vnLvKv, "lvBus", lvBus, lvKv]] as const;
-  const texts = sides.filter(([, rated, , , kv]) => !near(rated, kv)).map(([field, rated, side, bus, kv]) => {
-    const inVolts = near(rated, kv * 1000) || near(rated * 1000, kv);
+  return [
+    winding("Hv", item.hvBus, item.vnHvKv, item.snHvMva, "snHvMva"),
+    winding("Mv", item.mvBus, item.vnMvKv, item.snMvMva, "snMvMva"),
+    winding("Lv", item.lvBus, item.vnLvKv, item.snLvMva, "snLvMva"),
+  ];
+}
+
+/** The rated voltages have to be near the voltages of the buses, or something is connected the wrong way. */
+export function voltageMismatch(network: Network, item: Transformer | ThreeWindingTransformer): string | undefined {
+  const near = (a: number, b: number): boolean => Math.max(a, b) <= 1.5 * Math.min(a, b);
+  const windings = windingsOf(item).map((winding) => ({ ...winding, busKv: network.buses.get(winding.bus).vnKv }));
+  const wrong = windings.filter(({ vnKv, busKv }) => !near(vnKv, busKv));
+  if (wrong.length === 0) return undefined;
+
+  const [a, b] = wrong;
+  if (wrong.length === 2 && near(a.vnKv, b.busKv) && near(b.vnKv, a.busKv)) {
+    const swapped = a.vnKv > b.vnKv ? `${a.busField} and ${b.busField}` : `${a.vnField} and ${b.vnField}`;
+    const rating = `it is rated ${windings.map(({ vnKv }) => vnKv).join("/")} kV`;
+    return `${rating}, but ${a.busField} has ${a.busKv} kV and ${b.busField} has ${b.busKv} kV. ${swapped} look swapped.`;
+  }
+  const texts = wrong.map(({ vnField, vnKv, busField, bus, busKv }) => {
+    const inVolts = near(vnKv, busKv * 1000) || near(vnKv * 1000, busKv);
     const hint = inVolts ? " One of them looks like V instead of kV." : "";
-    return `${field} is ${rated}, but ${side} ${busName(network, bus)} has ${kv} kV.${hint}`;
+    return `${vnField} is ${vnKv}, but ${busField} ${busName(network, bus)} has ${busKv} kV.${hint}`;
   });
   return texts.join(" ");
 }
 
-const lvCurrentKa = ({ snMva, vnLvKv }: Transformer): number => snMva / (Math.sqrt(3) * vnLvKv);
+const WHICH_PAIR =
+  "vkHvPercent is for high and medium voltage, vkMvPercent for medium and low, vkLvPercent for high and low. " +
+  "Nameplates often have another order.";
 
-/** The current would be too high for any transformer, and low-voltage ones end far below 10 MVA. */
-export const isRatingInKva = (transformer: Transformer): boolean =>
-  hasLimit(transformer) && (lvCurrentKa(transformer) > 60 || (transformer.vnLvKv < 1 && transformer.snMva > 10));
+/** Says so if the impedances of the three windings cancel out, because then there is nothing to calculate with. */
+export function impedanceMismatch(transformer: ThreeWindingTransformer): string | undefined {
+  const [hv, mv, lv] = windingImpedances(transformer);
+  const left = add(times(hv, mv), times(lv, add(hv, mv)));
+  const largest = Math.max(...[hv, mv, lv].map((z) => Math.hypot(...z)));
+  if (Math.hypot(...left) > 1e-9 * largest ** 2) return undefined;
+  return `its short-circuit voltages cancel out, which no real transformer does. ${WHICH_PAIR}`;
+}
+
+/** Warns if the three short-circuit voltages do not fit together. A small negative share of one winding is normal. */
+function checkPairs(transformer: ThreeWindingTransformer, warn: Warn): void {
+  const { vkHvPercent, vkMvPercent, vkLvPercent } = transformer;
+  const [hv, mv, lv] = windingImpedances(transformer).map(([, x]) => x);
+  if (hv * mv + mv * lv + lv * hv <= 0) {
+    const values = `vkHvPercent ${vkHvPercent}, vkMvPercent ${vkMvPercent} and vkLvPercent ${vkLvPercent}`;
+    warn("pairs", `${values} cannot belong to one transformer. ${WHICH_PAIR}`);
+  } else if (hv < -1e-6) {
+    warn("pairs", `vkMvPercent is ${vkMvPercent}, which is unusually much next to the other two. ${WHICH_PAIR}`);
+  }
+}
+
+const currentKa = ({ snMva, vnKv }: Winding): number => snMva / (Math.sqrt(3) * vnKv);
+
+/** The current would be too high for any winding, and those for low voltage end far below 10 MVA. */
+const isInKva = (winding: Winding): boolean => currentKa(winding) > 60 || (winding.vnKv < 1 && winding.snMva > 10);
+
+/** The windings whose rating cannot be in MVA. With two windings, the one for low voltage carries more current. */
+export const ratingsInKva = (item: Transformer | ThreeWindingTransformer): Winding[] =>
+  hasLimit(item) ? windingsOf(item).slice("snMva" in item ? 1 : 0).filter(isInKva) : [];
 
 /** Warns about nameplate values that no real transformer has. */
-export function checkTransformer(network: Network, transformer: Transformer, warn: Warn): void {
-  const { snMva, vnHvKv, vnLvKv, shiftDegree } = transformer;
-  checkFactor("df", transformer.df, warn);
-  checkRatedVoltage(network, "vnHvKv", vnHvKv, transformer.hvBus, warn);
-  checkRatedVoltage(network, "vnLvKv", vnLvKv, transformer.lvBus, warn);
+export function checkTransformer(network: Network, item: Transformer | ThreeWindingTransformer, warn: Warn): void {
+  const { pfeKw, i0Percent } = item;
+  const windings = windingsOf(item);
+  if ("df" in item) checkFactor("df", item.df, warn);
+  for (const winding of windings) checkRatedVoltage(network, winding, warn);
 
   // All other values refer to the rating, so they mean nothing if it is made up.
-  if (hasLimit(transformer)) {
-    if (isRatingInKva(transformer)) {
+  if (hasLimit(item)) {
+    const wrong = ratingsInKva(item);
+    for (const winding of wrong) {
+      const { snField, snMva, vnKv } = winding;
       const hint = `It is in MVA, so ${snMva} kVA is ${converted(snMva, 0.001)}.`;
-      warn("snMva", `snMva is ${snMva}, which means ${short(lvCurrentKa(transformer))} kA at ${vnLvKv} kV. ${hint}`);
-    } else {
-      checkNoLoad(transformer, warn);
+      warn(snField, `${snField} is ${snMva}, which means ${short(currentKa(winding))} kA at ${vnKv} kV. ${hint}`);
     }
-    checkShortCircuitVoltage(transformer, warn);
+    if (wrong.length === 0) checkNoLoad(windings[0].snMva, pfeKw, i0Percent, warn);
+    if ("snMva" in item) {
+      checkShortCircuitVoltage("", item.snMva, item.vkPercent, item.vkrPercent, warn);
+    } else {
+      const { snHvMva, snMvMva, snLvMva } = item;
+      checkShortCircuitVoltage("Hv", Math.min(snHvMva, snMvMva), item.vkHvPercent, item.vkrHvPercent, warn);
+      checkShortCircuitVoltage("Mv", Math.min(snMvMva, snLvMva), item.vkMvPercent, item.vkrMvPercent, warn);
+      checkShortCircuitVoltage("Lv", Math.min(snHvMva, snLvMva), item.vkLvPercent, item.vkrLvPercent, warn);
+      checkPairs(item, warn);
+    }
   }
 
-  const changesVoltage = Math.max(vnHvKv, vnLvKv) > 1.2 * Math.min(vnHvKv, vnLvKv);
-  if (changesVoltage && Number.isInteger(shiftDegree) && shiftDegree > 0 && shiftDegree < 12) {
-    const hint = `It is in degrees, so vector group number ${shiftDegree} is ${shiftDegree * 30}.`;
-    warn("shiftDegree", `shiftDegree is ${shiftDegree}. ${hint}`);
+  if ("shiftDegree" in item) {
+    checkShift("shiftDegree", item.shiftDegree, item.vnHvKv, item.vnLvKv, warn);
+  } else {
+    checkShift("shiftMvDegree", item.shiftMvDegree, item.vnHvKv, item.vnMvKv, warn);
+    checkShift("shiftLvDegree", item.shiftLvDegree, item.vnHvKv, item.vnLvKv, warn);
   }
-  checkTaps(transformer, warn);
+  checkTaps(item, warn);
 }
 
-function checkRatedVoltage(network: Network, field: string, rated: number, bus: BusId, warn: Warn): void {
-  const { vnKv } = network.buses.get(bus);
-  const off = Math.abs(rated / vnKv - 1);
+/** Vector groups have numbers from 0 to 11, for 30 degrees each. */
+function checkShift(field: string, shift: number, vnKv: number, otherKv: number, warn: Warn): void {
+  const changesVoltage = Math.max(vnKv, otherKv) > 1.2 * Math.min(vnKv, otherKv);
+  if (!changesVoltage || !Number.isInteger(shift) || shift <= 0 || shift >= 12) return;
+  warn(field, `${field} is ${shift}. It is in degrees, so vector group number ${shift} is ${shift * 30}.`);
+}
+
+function checkRatedVoltage(network: Network, { vnField, vnKv, bus }: Winding, warn: Warn): void {
+  const busKv = network.buses.get(bus).vnKv;
+  const off = Math.abs(vnKv / busKv - 1);
   if (off <= 0.15) return;
-  const problem = `${short(off * 100)}% off the ${vnKv} kV of its bus`;
-  warn(field, `${field} is ${rated}, ${problem}. The voltage behind it shifts by as much.`);
+  const problem = `${short(off * 100)}% off the ${busKv} kV of its bus`;
+  warn(vnField, `${vnField} is ${vnKv}, ${problem}. The voltage behind it shifts by as much.`);
 }
 
-function checkShortCircuitVoltage({ snMva, vkPercent, vkrPercent }: Transformer, warn: Warn): void {
+function checkShortCircuitVoltage(
+  side: "" | "Hv" | "Mv" | "Lv", snMva: number, vkPercent: number, vkrPercent: number, warn: Warn,
+): void {
   const [vk, vkr] = [Math.abs(vkPercent), Math.abs(vkrPercent)];
+  const [vkField, vkrField] = [`vk${side}Percent`, `vkr${side}Percent`];
   if (vk < 1 || vk > 60) {
-    warn("vkPercent", `vkPercent is ${vkPercent}, where 4 to 20 is normal. ${inPercent(vkPercent, 4, 20)}`);
+    warn(vkField, `${vkField} is ${vkPercent}, where 4 to 20 is normal. ${inPercent(vkPercent, 4, 20)}`);
   } else if (vkr > 0 && vkr < 0.1 && snMva < 100) {
-    warn("vkrPercent", `vkrPercent is ${vkrPercent}, where 0.2 to 2 is normal. ${inPercent(vkrPercent, 0.2, 2)}`);
+    warn(vkrField, `${vkrField} is ${vkrPercent}, where 0.2 to 2 is normal. ${inPercent(vkrPercent, 0.2, 2)}`);
   }
 }
 
-function checkNoLoad({ snMva, pfeKw, i0Percent }: Transformer, warn: Warn): void {
+function checkNoLoad(snMva: number, pfeKw: number, i0Percent: number, warn: Warn): void {
   const share = (pfeKw / 1000 / snMva) * 100;
   if (share > 2) {
     const hint = `It is in kW, so ${pfeKw} W is ${converted(pfeKw, 0.001)}.`;
@@ -91,8 +169,8 @@ function checkNoLoad({ snMva, pfeKw, i0Percent }: Transformer, warn: Warn): void
   }
 }
 
-function checkTaps(transformer: Transformer, warn: Warn): void {
-  const { vnHvKv, vnLvKv, tapPos, tapNeutral, tapMin, tapMax, tapStepPercent } = transformer;
+function checkTaps(transformer: Transformer | ThreeWindingTransformer, warn: Warn): void {
+  const { tapPos, tapNeutral, tapMin, tapMax, tapStepPercent } = transformer;
   const step = Math.abs(tapStepPercent);
   if (step > 0 && (step < 0.1 || step > 15)) {
     const hint = inPercent(tapStepPercent, 0.5, 2.5);
@@ -102,8 +180,7 @@ function checkTaps(transformer: Transformer, warn: Warn): void {
     const hint = "It is usually the middle position.";
     warn("tapNeutral", `tapNeutral is ${tapNeutral}, not between tapMin ${tapMin} and tapMax ${tapMax}. ${hint}`);
   }
-  const { hvKv, lvKv } = ratedVoltages(transformer);
-  const change = Math.abs((hvKv / vnHvKv) * (lvKv / vnLvKv) - 1);
+  const change = Math.abs(tapEffect(transformer).size - 1);
   if (change > 0.3) {
     const hint = `Check it against tapNeutral ${tapNeutral} and tapStepPercent ${tapStepPercent}.`;
     warn("tapPos", `tapPos ${tapPos} changes the voltage by ${short(change * 100)}%. ${hint}`);

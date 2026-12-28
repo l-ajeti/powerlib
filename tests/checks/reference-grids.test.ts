@@ -27,6 +27,8 @@ const TRUE_FINDINGS: Record<string, RegExp[]> = {
   small_open_lines: [/^Bus 4: no voltage, .* 0\.5 MW of load there gets no power\.$/],
   small_open_transformers_t: [/^Bus 4: no voltage, .* 0\.1 MW of load there gets no power\.$/],
   small_open_transformers_pi: [/^Bus 4: no voltage, .* 0\.1 MW of load there gets no power\.$/],
+  small_open_three_windings_t: [/^Bus 7: no voltage, .* 5 MW of load there gets no power\.$/],
+  small_open_three_windings_pi: [/^Bus 7: no voltage, .* 5 MW of load there gets no power\.$/],
   small_sections_without_supply: [
     /^Bus 2, .* and Bus 7: no voltage, .* 0\.4 MW of load .* give it an externalGrid in place of its main generator\.$/,
   ],

@@ -10,7 +10,7 @@ const file = new URL("./outages.json", import.meta.url);
 const outages = Object.entries(JSON.parse(readFileSync(file, "utf8")) as Record<string, Outage[]>);
 
 test.each(outages)("%s: every outage matches pandapower", (title, expected) => {
-  const [name, list] = title.split(" ") as [string, "lines" | "transformers"];
+  const [name, list] = title.split(" ") as [string, "lines" | "transformers" | "threeWindingTransformers"];
   const grid = JSON.parse(JSON.stringify(buildNetwork(readGrid(name)).network)) as GridInput;
   const items = grid[list]!.map((item, i) => ({ ...item, name: String(i) }));
   const found = items.map((item): Outage => {

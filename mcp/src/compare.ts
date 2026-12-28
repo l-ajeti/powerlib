@@ -41,10 +41,7 @@ export function compareVariants({ grid, ...base }: Base, variants: readonly Grid
 }
 
 export function compareOutages({ grid, ...base }: Base, kinds: ReadonlyArray<(typeof OUTAGES)[number]>, show: string[]): string {
-  const options = kinds.flatMap((kind) => [
-    ...outagesOf(grid, kind),
-    ...(kind === "generators" ? outagesOf(grid, "staticGenerators") : []),
-  ]);
+  const options = kinds.flatMap((kind) => LISTS[kind].flatMap((list) => outagesOf(grid, list)));
   if (options.length === 0) throw new ToolError(`Nothing to take out: this grid has no ${kinds.join(" or ")} in service.`);
   if (!base.result.converged) {
     return `${summarize(base.network, base.result)}\nNo outages were calculated, because this is the grid without any.`;
@@ -60,14 +57,24 @@ export function compareOutages({ grid, ...base }: Base, kinds: ReadonlyArray<(ty
   ].join("\n");
 }
 
+/** The lists that each kind of outage goes through. */
+const LISTS = {
+  lines: ["lines"],
+  transformers: ["transformers", "threeWindingTransformers"],
+  generators: ["generators", "staticGenerators"],
+} as const;
+const KINDS = {
+  lines: "line", transformers: "transformer", threeWindingTransformers: "three-winding transformer",
+  generators: "generator", staticGenerators: "static generator",
+} as const;
+
 /** One outage for everything in a list that is in service. Of several circuits in parallel, only one fails. */
-function outagesOf(grid: GridInput, list: "lines" | "transformers" | "generators" | "staticGenerators"): Option[] {
+function outagesOf(grid: GridInput, list: keyof typeof KINDS): Option[] {
   const items = (grid[list] ?? []) as ReadonlyArray<{ name: string; inService?: boolean; parallel?: number }>;
-  const kind = list === "staticGenerators" ? "static generator" : list.slice(0, -1);
   return items.flatMap(({ name, inService = true, parallel = 1 }) => {
     if (!inService) return [];
     const change = parallel > 1 ? { name, parallel: parallel - 1 } : { name, inService: false };
-    const note = parallel > 1 ? `one of ${parallel} parallel ${list} out` : `${kind} out`;
+    const note = parallel > 1 ? `one of ${parallel} parallel ${list} out` : `${KINDS[list]} out`;
     return [{ name, changes: { [list]: [change] }, note }];
   });
 }

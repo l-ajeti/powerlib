@@ -4,11 +4,11 @@ What other tools calculate, so that the tests need no Python. `npm run reference
 
 | | What it holds | Written by |
 |---|---|---|
-| `grids/` | Input and results of 35 grids from pandapower 3.5.6 | `generate.py` |
+| `grids/` | Input and results of 40 grids from pandapower 3.5.6 | `generate.py` |
 | `outages.json` | pandapower's results with one line or transformer out, for each of them in turn | `outages.py` |
 | `limits.json` | pandapower's voltages and reactive power in five grids whose generators stop at their limits | `limits.py` |
 | `random.json` | Input and pandapower's results of 200 random grids | `random_grids.py` |
-| `power-grid-model.json` | What power-grid-model 1.13.264 calculates for 31 of the grids in `grids/` | `independent.py` |
+| `power-grid-model.json` | What power-grid-model 1.13.264 calculates for 34 of the grids in `grids/` | `independent.py` |
 | `ieee/` | The IEEE test cases with 14, 30, 57 and 118 buses, with their published solutions | Unchanged from the [University of Washington](https://labs.ece.uw.edu/pstca/) |
 
 The scripts are in `tools/reference`. The data from pandapower is covered by its licence, in `PANDAPOWER-LICENSE`. Nothing here is part of the npm package.

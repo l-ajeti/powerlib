@@ -27,6 +27,9 @@ export function checkResult(network: Network, result: Solved): string[] {
     ...result.transformers.map(({ id, loadingPercent }) => {
       return { kind: "Transformer", item: network.transformers.get(id), loadingPercent };
     }),
+    ...result.threeWindingTransformers.map(({ id, loadingPercent }) => {
+      return { kind: "Three-winding transformer", item: network.threeWindingTransformers.get(id), loadingPercent };
+    }),
   ];
   const overloaded = loadings.filter((a) => a.loadingPercent > 500).sort((a, b) => b.loadingPercent - a.loadingPercent);
   if (overloaded.length > 0) {

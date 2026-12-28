@@ -2,7 +2,7 @@
 
 powerlib calculates voltages, loadings and losses in electricity grids. It is made for people who work with AI: an AI app can use it directly, and an AI that writes code gets a small TypeScript library with clear names and helpful errors.
 
-- **Real equipment.** Cables have a type and a length, transformers a nameplate, and loads are in MW. 51 standard lines and 14 standard transformers are built in.
+- **Real equipment.** Cables have a type and a length, transformers a nameplate, and loads are in MW. 51 standard lines and 16 standard transformers are built in.
 - **It notices mistakes,** such as kW in place of MW, or a transformer connected the wrong way round. It names the equipment and the probable cause.
 - **It is checked.** Results match [pandapower](https://www.pandapower.org) in more than 250 grids with up to 9,241 buses. Three AI models answered 10 questions about grids with it, three times each, and [all 90 answers](mcp/evals/results/final.md) were right.
 - **It is small and fast.** It has no dependencies, runs in Node and in the browser, and takes milliseconds.
@@ -93,18 +93,19 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 | `addExternalGrid`: the wider grid. Every grid needs one | `bus` | `vmPu` 1, `vaDegree` 0 |
 | `addLine`: an overhead line or cable | `fromBus`, `toBus`, `lengthKm`, and either `stdType` or `rOhmPerKm`, `xOhmPerKm`, `cNfPerKm` | `maxIKa`, `gUsPerKm` 0, `df` 1, `parallel` 1 |
 | `addTransformer` | `hvBus`, `lvBus`, and either `stdType` or `snMva`, `vnHvKv`, `vnLvKv`, `vkPercent`, `vkrPercent` | `pfeKw` 0, `i0Percent` 0, `shiftDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `df` 1, `parallel` 1 |
+| `addThreeWindingTransformer` | `hvBus`, `mvBus`, `lvBus`, and either `stdType` or `snHvMva`, `snMvMva`, `snLvMva`, `vnHvKv`, `vnMvKv`, `vnLvKv`, `vkHvPercent`, `vkMvPercent`, `vkLvPercent`, `vkrHvPercent`, `vkrMvPercent`, `vkrLvPercent` | `pfeKw` 0, `i0Percent` 0, `shiftMvDegree` 0, `shiftLvDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `tapAtStarPoint` false |
 | `addLoad` | `bus`, `pMw` | `qMvar` 0, `scaling` 1 |
 | `addStaticGenerator`: solar, wind, or any other fixed power | `bus`, `pMw` | `qMvar` 0, `scaling` 1 |
 | `addGenerator`: holds the voltage at its bus | `bus`, `pMw` | `vmPu` 1, `minQMvar`, `maxQMvar`, `scaling` 1 |
 | `addShunt`: a capacitor (negative `qMvar`) or reactor | `bus`, `qMvar` | `pMw` 0, `vnKv` of the bus, `step` 1 |
-| `addSwitch`: at a line or transformer, or between two buses | `bus`, and one of `line`, `transformer`, `toBus` | `closed` true |
+| `addSwitch`: at a line or transformer, or between two buses | `bus`, and one of `line`, `transformer`, `threeWindingTransformer`, `toBus` | `closed` true |
 
 - Everything can have a `name`, and other equipment refers to it by that name or by the id that `add…` returns.
 - `inService: false` takes a piece of equipment out, and `true` puts it back.
-- `lineTypes` and `transformerTypes` list the standard types with their data.
+- `lineTypes`, `transformerTypes` and `threeWindingTransformerTypes` list the standard types with their data.
 - Your editor shows what each field means. [How equipment is modelled](docs/modelling.md) has the equations.
 
-A grid can also be plain JSON, with the same fields in the lists `buses`, `externalGrids`, `lines`, `transformers`, `loads`, `staticGenerators`, `generators`, `shunts` and `switches`. `JSON.stringify(net)` writes one, and `gridSchema` describes it for an AI model.
+A grid can also be plain JSON, with the same fields in the lists `buses`, `externalGrids`, `lines`, `transformers`, `threeWindingTransformers`, `loads`, `staticGenerators`, `generators`, `shunts` and `switches`. `JSON.stringify(net)` writes one, and `gridSchema` describes it for an AI model.
 
 ```ts
 import { Network, runPowerFlow, summarize } from "powerlib";
@@ -146,6 +147,7 @@ Cable, 59.5, 0.1897, 6.219, 1.821, 0.2194
 | `result.bus(name)` | `vmPu`, `vaDegree`, `energised`, and what the bus draws: `pMw`, `qMvar` |
 | `result.line(name)` | `loadingPercent`, `iFromKa`, `iToKa`, losses `plMw`, `qlMvar`, and the power that enters at each end: `pFromMw`, `qFromMvar`, `pToMw`, `qToMvar` |
 | `result.transformer(name)` | `loadingPercent`, `iHvKa`, `iLvKa`, losses `plMw`, `qlMvar`, and the power that enters on each side: `pHvMw`, `qHvMvar`, `pLvMw`, `qLvMvar` |
+| `result.threeWindingTransformer(name)` | `loadingPercent`, which is the highest of `loadingHvPercent`, `loadingMvPercent` and `loadingLvPercent`, `iHvKa`, `iMvKa`, `iLvKa`, losses `plMw`, `qlMvar`, and the power that enters on each side: `pHvMw`, `qHvMvar`, `pMvMw`, `qMvMvar`, `pLvMw`, `qLvMvar` |
 | `result.externalGrid(name)` | What it supplies: `pMw`, `qMvar`. Negative means that it receives power |
 | `result.generator(name)` | What it feeds in: `pMw`, `qMvar`, and `limitedBy` if it runs at a limit |
 | `result.shunt(name)` | What it draws: `pMw`, `qMvar` |
@@ -196,7 +198,7 @@ To build your own AI tool, start from the [MCP server](mcp/src/run-power-flow.ts
 
 ## What it leaves out
 
-Short circuits, unbalanced grids, transformers with three windings, loads that depend on the voltage, and optimisation. For a time series, change the loads and solve again for each step.
+Short circuits, unbalanced grids, loads that depend on the voltage, and optimisation. For a time series, change the loads and solve again for each step.
 
 ## More
 

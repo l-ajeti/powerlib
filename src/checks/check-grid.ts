@@ -6,7 +6,7 @@ import { switchProblem } from "../network/switch-place.ts";
 import { checkLine, linesWithTotalOhms } from "./check-line.ts";
 import { checkPower } from "./check-power.ts";
 import { checkLoops, checkSupply } from "./check-supply.ts";
-import { checkTransformer, voltageMismatch } from "./check-transformer.ts";
+import { checkTransformer, impedanceMismatch, voltageMismatch } from "./check-transformer.ts";
 import { converted, Findings, short, shortList } from "./findings.ts";
 
 export interface GridWarnings {
@@ -62,6 +62,15 @@ export function checkGrid(network: Network): GridWarnings {
     if (mismatch !== undefined) wrong.add("rated voltage", label, mismatch);
     else checkTransformer(network, transformer, warnAbout("Transformer", label));
   }
+  const threeWindings = [...network.threeWindingTransformers].filter((transformer) => transformer.inService);
+  for (const transformer of threeWindings) {
+    const kind = "Three-winding transformer";
+    const label = describe(network, kind, transformer);
+    const [voltages, impedances] = [voltageMismatch(network, transformer), impedanceMismatch(transformer)];
+    if (voltages !== undefined) wrong.add("rated voltage", label, voltages);
+    else if (impedances !== undefined) wrong.add("impedances", label, impedances);
+    else checkTransformer(network, transformer, warnAbout(kind, label));
+  }
 
   for (const item of network.switches) {
     const problem = switchProblem(network, item);
@@ -71,8 +80,8 @@ export function checkGrid(network: Network): GridWarnings {
   const problems = wrong.messages;
   if (problems.length > 0) throw new NetworkError(problems);
   const supply = findSupply(network);
-  checkLoops(network, supply, lines, transformers, power);
-  checkPower(network, supply, lines, transformers, power);
+  checkLoops(network, supply, lines, transformers, threeWindings, power);
+  checkPower(network, supply, lines, transformers, threeWindings, power);
   checkSupply(network, supply, harmless);
   return { causes: [...power.messages, ...values.messages], others: harmless.messages };
 }

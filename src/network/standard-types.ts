@@ -83,5 +83,12 @@ export const transformerTypes = {
   "0.63 MVA 10/0.4 kV": { snMva: 0.63, vnHvKv: 10, vnLvKv: 0.4, vkPercent: 4, vkrPercent: 1.0794, pfeKw: 1.18, i0Percent: 0.1873, shiftDegree: 150, tapSide: "hv", tapNeutral: 0, tapMin: -2, tapMax: 2, tapStepPercent: 2.5 },
 } as const;
 
+/** Standard transformers with three windings. */
+export const threeWindingTransformerTypes = {
+  "63/25/38 MVA 110/20/10 kV": { snHvMva: 63, snMvMva: 25, snLvMva: 38, vnHvKv: 110, vnMvKv: 20, vnLvKv: 10, vkHvPercent: 10.4, vkMvPercent: 10.4, vkLvPercent: 10.4, vkrHvPercent: 0.28, vkrMvPercent: 0.32, vkrLvPercent: 0.35, pfeKw: 35, i0Percent: 0.89, shiftMvDegree: 0, shiftLvDegree: 0, tapSide: "hv", tapNeutral: 0, tapMin: -10, tapMax: 10, tapStepPercent: 1.2 },
+  "63/25/38 MVA 110/10/10 kV": { snHvMva: 63, snMvMva: 25, snLvMva: 38, vnHvKv: 110, vnMvKv: 10, vnLvKv: 10, vkHvPercent: 10.4, vkMvPercent: 10.4, vkLvPercent: 10.4, vkrHvPercent: 0.28, vkrMvPercent: 0.32, vkrLvPercent: 0.35, pfeKw: 35, i0Percent: 0.89, shiftMvDegree: 0, shiftLvDegree: 0, tapSide: "hv", tapNeutral: 0, tapMin: -10, tapMax: 10, tapStepPercent: 1.2 },
+} as const;
+
 export type LineTypeName = keyof typeof lineTypes;
 export type TransformerTypeName = keyof typeof transformerTypes;
+export type ThreeWindingTransformerTypeName = keyof typeof threeWindingTransformerTypes;

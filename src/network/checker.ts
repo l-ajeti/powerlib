@@ -1,4 +1,6 @@
-import type { BusId, BusRef, LineId, LineRef, TransformerId, TransformerRef } from "./equipment.ts";
+import type {
+  BusId, BusRef, LineId, LineRef, ThreeWindingTransformerId, ThreeWindingTransformerRef, TransformerId, TransformerRef,
+} from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
 import { closestNames, listed, type Named, namesOf, unknownFields } from "./names.ts";
 import type { Network } from "./network.ts";
@@ -9,6 +11,7 @@ export interface Checker {
   bus(field: string, ref: BusRef | undefined): BusId;
   line(field: string, ref: LineRef | undefined): LineId;
   transformer(field: string, ref: TransformerRef | undefined): TransformerId;
+  threeWindingTransformer(field: string, ref: ThreeWindingTransformerRef | undefined): ThreeWindingTransformerId;
   text(field: string, value: string | undefined): string;
   flag(field: string, value: boolean | undefined): boolean;
   oneOf<T extends string>(field: string, value: T, options: readonly T[]): T;
@@ -66,6 +69,9 @@ export function checker(label: string, network: Network | undefined): Checker {
     bus: existing<BusId>("bus", () => network!.buses),
     line: existing<LineId>("line", () => network!.lines),
     transformer: existing<TransformerId>("transformer", () => network!.transformers),
+    threeWindingTransformer: existing<ThreeWindingTransformerId>(
+      "three-winding transformer", () => network!.threeWindingTransformers,
+    ),
     text: rule("some text", (value) => typeof value === "string" && value !== ""),
     flag: rule("true or false", (value) => typeof value === "boolean"),
     oneOf: <T extends string>(field: string, value: T, options: readonly T[]) =>

@@ -248,6 +248,146 @@ export const gridSchema = {
       },
       description: "A transformer with two windings. Needs a stdType, or snMva, vnHvKv, vnLvKv, vkPercent and vkrPercent."
     },
+    threeWindingTransformers: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: {
+            type: "string",
+            description: "Refers to this item later. Two items of the same kind cannot share a name."
+          },
+          inService: {
+            type: "boolean",
+            description: "Default true."
+          },
+          hvBus: {
+            type: "string",
+            description: "Name of a bus."
+          },
+          mvBus: {
+            type: "string",
+            description: "Name of a bus."
+          },
+          lvBus: {
+            type: "string",
+            description: "Name of a bus."
+          },
+          stdType: {
+            type: "string",
+            description: "Name of a standard type, such as \"63/25/38 MVA 110/20/10 kV\". It fills in the nameplate values below."
+          },
+          snHvMva: {
+            type: "number",
+            description: "Rated power of each winding in MVA."
+          },
+          snMvMva: {
+            type: "number"
+          },
+          snLvMva: {
+            type: "number"
+          },
+          vnHvKv: {
+            type: "number",
+            description: "Rated voltage of each winding."
+          },
+          vnMvKv: {
+            type: "number"
+          },
+          vnLvKv: {
+            type: "number"
+          },
+          vkHvPercent: {
+            type: "number",
+            description: "Short-circuit voltage between high and medium voltage, in percent on the smaller of their two ratings."
+          },
+          vkMvPercent: {
+            type: "number",
+            description: "The same between medium and low voltage."
+          },
+          vkLvPercent: {
+            type: "number",
+            description: "The same between high and low voltage."
+          },
+          vkrHvPercent: {
+            type: "number",
+            description: "Resistive part of vkHvPercent."
+          },
+          vkrMvPercent: {
+            type: "number"
+          },
+          vkrLvPercent: {
+            type: "number"
+          },
+          pfeKw: {
+            type: "number",
+            description: "Iron losses in kW. Default 0."
+          },
+          i0Percent: {
+            type: "number",
+            description: "No-load current in percent of the rated current of the high-voltage winding. Default 0."
+          },
+          shiftMvDegree: {
+            type: "number",
+            description: "How far the medium-voltage side lags behind the high-voltage side. Default 0."
+          },
+          shiftLvDegree: {
+            type: "number",
+            description: "How far the low-voltage side lags behind the high-voltage side. Default 0."
+          },
+          tapSide: {
+            type: "string",
+            enum: [
+              "hv",
+              "mv",
+              "lv"
+            ],
+            description: "Which winding has the tap changer."
+          },
+          tapPos: {
+            type: "number",
+            description: "Present tap position. Default: tapNeutral."
+          },
+          tapNeutral: {
+            type: "number",
+            description: "Tap position at which the rated voltages apply. Default 0."
+          },
+          tapMin: {
+            type: "number"
+          },
+          tapMax: {
+            type: "number"
+          },
+          tapStepPercent: {
+            type: "number",
+            description: "Voltage added per tap, in percent of the rated voltage."
+          },
+          tapStepDegree: {
+            type: "number",
+            description: "With \"Ratio\", the angle at which that voltage is added. With \"Ideal\", the phase shift per tap. Default 0."
+          },
+          tapChangerType: {
+            type: "string",
+            enum: [
+              "Ratio",
+              "Ideal"
+            ],
+            description: "\"Ratio\" changes the voltage. \"Ideal\" only shifts the phase. Default \"Ratio\"."
+          },
+          tapAtStarPoint: {
+            type: "boolean",
+            description: "Whether the taps are behind the impedance of their winding, at the point where all three meet. Default false."
+          }
+        },
+        required: [
+          "hvBus",
+          "mvBus",
+          "lvBus"
+        ],
+        additionalProperties: false
+      },
+      description: "A transformer with three windings. Needs a stdType, or the rated power and voltage of each winding and the short-circuit voltages between them."
+    },
     loads: {
       type: "array",
       items: {
@@ -437,6 +577,10 @@ export const gridSchema = {
             type: "string",
             description: "Name of a transformer that ends at bus."
           },
+          threeWindingTransformer: {
+            type: "string",
+            description: "Name of a transformer with three windings, one of them at bus."
+          },
           closed: {
             type: "boolean",
             description: "Default true."
@@ -447,7 +591,7 @@ export const gridSchema = {
         ],
         additionalProperties: false
       },
-      description: "A switch between a bus and one of these: toBus, line or transformer. Lines and transformers are connected without a switch too."
+      description: "A switch between a bus and one of these: toBus, line, transformer or threeWindingTransformer. Lines and transformers are connected without a switch too."
     }
   },
   required: [

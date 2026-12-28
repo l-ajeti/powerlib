@@ -1,6 +1,6 @@
 import { NetworkError } from "./errors.ts";
 import { doesNotExist, labelOf, type Named } from "./names.ts";
-import { lineTypes, transformerTypes } from "./standard-types.ts";
+import { lineTypes, threeWindingTransformerTypes, transformerTypes } from "./standard-types.ts";
 
 /** All equipment of one kind. Loop over it, look one up by id or name, or change one. */
 export class EquipmentTable<T extends Named, Input extends { name?: string | undefined }> implements Iterable<T> {
@@ -72,7 +72,9 @@ export class EquipmentTable<T extends Named, Input extends { name?: string | und
   }
 }
 
-const SET_BY_TYPE = [lineTypes, transformerTypes].flatMap((types) => Object.keys(Object.values(types)[0]));
+const SET_BY_TYPE = [lineTypes, transformerTypes, threeWindingTransformerTypes].flatMap((types) =>
+  Object.keys(Object.values(types)[0]),
+);
 
 /** Values that are given come before those of the type, so the old ones have to go, or a new type would change nothing. */
 export function withChanges<Input extends object>(input: Input, changes: Partial<Input>): Input {

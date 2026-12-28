@@ -14,6 +14,7 @@ export const KIND_OF = {
   externalGrids: "External grid",
   lines: "Line",
   transformers: "Transformer",
+  threeWindingTransformers: "Three-winding transformer",
   loads: "Load",
   staticGenerators: "Static generator",
   generators: "Generator",
@@ -42,9 +43,16 @@ export function unknownGridField(field: string): string {
 }
 
 /** The fields that name other equipment, and the list it is in. */
-const REFERS_TO: Record<string, "buses" | "lines" | "transformers"> = {
-  bus: "buses", fromBus: "buses", toBus: "buses", hvBus: "buses", lvBus: "buses", line: "lines", transformer: "transformers",
+const REFERS_TO: Record<string, "buses" | Switched> = {
+  bus: "buses", fromBus: "buses", toBus: "buses", hvBus: "buses", mvBus: "buses", lvBus: "buses", line: "lines",
+  transformer: "transformers", threeWindingTransformer: "threeWindingTransformers",
 };
+/** What a switch can be at, and the field that names it. */
+const SWITCHED = {
+  lines: "line", transformers: "transformer", threeWindingTransformers: "threeWindingTransformer",
+} as const;
+type Switched = keyof typeof SWITCHED;
+const SWITCHED_LISTS = Object.keys(SWITCHED) as Switched[];
 const isName = (field: string): boolean => field === "name" || Object.hasOwn(REFERS_TO, field);
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -67,8 +75,7 @@ export function parseGrid(grid: unknown): GridInput {
 export function addEverything(network: Network, grid: GridInput): string[] {
   const data = grid as unknown as Record<string, unknown>;
   const problems: string[] = [];
-  /** Names of lines and transformers with mistakes. */
-  const broken = { lines: new Set<unknown>(), transformers: new Set<unknown>() };
+  const broken: Broken = { lines: new Set(), transformers: new Set(), threeWindingTransformers: new Set() };
   for (const [field, value] of Object.entries(data)) {
     if (value !== undefined && !GRID_FIELDS.includes(field)) problems.push(unknownGridField(field));
   }
@@ -85,13 +92,14 @@ export function addEverything(network: Network, grid: GridInput): string[] {
   return problems;
 }
 
-function add(
-  network: Network, list: ListName, item: unknown, place: string, broken: Record<"lines" | "transformers", Set<unknown>>,
-): readonly string[] {
+/** Names of lines and transformers with mistakes. */
+type Broken = Record<Switched, Set<unknown>>;
+
+function add(network: Network, list: ListName, item: unknown, place: string, broken: Broken): readonly string[] {
   if (!isObject(item)) return [`${place} must be an object, got ${JSON.stringify(item)}.`];
   const input = readItem(item);
   // A switch on something broken is not reported as well.
-  if (broken.lines.has(input.line) || broken.transformers.has(input.transformer)) return [];
+  if (SWITCHED_LISTS.some((kind) => broken[kind].has(input[SWITCHED[kind]]))) return [];
   try {
     if (list === "buses" && input.name === undefined) throw new NetworkError(`${place}: name is missing.`);
     tableOf(network, list).add(input, place);
@@ -102,7 +110,7 @@ function add(
     if (list === "buses" && typeof input.name === "string" && input.name !== "" && !network.buses.has(input.name)) {
       network.addBus({ name: input.name, vnKv: 1 });
     }
-    if ((list === "lines" || list === "transformers") && input.name !== undefined) broken[list].add(input.name);
+    if (Object.hasOwn(broken, list) && input.name !== undefined) broken[list as Switched].add(input.name);
     return error.problems;
   }
 }
@@ -123,12 +131,16 @@ export function writeGrid(network: Network): GridInput {
       while (name === undefined && tableOf(network, list).has(unique)) unique += "*";
       return unique;
     });
-  const names = { buses: namesIn("buses"), lines: namesIn("lines"), transformers: namesIn("transformers") };
-  const needsName: Partial<Record<ListName, Set<number | undefined>>> = {
-    buses: new Set(names.buses.keys()),
-    lines: new Set(Array.from(network.switches, ({ line }) => line)),
-    transformers: new Set(Array.from(network.switches, ({ transformer }) => transformer)),
+  const names = {
+    buses: namesIn("buses"),
+    lines: namesIn("lines"),
+    transformers: namesIn("transformers"),
+    threeWindingTransformers: namesIn("threeWindingTransformers"),
   };
+  const needsName: Partial<Record<ListName, Set<number | undefined>>> = { buses: new Set(names.buses.keys()) };
+  for (const kind of SWITCHED_LISTS) {
+    needsName[kind] = new Set(Array.from(network.switches, (item) => item[SWITCHED[kind]]));
+  }
   const grid: Record<string, unknown> = {};
   if (network.name !== undefined) grid.name = network.name;
   grid.frequencyHz = network.frequencyHz;
