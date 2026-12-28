@@ -4,12 +4,27 @@ type Item = Record<string, unknown>;
 
 const power = ({ pMw = 0, qMvar = 0, scaling = 1 }: Item): number => Math.hypot(Number(pMw), Number(qMvar)) * Number(scaling);
 
+interface Order {
+  readonly order: string;
+  readonly weight: (item: Item) => number;
+}
+
 /** These have no results of their own, only data. What matters most comes first. */
-const WITHOUT_RESULTS: Record<string, { readonly order: string; readonly weight: (item: Item) => number }> = {
+const WITHOUT_RESULTS: Readonly<Record<string, Order>> = {
   loads: { order: "largest first", weight: power },
   staticGenerators: { order: "largest first", weight: power },
   shunts: { order: "largest first", weight: power },
   switches: { order: "open ones first", weight: ({ closed }) => (closed === false ? 1 : 0) },
+};
+/** Without a solution, nothing has results. Then the data can show why, such as a length in metres at the top. */
+const WITHOUT_SOLUTION: Readonly<Record<string, Order>> = {
+  ...WITHOUT_RESULTS,
+  buses: { order: "highest voltage first", weight: ({ vnKv }) => Number(vnKv) },
+  lines: { order: "longest first", weight: ({ lengthKm }) => Number(lengthKm) },
+  transformers: { order: "largest first", weight: ({ snMva = 0 }) => Number(snMva) },
+  threeWindingTransformers: { order: "largest first", weight: ({ snHvMva = 0 }) => Number(snHvMva) },
+  externalGrids: { order: "as in the grid", weight: () => 0 },
+  generators: { order: "largest first", weight: power },
 };
 const LONGEST_TABLE = 100;
 const MOST_ITEMS = 50;
@@ -23,8 +38,14 @@ const MOST_CHARACTERS = 40_000;
 export function summarizeWithData(network: Network, result: PowerFlowResult, show: readonly string[]): string {
   if (show.length === 0) return summarize(network, result);
   const lists = Object.entries(network.toJSON()).filter((entry): entry is [string, Item[]] => Array.isArray(entry[1]));
-  const tables = show.filter((name) => Object.hasOwn(WITHOUT_RESULTS, name));
-  const names = show.filter((name) => !tables.includes(name));
+  const listsIn = (table: string): string[] => {
+    if (table === "sources") return ["externalGrids", "generators"];
+    return table === "transformers" && network.threeWindingTransformers.size > 0 ? [table, "threeWindingTransformers"] : [table];
+  };
+  const wanted = result.converged ? show : show.flatMap(listsIn);
+  const orders = result.converged ? WITHOUT_RESULTS : WITHOUT_SOLUTION;
+  const tables = wanted.filter((name) => Object.hasOwn(orders, name));
+  const names = wanted.filter((name) => !tables.includes(name));
 
   // Everything that has one of these names, or refers to it.
   const found = lists.flatMap(([list, items]) => {
@@ -33,10 +54,14 @@ export function summarizeWithData(network: Network, result: PowerFlowResult, sho
   });
   const hasOnlyData = (name: string): boolean => {
     const itsLists = found.filter(({ item }) => item.name === name).map(({ list }) => list);
-    return itsLists.length > 0 && itsLists.every((list) => Object.hasOwn(WITHOUT_RESULTS, list));
+    return itsLists.length > 0 && itsLists.every((list) => Object.hasOwn(orders, list));
   };
   const parts = [summarize(network, result, { show: names.filter((name) => !hasOnlyData(name)) })];
-  for (const list of tables) parts.push(tableOf(list, new Map(lists).get(list) ?? []));
+  for (const list of tables) parts.push(tableOf(list, new Map(lists).get(list) ?? [], orders[list]));
+  if (!result.converged) {
+    const unknown = names.filter((name) => !hasOnlyData(name)).map((name) => `The grid has nothing named "${name}".`);
+    if (unknown.length > 0) parts.push(unknown.join("\n"));
+  }
   if (found.length > 0) {
     const data: Record<string, Item[]> = {};
     for (const { list, item } of found.slice(0, MOST_ITEMS)) (data[list] ??= []).push(item);
@@ -46,9 +71,8 @@ export function summarizeWithData(network: Network, result: PowerFlowResult, sho
   return parts.join("\n\n");
 }
 
-function tableOf(list: string, items: readonly Item[]): string {
+function tableOf(list: string, items: readonly Item[], { order, weight }: Order): string {
   if (items.length === 0) return `The grid has no ${list}.`;
-  const { order, weight } = WITHOUT_RESULTS[list];
   const rows = [...items].sort((a, b) => weight(b) - weight(a)).slice(0, LONGEST_TABLE);
   const fields = [...new Set(items.flatMap((item) => Object.keys(item)))];
   const count = rows.length < items.length ? `, ${rows.length} of ${items.length}` : "";

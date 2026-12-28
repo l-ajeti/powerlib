@@ -394,6 +394,31 @@ describe("a conversation", () => {
     expect(text).toMatch(/\nNo solution\. The grid can carry only about \d\.\d+% of this load \(4,000 MW, .*\)\. .* 4000 kW is 4\.$/);
   });
 
+  test("sees the data of the grid when there is no solution, to find out why", async () => {
+    // Somebody wrote 200 m as 20 km.
+    const [overhead, solar, street] = TOWN.lines;
+    const id = idIn(await run({ grid: { ...TOWN, lines: [overhead, solar, { ...street, lengthKm: 20 }] } }));
+    const about = async (...show: string[]) => {
+      const [first, ...parts] = (await run({ gridId: id, show })).split("\n\n");
+      expect(first).toMatch(/\nNo solution\. .* across Line "Street cable"\./);
+      return parts;
+    };
+    const [lines, ...others] = await about("lines", "transformers", "sources");
+    expect(lines.split("\n").map((row) => row.split(", ").slice(0, 4).join(", "))).toEqual([
+      "lines in the grid, longest first:", "name, fromBus, toBus, lengthKm",
+      "Street cable, Station, Mill, 20", "Overhead line, Substation, Market, 8", "Solar cable, Market, Solar park, 4.5",
+    ]);
+    expect(others.map((table) => table.split("\n").map((row) => row.split(", ")[0]))).toEqual([
+      ["transformers in the grid", "name", "Main transformer", "Local transformer"],
+      ["externalGrids in the grid", "name", "Supply"],
+      ["generators in the grid", "name", "Power plant"],
+    ]);
+    expect(await about("buses")).toEqual([expect.stringMatching(/^buses in the grid, highest voltage first:\nname, vnKv\nNational grid, 110\n/)]);
+    expect(await about("Street cable", "Street cabel")).toEqual([
+      'The grid has nothing named "Street cabel".', expect.stringMatching(/^In the grid:\n\{"lines":\[\{"name":"Street cable",.*"lengthKm":20,/),
+    ]);
+  });
+
   test("hears about arguments that do not exist or do not fit together", async () => {
     expect(await refusal({ network: TOWN })).toBe("run_power_flow has no argument network. The arguments are grid, gridTables, gridFile, gridId, changes, variants, outages, show.");
     for (const nothing of [{}, undefined, { changes: {} }, { gridId: "", gridFile: "", grid: null }]) {
