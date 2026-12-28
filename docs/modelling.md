@@ -122,6 +122,8 @@ Take 140 km of overhead line at 110 kV that feeds 70 km of cable, with a capacit
 
 It recognises a wrong solution by the sign of the determinant in each part of the grid, by a voltage below 0.5 pu, or by an angle across a line that is more than a quarter turn off. Then it raises the load from zero step by step.
 
+A few grids have no solution with only a part of their load, for example because a large shunt draws active power that a power plant next to it has to supply. If raising the load leads nowhere, powerlib starts once more, from the angles of a DC power flow and in small steps.
+
 ### Grids without a solution
 
 A grid can only carry so much. Beyond that its voltage collapses, and there is no solution. powerlib then raises the load from zero to find out how much the grid can carry. It reports that as `carriesPercent`, right to about one percentage point, and says in `reason` where the voltage gives out first.

@@ -232,6 +232,48 @@ describe("results that no real grid would show", () => {
   });
 });
 
+describe("a grid that is converted from per unit", () => {
+  const ohm = 110 ** 2 / 100;
+  const line = (fromBus: string, toBus: string) => ({ fromBus, toBus, lengthKm: 1, rOhmPerKm: 0.02 * ohm, xOhmPerKm: 0.06 * ohm, cNfPerKm: 90 });
+  const rated = { hvBus: "B", lvBus: "D", vnHvKv: 110, vnLvKv: 20, vkrPercent: 0, i0Percent: 0, pfeKw: 0 };
+  const grid = (transformer: object, load: object = { bus: "D", pMw: 10 }) => ({
+    buses: ["A", "B", "C", "D"].map((name) => ({ name, vnKv: name === "D" ? 20 : 110 })),
+    externalGrids: [{ bus: "A" }],
+    lines: [line("A", "B"), line("B", "C"), line("C", "A")],
+    transformers: [{ ...rated, name: "Transformer", ...transformer }],
+    loads: [load],
+  });
+  /** With a limit in place of a rating, the other values do not have to fit it. */
+  const unusual = { snMva: 700, vkPercent: 75, tapSide: "hv", tapStepPercent: 0.05, tapPos: 3 };
+
+  test("can have unusual values", () => {
+    expect(messagesFor(grid(unusual))).toEqual([]);
+    expect(messagesFor(grid(unusual, { bus: "B", pMw: -900, qMvar: 1200, scaling: 0.01 }))).toEqual([]);
+    expect(messagesFor({ ...grid(unusual), lines: grid(unusual).lines.map((item) => ({ ...item, lengthKm: 2 })) })).not.toEqual([]);
+  });
+
+  test("names them if there is no solution", () => {
+    const result = runPowerFlow(Network.fromJSON(grid(unusual, { name: "Works", bus: "D", pMw: 4200 }) as GridInput));
+    expect(result).toMatchObject({
+      converged: false,
+      reason: expect.stringContaining('Probable cause: Load "Works": pMw is 4200, 6 times what the lines and transformers at D can carry.'),
+    });
+    expect(result.warnings.join("\n")).toContain('Transformer "Transformer": vkPercent is 75, where 4 to 20 is normal.');
+  });
+
+  test("still has short-circuit voltages in percent", () => {
+    expect(messagesFor(grid({ snMva: 100, vkPercent: 0.2091 }))).toEqual([
+      'Transformer "Transformer": vkPercent is 0.2091, where 4 to 20 is normal. It is in percent, so a share of 0.2091 is 20.91.',
+    ]);
+  });
+
+  test("is also one if it is small and says so with its circuit", () => {
+    const small = { ...grid({ snMva: 9999, vkPercent: 900 }), lines: [line("A", "B")], buses: grid({}).buses.filter(({ name }) => name !== "C") };
+    expect(messagesFor(small).join()).toContain("xOhmPerKm is 7.26");
+    expect(messagesFor({ ...small, transformerModel: "pi" })).toEqual([]);
+  });
+});
+
 describe("the checks", () => {
   test("shorten a mistake that is everywhere", () => {
     const buses = Array.from({ length: 12 }, (_, i) => ({ name: `Station ${i}`, vnKv: 20 }));

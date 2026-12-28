@@ -11,9 +11,10 @@ import type { Network } from "./network/network.ts";
 import { buildResult } from "./results/build-result.ts";
 import type { EngineResult, PowerFlowResult } from "./results/result-types.ts";
 import { isDoubtful } from "./solver/is-doubtful.ts";
-import { solveNewtonRaphson } from "./solver/newton-raphson.ts";
+import { type Solution, solveNewtonRaphson } from "./solver/newton-raphson.ts";
 import { type OperatingPoint, raiseLoad, weakestNode } from "./solver/raise-load.ts";
 import { applyLimits, highestWithLimits, type LimitedSolution, withoutLimited } from "./solver/reactive-limits.ts";
+import { solveCarefully } from "./solver/solve-carefully.ts";
 
 export interface PowerFlowOptions {
   /** Largest power error accepted at any bus. Default 1e-8. */
@@ -43,12 +44,18 @@ export const builtInEngine: PowerFlowEngine = {
     const model = buildGridModel(network, options.transformerModel ?? network.transformerModel, options.enforceReactiveLimits);
     const tolerance = (options.toleranceMva ?? 1e-8) / network.baseMva;
     const maxIterations = options.maxIterations ?? 30;
-    const free = solveNewtonRaphson(model, tolerance, maxIterations);
-    const solution = applyLimits(model, free, tolerance, maxIterations);
-    if (solution.status === "converged" && !isDoubtful(model, solution)) return buildResult(network, model, solution);
+    /** The solution with limits that follows from this one, if a real grid could run like that. */
+    const usable = (free: Solution): LimitedSolution | undefined => {
+      const solution = applyLimits(model, free, tolerance, maxIterations);
+      return solution.status === "converged" && !isDoubtful(model, solution) ? solution : undefined;
+    };
+    const direct = usable(solveNewtonRaphson(model, tolerance, maxIterations));
+    if (direct) return buildResult(network, model, direct);
 
     const mostIterations = Math.min(maxIterations, 10);
     const path = raiseLoad(model, tolerance, mostIterations);
+    const careful = path.at(-1)!.share < 1 ? usable(solveCarefully(model, tolerance, maxIterations)) : undefined;
+    if (careful) return buildResult(network, model, careful);
     const highest = highestWithLimits(model, path, tolerance, mostIterations);
     if (highest.share === 1 && highest.solution.status === "converged") return buildResult(network, model, highest.solution);
     return explainFailure(network, model, highest, path.at(-1)!.share);
@@ -62,10 +69,11 @@ export const builtInEngine: PowerFlowEngine = {
  */
 export function runPowerFlow(network: Network, options: PowerFlowOptions = {}): PowerFlowResult {
   const { engine = builtInEngine, checks = true } = options;
-  const { causes, others } = checks ? checkGrid(network) : { causes: [], others: [] };
+  const { causes, others, isConverted } = checks ? checkGrid(network) : { causes: [], others: [], isConverted: false };
   const result = engine.solve(network, options);
   if (result.converged) {
-    return { ...result, warnings: [...causes, ...others, ...(checks ? checkResult(network, result) : [])] };
+    const unlikely = isConverted ? [] : causes;
+    return { ...result, warnings: [...unlikely, ...others, ...(checks ? checkResult(network, result) : [])] };
   }
   const isTiny = result.carriesPercent > 0 && result.carriesPercent < 2;
   const cause = causes[0] ?? (isTiny ? "pMw and qMvar are in kW and kvar instead of MW and Mvar." : undefined);

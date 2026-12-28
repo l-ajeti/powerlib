@@ -147,9 +147,9 @@ function checkShortCircuitVoltage(
   const [vk, vkr] = [Math.abs(vkPercent), Math.abs(vkrPercent)];
   const [vkField, vkrField] = [`vk${side}Percent`, `vkr${side}Percent`];
   if (vk < 1 || vk > 60) {
-    warn(vkField, `${vkField} is ${vkPercent}, where 4 to 20 is normal. ${inPercent(vkPercent, 4, 20)}`);
+    warn(vkField, `${vkField} is ${converted(vkPercent, 1)}, where 4 to 20 is normal. ${inPercent(vkPercent, 2, 30)}`);
   } else if (vkr > 0 && vkr < 0.1 && snMva < 100) {
-    warn(vkrField, `${vkrField} is ${vkrPercent}, where 0.2 to 2 is normal. ${inPercent(vkrPercent, 0.2, 2)}`);
+    warn(vkrField, `${vkrField} is ${converted(vkrPercent, 1)}, where 0.2 to 2 is normal. ${inPercent(vkrPercent, 0.2, 2)}`);
   }
 }
 
@@ -193,5 +193,6 @@ function checkTaps(transformer: Transformer | ThreeWindingTransformer, warn: War
 const inPercent = (value: number, low: number, high: number): string => {
   const percent = Math.abs(value) * 100;
   const isShare = percent >= low && percent <= high;
-  return isShare ? `It is in percent, so a share of ${value} is ${converted(value, 100)}.` : "It is in percent.";
+  if (!isShare) return "It is in percent.";
+  return `It is in percent, so a share of ${converted(value, 1)} is ${converted(value, 100)}.`;
 };

@@ -3,7 +3,7 @@ import { busName, describe } from "../network/describe.ts";
 import { NetworkError } from "../network/errors.ts";
 import type { Network } from "../network/network.ts";
 import { switchProblem } from "../network/switch-place.ts";
-import { checkLine, isImpedance, linesWithTotalOhms } from "./check-line.ts";
+import { checkLine, hasLimit, isImpedance, linesWithTotalOhms } from "./check-line.ts";
 import { checkPower } from "./check-power.ts";
 import { checkLoops, checkSupply } from "./check-supply.ts";
 import { checkTransformer, impedanceMismatch, voltageMismatch } from "./check-transformer.ts";
@@ -12,6 +12,8 @@ import { converted, Findings, short, shortList } from "./findings.ts";
 export interface GridWarnings {
   /** Unlikely values that change the voltages, the ones with the largest effect first. They can explain a failure. */
   readonly causes: readonly string[];
+  /** Whether such values are normal, because the grid is converted from per unit. Then only a failure makes them matter. */
+  readonly isConverted: boolean;
   /** Everything else, such as unlikely limits. It cannot keep a grid from being solved. */
   readonly others: readonly string[];
 }
@@ -19,9 +21,20 @@ export interface GridWarnings {
 /** Refuses a grid that cannot be right, and returns warnings about unlikely values, with the probable mistake. */
 export function checkGrid(network: Network): GridWarnings {
   const [wrong, power, values, harmless] = [new Findings(), new Findings(), new Findings(), new Findings()];
-  /** Collects warnings about one piece of equipment. Limits only matter for the loading. */
+  const lines = [...network.lines].filter((line) => line.inService);
+  const transformers = [...network.transformers].filter((transformer) => transformer.inService);
+  // Grids converted from per unit have lines of 1 km that carry the values of the whole line. The ratings of their
+  // transformers are only limits that the other values do not have to fit, and one load can stand for a whole region.
+  const isConverted =
+    lines.every((line) => line.lengthKm === 1) && (lines.length >= 3 || network.transformerModel === "pi");
+
+  // Limits only matter for the loading. If all short-circuit voltages are tiny, they are shares and not percentages.
+  const rated = transformers.filter((transformer) => hasLimit(transformer));
+  const areShares = rated.length > 0 && rated.every(({ vkPercent }) => Math.abs(vkPercent) < 1);
+  const minor = ["maxIKa", "heat", "df", ...(areShares ? ["vkPercent"] : [])];
+  /** Collects warnings about one piece of equipment. */
   const warnAbout = (kind: string, label: string) => (rule: string, text: string): void =>
-    (["maxIKa", "heat", "df"].includes(rule) ? harmless : values).add(`${kind} ${rule}`, label, text);
+    (minor.includes(rule) ? harmless : values).add(`${kind} ${rule}`, label, text);
 
   const { frequencyHz } = network;
   if (![16.7, 25, 50, 60, 400].some((usual) => Math.abs(frequencyHz / usual - 1) < 0.01)) {
@@ -33,9 +46,6 @@ export function checkGrid(network: Network): GridWarnings {
   }
   checkHeldVoltages(network, wrong);
 
-  const lines = [...network.lines].filter((line) => line.inService);
-  // Grids converted from MATPOWER have lines of 1 km that carry the values of the whole line.
-  const perKm = lines.length < 3 || lines.some((line) => line.lengthKm !== 1);
   for (const line of lines) {
     const label = describe(network, "Line", line);
     const [from, to] = [network.buses.get(line.fromBus).vnKv, network.buses.get(line.toBus).vnKv];
@@ -43,7 +53,7 @@ export function checkGrid(network: Network): GridWarnings {
       const ends = `${busName(network, line.fromBus)} (${from} kV) and ${busName(network, line.toBus)} (${to} kV)`;
       wrong.add("ends", label, `it joins ${ends}. That takes a transformer, or one of them has the wrong vnKv.`);
     } else {
-      checkLine(line, from, frequencyHz, perKm && !isImpedance(line), warnAbout("Line", label));
+      checkLine(line, from, frequencyHz, !isConverted && !isImpedance(line), warnAbout("Line", label));
     }
   }
 
@@ -55,7 +65,6 @@ export function checkGrid(network: Network): GridWarnings {
     values.add("total ohms", names, `rOhmPerKm and xOhmPerKm grow with the length, like values of the whole line. ${hint}`);
   }
 
-  const transformers = [...network.transformers].filter((transformer) => transformer.inService);
   for (const transformer of transformers) {
     const label = describe(network, "Transformer", transformer);
     const mismatch = voltageMismatch(network, transformer);
@@ -83,7 +92,7 @@ export function checkGrid(network: Network): GridWarnings {
   checkLoops(network, supply, lines, transformers, threeWindings, power);
   checkPower(network, supply, lines, transformers, threeWindings, power);
   checkSupply(network, supply, harmless);
-  return { causes: [...power.messages, ...values.messages], others: harmless.messages };
+  return { causes: [...power.messages, ...values.messages], isConverted, others: harmless.messages };
 }
 
 function checkHeldVoltages(network: Network, wrong: Findings): void {

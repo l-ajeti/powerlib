@@ -32,7 +32,10 @@ export interface Solution {
  */
 const LARGEST_RISE = 1000;
 
-export function solveNewtonRaphson(model: GridModel, tolerance: number, maxIterations: number): Solution {
+/** Without a largest step, each one goes as far as it should if the equations were linear. */
+export function solveNewtonRaphson(
+  model: GridModel, tolerance: number, maxIterations: number, largestStep = Infinity,
+): Solution {
   const equations = new PowerFlowEquations(model);
   const vm = model.vmStart.slice();
   const va = model.vaStart.slice();
@@ -57,10 +60,11 @@ export function solveNewtonRaphson(model: GridModel, tolerance: number, maxItera
     if (solved === undefined) return finish("singular");
     const { x: step } = solved;
     isUsable = !(solved.signs[step.length - 1] < 0);
+    const part = Math.min(1, largestStep / step.reduce((largest, change) => Math.max(largest, Math.abs(change)), 0));
     for (let i = 0; i < model.nodeCount; i++) {
       if (model.type[i] === SLACK) continue;
-      va[i] += step[equations.angleIndex[i]];
-      if (model.type[i] === PQ) vm[i] *= 1 + step[equations.voltageIndex[i]];
+      va[i] += part * step[equations.angleIndex[i]];
+      if (model.type[i] === PQ) vm[i] *= 1 + part * step[equations.voltageIndex[i]];
       signs[i] = solved.signs[Math.max(equations.angleIndex[i], equations.voltageIndex[i])];
     }
   }
