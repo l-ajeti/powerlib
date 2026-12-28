@@ -2,6 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { type GridInput, gridSchema, readGridFile } from "powerlib";
+import { withoutTables } from "./grid-tables.ts";
 import { correctable, ToolError } from "./tool.ts";
 
 const LARGEST_MB = 100;
@@ -29,10 +30,23 @@ export function openGridFile(given: string): { grid: GridInput; about: string[] 
   const text = attempt(path, () => readFileSync(path, "utf8"));
   const name = basename(path);
   const { grid, notes } = correctable(
-    () => readGridFile(text),
+    () => readGridFile(withLists(text)),
     (reasons) => `Nothing was calculated, because powerlib cannot use ${name}:\n${reasons}`,
   );
   return { grid, about: [`From ${name}: ${contentsOf(grid)}.`, ...notes.map((note) => `- ${note}`)] };
+}
+
+/** An app may have saved the grid in the form of gridTables. All other text stays as it is. */
+function withLists(text: string): string {
+  if (!/"buses"\s*:\s*\{/.test(text)) return text;
+  let grid: Record<string, unknown> & { buses?: { columns?: unknown; rows?: unknown } };
+  try {
+    grid = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  const isGrid = Array.isArray(grid.buses?.columns) && Array.isArray(grid.buses.rows);
+  return isGrid ? JSON.stringify(withoutTables(grid)) : text;
 }
 
 function attempt<T>(path: string, action: () => T): T {
@@ -41,7 +55,7 @@ function attempt<T>(path: string, action: () => T): T {
   } catch (error) {
     const { code } = error as NodeJS.ErrnoException;
     if (code === "ENOENT" || code === "ENOTDIR") {
-      throw new ToolError(`There is no file ${path}. Give its full path, such as ~/Documents/grid.json.`);
+      throw new ToolError(`There is no file ${path}. Use the path as the user gave it, such as ~/Documents/grid.json.`);
     }
     if (code === "EACCES" || code === "EPERM") {
       const where = "System Settings, Privacy & Security, Files and Folders";

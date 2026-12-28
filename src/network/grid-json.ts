@@ -22,7 +22,7 @@ export const KIND_OF = {
   switches: "Switch",
 } as const;
 export type ListName = keyof typeof KIND_OF;
-const LISTS = Object.keys(KIND_OF) as ListName[];
+export const LISTS = Object.keys(KIND_OF) as ListName[];
 export const isList = (field: string): field is ListName => Object.hasOwn(KIND_OF, field);
 
 export const tableOf = (network: Network, list: ListName): AnyTable => network[list] as unknown as AnyTable;
@@ -32,6 +32,10 @@ export const fieldsOf = (list: ListName): readonly string[] => FIELDS[list];
 const FIELDS = Object.fromEntries(
   LISTS.map((list) => [list, Object.keys(gridSchema.properties[list].items.properties)]),
 ) as { [list: string]: string[] } as Record<ListName, string[]>;
+export function isNumberField(list: ListName, field: string): boolean {
+  const { properties } = gridSchema.properties[list].items as { properties: Record<string, { type: string }> };
+  return properties[field]?.type === "number";
+}
 /** The fields that equipment in this list needs. */
 export const requiredFieldsOf = (list: ListName): readonly string[] => gridSchema.properties[list].items.required;
 export const GRID_FIELDS = Object.keys(gridSchema.properties);

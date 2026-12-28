@@ -1,6 +1,6 @@
 import { changeGrid, type GridChanges, type GridInput, gridSchema, Network, runPowerFlow } from "powerlib";
 import { type Base, compareOutages, compareVariants, OPTIONS } from "./compare.ts";
-import { gridAsJson, summarizeWithData } from "./grid-details.ts";
+import { gridAsTables, summarizeWithData } from "./grid-details.ts";
 import { GridStore } from "./grid-store.ts";
 import { EXAMPLE } from "./grid-tables.ts";
 import { OUTAGES, readChanges, readOutages, readShow, readStart, readVariants } from "./read-arguments.ts";
@@ -59,27 +59,26 @@ const INPUT_SCHEMA = {
     gridFile: {
       type: "string",
       description:
-        "Path of a grid file, in place of grid: from pandapower (to_json), MATPOWER (.m), or JSON like grid. Do not read " +
-        "or copy the file yourself.",
+        "Path of a grid file, in place of grid, exactly as the user gave it, such as ~/Documents/grid.json. From " +
+        "pandapower (to_json), MATPOWER (.m), or JSON like grid or gridTables. Do not read or copy the file yourself.",
     },
     gridId: { type: "string", description: "The gridId of an earlier answer, in place of grid." },
     changes: {
       type: "object",
-      properties: eachField((schema, isList) => {
-        return isList ? { type: "array", items: { type: "object", required: ["name"] } } : schema;
-      }),
+      properties: eachField((schema, isList) => (isList ? { type: "array", items: { type: "object" } } : schema)),
       additionalProperties: false,
       description:
         "Changes to make first, with the same lists and fields as in grid. An item with an existing name changes only the " +
-        'fields it gives, one with a new name is added, and "*" changes every item in the list. inService: false takes ' +
-        "equipment out. null sets a field back to its default.",
+        'fields it gives, one with a new name is added, and "*" changes every item in the list. Numbers can be relative: ' +
+        'loads [{"name": "*", "scaling": "+20%"}] is 20% more load everywhere. inService: false takes equipment out. null ' +
+        "sets a field back to its default.",
     },
     variants: {
       type: "array",
       items: { type: "object" },
       description:
-        "Options to compare, such as cable types, tap positions or loads. Each one has the form of changes and is made " +
-        "to the same grid on its own. A name is optional.",
+        "Options to compare, such as cable types, tap positions or loads. Each one has the form of changes and is made to " +
+        "the same grid on its own. A name is optional. To find a limit, send about 20 values at once, then finer ones.",
     },
     outages: {
       type: "array",
@@ -90,9 +89,8 @@ const INPUT_SCHEMA = {
       type: "array",
       items: { type: "string" },
       description:
-        'Details to add to the short answer: a list such as "buses" or "loads", or "sources", for a whole table, names for ' +
-        'single items, their data and what is connected to them, or "grid" for the grid as JSON. A small grid always ' +
-        "comes with its tables.",
+        'Details to add: a list such as "buses" or "switches", or "sources", for a table, names for single items, ' +
+        'their data and what is connected to them, or "grid" for the whole grid. A small grid comes with its tables.',
     },
   },
   additionalProperties: false,
@@ -119,8 +117,8 @@ export function runPowerFlowTool(): Tool {
           : kinds.length > 0
             ? compareOutages(base, kinds, names)
             : summarizeWithData(base.network, base.result, names);
-      const asJson = details.includes("grid") ? [gridAsJson(base.network)] : [];
-      return [`gridId: ${base.id}`, ...base.done, answer, ...asJson].join("\n");
+      const inFull = details.includes("grid") ? [gridAsTables(base.network)] : [];
+      return [`gridId: ${base.id}`, ...base.done, answer, ...inFull].join("\n");
     },
   };
 }

@@ -8,7 +8,7 @@ export type {
   TransformerInput, TransformerRef,
 } from "./network/equipment.ts";
 export type { TransformerModel } from "./model/transformer.ts";
-export { type ChangedGrid, changeGrid, type GridChanges } from "./network/change-grid.ts";
+export { type ChangedGrid, changeGrid, type GridChanges, type RelativeChange } from "./network/change-grid.ts";
 export { NetworkError } from "./network/errors.ts";
 export { gridSchema } from "./network/grid-schema.ts";
 export { Network, type NetworkOptions } from "./network/network.ts";

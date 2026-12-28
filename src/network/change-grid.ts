@@ -2,17 +2,25 @@ import { shortList } from "../checks/findings.ts";
 import type { GridInput } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
 import {
-  fieldsOf, GRID_FIELDS, isList, isObject, KIND_OF, type ListName, readItem, requiredFieldsOf, unknownGridField,
+  fieldsOf, GRID_FIELDS, isList, isNumberField, isObject, KIND_OF, type ListName, LISTS, readItem, requiredFieldsOf,
+  unknownGridField,
 } from "./grid-json.ts";
-import { closestNames, labelOf, listed, probablyMeant, unknownFields } from "./names.ts";
+import { closestNames, labelOf, listed, probablyMeant, quoted, unknownFields } from "./names.ts";
+import { lineTypes, threeWindingTransformerTypes, transformerTypes } from "./standard-types.ts";
 import { withChanges } from "./table.ts";
 
+/** "+20%" makes a number a fifth larger than it is, and "-20%" a fifth smaller. */
+export type RelativeChange = `+${number}%` | `-${number}%`;
+
 /** Null takes a value away, so that the default applies again. */
-type ChangeTo<Item> = { name: string } & { [Field in keyof Item]?: Item[Field] | null };
+type ChangeTo<Item> = { name: string } & {
+  [Field in keyof Item]?: Item[Field] | null | (number extends Item[Field] ? RelativeChange : never);
+};
 
 /**
  * Changes to a grid. An item changes the equipment that has its name. With a new name it adds equipment. The name "*"
- * changes everything in the list, such as the scaling of all loads.
+ * changes everything in the list, such as the scaling of all loads. A number can also change relative to what it is, so
+ * a scaling of "+20%" raises all loads by a fifth, even if each has a scaling of its own.
  */
 export type GridChanges = {
   [Field in keyof GridInput]?: NonNullable<GridInput[Field]> extends ReadonlyArray<infer Item>
@@ -29,16 +37,24 @@ export interface ChangedGrid {
 type Item = Record<string, unknown>;
 
 const EVERYTHING = "*";
+/** What a relative change starts from if a field is not set. */
+const WHEN_UNSET: Readonly<Record<string, number>> = { scaling: 1, vmPu: 1, df: 1, qMvar: 0 };
+/** With more different results than this, a note about all items only gives an example. */
+const MOST_RESULTS = 3;
 
 /** Copies a grid with changes made to it. To take equipment out, set its inService to false. */
 export function changeGrid(grid: GridInput, changes: GridChanges): ChangedGrid {
   const copy: Item = { ...grid };
   const notes: string[] = [];
   const problems: string[] = [];
+  const listsWith = (name: string): ListName[] => LISTS.filter((list) => {
+    const items = copy[list];
+    return Array.isArray(items) && items.some((item) => isObject(item) && readItem(item).name === name);
+  });
   for (const [field, value] of Object.entries(changes)) {
     if (value === undefined || value === null) continue;
     if (isList(field)) {
-      if (Array.isArray(value)) copy[field] = changeList(field, copy[field], value, notes, problems);
+      if (Array.isArray(value)) copy[field] = changeList(field, copy[field], value, { notes, problems, listsWith });
       else problems.push(`${field} must be a list.`);
     } else if (GRID_FIELDS.includes(field)) {
       notes.push(`${field} is now ${JSON.stringify(value)}.`);
@@ -51,7 +67,14 @@ export function changeGrid(grid: GridInput, changes: GridChanges): ChangedGrid {
   return { grid: copy as unknown as GridInput, notes };
 }
 
-function changeList(list: ListName, old: unknown, changes: unknown[], notes: string[], problems: string[]): unknown[] {
+interface Report {
+  readonly notes: string[];
+  readonly problems: string[];
+  /** The lists that have an item with this name. */
+  readonly listsWith: (name: string) => ListName[];
+}
+
+function changeList(list: ListName, old: unknown, changes: unknown[], { notes, problems, listsWith }: Report): unknown[] {
   const kind = KIND_OF[list];
   const items = Array.isArray(old) ? [...old] : [];
   const placeOf = new Map(items.map((item, i) => [isObject(item) ? readItem(item).name : undefined, i]));
@@ -70,25 +93,54 @@ function changeList(list: ListName, old: unknown, changes: unknown[], notes: str
     }
     const names = [...placeOf.keys()].filter((other) => other !== undefined);
     const { name: _, ...fields } = given as Item;
+    const entries = Object.entries(fields);
+    const unclear = entries.find(([field, value]) => isNumberField(list, field) && isPercentWithoutSign(value));
+    if (unclear !== undefined) {
+      problems.push(`${label}: ${unclear[0]} ${quoted(unclear[1])} is not clear. "+10%" means a tenth more than now, and "-10%" a tenth less.`);
+      return;
+    }
+    const relative = entries.filter(([field, value]) => isNumberField(list, field) && factorIn(value) !== undefined);
+    const absolute = Object.fromEntries(entries.filter((entry) => !relative.includes(entry)));
+    const nothingToStartFrom = new Set(relative.map(([field]) => field));
     const apply = (place: number): string => {
       const before = readItem(items[place] as Item);
-      const after = readItem(withChanges(withoutCorrected(before, change, fieldsOf(list)), fields));
+      const after = readItem(withChanges(withoutCorrected(before, change, fieldsOf(list)), absolute));
+      const unset: string[] = [];
+      for (const [field, value] of relative) {
+        const now = after[field] ?? valueByType(list, after.stdType, field) ?? WHEN_UNSET[field];
+        if (typeof now === "number") {
+          nothingToStartFrom.delete(field);
+          // Without the digits that only come from rounding, as in 0.6 * 1.2.
+          after[field] = Number((now * factorIn(value)!).toPrecision(12));
+        } else unset.push(`${field} stays unset`);
+      }
       items[place] = after;
-      return difference(before, after, change);
+      const text = difference(before, after, change);
+      return unset.length === 0 ? text : [...(text === NO_DIFFERENCE ? [] : [text]), ...unset].join(", ");
+    };
+    /** Changes the items in these places, and says so with this name for all of them. */
+    const applyTo = (places: readonly number[], what: string): void => {
+      const results = places.map(apply);
+      const [unset] = nothingToStartFrom;
+      if (unset !== undefined) problems.push(`${what}: ${unset} is not set, so ${quoted(fields[unset])} has nothing to start from. Give a number.`);
+      else notes.push(`${what}: ${together(results, relative.map(([field, value]) => `${field} ${value}`))}.`);
     };
     const place = placeOf.get(name);
     if (place !== undefined) {
-      notes.push(`${label}: ${apply(place)}.`);
+      applyTo([place], label);
       return;
     }
     if (name === EVERYTHING) {
       if (items.length === 0) problems.push(`There is nothing in ${list} to change.`);
-      else notes.push(`Every ${kind.toLowerCase()} (${items.length}): ${together([...items.keys()].map(apply))}.`);
+      else applyTo([...items.keys()], `Every ${kind.toLowerCase()} (${items.length})`);
       return;
     }
     const missing = requiredFieldsOf(list).filter((field) => change[field] === undefined);
     if (missing.length > 0) {
-      const hint = `${closestNames(name, names)} To add a new one, give ${listed(missing)} as well.`;
+      const others = listsWith(name).filter((other) => unknownFields(change, fieldsOf(other)).length === 0);
+      const hint = others.length > 0
+        ? ` There is one in ${listed(others)}, so put this change there.`
+        : `${closestNames(name, names)} To add a new one, give ${listed(missing)} as well.`;
       problems.push(`There is no ${kind.toLowerCase()} named "${name}".${hint}`);
       return;
     }
@@ -112,14 +164,34 @@ const NO_DIFFERENCE = "already like that";
 /** Notes about what really changed. */
 export const realChanges = (notes: readonly string[]): string[] => notes.filter((note) => !note.endsWith(`: ${NO_DIFFERENCE}.`));
 
-/** What changed in all items of a list. The same thing is only said once. */
-function together(differences: readonly string[]): string {
+/** What changed in all items of a list. The same thing is only said once, and relative changes as they were given. */
+function together(differences: readonly string[], relative: readonly string[]): string {
   const counts = new Map<string, number>();
   for (const text of differences) counts.set(text, (counts.get(text) ?? 0) + 1);
   if (counts.size === 1) return differences[0];
   const mostFirst = [...counts].sort(([, a], [, b]) => b - a);
+  if (relative.length > 0 && counts.size > MOST_RESULTS) {
+    const example = mostFirst.find(([text]) => text !== NO_DIFFERENCE)![0];
+    return `${listed(relative)}, such as ${example}`;
+  }
   return shortList(mostFirst.map(([text, count]) => `${text} (${count} of them)`));
 }
+
+/** 1.2 for "+20%" and 0.8 for "-20%". Undefined for everything else. */
+function factorIn(value: unknown): number | undefined {
+  const text = typeof value === "string" ? value.replace(/\s/g, "").replace("\u2212", "-") : "";
+  return /^[+-]\d+(\.\d+)?%$/.test(text) ? 1 + Number(text.slice(0, -1)) / 100 : undefined;
+}
+
+/** "80%" could mean 80% of what it is now, or 80% more. */
+const isPercentWithoutSign = (value: unknown): boolean => typeof value === "string" && /^\s*\d+(\.\d+)?\s*%\s*$/.test(value);
+
+/** What the standard type of a line or transformer sets a field to. */
+const valueByType = (list: ListName, stdType: unknown, field: string): unknown =>
+  (TYPES_OF[list]?.[String(stdType)] as Item | undefined)?.[field];
+const TYPES_OF: { readonly [list in ListName]?: Readonly<Record<string, object>> } = {
+  lines: lineTypes, transformers: transformerTypes, threeWindingTransformers: threeWindingTransformerTypes,
+};
 
 function difference(before: Item, after: Item, change: Item): string {
   // Everything is in service and every switch closed, unless it says otherwise.

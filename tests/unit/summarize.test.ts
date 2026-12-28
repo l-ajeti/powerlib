@@ -22,7 +22,7 @@ describe("a solved grid", () => {
   test("is shown in full when it is small", () => {
     expect(summaryOf()).toBe(`Solved, no warnings.
 
-Voltage: from 0.981 pu at Mill to 1.020 pu at National grid. All are within 0.9 to 1.1 pu.
+Voltage: from 0.981 pu (0.3924 kV) at Mill to 1.020 pu (112.2 kV) at National grid. All are within 0.9 to 1.1 pu.
 Loading: all below 100%, highest Transformer "Main transformer" 39.5%, Line "Street cable" 27.8% and Line "Solar cable" 27.0%.
 Losses: 0.0617 MW, 0.771% of the power fed in. Loads draw 4.05 MW.
 External grid "Supply" receives 3.89 MW and supplies 9.29 Mvar.
@@ -104,7 +104,7 @@ Local transformer, 13.3, 0.05214, 0.01067, 0.00144`);
 describe("a grid that is too large to be shown in full", () => {
   test("shows only what stands out", () => {
     const text = feeder(40);
-    expect(text).toContain("Voltage: from 0.995 pu at Village 40 to 1.000 pu at Village 0.");
+    expect(text).toContain("Voltage: from 0.995 pu (19.9 kV) at Village 40 to 1.000 pu (20 kV) at Village 0.");
     expect(text.split("\n")).toHaveLength(6);
   });
 
@@ -114,6 +114,11 @@ describe("a grid that is too large to be shown in full", () => {
     expect(row).toMatch(/^Cable 7, 27\.\d, 0\.11\d+, 4\.0\d+, .*$/);
     expect(feeder(40, { show: ["lines", "Cable 7"] }).match(/^Cable 7,/gm)).toHaveLength(1);
     expect(feeder(40, { show: ["Cabel 7"] })).toContain('There is no bus, line, transformer or source named "Cabel 7". Closest names: "Cable 7"');
+    // Several names share a table, in the order of the grid.
+    const several = feeder(40, { show: ["Cable 9", "Village 3", "Cable 7", "Cabel 7", "Cable 9"] }).split("\n\n").slice(2);
+    expect(several.map((part) => part.split("\n").map((line) => line.split(/, |\./)[0]))).toEqual([
+      ["bus", "Village 3"], ["line", "Cable 7", "Cable 9"], ['There is no bus'],
+    ]);
   });
 
   test("shows the most important rows of a very long table", () => {

@@ -9,6 +9,7 @@ import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/
 import { gridSchema, Network, readGridFile, runPowerFlow, summarize } from "powerlib";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { TOWN } from "../../tests/checks/town.ts";
+import { withoutTables } from "../src/grid-tables.ts";
 import { Client, CLIENT_INFO, type ProtocolVersion } from "./client.ts";
 import { GUIDE, QUESTION, rightAnswer } from "./setup-guide.ts";
 
@@ -103,6 +104,9 @@ describe("a conversation", () => {
     return text;
   };
   const idIn = (text: string): string => /grid-[0-9a-f]{10}/.exec(text)![0];
+  const gridIn = (text: string) => JSON.parse(text.split("\nThe grid in the form of gridTables:\n")[1]) as Record<string, unknown>;
+  /** The row of a table that starts with these cells. */
+  const row = (text: string, start: string): string[] => text.split("\n").find((line) => line.startsWith(start))!.split(" | ");
   const lowest = (text: string): number => Number(/Voltage: from ([\d.]+) pu/.exec(text)![1]);
 
   test("gives the answer that the setup guide promises", async () => {
@@ -151,7 +155,7 @@ describe("a conversation", () => {
     const wrong = await refusal({ gridFile: "matpower/generators.m", changes: { loads: [{ name: "Mill", pMw: 1 }] } });
     expect(wrong).toMatch(/^From generators\.m: [^]*\nNothing was calculated, because of mistakes in changes:\n- There is no load named "Mill"/);
     const missing = await refusal({ gridFile: "pandapower/example.json", changes: { loads: [] } });
-    expect(missing).toBe(`There is no file ${FILES}pandapower/example.json. Give its full path, such as ~/Documents/grid.json.`);
+    expect(missing).toBe(`There is no file ${FILES}pandapower/example.json. Use the path as the user gave it, such as ~/Documents/grid.json.`);
   });
 
   test("can send tables in place of lists, and it is the same grid", async () => {
@@ -160,8 +164,7 @@ describe("a conversation", () => {
     expect(await run({ grid: { ...TOWN, lines: TOWN_IN_TABLES.lines } })).toBe(town);
     const { columns, rows } = TOWN_IN_TABLES.loads as { columns: string[]; rows: unknown[][] };
     const withNull = { ...TOWN_IN_TABLES, loads: { columns: [...columns, "scaling"], rows: [[...rows[0], null], [...rows[1], 1.5]] } };
-    const loads = JSON.parse((await run({ gridTables: withNull, show: ["grid"] })).split("The grid as JSON:\n")[1]).loads;
-    expect(loads).toEqual([TOWN.loads[0], { ...TOWN.loads[1], scaling: 1.5 }]);
+    expect(gridIn(await run({ gridTables: withNull, show: ["grid"] }))).toEqual(JSON.parse(JSON.stringify(withNull)));
   });
 
   test("hears about mistakes in tables, once for each column or list", async () => {
@@ -194,9 +197,6 @@ describe("a conversation", () => {
     expect(await run({ gridId: idIn(town) })).toBe(town);
     expect(new Set([town, more, thicker].map(idIn)).size).toBe(3);
   });
-
-  /** The row of a table that starts with these cells. */
-  const row = (text: string, start: string): string[] => text.split("\n").find((line) => line.startsWith(start))!.split(" | ");
 
   test("compares variants in one call, with the same numbers as in calls of their own", async () => {
     const id = idIn(await run({ grid: TOWN }));
@@ -235,8 +235,9 @@ describe("a conversation", () => {
     const twoCables = { lines: [{ name: "Solar cable", parallel: 2 }] };
     const text = await run({ gridId: id, changes: twoCables, outages: ["lines", "transformers"] });
     expect(text).toContain(
-      "Problems after 4 of 5 outages, the worst first:\n" +
-        "- buses without supply (4): Main transformer, Overhead line, Local transformer and Street cable\n\nvariant | ",
+      "Problems after 4 of 5 outages. Each list starts with the worst:\n" +
+        "- buses without supply (4): Main transformer (5 buses with 4.05 MW of load), Overhead line (4 buses with 4.05 MW of load), " +
+        "Local transformer (2 buses with 0.05 MW of load) and Street cable (1 bus with 0.05 MW of load)\n\nvariant | ",
     );
     expect(row(text, "Solar cable | ")[1]).toBe("one of 2 parallel lines out");
     expect(row(text, "Street cable | ").slice(1, 3)).toEqual(["line out", expect.stringMatching(/, none at Mill \(0\.05 MW of load cut off\)$/)]);
@@ -308,9 +309,48 @@ describe("a conversation", () => {
   test("gets details on request", async () => {
     const id = idIn(await run({ grid: TOWN }));
     const text = await run({ gridId: id, changes: { transformers: [{ name: "Local transformer", tapPos: 1 }] }, show: ["grid"] });
-    const grid = JSON.parse(text.split("The grid as JSON:\n")[1]);
-    expect(grid).toEqual({ ...TOWN, transformers: [TOWN.transformers[0], { ...TOWN.transformers[1], tapPos: 1 }] });
+    expect(withoutTables(gridIn(text))).toEqual({ ...TOWN, transformers: [TOWN.transformers[0], { ...TOWN.transformers[1], tapPos: 1 }] });
     expect(text).not.toContain("There is no");
+  });
+
+  test("can use the grid in an answer again, also from a file", async () => {
+    const third = { loads: [{ name: "Mill load", pMw: 1 / 30 }], shunts: [{ name: "Capacitor", inService: false }] };
+    const text = await run({ grid: TOWN, changes: third, show: ["grid"] });
+    const grid = gridIn(text);
+    expect(JSON.stringify(grid)).toContain('["Mill load","Mill",0.0333333,0.01]');
+    const [, , ...results] = text.split("\nSolved, ")[1].split("The grid in the form of")[0].split("\n");
+    const again = await run({ gridTables: grid });
+    expect(again).toContain(results.join("\n").trim());
+
+    const folder = mkdtempSync(join(tmpdir(), "grid-"));
+    const [saved, wrong, other] = ["saved", "wrong", "other"].map((name) => join(folder, `${name}.json`));
+    writeFileSync(saved, JSON.stringify(grid, null, 2));
+    expect((await run({ gridFile: saved })).split("Solved")[1]).toBe(again.split("Solved")[1]);
+    writeFileSync(wrong, JSON.stringify({ ...grid, loads: { columns: ["name", "bus", "pMw"], rows: [["Mill load", "Mill"]] } }));
+    expect(await refusal({ gridFile: wrong })).toBe(
+      'Nothing was calculated, because of mistakes in tables:\n- Each row in loads needs 3 values, one for each column, or null. But row 1 ("Mill load") has 2.',
+    );
+    // Something else with buses in it gives nothing away.
+    for (const buses of [{ secret: 1 }, { columns: "secret", rows: [] }]) {
+      writeFileSync(other, JSON.stringify({ buses, secret: {} }));
+      expect(await refusal({ gridFile: other })).toMatch(/^Nothing was calculated, because powerlib cannot use other\.json:\n- This is not a grid file/);
+    }
+    writeFileSync(other, '{"buses": {"secret"');
+    expect(await refusal({ gridFile: other })).not.toContain("secret");
+    rmSync(folder, { recursive: true });
+  });
+
+  test("raises all loads by a fifth, whatever they are now", async () => {
+    const id = idIn(await run({ grid: { ...TOWN, loads: [{ ...TOWN.loads[0], scaling: 0.6 }, TOWN.loads[1]] } }));
+    const more = await run({ gridId: id, changes: { loads: [{ name: "*", scaling: "+20%" }] } });
+    expect(more).toContain("\nChanges:\n- Every load (2): scaling 0.6 -> 0.72 (1 of them) and scaling unset -> 1.2 (1 of them).\n");
+    const compared = await run({ gridId: id, variants: [{ name: "More", loads: [{ name: "*", scaling: "+20%" }] }] });
+    expect(parseFloat(row(compared, "More | ")[2])).toBeCloseTo(lowest(more), 3);
+    expect(await refusal({ gridId: id, changes: { loads: [{ name: "*", scaling: "120%" }] } })).toContain('scaling "120%" is not clear.');
+    // Both lists feed power into the grid, so it is easy to mix them up.
+    expect(await refusal({ gridId: id, changes: { generators: [{ name: "Solar", inService: false }] } })).toContain(
+      '- There is no generator named "Solar". There is one in staticGenerators, so put this change there.\n',
+    );
   });
 
   test("finds out what the grid says about a name, and what is connected to it", async () => {
@@ -342,11 +382,50 @@ describe("a conversation", () => {
     );
   });
 
-  test("does not get a large grid as JSON", async () => {
+  test("sees data without results next to variants and outages, too", async () => {
+    const switches = [...TOWN.switches, { name: "Tie", bus: "Substation", toBus: "Solar park", closed: false }];
+    const id = idIn(await run({ grid: { ...TOWN, switches } }));
+    const variants = [{ name: "Tied", switches: [{ name: "Tie", closed: true }] }];
+    const compared = await run({ gridId: id, variants, show: ["switches", "Mill load", "Mill", "Tie", "Till"] });
+    const open = "name, bus, line, closed, toBus\nTie, Substation, default, false, Solar park\nSolar switch, Market, Solar cable, true, default";
+    expect(compared).toContain(`\n\nswitches in the grid that all variants start from, open ones first:\n${open}\n\n`);
+    // The bus has results. What is connected to it would make every comparison longer.
+    const data = { loads: [TOWN.loads[1]], switches: [switches[1]] };
+    expect(compared.split("\n\n").at(-1)).toBe(`In the grid that all variants start from:\n${JSON.stringify(data)}`);
+    expect(compared.match(/There are no results for .*/g)).toEqual([expect.stringMatching(/^There are no results for "Till"\. Closest names: "Mill"/)]);
+
+    const outages = await run({ gridId: id, outages: ["lines"], show: ["switches"] });
+    expect(outages).toMatch(/^variant \| .*\n0 \| /m);
+    expect(outages.endsWith(`\n\nswitches in the grid, open ones first:\n${open}`)).toBe(true);
+
+    // Without any solution, everything has only data.
+    const heavy = { gridId: id, changes: { loads: [{ name: "Town load", pMw: 4000 }] } };
+    for (const kind of [{ variants }, { outages: ["lines"] }]) {
+      const text = await run({ ...heavy, ...kind, show: ["loads", "lines"] });
+      expect(text).toMatch(/\n\nloads in the grid.*, largest first:\nname, .*\nTown load, .*\n[^]*\n\nlines in the grid.*, longest first:\nname, /);
+      expect(text).not.toContain("There are no results");
+    }
+  });
+
+  test("only gets the open switches if there are many", async () => {
+    const cables = Array.from({ length: 30 }, (_, i) => ({ name: `Cable ${i}`, fromBus: "Station", toBus: "Mill", lengthKm: 1, stdType: "NAYY 4x150 SE" }));
+    const switches = cables.map(({ name }, i) => ({ name: `Switch ${i}`, bus: "Mill", line: name, closed: i !== 17 }));
+    const id = idIn(await run({ grid: { ...TOWN, lines: [...TOWN.lines, ...cables], switches } }));
+    const text = await run({ gridId: id, show: ["switches"] });
+    expect(text.split("\n\n").at(-1)).toBe("switches in the grid, only the open ones, 1 of 30:\nname, bus, line, closed\nSwitch 17, Mill, Cable 17, false");
+    const closed = await run({ gridId: id, changes: { switches: [{ name: "Switch 17", closed: true }] }, show: ["switches", "Switch 3"] });
+    expect(closed).toContain("\n\nAll 30 switches in the grid are closed. Ask for single ones by name.\n\n");
+    expect(closed).toContain('"switches":[{"name":"Switch 3","bus":"Mill","line":"Cable 3","closed":true}]');
+  });
+
+  test("does not get a large grid in full", async () => {
     const loads = Array.from({ length: 1000 }, (_, i) => ({ name: `Shop ${i}`, bus: "Mill", pMw: 1e-6 }));
     const text = await run({ grid: { ...TOWN, loads }, show: ["grid", "Mill"] });
-    expect(text).toMatch(/\nIn the grid, the first 50 of 1002 items:\n\{.*\}\n\nThe grid is too large to show as JSON\. Put names in show/);
-    expect(text.length).toBeLessThan(10_000);
+    expect(text).toMatch(/\nIn the grid, the first 50 of 1002 items:\n\{.*\}\n\nThe grid is too large to show in full\. Put "loads", /);
+    // Many items are shorter as a table.
+    expect(text).toContain('"lines":[{"name":"Street cable",');
+    expect(text).toContain('"loads":{"columns":["name","bus","pMw"],"rows":[["Shop 0","Mill",0.000001],');
+    expect(text.length).toBeLessThan(5_000);
   });
 
   test("gets single rows and whole tables of a grid that is too large to be shown in full", async () => {

@@ -1,8 +1,10 @@
 import { type Network, type PowerFlowResult, summarize } from "powerlib";
+import { shorter, tableOf, toTables } from "./grid-tables.ts";
 
 type Item = Record<string, unknown>;
 
 const power = ({ pMw = 0, qMvar = 0, scaling = 1 }: Item): number => Math.hypot(Number(pMw), Number(qMvar)) * Number(scaling);
+const isOpen = ({ closed }: Item): boolean => closed === false;
 
 interface Order {
   readonly order: string;
@@ -14,7 +16,7 @@ const WITHOUT_RESULTS: Readonly<Record<string, Order>> = {
   loads: { order: "largest first", weight: power },
   staticGenerators: { order: "largest first", weight: power },
   shunts: { order: "largest first", weight: power },
-  switches: { order: "open ones first", weight: ({ closed }) => (closed === false ? 1 : 0) },
+  switches: { order: "open ones first", weight: (item) => Number(isOpen(item)) },
 };
 /** Without a solution, nothing has results. Then the data can show why, such as a length in metres at the top. */
 const WITHOUT_SOLUTION: Readonly<Record<string, Order>> = {
@@ -27,23 +29,45 @@ const WITHOUT_SOLUTION: Readonly<Record<string, Order>> = {
   generators: { order: "largest first", weight: power },
 };
 const LONGEST_TABLE = 100;
+/** With more switches than this, only the open ones get a row. */
+const MOST_SWITCHES = 20;
 const MOST_ITEMS = 50;
+/** More items than this in one list are shorter as a table. */
+const MOST_OBJECTS = 3;
 /** Longer than this, a grid would fill up the chat. */
-const MOST_CHARACTERS = 40_000;
+const MOST_CHARACTERS = 20_000;
+
+export interface Details {
+  /** What the grid itself says, as parts of the answer. */
+  readonly data: readonly string[];
+  /** The names in show that are left to look up in the results. */
+  readonly others: string[];
+}
+
+export interface DetailOptions {
+  /** Without a solution, there is data about everything. */
+  readonly isSolved: boolean;
+  /** Which grid it is, if there are several. */
+  readonly where?: string;
+  /** Leaves out what is connected to the names. Comparisons are long enough. */
+  readonly isBrief?: boolean;
+}
 
 /**
- * The results, and what the grid itself says about the names in show, with everything that is connected to them. Without
- * that, a model could not find out which cable a line in a file is, or which loads there are at a bus.
+ * What the grid itself says about the names in show. Without that, a model could not find out which cable a line in a
+ * file is, which loads there are at a bus, or which switches are open.
  */
-export function summarizeWithData(network: Network, result: PowerFlowResult, show: readonly string[]): string {
-  if (show.length === 0) return summarize(network, result);
+export function detailsOf(
+  network: Network, show: readonly string[], { isSolved, where = "in the grid", isBrief = false }: DetailOptions,
+): Details {
+  if (show.length === 0) return { data: [], others: [] };
   const lists = Object.entries(network.toJSON()).filter((entry): entry is [string, Item[]] => Array.isArray(entry[1]));
   const listsIn = (table: string): string[] => {
     if (table === "sources") return ["externalGrids", "generators"];
     return table === "transformers" && network.threeWindingTransformers.size > 0 ? [table, "threeWindingTransformers"] : [table];
   };
-  const wanted = result.converged ? show : show.flatMap(listsIn);
-  const orders = result.converged ? WITHOUT_RESULTS : WITHOUT_SOLUTION;
+  const wanted = isSolved ? show : show.flatMap(listsIn);
+  const orders = isSolved ? WITHOUT_RESULTS : WITHOUT_SOLUTION;
   const tables = wanted.filter((name) => Object.hasOwn(orders, name));
   const names = wanted.filter((name) => !tables.includes(name));
 
@@ -56,37 +80,47 @@ export function summarizeWithData(network: Network, result: PowerFlowResult, sho
     const itsLists = found.filter(({ item }) => item.name === name).map(({ list }) => list);
     return itsLists.length > 0 && itsLists.every((list) => Object.hasOwn(orders, list));
   };
-  const parts = [summarize(network, result, { show: names.filter((name) => !hasOnlyData(name)) })];
-  for (const list of tables) parts.push(tableOf(list, new Map(lists).get(list) ?? [], orders[list]));
-  if (!result.converged) {
-    const unknown = names.filter((name) => !hasOnlyData(name)).map((name) => `The grid has nothing named "${name}".`);
-    if (unknown.length > 0) parts.push(unknown.join("\n"));
+  const others = names.filter((name) => !hasOnlyData(name));
+  const data = tables.map((list) => write(list, new Map(lists).get(list) ?? [], orders[list], where));
+  if (!isSolved && others.length > 0) data.push(others.map((name) => `The grid has nothing named "${name}".`).join("\n"));
+
+  const shown = isBrief ? found.filter(({ list, item }) => Object.hasOwn(orders, list) && names.includes(String(item.name))) : found;
+  if (shown.length > 0) {
+    const byList: Record<string, Item[]> = {};
+    for (const { list, item } of shown.slice(0, MOST_ITEMS)) (byList[list] ??= []).push(item);
+    const which = shown.length > MOST_ITEMS ? `, the first ${MOST_ITEMS} of ${shown.length} items` : "";
+    const short = Object.entries(byList).map(([list, items]) => [list, items.length > MOST_OBJECTS ? tableOf(items) : items]);
+    data.push(`${where[0].toUpperCase()}${where.slice(1)}${which}:\n${JSON.stringify(Object.fromEntries(short))}`);
   }
-  if (found.length > 0) {
-    const data: Record<string, Item[]> = {};
-    for (const { list, item } of found.slice(0, MOST_ITEMS)) (data[list] ??= []).push(item);
-    const which = found.length > MOST_ITEMS ? `, the first ${MOST_ITEMS} of ${found.length} items` : "";
-    parts.push(`In the grid${which}:\n${JSON.stringify(data)}`);
-  }
-  return parts.join("\n\n");
+  return { data, others };
 }
 
-function tableOf(list: string, items: readonly Item[], { order, weight }: Order): string {
+/** The results, and what the grid itself says about the names in show, with everything that is connected to them. */
+export function summarizeWithData(network: Network, result: PowerFlowResult, show: readonly string[]): string {
+  const { data, others } = detailsOf(network, show, { isSolved: result.converged });
+  return [summarize(network, result, { show: others }), ...data].join("\n\n");
+}
+
+function write(list: string, items: readonly Item[], { order, weight }: Order, where: string): string {
   if (items.length === 0) return `The grid has no ${list}.`;
-  const rows = [...items].sort((a, b) => weight(b) - weight(a)).slice(0, LONGEST_TABLE);
-  const fields = [...new Set(items.flatMap((item) => Object.keys(item)))];
+  const onlyOpen = list === "switches" && items.length > MOST_SWITCHES;
+  const worth = onlyOpen ? items.filter(isOpen) : items;
+  if (worth.length === 0) return `All ${items.length} switches ${where} are closed. Ask for single ones by name.`;
+  const rows = [...worth].sort((a, b) => weight(b) - weight(a)).slice(0, LONGEST_TABLE);
+  const fields = [...new Set(worth.flatMap((item) => Object.keys(item)))];
   const count = rows.length < items.length ? `, ${rows.length} of ${items.length}` : "";
-  const cell = (value: unknown): unknown => (typeof value === "number" ? Number(value.toPrecision(6)) : (value ?? "default"));
   return [
-    `${list} in the grid, ${order}${count}:`,
+    `${list} ${where}, ${onlyOpen ? "only the open ones" : order}${count}:`,
     fields.join(", "),
-    ...rows.map((item) => fields.map((field) => cell(item[field])).join(", ")),
+    ...rows.map((item) => fields.map((field) => shorter(item[field]) ?? "default").join(", ")),
   ].join("\n");
 }
 
-export function gridAsJson(network: Network): string {
-  const json = JSON.stringify(network);
+/** The whole grid in the form of gridTables, so that a model can use it again. */
+export function gridAsTables(network: Network): string {
+  const json = JSON.stringify(toTables(network.toJSON()));
   return json.length <= MOST_CHARACTERS
-    ? `\nThe grid as JSON:\n${json}`
-    : "\nThe grid is too large to show as JSON. Put names in show to see what the grid says about them.";
+    ? `\nThe grid in the form of gridTables:\n${json}`
+    : '\nThe grid is too large to show in full. Put "loads", "staticGenerators", "shunts" or "switches" in show for a table of ' +
+        "them, or names of buses, lines and transformers for their data.";
 }

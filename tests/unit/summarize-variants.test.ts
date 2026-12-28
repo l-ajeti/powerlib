@@ -106,11 +106,34 @@ describe("the comparison of variants", () => {
     expect(asked).toContain('There are no results for "Vilage 8". Closest names: "Village 8"');
     expect(row(summarizeVariants(few, { show: ["buses"] }), "voltage pu", "1")).toHaveLength(44);
 
-    const many = Array.from({ length: 25 }, (_, i) => ({ ...few[1], name: String(i) }));
-    expect(summarizeVariants(many, { show: ["buses"] })).toContain("All 43 buses would be too much. Ask for some by name.");
-    const hundreds = Array.from({ length: 350 }, (_, i) => variant(String(i), {}));
-    const long = summarizeVariants(hundreds, { show: ["South"] });
-    expect(long).toContain("All 3 buses would be too much. Ask for some by name.\n\nvoltage pu | South\n0 | ");
-    expect(long).not.toContain("line loading % |");
+  });
+
+  test("shows a table on its own only while it is short", () => {
+    const tables = (count: number, show?: string[]) =>
+      summarizeVariants(Array.from({ length: count }, (_, i) => ({ ...variant("", {}), name: String(i) })), { show });
+    expect(tables(20)).toMatch(/\n\nvoltage pu \| Station \| North \| South\n0 \| /);
+    expect(tables(21)).not.toContain("voltage pu | Station");
+    expect(tables(21, ["South"])).toMatch(/\n\nvoltage pu \| South\n0 \| /);
+    expect(tables(21, ["buses"])).toMatch(/\n\nvoltage pu \| Station \| North \| South\n0 \| /);
+  });
+
+  test("limits a long table to what matters most in any variant", () => {
+    const farms = Array.from({ length: 40 }, (_, i) => `Farm ${i}`);
+    const grid: GridInput = {
+      ...RING,
+      buses: [...RING.buses, ...farms.map((name) => ({ name, vnKv: 20 }))],
+      // The loading falls from one farm to the next, and rises again in the second variant.
+      lines: [...RING.lines!, ...farms.map((name) => ({ name: `To ${name}`, fromBus: "Station", toBus: name, lengthKm: 0.1, ...LINE }))],
+      loads: [RING.loads![0], { name: "South load", bus: "South", pMw: 2 }, ...farms.map((name, i) => ({ name, bus: name, pMw: 1 - i / 50 }))],
+    };
+    const variants = [variant("0", {}, grid), variant("Last", { loads: [{ name: "Farm 39", pMw: 1.1 }] }, grid)];
+    for (let i = 2; i < 25; i++) variants.push({ ...variants[0], name: String(i) });
+    const text = summarizeVariants(variants, { show: ["lines", "To Farm 38"] });
+    const [, title] = text.split("The 10 of 43 lines with the highest loading in any variant. Ask for others by name.\n");
+    const first = Array.from({ length: 6 }, (_, i) => `To Farm ${i}`);
+    expect(title.split("\n")[0].split(" | ")).toEqual([
+      "line loading %", "To Farm 38", "To North", "To South", "To Farm 39", ...first, "To Farm 6",
+    ]);
+    expect(row(title, "line loading %", "Last")).toHaveLength(12);
   });
 });

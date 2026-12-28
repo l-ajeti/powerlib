@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { changeGrid, type GridChanges, type GridInput, Network, NetworkError } from "../../src/index.ts";
+import { changeGrid, type GridChanges, type GridInput, lineTypes, Network, NetworkError } from "../../src/index.ts";
 import { TOWN } from "../checks/town.ts";
 
 const GRID: GridInput = TOWN;
@@ -101,6 +101,47 @@ describe("changes to a grid", () => {
     ]);
   });
 
+  test("can be relative to what a number is now", () => {
+    const loads = [0.6, 0.6, 0.85].map((scaling, i) => ({ name: `L${i}`, bus: "Mill", pMw: 0.1, scaling }));
+    const more = changeGrid({ ...GRID, loads }, { loads: [{ name: "*", scaling: "+20%" }] });
+    expect(more.grid.loads!.map(({ scaling }) => scaling)).toEqual([0.72, 0.72, 1.02]);
+    expect(more.notes).toEqual(["Every load (3): scaling 0.6 -> 0.72 (2 of them) and scaling 0.85 -> 1.02 (1 of them)."]);
+    const less = changeGrid(more.grid, { loads: [{ name: "L2", scaling: "- 50 %", pMw: 0.2 }] });
+    expect(less.notes).toEqual(['Load "L2": pMw 0.1 -> 0.2, scaling 1.02 -> 0.51.']);
+
+    // With many different results, one example says enough.
+    const many = [1, 2, 3, 4, 5].map((pMw) => ({ name: `M${pMw}`, bus: "Mill", pMw, qMvar: pMw / 4 }));
+    expect(changeGrid({ ...GRID, loads: many }, { loads: [{ name: "*", pMw: "+10%", qMvar: "+10%" }] }).notes).toEqual([
+      "Every load (5): pMw +10% and qMvar +10%, such as pMw 1 -> 1.1, qMvar 0.25 -> 0.275.",
+    ]);
+  });
+
+  test("relative to a default or a standard type, but not to nothing", () => {
+    // Neither load says what its scaling is, so it is 1.
+    expect(changeGrid(GRID, { loads: [{ name: "*", scaling: "+20%" }] }).notes).toEqual(["Every load (2): scaling unset -> 1.2."]);
+    const typed = changeGrid(GRID, { lines: [{ name: "Street cable", stdType: "NAYY 4x150 SE" }] }).grid;
+    const summer = changeGrid(typed, { lines: [{ name: "Street cable", maxIKa: "-10%" }] }).grid;
+    expect(Network.fromJSON(summer).lines.get("Street cable")).toMatchObject({ stdType: "NAYY 4x150 SE", maxIKa: 0.243 });
+    // Together with another type, it starts from the value of the new one.
+    const other = changeGrid(typed, { lines: [{ name: "Street cable", stdType: "NAYY 4x50 SE", maxIKa: "-10%" }] }).grid;
+    expect(Network.fromJSON(other).lines.get("Street cable").maxIKa).toBeCloseTo(lineTypes["NAYY 4x50 SE"].maxIKa * 0.9, 12);
+
+    const { maxIKa: _, ...street } = GRID.lines![2];
+    const without = { ...GRID, lines: [GRID.lines![0], street] };
+    const change = (name: string, maxIKa: string) => () => changeGrid(without, { lines: [{ name, maxIKa }] } as GridChanges);
+    expect(change("Street cable", "-20%")).toThrow('Line "Street cable": maxIKa is not set, so "-20%" has nothing to start from. Give a number.');
+    const { maxIKa: before } = GRID.lines![0];
+    expect(change("*", "-20%")().notes).toEqual([
+      `Every line (2): maxIKa ${before} -> ${Number((before! * 0.8).toFixed(6))} (1 of them) and maxIKa stays unset (1 of them).`,
+    ]);
+    expect(change("Overhead line", "80 %")).toThrow(
+      'Line "Overhead line": maxIKa "80 %" is not clear. "+10%" means a tenth more than now, and "-10%" a tenth less.',
+    );
+    // A new item has nothing to start from either.
+    const added = changeGrid(GRID, { loads: [{ name: "Farm", bus: "Mill", pMw: "+20%" }] }).grid;
+    expect(() => Network.fromJSON(added)).toThrow('Load "Farm": pMw must be a number, got "+20%"');
+  });
+
   test("read numbers as names", () => {
     const grid = { buses: [{ name: 1, vnKv: 20 }], externalGrids: [{ name: "Grid", bus: 1 }] } as unknown as GridInput;
     expect(Network.fromJSON(grid).buses.get("1").vnKv).toBe(20);
@@ -136,6 +177,14 @@ describe("mistakes in the changes", () => {
       'There is no load named "Mil load". Closest names: "Mill load", "Town load". To add a new one, give bus as well.',
       'There is no static generator named "Roof". Closest names: "Solar". To add a new one, give bus as well.',
       'Generator "Power plant": "p_mw" is not a field here. Did you mean "pMw"? "vm" is not a field here. Did you mean "vmPu"?',
+    ]);
+  });
+
+  test("say which list a name is in", () => {
+    expect(problemsWith({ generators: [{ name: "Solar", inService: false }], loads: [{ name: "Mill", pMw: 1 }] })).toEqual([
+      'There is no generator named "Solar". There is one in staticGenerators, so put this change there.',
+      // The bus with this name has no pMw.
+      'There is no load named "Mill". Closest names: "Mill load", "Town load". To add a new one, give bus as well.',
     ]);
   });
 

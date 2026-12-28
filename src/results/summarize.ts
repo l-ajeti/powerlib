@@ -52,7 +52,7 @@ export function summarize(network: Network, result: PowerFlowResult, options: Su
     ...sourceLines(network, result),
     ...limitLine(network, result),
     ...shown.flatMap(([, table]) => ["", ...write(table)]),
-    ...names.flatMap((name) => ["", ...lookUp(Object.values(tables), name)]),
+    ...lookUp(Object.values(tables), names),
   ].join("\n");
 }
 
@@ -62,7 +62,8 @@ export const isWanted = (table: string, wanted: readonly string[], count: number
 
 function voltageLine(network: Network, result: ConvergedPowerFlow): string {
   const buses = result.buses.filter((bus) => bus.energised).sort((a, b) => a.vmPu - b.vmPu);
-  const at = (bus: (typeof buses)[number]): string => `${bus.vmPu.toFixed(3)} pu at ${busName(network, bus.id)}`;
+  const at = ({ id, vmPu }: (typeof buses)[number]): string =>
+    `${vmPu.toFixed(3)} pu (${number(vmPu * network.buses.get(id).vnKv)} kV) at ${busName(network, id)}`;
   const outside = buses.filter(({ vmPu }) => vmPu < 0.9 || vmPu > 1.1).map(({ id }) => busName(network, id));
   const verdict = outside.length === 0 ? "All are within 0.9 to 1.1 pu." : `Outside 0.9 to 1.1 pu: ${shortList(outside)}.`;
   return `Voltage: from ${at(buses[0])} to ${at(buses[buses.length - 1])}. ${verdict}`;
@@ -70,7 +71,7 @@ function voltageLine(network: Network, result: ConvergedPowerFlow): string {
 
 const lineHasLimit = (network: Network, line: Line): boolean => hasLimit(line, network.buses.get(line.fromBus).vnKv);
 
-interface Loaded {
+export interface Loaded {
   readonly list: "lines" | "transformers" | "threeWindingTransformers";
   readonly item: Line | Transformer | ThreeWindingTransformer;
   readonly loading: number;
@@ -169,6 +170,8 @@ function sourcesOf(network: Network, result: ConvergedPowerFlow): { grids: Sourc
 
 interface Table {
   readonly title: string;
+  /** What has the most weight, such as "furthest from 1 pu". */
+  readonly order: string;
   /** The first cell of each row is a name. Rows with more weight matter more. */
   readonly rows: ReadonlyArray<{ readonly cells: readonly string[]; readonly weight: number }>;
 }
@@ -181,6 +184,7 @@ type TableName = "buses" | "lines" | "transformers" | "threeWindingTransformers"
 /** The second cell of each row is what matters most: the voltage of a bus, or the loading of a line or transformer. */
 export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<TableName, Table> {
   const { from, to } = findSupply(network);
+  const byLoading = "with the highest loading";
   /** The row of a line or transformer. The node at each of its ends says whether it is open there. */
   const branch = (
     item: Line | Transformer | ThreeWindingTransformer, ends: ReadonlyArray<readonly [bus: BusId, node: number]>,
@@ -197,6 +201,7 @@ export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<T
   return {
     buses: {
       title: "bus, voltage pu, angle degrees, net load MW, net load Mvar",
+      order: "furthest from 1 pu",
       rows: result.buses.map(({ id, energised, vmPu, vaDegree, pMw, qMvar }) => {
         const values = [vmPu.toFixed(4), vaDegree.toFixed(2), number(pMw), number(qMvar)];
         return { cells: [busName(network, id), ...(energised ? values : ["no voltage"])], weight: Math.abs(vmPu - 1) };
@@ -204,6 +209,7 @@ export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<T
     },
     lines: {
       title: "line, loading %, current kA, MW and Mvar into the from end, losses MW",
+      order: byLoading,
       rows: result.lines.map(({ id, loadingPercent, iFromKa, iToKa, pFromMw, qFromMvar, plMw }) => {
         const line = network.lines.get(id);
         const loading = lineHasLimit(network, line) ? loadingPercent : undefined;
@@ -213,6 +219,7 @@ export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<T
     },
     transformers: {
       title: "transformer, loading %, MW and Mvar into the high-voltage side, losses MW",
+      order: byLoading,
       rows: result.transformers.map(({ id, loadingPercent, pHvMw, qHvMvar, plMw }) => {
         const item = network.transformers.get(id);
         const loading = hasLimit(item) ? loadingPercent : undefined;
@@ -224,6 +231,7 @@ export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<T
       title:
         "three-winding transformer, highest loading %, loading of the high, medium and low-voltage winding %, " +
         "MW and Mvar into each of them, losses MW",
+      order: byLoading,
       rows: result.threeWindingTransformers.map((found) => {
         const item = network.threeWindingTransformers.get(found.id);
         const k = firstPairOf(network, item);
@@ -238,6 +246,7 @@ export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<T
     },
     sources: {
       title: "source, MW and Mvar supplied",
+      order: "that supply most",
       rows: Object.values(sourcesOf(network, result)).flat().map(({ name, pMw, qMvar, limitedBy }) => {
         const limit = limitedBy === undefined ? [] : [`at ${limitedBy}`];
         return { cells: [name, number(pMw), number(qMvar), ...limit], weight: Math.hypot(pMw, qMvar) };
@@ -246,20 +255,22 @@ export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<T
   };
 }
 
-function write({ title, rows }: Table): string[] {
+function write({ title, order, rows }: Table): string[] {
   if (rows.length <= LONGEST_TABLE) return [title, ...rows.map(({ cells }) => cells.join(", "))];
   const first = [...rows].sort((a, b) => b.weight - a.weight).slice(0, LONGEST_TABLE);
-  const order = { bus: "furthest from 1 pu", source: "that supply most" }[title.split(",")[0]] ?? "with the highest loading";
   const note = `The ${LONGEST_TABLE} of ${rows.length} ${order}. Ask for others by name.`;
   return [note, title, ...first.map(({ cells }) => cells.join(", "))];
 }
 
-function lookUp(tables: readonly Table[], name: string): string[] {
+/** The rows with these names, table by table. */
+function lookUp(tables: readonly Table[], wanted: readonly string[]): string[] {
   const found = tables.flatMap(({ title, rows }) => {
-    const row = rows.find(({ cells }) => cells[0] === name);
-    return row === undefined ? [] : [title, row.cells.join(", ")];
+    const asked = rows.filter(({ cells: [name] }) => wanted.includes(name));
+    return asked.length === 0 ? [] : ["", title, ...asked.map(({ cells }) => cells.join(", "))];
   });
-  if (found.length > 0) return found;
   const names = tables.flatMap(({ rows }) => rows.map(({ cells }) => cells[0]));
-  return [`There is no bus, line, transformer or source named "${name}".${closestNames(name, names)}`];
+  const unknown = [...new Set(wanted)].filter((name) => !names.includes(name)).map((name) => {
+    return `There is no bus, line, transformer or source named "${name}".${closestNames(name, names)}`;
+  });
+  return [...found, ...(unknown.length === 0 ? [] : ["", ...unknown])];
 }

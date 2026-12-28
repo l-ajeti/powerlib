@@ -17,8 +17,11 @@ export interface Variant {
   readonly result: PowerFlowResult;
 }
 
-/** Longer tables are not shown, even on request. */
-const MOST_NUMBERS = 1000;
+/** Tables with more numbers than this only come on request. */
+const MOST_UNASKED = 60;
+/** A table on request has about this many numbers, but at least a few columns. */
+const MOST_NUMBERS = 200;
+const FEWEST_COLUMNS = 10;
 const MOST_NOTES = 3;
 
 /** Compares variants of a grid in a few tables, for an AI model or a log. */
@@ -29,15 +32,28 @@ export function summarizeVariants(variants: readonly Variant[], options: Summary
   const wanted = options.show ?? [];
   const known = new Set<string>();
   const tables = (Object.keys(TITLES) as Array<keyof typeof TITLES>).flatMap((kind) => {
-    const names = [...new Set(solved.flatMap(({ values }) => [...values[kind].keys()]))];
+    /** How much each name matters in the variant where it matters most. */
+    const weights = new Map<string, number>();
+    for (const { values } of solved) {
+      for (const [name, { weight }] of values[kind].cells) weights.set(name, Math.max(weight, weights.get(name) ?? 0));
+    }
+    const names = [...weights.keys()];
     for (const name of [kind, ...names]) known.add(name);
-    const inFull = names.length <= SHORT_TABLE || isWanted(kind, wanted, names.length);
-    const tooLong = names.length * solved.length > MOST_NUMBERS;
-    const columns = inFull && !tooLong ? names : names.filter((name) => wanted.includes(name));
-    const note = inFull && tooLong ? ["", `All ${names.length} ${kind} would be too much. Ask for some by name.`] : [];
-    if (columns.length === 0) return note;
-    const rows = solved.map(({ name, values }) => [name, ...columns.map((column) => values[kind].get(column) ?? "-")]);
-    return [...note, "", ...[[TITLES[kind], ...columns], ...rows].map((cells) => cells.join(" | "))];
+    const isShort = names.length <= SHORT_TABLE && names.length * solved.length <= MOST_UNASKED;
+    const asked = names.filter((name) => wanted.includes(name));
+    const most = Math.max(FEWEST_COLUMNS, Math.floor(MOST_NUMBERS / solved.length));
+    const note = [""];
+    let columns = asked;
+    if (isShort || (isWanted(kind, wanted, names.length) && names.length <= most)) columns = names;
+    else if (isWanted(kind, wanted, names.length)) {
+      const others = names.filter((name) => !asked.includes(name)).sort((a, b) => weights.get(b)! - weights.get(a)!);
+      columns = [...asked, ...others.slice(0, most)];
+      const what = kind.replace("threeW", "three-w").replace("gT", "g t");
+      note.push(`The ${most} of ${names.length} ${what} ${solved[0].values[kind].order} in any variant. Ask for others by name.`);
+    }
+    if (columns.length === 0) return [];
+    const rows = solved.map(({ name, values }) => [name, ...columns.map((column) => values[kind].cells.get(column)?.text ?? "-")]);
+    return [...note, ...[[TITLES[kind], ...columns], ...rows].map((cells) => cells.join(" | "))];
   });
   const unknown = solved.length === 0 ? [] : wanted.filter((name) => !known.has(name));
   return [
@@ -57,15 +73,24 @@ const TITLES = {
   sources: "supplies MW / Mvar",
 };
 
-function valuesOf(network: Network, result: ConvergedPowerFlow): Record<keyof typeof TITLES, Map<string, string>> {
-  const { buses, lines, transformers, threeWindingTransformers, sources } = tablesOf(network, result);
-  const second = ({ rows }: typeof buses) => new Map(rows.map(({ cells: [name, value] }) => [name, value]));
+/** The one value of a table that gets compared, for each name in it. */
+interface Values {
+  readonly order: string;
+  readonly cells: ReadonlyMap<string, { readonly text: string; readonly weight: number }>;
+}
+
+function valuesOf(network: Network, result: ConvergedPowerFlow): Record<keyof typeof TITLES, Values> {
+  const { sources, ...others } = tablesOf(network, result);
+  const values = ({ order, rows }: typeof sources, textOf: (cells: readonly string[]) => string): Values => {
+    return { order, cells: new Map(rows.map(({ cells, weight }) => [cells[0], { text: textOf(cells), weight }])) };
+  };
+  const second = (table: typeof sources): Values => values(table, ([, value]) => value);
   return {
-    buses: second(buses),
-    lines: second(lines),
-    transformers: second(transformers),
-    threeWindingTransformers: second(threeWindingTransformers),
-    sources: new Map(sources.rows.map(({ cells: [name, p, q, limit] }) => [name, `${p} / ${q}${limit ? ` ${limit}` : ""}`])),
+    buses: second(others.buses),
+    lines: second(others.lines),
+    transformers: second(others.transformers),
+    threeWindingTransformers: second(others.threeWindingTransformers),
+    sources: values(sources, ([, p, q, limit]) => `${p} / ${q}${limit ? ` ${limit}` : ""}`),
   };
 }
 

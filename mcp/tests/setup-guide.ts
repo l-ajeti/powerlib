@@ -14,7 +14,7 @@ export const QUESTION = {
 
 /** What the guide should call the right answer, going by what the server says. */
 export function rightAnswer(text: string): string {
-  const found = /from ([\d.]+) pu at Village.*Line "Cable" ([\d.]+)%.*Losses: ([\d.]+) MW/s.exec(text);
-  const [, voltage, loading, losses] = (found ?? [0, 0, 0, 0]).map(Number);
-  return `The right answer is ${voltage} pu or ${(voltage * 20).toFixed(1)} kV, ${loading}%, and ${losses.toFixed(2)} MW.`;
+  const found = /from ([\d.]+) pu \(([\d.]+) kV\) at Village.*Line "Cable" ([\d.]+)%.*Losses: ([\d.]+) MW/s.exec(text);
+  const [, voltage, inKv, loading, losses] = (found ?? [0, 0, 0, 0, 0]).map(Number);
+  return `The right answer is ${voltage} pu or ${inKv} kV, ${loading}%, and ${losses.toFixed(2)} MW.`;
 }

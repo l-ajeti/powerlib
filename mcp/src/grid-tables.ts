@@ -2,10 +2,26 @@ import { gridSchema } from "powerlib";
 import { ToolError } from "./tool.ts";
 
 type Item = Record<string, unknown>;
+type Table = { readonly columns: readonly string[]; readonly rows: ReadonlyArray<readonly unknown[]> };
 
 /** Shown to the model, so that it knows the form. */
 export const EXAMPLE = '{"columns": ["name", "vnKv"], "rows": [["A", 20], ["B", 20]]}';
 const MOST_ROWS = 5;
+
+/** The opposite of withoutTables, with six digits for each number. */
+export function toTables(grid: object): Item {
+  const filled = Object.entries(grid).filter(([, value]) => !Array.isArray(value) || value.length > 0);
+  return Object.fromEntries(filled.map(([list, value]) => [list, Array.isArray(value) ? tableOf(value) : value]));
+}
+
+export function tableOf(items: readonly Item[]): Table {
+  const columns = [...new Set(items.flatMap((item) => Object.keys(item)))];
+  return { columns, rows: items.map((item) => columns.map((column) => shorter(item[column]))) };
+}
+
+/** Converted values can have 17 digits, which would be most of a table. */
+export const shorter = (value: unknown): unknown =>
+  typeof value === "number" ? Number(value.toPrecision(6)) : (value ?? null);
 
 /** Turns the tables in a grid into lists. A long list takes a model more than twice as much typing as a table. */
 export function withoutTables(grid: Item): Item {

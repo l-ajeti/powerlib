@@ -51,7 +51,7 @@ Quit the app completely and open it again. In a terminal app, start a new sessio
 
 > Use powerlib. A 20 kV grid at its nominal voltage supplies a village over 10 km of NA2XS2Y 1x150 RM/25 12/20 kV cable. The village draws 6 MW and 2 Mvar. How high is the voltage there, how loaded is the cable, and how much power is lost?
 
-The right answer is 0.962 pu or 19.2 kV, 59.5%, and 0.22 MW. The app may first ask whether it can use `run_power_flow`. That tool only calculates.
+The right answer is 0.962 pu or 19.25 kV, 59.5%, and 0.22 MW. The app may first ask whether it can use `run_power_flow`. That tool only calculates.
 
 ### If it does not work
 

@@ -125,7 +125,7 @@ console.log(summarize(net, runPowerFlow(net)));
 ```text
 Solved, no warnings.
 
-Voltage: from 0.962 pu at Village to 1.000 pu at Substation. All are within 0.9 to 1.1 pu.
+Voltage: from 0.962 pu (19.25 kV) at Village to 1.000 pu (20 kV) at Substation. All are within 0.9 to 1.1 pu.
 Loading: all below 100%, highest Line "Cable" 59.5%.
 Losses: 0.219 MW, 3.53% of the power fed in. Loads draw 6 MW.
 External grid 0 (at Substation) supplies 6.22 MW and 1.82 Mvar.
