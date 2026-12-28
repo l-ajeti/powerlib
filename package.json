@@ -13,6 +13,10 @@
     "pandapower"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/l-ajeti/powerlib.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=22"

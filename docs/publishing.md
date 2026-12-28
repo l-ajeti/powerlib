@@ -18,11 +18,15 @@ npm install /path/to/powerlib/release/powerlib-0.1.0.tgz
 
 ## Before the first time
 
-1. **Find a home for the repository,** and add it to both `package.json` files as `repository`, with `"directory": "mcp"` in the one of the server. The npm pages need it for their links.
-2. **Check that the names are still free** with `npm view powerlib` and `npm view powerlib-mcp`. An error 404 means that nobody has the name, which was so for both on 27 December 2026. npm also refuses a name that differs from an existing one only by dots, dashes or underscores, and only says so when you publish. That could happen to `powerlib`, because somebody published a `power-lib` in 2018 and removed it the same day. A name under your own account works in any case, such as `@your-name/powerlib`. Then change it wherever it appears.
-3. **Check the name in both `LICENSE` files.** It says "powerlib contributors".
-4. **Remove `"private": true`** from both `package.json` files, and the notes "Not on npm yet" from both READMEs.
-5. **Sign in** with `npm login`. That needs an account at npmjs.com.
+Do this in one go. As soon as a page tells people to install a name that nobody owns on npm, somebody else could take it.
+
+1. **Check the names** with `npm view powerlib` and `npm view powerlib-mcp`. An error 404 means that nobody has the name. npm also refuses a name that differs from an existing one only by dots, dashes or underscores, and only says so when you publish. A name under your own account works in any case, such as `@your-name/powerlib`. Then change it wherever it appears.
+2. **Check the name in both `LICENSE` files.** It says "powerlib contributors".
+3. **Remove `"private": true`** from both `package.json` files.
+4. **Sign in** with `npm login`. That needs an account at npmjs.com.
+5. **Shorten both READMEs,** but do not upload them yet. They describe the way from a copy of this repository. With npm, it takes `npm install powerlib`, `npx -y powerlib-mcp`, and `https://cdn.jsdelivr.net/npm/powerlib@0.1/dist/index.js` for web pages. Commit 75eafeb has that wording, with advice for apps that cannot find `npx`.
+6. **Publish,** as described below. The packages contain the READMEs.
+7. **Upload the READMEs to GitHub.**
 
 ## Every time
 
@@ -39,4 +43,4 @@ npm install /path/to/powerlib/release/powerlib-0.1.0.tgz
    npm publish ./release/powerlib-mcp-0.1.0.tgz --access public
    ```
 
-5. Follow the [setup guide](../mcp/README.md) in an AI app, and open a web page that imports the library from the CDN as in the [README](../README.md#use-it-in-code).
+5. Follow the [setup guide](../mcp/README.md) in an AI app, and try the example in the [README](../README.md#use-it-in-code).
