@@ -15,11 +15,12 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandapower as pp
 import pandapower.shortcircuit as sc
+from pandapower import build_branch
 from pandapower.pypower.idx_bus_sc import IKCV, IKSS1, IKSS2, ITH, KAPPA
 
 import random_grids
 import small_grids
-from generate import KNOWN_GRIDS, OUT, rows, text
+from generate import KNOWN_GRIDS, OUT, is_stand_in, rows, text
 
 # What pandapower needs for a short circuit, by its table and by our list.
 DATA = {
@@ -69,6 +70,16 @@ def inverter_currents(net, ppci, bus_idx):
     bus[:, IKSS2] = factor * (z @ (bus[:, IKCV].real * base)) / np.diag(z) / base
 
 
+def transformer_correction(trafos, vk, vkr, sn, *others):
+    """Leaves out the factor K_T for a transformer without a real rating, because it depends on that.
+
+    With 9,900 MVA, as in some grids from MATPOWER, the currents would be up to 24 times too high.
+    """
+    return np.where(is_stand_in(np.asarray(sn)), 1, any_correction(trafos, vk, vkr, sn, *others))
+
+
+any_correction = build_branch._transformer_correction_factor
+build_branch._transformer_correction_factor = transformer_correction
 currents = importlib.import_module("pandapower.shortcircuit.currents")
 pandapowers_way = currents._current_source_current
 currents._current_source_current = inverter_currents
@@ -93,7 +104,7 @@ def joined_buses(net):
     return number
 
 
-def add_data(net, pick):
+def add_data(net, pick, most_stations=math.inf):
     """Fills in what a short circuit needs. What the grid says itself stays."""
 
     def fill(table, column, value):
@@ -148,6 +159,8 @@ def add_data(net, pick):
     net.trafo["oltc"], net.trafo["pt_percent"] = None, math.nan
     opened = set(net.switch.element[(net.switch.et == "t") & ~net.switch.closed])
     for index, trafo in net.trafo.iterrows():
+        if net.trafo.power_station_unit.sum() >= most_stations:
+            break
         is_connected = trafo.in_service and net.bus.in_service[[trafo.hv_bus, trafo.lv_bus]].all() and index not in opened
         if not is_connected or pick.random() < 0.3:
             continue
@@ -155,7 +168,7 @@ def add_data(net, pick):
         for generator in net.gen.index[free & (net.gen.bus.map(node) == node[trafo.lv_bus])]:
             net.gen.at[generator, "power_station_trafo"] = index
             net.trafo.at[index, "power_station_unit"] = True
-            net.trafo.at[index, "oltc"] = pick.random() < 0.5
+            net.trafo.at[index, "oltc"] = pick.random() < 0.5 and not is_stand_in(trafo.sn_mva)
             # Without this, pandapower takes the last tap instead of the neutral one.
             net.trafo.at[index, "pt_percent"] = pick.choice([0, between(1, 12)])
 

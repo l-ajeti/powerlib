@@ -1,7 +1,9 @@
 import { type Extreme, isLowVoltage, type ShortCircuitCase, USUAL } from "../model/short-circuit-case.ts";
-import { ratedMvaOf, usualMotorRx } from "../model/short-circuit-sources.ts";
+import { feedsMva, ratedMvaOf, usualMotorRx } from "../model/short-circuit-sources.ts";
+import { isMachine } from "../model/supply.ts";
 import { busName, describe } from "../network/describe.ts";
 import type { BusId, ExternalGrid, Generator, Motor, StaticGenerator, Transformer } from "../network/equipment.ts";
+import { hasLimit } from "../network/has-limit.ts";
 import type { Network } from "../network/network.ts";
 import { checkPercent, isShare, type Warn } from "./check-line.ts";
 import { highestLoadKa, LARGEST_GENERATOR_KA, unitHint } from "./check-power.ts";
@@ -20,12 +22,24 @@ export interface ShortCircuitNotes {
 export function checkSources(network: Network, { extreme }: ShortCircuitCase, notes: ShortCircuitNotes): void {
   const isActive = ({ inService, bus }: { inService: boolean; bus: BusId }): boolean =>
     inService && network.buses.get(bus).inService;
+  const generators = [...network.generators].filter(isActive);
   for (const grid of network.externalGrids) if (isActive(grid)) checkExternalGrid(network, grid, extreme, notes);
-  for (const generator of network.generators) if (isActive(generator)) checkGenerator(network, generator, notes);
-  // The lowest current does without the other two.
+  for (const generator of generators) if (isMachine(generator)) checkGenerator(network, generator, notes);
+  // The lowest current does without all others.
   if (extreme === "min") return;
   for (const motor of network.motors) if (isActive(motor)) checkMotor(network, motor, notes);
-  for (const inverter of network.staticGenerators) if (isActive(inverter)) checkInverter(network, inverter, notes);
+  for (const inverter of generators) if (!isMachine(inverter)) checkInverter(network, "Generator", inverter, notes);
+  for (const inverter of network.staticGenerators) {
+    if (!isActive(inverter)) continue;
+    const { generatorType } = inverter;
+    if (generatorType === "current_source") {
+      checkInverter(network, "Static generator", inverter, notes);
+      continue;
+    }
+    const what = `generatorType is "${generatorType}", and powerlib cannot calculate what such a generator adds to the highest`;
+    const text = `${what} current. Without it, the current would be too low. To leave it out anyway, take it out of service.`;
+    notes.problems.add("generatorType", describe(network, "Static generator", inverter), text);
+  }
 }
 
 function checkExternalGrid(
@@ -40,6 +54,8 @@ function checkExternalGrid(
   if (grid.rxMax === undefined && (extreme === "max" || grid.rxMin === undefined)) {
     assume(`${USUAL.rx} as rxMax, the resistance divided by the reactance,`, label);
   }
+  const { sScMaxMva = Infinity, sScMinMva = 0 } = grid;
+  if (sScMinMva > sScMaxMva) problems.add("range", label, `sScMinMva is ${sScMinMva}, above sScMaxMva with ${sScMaxMva}.`);
 
   const { vnKv } = network.buses.get(grid.bus);
   const toKa = 1 / (Math.sqrt(3) * vnKv);
@@ -101,13 +117,16 @@ function checkUnit(
   network: Network, generator: Generator, transformer: Transformer, { problems, unlikely, assume }: ShortCircuitNotes,
 ): void {
   const { bus } = generator;
-  const { lvBus, inService, oltc, ptPercent, tapStepPercent } = transformer;
+  const { lvBus, inService, snMva, oltc, ptPercent, tapStepPercent } = transformer;
   const label = describe(network, "Transformer", transformer);
   if (!canBeJoined(network, bus, lvBus)) {
     const text = `bus is ${busName(network, bus)}, but its powerStationTrafo, ${label}, has lvBus ${busName(network, lvBus)}.`;
     problems.add("powerStationTrafo", describe(network, "Generator", generator), text);
   }
   if (!inService) return;
+  if (oltc === true && !hasLimit(transformer)) {
+    problems.add("snMva", label, `snMva is ${snMva}, which only says that its rated power is unknown. With oltc it has to be known.`);
+  }
   if (oltc === undefined) assume("false as oltc, whether its taps change under load,", label);
   if (oltc !== true && ptPercent === undefined && tapStepPercent !== 0) {
     assume("0 as ptPercent, how far its taps are off tapNeutral for good,", label);
@@ -159,19 +178,22 @@ function checkMotor(network: Network, motor: Motor, { problems, unlikely, assume
   checkCurrent(power, ratedMvaOf(motor), kv, highestLoadKa(network, bus), warn);
 }
 
-function checkInverter(network: Network, inverter: StaticGenerator, { unlikely, assume }: ShortCircuitNotes): void {
-  const { bus, pMw, qMvar, snMva, k } = inverter;
-  const label = describe(network, "Static generator", inverter);
+function checkInverter(
+  network: Network, kind: string, inverter: StaticGenerator | Generator, { unlikely, assume }: ShortCircuitNotes,
+): void {
+  const { bus, pMw, snMva, k } = inverter;
+  if (k === 0) return;
+  const label = describe(network, kind, inverter);
   if (snMva === undefined) assume("the power it feeds in as snMva, the rated power,", label);
   if (k === undefined) assume(`${USUAL.k} as k, the short-circuit current divided by the rated one,`, label);
 
-  const warn: Warn = (rule, text) => unlikely.add(`Static generator ${rule}`, label, text);
+  const warn: Warn = (rule, text) => unlikely.add(`${kind} ${rule}`, label, text);
   checkRatio("k", k, warn);
   const power =
     snMva === undefined
       ? { field: "pMw", value: pMw, unit: "MW", smallUnit: "kW" }
       : { field: "snMva", value: snMva, unit: "MVA", smallUnit: "kVA" };
-  checkCurrent(power, snMva ?? Math.hypot(pMw, qMvar), network.buses.get(bus).vnKv, highestLoadKa(network, bus), warn);
+  checkCurrent(power, snMva ?? feedsMva(inverter), network.buses.get(bus).vnKv, highestLoadKa(network, bus), warn);
 }
 
 function checkRatio(field: string, ratio: number | undefined, warn: Warn, highest = 5): void {

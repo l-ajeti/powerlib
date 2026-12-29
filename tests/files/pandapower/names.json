@@ -43,7 +43,7 @@
   "ext_grid": {
    "_module": "pandas.core.frame",
    "_class": "DataFrame",
-   "_object": "{\"columns\":[\"name\",\"bus\",\"vm_pu\",\"va_degree\",\"slack_weight\",\"in_service\",\"controllable\"],\"index\":[4],\"data\":[[null,12,1.0,0.0,1.0,true,false]]}",
+   "_object": "{\"columns\":[\"name\",\"bus\",\"vm_pu\",\"va_degree\",\"slack_weight\",\"in_service\",\"controllable\",\"s_sc_max_mva\",\"s_sc_min_mva\",\"rx_min\",\"rx_max\"],\"index\":[4],\"data\":[[null,12,1.0,0.0,1.0,true,false,500.0,320.0,0.2,0.12]]}",
    "orient": "split",
    "dtype": {
     "name": "object",
@@ -52,7 +52,11 @@
     "va_degree": "float64",
     "slack_weight": "float64",
     "in_service": "bool",
-    "controllable": "bool"
+    "controllable": "bool",
+    "s_sc_max_mva": "float64",
+    "s_sc_min_mva": "float64",
+    "rx_min": "float64",
+    "rx_max": "float64"
    },
    "is_multiindex": false,
    "is_multicolumn": false
@@ -60,7 +64,7 @@
   "line": {
    "_module": "pandas.core.frame",
    "_class": "DataFrame",
-   "_object": "{\"columns\":[\"name\",\"std_type\",\"from_bus\",\"to_bus\",\"length_km\",\"r_ohm_per_km\",\"x_ohm_per_km\",\"c_nf_per_km\",\"g_us_per_km\",\"max_i_ka\",\"df\",\"parallel\",\"type\",\"in_service\",\"geo\"],\"index\":[8,2,31,11,0,5,6],\"data\":[[null,null,12,3,1.8,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null],[null,null,3,7,1.2,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null],[\"Cable\",null,7,40,4.1,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null],[\"Cable\",null,40,5,2.1,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null],[null,null,5,9,1.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null],[\"Cable\",null,9,21,1.5,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null],[null,null,21,22,1.6,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null]]}",
+   "_object": "{\"columns\":[\"name\",\"std_type\",\"from_bus\",\"to_bus\",\"length_km\",\"r_ohm_per_km\",\"x_ohm_per_km\",\"c_nf_per_km\",\"g_us_per_km\",\"max_i_ka\",\"df\",\"parallel\",\"type\",\"in_service\",\"geo\",\"endtemp_degree\"],\"index\":[8,2,31,11,0,5,6],\"data\":[[null,null,12,3,1.8,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,88.0],[null,null,3,7,1.2,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,82.0],[\"Cable\",null,7,40,4.1,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,111.0],[\"Cable\",null,40,5,2.1,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,91.0],[null,null,5,9,1.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,80.0],[\"Cable\",null,9,21,1.5,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,85.0],[null,null,21,22,1.6,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,86.0]]}",
    "orient": "split",
    "dtype": {
     "name": "object",
@@ -77,7 +81,8 @@
     "parallel": "uint32",
     "type": "object",
     "in_service": "bool",
-    "geo": "object"
+    "geo": "object",
+    "endtemp_degree": "float64"
    },
    "is_multiindex": false,
    "is_multicolumn": false
@@ -151,6 +156,38 @@
    "is_multiindex": false,
    "is_multicolumn": false
   },
-  "user_pf_options": {}
+  "user_pf_options": {},
+  "res_bus_sc_3ph_max": {
+   "_module": "pandas.core.frame",
+   "_class": "DataFrame",
+   "_object": "{\"columns\":[\"ikss_ka\",\"skss_mw\",\"ip_ka\",\"ith_ka\",\"rk_ohm\",\"xk_ohm\"],\"index\":[12,3,7,40,5,9,21,22],\"data\":[[14.433756729740646,500.0,34.777096017021783,14.603913853385046,0.10484779414422,0.873731617868491],[11.291158728179305,391.1372118706268,20.097729828892643,11.325892504457464,0.47924779414422,1.017731617868491],[9.542828227835189,330.573266770260318,15.62239710401508,9.564323106135939,0.72884779414422,1.11373161786849],[5.934987951103919,205.594013472421978,8.867288095197088,5.943585857517072,1.58164779414422,1.441731617868486],[4.91982899425315,170.427875651938905,7.255332431878239,4.926328888199842,2.01844779414422,1.609731617868484],[4.544369470367374,157.421576220823226,6.676161186832498,4.550193735027931,2.22644779414422,1.689731617868483],[4.0743159974767,141.138446274406249,5.961193365448256,4.079358565324343,2.538447794144221,1.809731617868482],[3.666839666396792,127.023052108163114,5.349039819219811,3.671255578326399,2.871247794144221,1.937731617868482]]}",
+   "orient": "split",
+   "dtype": {
+    "ikss_ka": "float64",
+    "skss_mw": "float64",
+    "ip_ka": "float64",
+    "ith_ka": "float64",
+    "rk_ohm": "float64",
+    "xk_ohm": "float64"
+   },
+   "is_multiindex": false,
+   "is_multicolumn": false
+  },
+  "res_bus_sc_2ph_min": {
+   "_module": "pandas.core.frame",
+   "_class": "DataFrame",
+   "_object": "{\"columns\":[\"ikss_ka\",\"skss_mw\",\"ip_ka\",\"ith_ka\",\"rk_ohm\",\"xk_ohm\"],\"index\":[12,3,7,40,5,9,21,22],\"data\":[[8.000000000000005,92.376043070340188,17.624895643150811,8.056905419813612,0.245145168922731,1.225725844613649],[6.4596291152615,74.589372171227424,11.162039618968825,6.477479764010869,0.72138196892273,1.369725844613648],[5.576941211883716,64.396970198715636,8.977996739381021,5.588676069970026,1.03288276892273,1.465725844613648],[3.526658717190607,40.722347194198754,5.21134928743095,3.531390364899851,2.196101968922728,1.793725844613647],[2.955379152401052,34.125778983923105,4.323567307097059,2.959033164599564,2.756953168922726,1.961725844613647],[2.746371468603638,31.712366133860368,4.006989757513293,2.749684279651728,3.014873168922726,2.041725844613647],[2.477839116800938,28.611621621872121,3.604602425658247,2.480743657123979,3.407993168922725,2.161725844613648],[2.241599031289838,25.883756082607842,3.254096024864302,2.244170029934069,3.828652368922724,2.289725844613647]]}",
+   "orient": "split",
+   "dtype": {
+    "ikss_ka": "float64",
+    "skss_mw": "float64",
+    "ip_ka": "float64",
+    "ith_ka": "float64",
+    "rk_ohm": "float64",
+    "xk_ohm": "float64"
+   },
+   "is_multiindex": false,
+   "is_multicolumn": false
+  }
  }
 }

@@ -32,20 +32,15 @@ const ifGiven = <Input, Field extends keyof Input & string>(
     fields.map((field) => [field, input[field] === undefined ? undefined : rule(field, input[field] as number)]),
   ) as Record<Field, number | undefined>;
 
-export function buildExternalGrid(id: number, input: ExternalGridInput, check: Checker): ExternalGrid {
-  const grid: ExternalGrid = {
-    id: id as ExternalGridId,
-    ...common(input, check),
-    bus: check.bus("bus", input.bus),
-    vmPu: check.positive("vmPu", input.vmPu ?? 1),
-    vaDegree: check.number("vaDegree", input.vaDegree ?? 0),
-    ...ifGiven(check.positive, input, "sScMaxMva", "sScMinMva"),
-    ...ifGiven(check.notNegative, input, "rxMax", "rxMin"),
-  };
-  const { sScMaxMva = Infinity, sScMinMva = 0 } = grid;
-  if (sScMinMva > sScMaxMva) check.fail(`sScMinMva (${sScMinMva}) is above sScMaxMva (${sScMaxMva}).`);
-  return grid;
-}
+export const buildExternalGrid = (id: number, input: ExternalGridInput, check: Checker): ExternalGrid => ({
+  id: id as ExternalGridId,
+  ...common(input, check),
+  bus: check.bus("bus", input.bus),
+  vmPu: check.positive("vmPu", input.vmPu ?? 1),
+  vaDegree: check.number("vaDegree", input.vaDegree ?? 0),
+  ...ifGiven(check.positive, input, "sScMaxMva", "sScMinMva"),
+  ...ifGiven(check.notNegative, input, "rxMax", "rxMin"),
+});
 
 export function buildLine(id: number, given: LineInput, check: Checker): Line {
   const input = check.withStandardType(given, lineTypes);
@@ -211,6 +206,9 @@ export const buildStaticGenerator = (id: number, input: StaticGeneratorInput, ch
   ...fixedPower(input, check),
   ...ifGiven(check.positive, input, "snMva"),
   ...ifGiven(check.notNegative, input, "k"),
+  generatorType: check.oneOf(
+    "generatorType", input.generatorType ?? "current_source", ["current_source", "async", "async_doubly_fed"],
+  ),
 });
 
 export function buildGenerator(id: number, input: GeneratorInput, check: Checker): Generator {
@@ -222,9 +220,10 @@ export function buildGenerator(id: number, input: GeneratorInput, check: Checker
     pMw: check.number("pMw", input.pMw),
     vmPu: check.positive("vmPu", input.vmPu ?? 1),
     ...ifGiven(check.number, input, "minQMvar", "maxQMvar"),
+    slack: check.flag("slack", input.slack ?? false),
     scaling: check.number("scaling", input.scaling ?? 1),
     ...ifGiven(check.positive, input, "snMva", "vnKv", "xdssPu"),
-    ...ifGiven(check.notNegative, input, "rdssOhm"),
+    ...ifGiven(check.notNegative, input, "rdssOhm", "k"),
     ...ifGiven(check.powerFactor, input, "cosPhi"),
     ...ifGiven(check.number, input, "pgPercent"),
     powerStationTrafo:

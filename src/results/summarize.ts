@@ -1,10 +1,10 @@
-import { hasLimit } from "../checks/check-line.ts";
 import { short, shortList } from "../checks/findings.ts";
 import { findSupply } from "../model/supply.ts";
 import { firstPairOf } from "../model/three-windings.ts";
 import { busName, describe } from "../network/describe.ts";
 import type { BusId, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import { KIND_OF } from "../network/grid-json.ts";
+import { hasLimit } from "../network/has-limit.ts";
 import { closestNames, listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";

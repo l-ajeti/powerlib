@@ -43,7 +43,7 @@
   "ext_grid": {
    "_module": "pandas.core.frame",
    "_class": "DataFrame",
-   "_object": "{\"columns\":[\"name\",\"bus\",\"vm_pu\",\"va_degree\",\"slack_weight\",\"in_service\",\"controllable\"],\"index\":[0],\"data\":[[null,0,1.0,0.0,1.0,true,false]]}",
+   "_object": "{\"columns\":[\"name\",\"bus\",\"vm_pu\",\"va_degree\",\"slack_weight\",\"in_service\",\"controllable\",\"s_sc_max_mva\",\"s_sc_min_mva\",\"rx_min\",\"rx_max\"],\"index\":[0],\"data\":[[null,0,1.0,0.0,1.0,true,false,4000.0,2500.0,0.1,0.1]]}",
    "orient": "split",
    "dtype": {
     "name": "object",
@@ -52,7 +52,11 @@
     "va_degree": "float64",
     "slack_weight": "float64",
     "in_service": "bool",
-    "controllable": "bool"
+    "controllable": "bool",
+    "s_sc_max_mva": "float64",
+    "s_sc_min_mva": "float64",
+    "rx_min": "float64",
+    "rx_max": "float64"
    },
    "is_multiindex": false,
    "is_multicolumn": false
@@ -163,6 +167,38 @@
   },
   "user_pf_options": {
    "trafo_model": "pi"
+  },
+  "res_bus_sc_3ph_max": {
+   "_module": "pandas.core.frame",
+   "_class": "DataFrame",
+   "_object": "{\"columns\":[\"ikss_ka\",\"skss_mw\",\"ip_ka\",\"ith_ka\",\"rk_ohm\",\"xk_ohm\"],\"index\":[0,1],\"data\":[[20.994555243259118,3999.999999999999545,51.840165306776484,21.349785590046981,0.331098625042374,3.310986250423739],[6.410201242024505,222.055884758551258,17.196556905974916,6.698416031153803,0.073335797440394,1.98012561255484]]}",
+   "orient": "split",
+   "dtype": {
+    "ikss_ka": "float64",
+    "skss_mw": "float64",
+    "ip_ka": "float64",
+    "ith_ka": "float64",
+    "rk_ohm": "float64",
+    "xk_ohm": "float64"
+   },
+   "is_multiindex": false,
+   "is_multicolumn": false
+  },
+  "res_bus_sc_2ph_min": {
+   "_module": "pandas.core.frame",
+   "_class": "DataFrame",
+   "_object": "{\"columns\":[\"ikss_ka\",\"skss_mw\",\"ip_ka\",\"ith_ka\",\"rk_ohm\",\"xk_ohm\"],\"index\":[0,1],\"data\":[[11.363636363636362,721.687836487032086,28.059312557533215,11.555910428957263,0.481598000061635,4.815980000616348],[4.80844315648287,55.523119015567978,12.874160254189761,5.016821995760238,0.07992059504336,2.078138987305912]]}",
+   "orient": "split",
+   "dtype": {
+    "ikss_ka": "float64",
+    "skss_mw": "float64",
+    "ip_ka": "float64",
+    "ith_ka": "float64",
+    "rk_ohm": "float64",
+    "xk_ohm": "float64"
+   },
+   "is_multiindex": false,
+   "is_multicolumn": false
   }
  }
 }

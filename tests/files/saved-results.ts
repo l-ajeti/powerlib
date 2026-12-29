@@ -1,5 +1,5 @@
-import { type ConvergedPowerFlow, type GridFile, Network, runPowerFlow } from "../../src/index.ts";
-import { contentOf, type Row, Tables } from "../../src/files/pandapower-tables.ts";
+import { type ConvergedPowerFlow, type GridFile, Network, runPowerFlow, runShortCircuit } from "../../src/index.ts";
+import { contentOf, Tables } from "../../src/files/pandapower-tables.ts";
 import { parseJson } from "../../src/files/parse-json.ts";
 import { type Deviation, worstDeviations } from "../reference/grid-file.ts";
 
@@ -17,14 +17,13 @@ export function compareWithSaved(
   const tables = new Tables(contentOf(parseJson(saved) as Record<string, unknown>));
 
   /** The results of some rows in the order of their table. They can be saved in any other order. */
-  const resultsOf = (table: string, columns?: string[], isWanted: (row: Row) => boolean = () => true) => {
+  const resultsOf = (table: string, columns?: string[]) => {
     const byNumber = new Map(tables.rows(`res_${table}`).map((row) => [row.index, row]));
-    return tables.rows(table).filter(isWanted).map(({ index }) => {
+    return tables.rows(table).map(({ index }) => {
       const values = Object.entries(byNumber.get(index) ?? {}).filter(([column]) => columns?.includes(column) ?? true);
       return { ...Object.fromEntries(values.map(([column, value]) => [camel(column), value as number])), id: index };
     });
   };
-  const isSlack = ({ slack }: Row): boolean => slack === true;
   const power = ["p_mw", "q_mvar"];
   const expected = {
     // Without the power at each bus, since a line in the place of an extended ward is not part of it.
@@ -32,8 +31,8 @@ export function compareWithSaved(
     lines: resultsOf("line"),
     transformers: resultsOf("trafo"),
     threeWindingTransformers: resultsOf("trafo3w"),
-    externalGrids: [...resultsOf("ext_grid", power), ...resultsOf("gen", power, isSlack)],
-    generators: resultsOf("gen", power, (row) => !isSlack(row)),
+    externalGrids: resultsOf("ext_grid", power),
+    generators: resultsOf("gen", power),
   };
   const actual = { ...result };
   for (const list of Object.keys(expected) as Array<keyof typeof expected>) {
@@ -43,4 +42,42 @@ export function compareWithSaved(
   const ours = expected.buses.filter((_, i) => result.buses[i].energised).map(({ id }) => id);
   if (supplied.join() !== ours.join()) throw new Error(`${name}: other buses have a supply`);
   return { result, worst: worstDeviations({ name, expected }, actual) };
+}
+
+/** A current that powerlib calculates in another way than pandapower. */
+export interface Difference {
+  readonly what: string;
+  readonly bus: number;
+  readonly ours: number;
+  readonly saved: number;
+  /** As a share of the saved one. */
+  readonly relative: number;
+}
+
+/**
+ * Compares short-circuit currents with those that pandapower has saved in tables such as res_bus_sc_3ph_max. Returns the
+ * largest difference in each table and column. Buses in the file can be left out by their number.
+ */
+export function compareCurrents(
+  name: string, { grid }: GridFile, saved: string, isWanted: (bus: number) => boolean = () => true,
+): Difference[] {
+  const tables = new Tables(contentOf(parseJson(saved) as Record<string, unknown>));
+  const network = Network.fromJSON(grid);
+  return tables.names.flatMap((table) => {
+    const [, fault, extreme] = /^res_bus_sc_(3ph|2ph)_(max|min)$/.exec(table) ?? [];
+    if (fault === undefined) return [];
+    const { buses } = runShortCircuit(network, { fault: fault as "3ph", case: extreme as "max" });
+    const expected = new Map(tables.rows(table).map((row) => [row.index, row]));
+    const numbers = tables.rows("bus").map(({ index }) => index);
+    const other = numbers.find((number, i) => buses[i].energised !== (expected.get(number)?.ikss_ka !== undefined));
+    if (other !== undefined) throw new Error(`${name}: only one of the two has a current at bus ${other} in ${table}`);
+    return ([["ikssKa", "ikss_ka"], ["ipKa", "ip_ka"], ["ithKa", "ith_ka"]] as const).map(([field, column]) => {
+      const differences = numbers.flatMap((bus, i): Difference[] => {
+        if (!buses[i].energised || !isWanted(bus)) return [];
+        const [ours, theirs] = [buses[i][field], Number(expected.get(bus)?.[column])];
+        return [{ what: `${table} ${column}`, bus, ours, saved: theirs, relative: Math.abs(ours / theirs - 1) }];
+      });
+      return differences.reduce((a, b) => (b.relative > a.relative ? b : a));
+    });
+  });
 }

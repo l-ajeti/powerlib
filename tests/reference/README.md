@@ -19,11 +19,12 @@ The scripts are in `tools/reference`. The data from pandapower is covered by its
 ## Differences from the original data
 
 - **Tap changers on the wrong side.** pandapower has 16 of them in case300 and all 17 in case57. We leave them that way, since the point is to compare with pandapower. In case57 it lowers the voltage at bus 30 from 0.936 to 0.720 pu.
-- **Short circuits are corrected in four places.**
+- **Short circuits are corrected in five places.**
   - pandapower 3.5.6 calculates the thermal current with 50 Hz in every grid, and leaves out the part that fades if it fades slowly. Its users have [reported both](https://github.com/e2nIEE/pandapower/issues/3337).
   - The first peak would get many times too high next to a negative resistance, which some grids from MATPOWER have. It cannot be more than twice as high as those of the steady current.
   - Currents of inverters are added up by size, as in the published wind farm. pandapower adds them up with their angles, and is off by about 1 A there.
   - In a fault between two phases, they count with the same factor of 0.87 as all other currents. pandapower leaves it out.
+  - Many grids from MATPOWER give a transformer 9,900 MVA if its rating is unknown. The standard's correction depends on the rating, and would make currents in case300 up to 24 times too high. So these transformers get none.
 - **Each bus has only one kind of source in the grids for short circuits.** pandapower [mixes them up](https://github.com/e2nIEE/pandapower/issues/3369) if a generator shares its bus with an external grid or a motor. `tests/unit/short-circuit.test.ts` covers such buses in another way.
 - **Transformers with a negative `i0_percent`** are treated as capacitive, unlike in pandapower 3.5.6. It ignores the sign, which makes case118 differ from the original IEEE data by up to 0.014 pu. Its develop branch has [fixed this](https://github.com/e2nIEE/pandapower/issues/3110).
 

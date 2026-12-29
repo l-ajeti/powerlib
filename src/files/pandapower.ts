@@ -58,8 +58,36 @@ interface Item {
 /** These apply if nothing is said, so they are left out. */
 const DEFAULTS: Record<string, unknown> = {
   in_service: true, scaling: 1, df: 1, parallel: 1, g_us_per_km: 0, shift_degree: 0, shift_mv_degree: 0,
-  shift_lv_degree: 0, va_degree: 0, tap_at_star_point: false,
+  shift_lv_degree: 0, va_degree: 0, tap_at_star_point: false, slack: false,
 };
+
+type Rule = (value: number) => boolean;
+const anyNumber: Rule = Number.isFinite;
+const positive: Rule = (value) => value > 0 && value < Infinity;
+const notNegative: Rule = (value) => value >= 0 && value < Infinity;
+const powerFactor: Rule = (value) => value > 0 && value <= 1;
+
+/** Columns that only count in a short circuit, by table, with what powerlib accepts there. */
+const FOR_SHORT_CIRCUITS = {
+  ext_grid: { s_sc_max_mva: positive, s_sc_min_mva: positive, rx_max: notNegative, rx_min: notNegative },
+  line: { endtemp_degree: anyNumber },
+  trafo: { pt_percent: anyNumber },
+  sgen: { sn_mva: positive, k: notNegative },
+  asymmetric_sgen: { sn_mva: positive },
+  gen: {
+    sn_mva: positive, vn_kv: positive, xdss_pu: positive, rdss_ohm: notNegative, cos_phi: powerFactor,
+    pg_percent: anyNumber,
+  },
+  motor: {
+    cos_phi_n: powerFactor, efficiency_n_percent: positive, vn_kv: positive, lrc_pu: positive, rx: notNegative,
+  },
+} as const satisfies Record<string, Record<string, Rule>>;
+
+/** Leaves out what powerlib does not accept, such as 0 for a rated power. The power flow can do without all of this. */
+function forShortCircuits(table: keyof typeof FOR_SHORT_CIRCUITS, row: Row): object {
+  const usable = Object.entries<Rule>(FOR_SHORT_CIRCUITS[table]).filter(([column, accepts]) => accepts(numberIn(row[column])));
+  return Object.fromEntries(usable.map(([column]) => [camel(column), Number(row[column])]));
+}
 
 /** powerlib uses pandapower's names in its own spelling, such as vnHvKv for vn_hv_kv. */
 const camel = (column: string): string => column.replace(/_(\w)/g, (_, letter: string) => letter.toUpperCase());
@@ -69,8 +97,11 @@ function itemOf(table: string, row: Row, draft: GridDraft): Item {
   const item: Item = {
     add: (list, columns, values, suffix) =>
       draft.add(list, origin, () => ({ ...pick(row, columns, draft), ...values?.() }), suffix),
+    // At 20 degrees Celsius it has this resistance in every short circuit.
     addImpedance: (r, x, ends) =>
-      item.add("lines", "", () => ({ ...ends(), lengthKm: 1, rOhmPerKm: r, xOhmPerKm: x, cNfPerKm: 0 })),
+      item.add("lines", "", () => {
+        return { ...ends(), lengthKm: 1, rOhmPerKm: r, xOhmPerKm: x, cNfPerKm: 0, endtempDegree: 20 };
+      }),
     note: (text) => draft.note(origin, text),
     problem: (text) => draft.problem(origin, text),
   };
@@ -92,31 +123,33 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
   const kvOf = new Map(tables.rows("bus").map(({ index, vn_kv }) => [index, numberIn(vn_kv)]));
   const busName = (number: unknown): string => draft.nameOf("buses", "bus", number);
 
-  const addTransformer = (list: ListName, table: string, row: Row, item: Item, columns: string): void =>
+  const addTransformer = (list: ListName, table: string, row: Row, item: Item, columns: string, more = {}): void =>
     item.add(list, "", () => {
       const { columns: others, fields, fixed } = readTaps(table, row, tables);
       if (fixed !== undefined) item.note(fixed);
-      return { ...pick({ ...row, ...others }, columns, draft), ...fields };
+      return { ...pick({ ...row, ...others }, columns, draft), ...fields, ...more };
     });
 
-  const addThreePhases = (list: ListName, row: Row, item: Item): void => {
+  const addThreePhases = (list: ListName, row: Row, item: Item, more = {}): void => {
     const total = (power: string, unit: string): number =>
       ["a", "b", "c"].map((phase) => numberIn(row[`${power}_${phase}_${unit}`])).reduce((a, b) => a + b);
-    item.add(list, "bus scaling", () => ({ pMw: total("p", "mw"), qMvar: total("q", "mvar") }));
+    item.add(list, "bus scaling", () => ({ pMw: total("p", "mw"), qMvar: total("q", "mvar"), ...more }));
     item.note("calculated with the power spread evenly over the three phases.");
   };
 
   return {
     bus: (_, item) => item.add("buses", "vn_kv"),
-    ext_grid: (_, item) => item.add("externalGrids", "bus vm_pu va_degree"),
+    ext_grid: (row, item) =>
+      item.add("externalGrids", "bus vm_pu va_degree", () => forShortCircuits("ext_grid", row)),
     line: (row, item) => {
       const limit = numberIn(row.max_i_ka) > 0 ? " max_i_ka" : "";
       const values = "length_km r_ohm_per_km x_ohm_per_km c_nf_per_km g_us_per_km df parallel";
-      item.add("lines", `from_bus to_bus ${values}${limit}`);
+      item.add("lines", `from_bus to_bus ${values}${limit}`, () => forShortCircuits("line", row));
     },
     trafo: (row, item) => {
       const values = "sn_mva vn_hv_kv vn_lv_kv vk_percent vkr_percent pfe_kw i0_percent shift_degree df parallel";
-      addTransformer("transformers", "trafo", row, item, `hv_bus lv_bus ${values}`);
+      const oltc = row.oltc === undefined ? {} : { oltc: Boolean(row.oltc) };
+      addTransformer("transformers", "trafo", row, item, `hv_bus lv_bus ${values}`, { ...oltc, ...forShortCircuits("trafo", row) });
       const ratios = [row.leakage_resistance_ratio_hv, row.leakage_reactance_ratio_hv];
       if (options.trafo_model !== "pi" && ratios.some((ratio) => numberIn(ratio, 0.5) !== 0.5)) {
         item.note("half of the impedance is on each side here, unlike in the file. That makes a very small difference.");
@@ -149,11 +182,21 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
       item.add("shunts", "bus", () => ({ pMw: pz * scaling, qMvar: qz * scaling }));
       item.note("the part with a constant impedance is calculated as a shunt.");
     },
-    sgen: (_, item) => item.add("staticGenerators", "bus p_mw q_mvar scaling"),
+    sgen: (row, item) => {
+      const isAsynchronous = row.generator_type === "async" || row.generator_type === "async_doubly_fed";
+      const isLeftOut = !isAsynchronous && row.current_source === false;
+      item.add("staticGenerators", `bus p_mw q_mvar scaling${isAsynchronous ? " generator_type" : ""}`, () => {
+        return { ...forShortCircuits("sgen", row), ...(isLeftOut && { k: 0 }) };
+      });
+      if (isLeftOut) item.note(`${NOT_IN_SHORT_CIRCUITS}, because the file says so (current_source).`);
+    },
     gen: (row, item) => {
-      if (row.slack !== true) return item.add("generators", "bus p_mw vm_pu min_q_mvar max_q_mvar scaling");
-      item.add("externalGrids", "bus vm_pu");
-      item.note("calculated as an external grid, because it covers whatever power is missing (slack).");
+      // One that is not in the file could not have any effect.
+      const hasTrafo = tables.rows("trafo").some(({ index }) => index === row.power_station_trafo);
+      item.add("generators", "bus p_mw vm_pu min_q_mvar max_q_mvar slack scaling", () => ({
+        ...forShortCircuits("gen", row),
+        ...(hasTrafo && { powerStationTrafo: draft.nameOf("transformers", "trafo", row.power_station_trafo) }),
+      }));
     },
     shunt: (row, item) => {
       if (row.step_dependency_table !== true) return item.add("shunts", "bus p_mw q_mvar vn_kv step");
@@ -167,28 +210,35 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
     },
     storage: (_, item) => {
       item.add("loads", "bus p_mw q_mvar scaling");
-      item.note("calculated as a load, which is negative while it feeds in.");
+      item.note(`calculated as a load, which is negative while it feeds in. It ${NOT_IN_SHORT_CIRCUITS}.`);
     },
     motor: (row, item) => {
-      const p = (numberIn(row.pn_mech_mw) * numberIn(row.loading_percent)) / numberIn(row.efficiency_percent);
-      item.add("loads", "bus scaling", () => ({ pMw: p, qMvar: Math.sqrt((p / numberIn(row.cos_phi)) ** 2 - p ** 2) }));
-      item.note("calculated as a load.");
+      const [rated, cosPhi, efficiency, loading] =
+        ["pn_mech_mw", "cos_phi", "efficiency_percent", "loading_percent"].map((column) => numberIn(row[column]));
+      if (rated > 0 && cosPhi > 0 && efficiency > 0 && loading >= 0) {
+        const columns = "bus pn_mech_mw cos_phi efficiency_percent loading_percent scaling";
+        return item.add("motors", columns, () => forShortCircuits("motor", row));
+      }
+      // Such as one that feeds in, or that has no size.
+      const p = (rated * loading) / efficiency;
+      item.add("loads", "bus scaling", () => ({ pMw: p, qMvar: Math.sqrt((p / cosPhi) ** 2 - p ** 2) }));
+      item.note(`calculated as a load, because of its values. It ${NOT_IN_SHORT_CIRCUITS}.`);
     },
     asymmetric_load: (row, item) => addThreePhases("loads", row, item),
-    asymmetric_sgen: (row, item) => addThreePhases("staticGenerators", row, item),
+    asymmetric_sgen: (row, item) => addThreePhases("staticGenerators", row, item, forShortCircuits("asymmetric_sgen", row)),
     ward: (row, item) => {
       item.add("loads", "bus", () => ({ pMw: row.ps_mw, qMvar: row.qs_mvar }));
       item.add("shunts", "bus", () => ({ pMw: row.pz_mw, qMvar: row.qz_mvar }));
-      item.note("calculated as a load and a shunt.");
+      item.note(`calculated as a load and a shunt. It ${NOT_IN_SHORT_CIRCUITS}.`);
     },
     xward: (row, item) => {
       item.add("loads", "bus", () => ({ pMw: row.ps_mw, qMvar: row.qs_mvar }));
       item.add("shunts", "bus", () => ({ pMw: row.pz_mw, qMvar: row.qz_mvar }));
       const inside = () => draft.nameOf("buses", "xward", row.index);
       item.add("buses", "", () => ({ vnKv: kvOf.get(row.bus as number) }));
-      item.add("generators", "vm_pu", () => ({ bus: inside(), pMw: 0 }));
+      item.add("generators", "vm_pu", () => ({ bus: inside(), pMw: 0, k: 0 }));
       item.addImpedance(numberIn(row.r_ohm), numberIn(row.x_ohm), () => ({ fromBus: busName(row.bus), toBus: inside() }));
-      item.note("calculated as a load, a shunt, and a generator behind a line.");
+      item.note(`calculated as a load, a shunt, and a generator behind a line. It ${NOT_IN_SHORT_CIRCUITS}.`);
     },
 
     dcline: (row, item) => {
@@ -202,10 +252,11 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
           vmPu: row[`vm_${end}_pu`],
           minQMvar: row[`min_q_${end}_mvar`],
           maxQMvar: row[`max_q_${end}_mvar`],
+          k: 0,
         });
         item.add("generators", "", values, ` ${end}`);
       }
-      item.note("calculated as a generator at each end.");
+      item.note(`calculated as a generator at each end. It ${NOT_IN_SHORT_CIRCUITS}.`);
     },
     impedance: (row, item) => {
       const base = numberIn(row.sn_mva);
@@ -263,6 +314,8 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
     },
   };
 }
+
+const NOT_IN_SHORT_CIRCUITS = "feeds no short circuits";
 
 /** Marks a transformer that has no rating. Grids from MATPOWER use the same number. */
 const NO_RATING = 9999;

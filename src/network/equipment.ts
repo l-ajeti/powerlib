@@ -231,6 +231,11 @@ export interface StaticGeneratorInput extends CommonInput {
   snMva?: number | undefined;
   /** Its short-circuit current divided by the rated current. Default 1.2, as usual for inverters. */
   k?: number | undefined;
+  /**
+   * "current_source" for anything behind an inverter. "async" and "async_doubly_fed" are wind turbines and others that
+   * feed the grid without one, so the highest short-circuit currents cannot be calculated. Default "current_source".
+   */
+  generatorType?: "current_source" | "async" | "async_doubly_fed" | undefined;
 }
 
 /** A generator that holds the voltage at its bus by adjusting its reactive power. */
@@ -244,6 +249,8 @@ export interface GeneratorInput extends CommonInput {
   minQMvar?: number | undefined;
   /** Highest reactive power it can feed in. */
   maxQMvar?: number | undefined;
+  /** Whether it supplies whatever power is missing, like an external grid. Then pMw does not count. Default false. */
+  slack?: boolean | undefined;
   /** Multiplies the active power. Default 1. */
   scaling?: number | undefined;
   /** Rated power in MVA. Short circuits need it, and xdssPu. */
@@ -260,6 +267,11 @@ export interface GeneratorInput extends CommonInput {
   pgPercent?: number | undefined;
   /** Name of the transformer that connects only this generator to the grid, if it has one of its own. */
   powerStationTrafo?: TransformerRef | undefined;
+  /**
+   * Only for an inverter that holds the voltage: its short-circuit current divided by the rated current. It does not need
+   * xdssPu then. 0 if it feeds no short circuit.
+   */
+  k?: number | undefined;
 }
 
 /** A capacitor bank, reactor or other constant impedance to earth. */
@@ -423,6 +435,7 @@ export type StaticGenerator = FixedPower & {
   readonly id: StaticGeneratorId;
   readonly snMva: number | undefined;
   readonly k: number | undefined;
+  readonly generatorType: "current_source" | "async" | "async_doubly_fed";
 };
 export type Generator = Common & {
   readonly id: GeneratorId;
@@ -431,6 +444,7 @@ export type Generator = Common & {
   readonly vmPu: number;
   readonly minQMvar: number | undefined;
   readonly maxQMvar: number | undefined;
+  readonly slack: boolean;
   readonly scaling: number;
   readonly snMva: number | undefined;
   readonly vnKv: number | undefined;
@@ -439,6 +453,7 @@ export type Generator = Common & {
   readonly cosPhi: number | undefined;
   readonly pgPercent: number | undefined;
   readonly powerStationTrafo: TransformerId | undefined;
+  readonly k: number | undefined;
 };
 export type Shunt = Common & {
   readonly id: ShuntId;

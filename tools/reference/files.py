@@ -3,33 +3,47 @@
     files.py          one small grid for each kind of equipment, into tests/files/pandapower/
     files.py more     all of pandapower's example grids, and what it makes of files from older versions, for
                       `npm run bench`. They go to tools/reference/more/files/, because they are too large for git.
+                      Those in more/short-circuits/ have made-up data for short circuits, and pandapower's currents.
 """
+import copy
 import inspect
 import json
+import math
+import random
 import sys
 import warnings
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+import numpy as np
 import pandapower as pp
 import pandapower.networks as pn
 import pandas as pd
+from pandapower.shortcircuit import impedance
+from scipy.sparse.linalg import splu
 
 import generate  # corrects the sign of i0_percent in pandapower
+import short_circuits as sc  # and short circuits
 from small_grids import CABLE, OVERHEAD, buses
 
 HERE = Path(__file__).resolve().parent
 SMALL = HERE.parents[1] / "tests" / "files" / "pandapower"
 MORE = HERE / "more" / "files"
+MORE_CURRENTS = HERE / "more" / "short-circuits"
 OLDER = HERE / "more" / "older"
+
+
+MEDIUM = dict(s_sc_max_mva=500, s_sc_min_mva=320, rx_max=0.12, rx_min=0.2)
+HIGH = dict(s_sc_max_mva=4000, s_sc_min_mva=2500, rx_max=0.1, rx_min=0.1)
 
 
 def feeder(count=4, kv=20):
     """A grid connection with a line from each bus to the next one."""
     net = pp.create_empty_network()
     places = buses(net, count, kv)
-    pp.create_ext_grid(net, places[0], vm_pu=1.02)
+    pp.create_ext_grid(net, places[0], vm_pu=1.02, **MEDIUM)
     for a, b in zip(places, places[1:]):
-        pp.create_line_from_parameters(net, a, b, length_km=4, **CABLE)
+        pp.create_line_from_parameters(net, a, b, length_km=4, endtemp_degree=160, **CABLE)
     pp.create_load(net, places[-1], p_mw=0.8, q_mvar=0.2)
     return net, places
 
@@ -38,7 +52,8 @@ def loads():
     net, (a, b, c, d, e, f, _) = feeder(7)
     pp.create_storage(net, b, p_mw=0.6, max_e_mwh=2, q_mvar=0.1, scaling=0.9)
     pp.create_storage(net, c, p_mw=-0.3, max_e_mwh=2, name="Battery")
-    pp.create_motor(net, c, pn_mech_mw=0.5, cos_phi=0.85, efficiency_percent=92, loading_percent=70, scaling=0.8)
+    pp.create_motor(net, c, pn_mech_mw=0.5, cos_phi=0.85, efficiency_percent=92, loading_percent=70, scaling=0.8,
+                    cos_phi_n=0.88, efficiency_n_percent=94, vn_kv=20, lrc_pu=5.5, rx=0.12)
     pp.create_asymmetric_load(net, b, p_a_mw=0.1, p_b_mw=0.2, p_c_mw=0.05, q_a_mvar=0.02, q_c_mvar=0.03, scaling=1.1)
     pp.create_asymmetric_sgen(net, d, p_a_mw=0.1, p_b_mw=0.15, q_b_mvar=-0.02)
     # At buses of their own, because pandapower applies the shares of such a load to everything at the bus.
@@ -62,14 +77,14 @@ def impedances():
     net = pp.create_empty_network()
     a, b, c = buses(net, 3, 110)
     d, e = buses(net, 2, 20)
-    pp.create_ext_grid(net, a, vm_pu=1.03)
+    pp.create_ext_grid(net, a, vm_pu=1.03, **HIGH)
     pp.create_impedance(net, a, b, rft_pu=0.01, xft_pu=0.06, sn_mva=80, gf_pu=0.002, bf_pu=0.03, gt_pu=0.001, bt_pu=-0.01)
     pp.create_impedance(net, b, c, rft_pu=0, xft_pu=-0.02, sn_mva=50, name="Series capacitor")
     pp.create_impedance(net, a, c, rft_pu=0.02, xft_pu=0.1, sn_mva=100)
     pp.create_impedance(net, c, d, rft_pu=0.004, xft_pu=0.09, sn_mva=40)
     pp.create_impedance(net, e, b, rft_pu=0.004, xft_pu=0.09, sn_mva=40, bf_pu=0.01, bt_pu=0.02)
     pp.create_impedance(net, a, b, rft_pu=0.01, xft_pu=0.06, sn_mva=80, rtf_pu=0.5, in_service=False)
-    pp.create_line_from_parameters(net, d, e, length_km=3, **CABLE)
+    pp.create_line_from_parameters(net, d, e, length_km=3, endtemp_degree=250, **CABLE)
     pp.create_load(net, d, p_mw=12, q_mvar=3)
     pp.create_load(net, e, p_mw=7, q_mvar=2)
     return net
@@ -78,9 +93,9 @@ def impedances():
 def dc_lines():
     net = pp.create_empty_network()
     a, b, c, d = buses(net, 4, 110)
-    pp.create_ext_grid(net, a, vm_pu=1.02)
+    pp.create_ext_grid(net, a, vm_pu=1.02, **HIGH)
     for f, t, km in ((a, b, 30), (b, c, 40), (c, d, 25), (d, a, 50)):
-        pp.create_line_from_parameters(net, f, t, length_km=km, **OVERHEAD)
+        pp.create_line_from_parameters(net, f, t, length_km=km, endtemp_degree=80, **OVERHEAD)
     pp.create_load(net, b, p_mw=30, q_mvar=8)
     pp.create_load(net, d, p_mw=20, q_mvar=5)
     pp.create_dcline(net, b, d, p_mw=15, loss_percent=1.5, loss_mw=0.2, vm_from_pu=1.01, vm_to_pu=1.0, name="Link",
@@ -95,7 +110,7 @@ def switches():
     a, a2 = buses(net, 2, 110)
     b, b2, c, d = buses(net, 4, 20)
     e = pp.create_bus(net, vn_kv=10)
-    pp.create_ext_grid(net, a)
+    pp.create_ext_grid(net, a, **HIGH)
     pp.create_switch(net, a, a2, et="b")
     pp.create_transformer(net, a2, b, std_type="25 MVA 110/20 kV")
     pp.create_transformer(net, a2, b, std_type="25 MVA 110/20 kV")
@@ -103,7 +118,7 @@ def switches():
     pp.create_switch(net, b, b2, et="b", z_ohm=0.4, name="Coupler")
     pp.create_switch(net, b, c, et="b", closed=False, z_ohm=0.4)
     for f, t in ((b2, c), (b2, d), (c, d)):
-        pp.create_line_from_parameters(net, f, t, length_km=3, **CABLE)
+        pp.create_line_from_parameters(net, f, t, length_km=3, endtemp_degree=160, **CABLE)
     pp.create_switch(net, d, 2, et="l", closed=False)
     pp.create_switch(net, b2, 1, et="l")
     pp.create_switch(net, b, 1, et="t", closed=False)
@@ -116,8 +131,50 @@ def switches():
 def slack_generator():
     net, (a, b, c, _) = feeder()
     net.ext_grid = net.ext_grid.drop(net.ext_grid.index)
-    pp.create_gen(net, c, p_mw=0.4, vm_pu=1.0)
-    pp.create_gen(net, a, p_mw=0, vm_pu=1.015, slack=True, name="Power station")
+    pp.create_gen(net, c, p_mw=0.4, vm_pu=1.0, sn_mva=0.6, vn_kv=20, xdss_pu=0.18, rdss_ohm=8, cos_phi=0.85)
+    pp.create_gen(net, a, p_mw=0, vm_pu=1.015, slack=True, name="Power station", sn_mva=12, vn_kv=21, xdss_pu=0.15,
+                  rdss_ohm=0.4, cos_phi=0.8, pg_percent=5)
+    return net
+
+
+def short_circuits():
+    """Everything that feeds a short circuit. Each kind has a bus of its own, because pandapower mixes them up."""
+    net = pp.create_empty_network(f_hz=60)
+    a = pp.create_bus(net, vn_kv=110)
+    b, c, d, e, f = buses(net, 5, 20)
+    g, h = pp.create_bus(net, vn_kv=10.5), pp.create_bus(net, vn_kv=6.3)
+    i, j = buses(net, 2, 0.4)
+    pp.create_ext_grid(net, a, **HIGH)
+    pp.create_transformer(net, a, b, std_type="40 MVA 110/20 kV")
+    for start, stop, km, degrees in ((b, c, 3, 160), (c, d, 5, 200), (d, e, 2, 90), (e, f, 4, 250), (b, f, 6, 80)):
+        pp.create_line_from_parameters(net, start, stop, length_km=km, endtemp_degree=degrees, **CABLE)
+    pp.create_transformer(net, d, i, std_type="0.63 MVA 20/0.4 kV")
+    pp.create_transformer(net, e, j, std_type="0.4 MVA 20/0.4 kV")
+
+    # Two power stations. The second one has no tap changer that works under load, but it is off the middle for good.
+    step_up = dict(vn_hv_kv=112, vkr_percent=0.4, pfe_kw=20, i0_percent=0.1, shift_degree=150, tap_side="hv", tap_neutral=0,
+                   tap_min=-8, tap_max=8, tap_step_percent=1.25, tap_pos=2, tap_changer_type="Ratio", power_station_unit=True)
+    first = pp.create_transformer_from_parameters(net, a, g, sn_mva=50, vn_lv_kv=10.5, vk_percent=13, oltc=True, name="GT 1",
+                                                  **step_up)
+    second = pp.create_transformer_from_parameters(net, a, h, sn_mva=30, vn_lv_kv=6.3, vk_percent=11, oltc=False,
+                                                   pt_percent=8, **step_up)
+    # Another one comes before them, so that numbers and places in the table differ.
+    net.trafo.index = [7, 5, 9, 2, 4]
+    first, second = net.trafo.index[first], net.trafo.index[second]
+    pp.create_gen(net, g, p_mw=35, vm_pu=1.01, sn_mva=50, vn_kv=10.5, xdss_pu=0.2, rdss_ohm=0.004, cos_phi=0.8,
+                  pg_percent=0, power_station_trafo=first, name="Unit 1")
+    pp.create_gen(net, h, p_mw=20, vm_pu=1.0, sn_mva=28, vn_kv=6.3, xdss_pu=0.14, rdss_ohm=0.01, cos_phi=0.85,
+                  pg_percent=5, power_station_trafo=second, name="Unit 2")
+    pp.create_gen(net, c, p_mw=2, vm_pu=1.0, sn_mva=3, vn_kv=21, xdss_pu=0.17, rdss_ohm=0.9, cos_phi=0.9, pg_percent=7.5)
+
+    pp.create_sgen(net, f, p_mw=1.5, q_mvar=0.2, sn_mva=2, k=1.3, name="Solar park")
+    pp.create_sgen(net, i, p_mw=0.1, sn_mva=0.12, k=1.1)
+    pp.create_sgen(net, i, p_mw=0.1, sn_mva=0.12, k=1.1, current_source=False)
+    motor = dict(cos_phi=0.8, efficiency_percent=90, cos_phi_n=0.86, efficiency_n_percent=93)
+    pp.create_motor(net, e, pn_mech_mw=1.2, vn_kv=20, lrc_pu=5.5, rx=0.1, loading_percent=60, **motor)
+    pp.create_motor(net, j, pn_mech_mw=0.09, vn_kv=0.4, lrc_pu=7, rx=0.42, **motor)
+    pp.create_load(net, i, p_mw=0.2, q_mvar=0.05)
+    pp.create_load(net, b, p_mw=8, q_mvar=2)
     return net
 
 
@@ -125,7 +182,7 @@ def tap_changers():
     """Every kind of tap changer that powerlib has no field for, and those that it has under another name."""
     net = pp.create_empty_network()
     source = pp.create_bus(net, vn_kv=110)
-    pp.create_ext_grid(net, source, vm_pu=1.01)
+    pp.create_ext_grid(net, source, vm_pu=1.01, **HIGH)
     net.trafo_characteristic_table = pd.DataFrame(
         {"id_characteristic": [0, 0, 1, 1, 2, 2], "step": [-2, 3, 1, 2, -1, 4],
          "voltage_ratio": [0.97, 1.046, 1, 1.02, 0.98, 1.03], "angle_deg": [1.5, -2.5, 0, 0.8, 0, 1.2],
@@ -188,11 +245,12 @@ def names():
     given = {12: "Main", 3: "Main", 7: None, 40: "bus 7", 5: "x" * 150, 9: " Two\nlines\t", 21: "", 22: 22}
     for number, name in given.items():
         pp.create_bus(net, vn_kv=20, index=number, name=name)
-    pp.create_ext_grid(net, 12, index=4)
+    pp.create_ext_grid(net, 12, index=4, **MEDIUM)
     order = list(given)
     for number, (a, b) in zip((8, 2, 31, 11, 0, 5, 6), zip(order, order[1:])):
         name = "Cable" if number % 2 else None
-        pp.create_line_from_parameters(net, a, b, length_km=1 + number / 10, index=number, name=name, **CABLE)
+        pp.create_line_from_parameters(net, a, b, length_km=1 + number / 10, index=number, name=name,
+                                       endtemp_degree=80 + number, **CABLE)
     for number, bus in enumerate(order):
         pp.create_load(net, bus, p_mw=0.1 * number, q_mvar=0.03, index=20 - number)
     return net
@@ -210,7 +268,7 @@ def not_possible_but_off():
 def pi_circuit():
     net = pp.create_empty_network()
     a, b = pp.create_bus(net, vn_kv=110), pp.create_bus(net, vn_kv=20)
-    pp.create_ext_grid(net, a)
+    pp.create_ext_grid(net, a, **HIGH)
     # Large iron losses and magnetising current, so that the circuit makes a difference.
     pp.create_transformer_from_parameters(net, a, b, sn_mva=25, vn_hv_kv=110, vn_lv_kv=20, vk_percent=12, vkr_percent=0.4,
                                           pfe_kw=400, i0_percent=8)
@@ -219,12 +277,35 @@ def pi_circuit():
     return net
 
 
-SMALL_FILES = [loads, wards, impedances, dc_lines, switches, slack_generator, tap_changers, shunt_steps, names,
-               not_possible_but_off, pi_circuit]
+SMALL_FILES = [loads, wards, impedances, dc_lines, switches, slack_generator, short_circuits, tap_changers, shunt_steps,
+               names, not_possible_but_off, pi_circuit]
+# Which currents go into the files, in tables such as res_bus_sc_3ph_max.
+FAULTS = [("3ph", "max"), ("2ph", "min")]
 
 
 def solved(net):
     pp.runpp(net, calculate_voltage_angles=True, init="dc", tolerance_mva=1e-9, max_iteration=50, numba=False)
+    return net
+
+
+def with_currents(net):
+    """Adds pandapower's short-circuit currents, with what powerlib says about some kinds of equipment.
+
+    DC lines and wards feed no short circuits. pandapower 3.5.6 fails with the first, and counts the impedance of the
+    others as another way for the current, just like what an impedance has to earth. Static generators with other powers
+    in each phase count like all others, but pandapower leaves them out.
+    """
+    net.pop("res_bus_sc", None)
+    other = copy.deepcopy(net)
+    for table in ("dcline", "ward", "xward", "svc", "ssc", "tcsc"):
+        other[table] = other[table][:0]
+    other.impedance[[column for column in ("gf_pu", "bf_pu", "gt_pu", "bt_pu") if column in other.impedance]] = 0.0
+    for item in net.asymmetric_sgen.itertuples():
+        p, q = item.p_a_mw + item.p_b_mw + item.p_c_mw, item.q_a_mvar + item.q_b_mvar + item.q_c_mvar
+        pp.create_sgen(other, item.bus, p_mw=p, q_mvar=q, sn_mva=math.hypot(p, q), k=1.2, in_service=item.in_service)
+    for fault, case in FAULTS:
+        sc.sc.calc_sc(other, fault=fault, case=case, ip=True, ith=True, kappa_method="C")
+        net[f"res_bus_sc_{fault}_{case}"] = other.res_bus_sc.copy()
     return net
 
 
@@ -239,34 +320,55 @@ def without_empty_tables(content):
     return json.dumps(file, indent=1) + "\n"
 
 
-def example_grids():
-    """The functions of pandapower.networks that need no input."""
+def examples():
+    """The functions of pandapower.networks that need no input. Most of them make a grid."""
     for name, function in inspect.getmembers(pn, inspect.isfunction):
         needs_input = any(p.default is p.empty and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)
                           for p in inspect.signature(function).parameters.values())
-        if not function.__module__.startswith("pandapower.networks") or name.startswith("_") or needs_input:
-            continue
-        built = function()
-        nets = built if isinstance(built, (list, tuple)) else [built]
-        nets = [net for net in nets if isinstance(net, pp.pandapowerNet)]
-        if nets:
-            yield name, nets[0]
+        if function.__module__.startswith("pandapower.networks") and not name.startswith("_") and not needs_input:
+            yield name
+
+
+class Inverse:
+    """The inverse of a large matrix. pandapower solves one column after the other, which takes minutes."""
+
+    def __init__(self, matrix):
+        self.values = splu(matrix.tocsc()).solve(np.eye(matrix.shape[0], dtype=complex))
+
+    def toarray(self):
+        return self.values
+
+
+def save_example(name):
+    warnings.filterwarnings("ignore")
+    impedance.inv_sparse = Inverse
+    built = getattr(pn, name)()
+    nets = [net for net in (built if isinstance(built, (list, tuple)) else [built]) if isinstance(net, pp.pandapowerNet)]
+    if not nets:
+        return
+    net, other = nets[0], copy.deepcopy(nets[0])
+    try:
+        solved(net)
+    except pp.LoadflowNotConverged:
+        print(f"{name}: no solution")
+        pp.reset_results(net)
+    pp.to_json(net, MORE / f"{name}.json")
+    # pandapower starts from the beginning for each generator with a transformer of its own.
+    sc.add_data(other, random.Random(name), most_stations=10)
+    pp.to_json(with_currents(other), MORE_CURRENTS / f"{name}.json")
 
 
 def main(what):
     if what == []:
         SMALL.mkdir(parents=True, exist_ok=True)
         for build in SMALL_FILES:
-            (SMALL / f"{build.__name__}.json").write_text(without_empty_tables(pp.to_json(solved(build()))))
+            net = with_currents(solved(build()))
+            (SMALL / f"{build.__name__}.json").write_text(without_empty_tables(pp.to_json(net)))
         return
     MORE.mkdir(parents=True, exist_ok=True)
-    for name, net in example_grids():
-        try:
-            solved(net)
-        except pp.LoadflowNotConverged:
-            print(f"{name}: no solution")
-            pp.reset_results(net)
-        pp.to_json(net, MORE / f"{name}.json")
+    MORE_CURRENTS.mkdir(exist_ok=True)
+    with ProcessPoolExecutor(6) as pool:
+        list(pool.map(save_example, examples()))
     for file in sorted(OLDER.glob("*.json")):
         pp.to_json(solved(pp.from_json(file)), MORE / f"{file.stem}.results.json")
 

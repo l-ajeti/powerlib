@@ -42,6 +42,7 @@ describe("currents", () => {
     expect(two.bus("Village").skssMva).toBeUndefined();
   });
 
+
   test.each([[50, 1], [60, 0.3], [60, 0.05]])("heat as much as the real one at %s Hz in %s s", (frequencyHz, tkS) => {
     const { ikssKa, ipKa, ithKa } = runShortCircuit(village(STRONG, {}, frequencyHz), { tkS }).bus("Station");
     // The current is a wave plus a part that fades. Half a period after the fault, that part has the size that the peak
@@ -166,7 +167,9 @@ describe("generators, motors and inverters", () => {
     expect(runShortCircuit(network).buses.map(({ energised }) => energised)).toEqual([false, false, false, true, false]);
     network.generators.update(0 as never, { inService: false });
     expect(() => runShortCircuit(network)).toThrow(
-      new NetworkError("The network needs at least one external grid or generator in service, on a bus that is in service."),
+      new NetworkError(
+        "The network needs at least one external grid or synchronous generator in service, on a bus that is in service.",
+      ),
     );
   });
 
@@ -189,6 +192,39 @@ describe("generators, motors and inverters", () => {
     expect(added((network) => network.addStaticGenerator({ bus: "Village", pMw: 0, ...input }))).toBeCloseTo(
       (1.2 * mva) / (Math.sqrt(3) * 20), 12,
     );
+  });
+
+  test("an inverter can also hold the voltage, or feed no short circuit at all", () => {
+    const at = (input: Partial<GeneratorInput>, options: ShortCircuitOptions = {}) =>
+      added((network) => network.addGenerator({ bus: "Village", pMw: 3, ...input }), options);
+    expect(at({ k: 1.1, snMva: 4 })).toBeCloseTo((1.1 * 4) / (Math.sqrt(3) * 20), 12);
+    expect(at({ k: 1.1 })).toBeCloseTo((1.1 * 3) / (Math.sqrt(3) * 20), 12);
+    expect(at({ k: 0 })).toBe(0);
+    expect(at({ k: 1.1, snMva: 4 }, { case: "min" })).toBe(0);
+    const network = village();
+    network.addGenerator({ name: "Battery", bus: "Village", pMw: 3, k: 1.1 });
+    network.addGenerator({ bus: "Village", pMw: -3, k: 0 });
+    network.addStaticGenerator({ bus: "Village", pMw: 3, k: 0 });
+    expect(runShortCircuit(network).assumptions).toEqual([
+      'the power it feeds in as snMva, the rated power, for Generator "Battery".',
+    ]);
+    // Nothing else is there for its current to add to.
+    network.externalGrids.update("Grid", { inService: false });
+    expect(() => runShortCircuit(network)).toThrow("at least one external grid or synchronous generator");
+  });
+
+  test.each(["async", "async_doubly_fed"] as const)("an asynchronous generator (%s) is not left out in silence", (generatorType) => {
+    const network = village();
+    network.addStaticGenerator({ name: "Wind", bus: "Village", pMw: 2, generatorType });
+    expect(() => runShortCircuit(network)).toThrow(
+      new NetworkError(
+        `Static generator "Wind": generatorType is "${generatorType}", and powerlib cannot calculate what such a generator ` +
+          "adds to the highest current. Without it, the current would be too low. To leave it out anyway, take it out of service.",
+      ),
+    );
+    expect(currentAt(network, { case: "min" })).toBe(currentAt(village(), { case: "min" }));
+    network.staticGenerators.update("Wind", { inService: false });
+    expect(currentAt(network)).toBe(currentAt(village()));
   });
 
   test("the present load of a motor does not matter", () => {
@@ -266,6 +302,17 @@ describe("a generator with a transformer of its own", () => {
     expect(atVillage({ oltc: true, ptPercent: 10 })).toBe(atVillage({ oltc: true }));
   });
 
+  test("needs the real rating of the transformer if its taps change under load", () => {
+    const standIn = { snMva: 9900, vkPercent: 6600, vkrPercent: 412.5 };
+    expect(() => runShortCircuit(powerStation({}, { ...standIn, oltc: true }))).toThrow(
+      new NetworkError(
+        'Transformer "Step-up": snMva is 9900, which only says that its rated power is unknown. With oltc it has to be known.',
+      ),
+    );
+    const [unknown, known] = [powerStation({}, standIn), powerStation()].map((network) => currents(network));
+    unknown.forEach((values, i) => values.forEach((value, k) => expect(value).toBeCloseTo(known[i][k], 10)));
+  });
+
   test("is refused if both cannot belong together", () => {
     expect(() => runShortCircuit(powerStation({ bus: "Village" }))).toThrow(
       new NetworkError(
@@ -284,6 +331,58 @@ describe("a generator with a transformer of its own", () => {
   });
 });
 
+describe("the correction of a transformer", () => {
+  /** How far the reactance at the low voltage is above that of the grid behind the transformer. */
+  const reactance = (network: Network, options: ShortCircuitOptions = {}): number => {
+    const { bus } = runShortCircuit(network, options);
+    return bus("Low").xkOhm - bus("Village").xkOhm * (10 / 20) ** 2;
+  };
+
+  test("is left out if its rating only says that none is known, as in many grids from MATPOWER", () => {
+    /** 12% at 25 MVA, or as much at another rating. */
+    const withRating = (snMva: number): Network => {
+      const network = village(STRONG, { endtempDegree: 80 });
+      network.addBus({ name: "Low", vnKv: 10 });
+      const vkPercent = (12 * snMva) / 25;
+      network.addTransformer({ name: "T", hvBus: "Village", lvBus: "Low", snMva, vnHvKv: 20, vnLvKv: 10, vkPercent, vkrPercent: 0 });
+      return network;
+    };
+    const own = (0.12 * 10 ** 2) / 25;
+    const [known, unknown] = [withRating(25), withRating(9900)];
+    expect(reactance(known)).toBeCloseTo((own * 0.95 * 1.1) / (1 + 0.6 * 0.12), 12);
+    expect(reactance(unknown)).toBeCloseTo(own, 12);
+    expect(runShortCircuit(known).assumptions).toEqual([]);
+    expect(runShortCircuit(unknown).assumptions).toEqual([
+      '1 as the correction factor K_T, because the rated power is unknown, for Transformer "T".',
+    ]);
+    // The lowest current does without it anyway.
+    for (const network of [known, unknown]) {
+      expect(reactance(network, { case: "min" })).toBeCloseTo(own, 12);
+      expect(runShortCircuit(network, { case: "min" }).assumptions).toEqual([]);
+    }
+  });
+
+  test("is left out in the same way with three windings", () => {
+    const withRating = (mva: number): Network => {
+      const network = village(STRONG, { endtempDegree: 80 });
+      network.addBus({ name: "Low", vnKv: 10 });
+      network.addBus({ name: "Third", vnKv: 6 });
+      const vk = (12 * mva) / 25;
+      network.addThreeWindingTransformer({
+        name: "T", hvBus: "Village", mvBus: "Low", lvBus: "Third", snHvMva: mva, snMvMva: mva, snLvMva: mva, vnHvKv: 20,
+        vnMvKv: 10, vnLvKv: 6, vkHvPercent: vk, vkMvPercent: vk, vkLvPercent: vk, vkrHvPercent: 0, vkrMvPercent: 0, vkrLvPercent: 0,
+      });
+      return network;
+    };
+    const own = (0.12 * 10 ** 2) / 25;
+    expect(reactance(withRating(25))).toBeCloseTo((own * 0.95 * 1.1) / (1 + 0.6 * 0.12), 12);
+    expect(reactance(withRating(9999))).toBeCloseTo(own, 12);
+    expect(runShortCircuit(withRating(9999)).assumptions).toEqual([
+      '1 as the correction factor K_T, because the rated power is unknown, for Three-winding transformer "T".',
+    ]);
+  });
+});
+
 describe("missing data", () => {
   test("that all currents depend on is never made up", () => {
     const network = village({});
@@ -294,7 +393,12 @@ describe("missing data", () => {
         'External grid "Grid": sScMaxMva is missing, the highest short-circuit power of that grid in MVA. Its operator knows it.',
       ),
     );
-    expect(() => runShortCircuit(network, { case: "min" })).toThrow(/"Grid": sScMinMva is missing.*\n.*"Second grid": sScMinMva/);
+    expect(() => runShortCircuit(network, { case: "min" })).toThrow(
+      new NetworkError(
+        'External grid "Grid": sScMinMva is missing, the lowest short-circuit power of that grid in MVA. Its operator ' +
+          'knows it. The same goes for External grid "Second grid".',
+      ),
+    );
   });
 
   test("with a usual value is assumed, and listed", () => {
@@ -436,7 +540,8 @@ test("refuses what cannot be right", () => {
   network.addBus({ name: "Mill", vnKv: 0.4 });
   network.addLine({ name: "Wrong", fromBus: "Village", toBus: "Mill", ...CABLE });
   expect(() => runShortCircuit(network)).toThrow(/"Wrong": it joins Village \(20 kV\) and Mill \(0.4 kV\).*\n.*sScMaxMva is missing/);
-  expect(() => village({ sScMaxMva: 100, sScMinMva: 200 })).toThrow('External grid "Grid": sScMinMva (200) is above sScMaxMva (100).');
+  const swapped = village({ sScMaxMva: 100, sScMinMva: 200 });
+  expect(() => runShortCircuit(swapped)).toThrow('External grid "Grid": sScMinMva is 200, above sScMaxMva with 100.');
 });
 
 test.each<[string, object, string]>([

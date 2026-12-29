@@ -93,6 +93,11 @@ def keep_sign_of_i0(mode, trafo_df, *args, **kwargs):
 build_branch._calc_y_from_dataframe = keep_sign_of_i0
 
 
+def is_stand_in(rating):
+    """Whether a rating in MVA only says that none is known, as in grids from MATPOWER."""
+    return (rating == 99.999) | (rating == 9999) | (abs(rating / 9900 - 1) < 0.001)
+
+
 def camel(name):
     head, *rest = name.split("_")
     return head + "".join(part[:1].upper() + part[1:] for part in rest)

@@ -48,8 +48,10 @@ export function runOutages(network: Network, kinds: readonly OutageKind[], optio
   const { longestMs = Infinity, ...others } = options;
   const whole = network.copy();
   const lists = [...new Set(kinds)].flatMap((kind): ReadonlyArray<Outage["list"]> => LISTS[kind]);
+  // Without a slack generator nothing would cover the missing power, so it cannot fail, just like an external grid.
+  const canFail = ({ inService, slack }: { inService: boolean; slack?: boolean }): boolean => inService && slack !== true;
   const all = lists.flatMap((list) => {
-    return [...whole[list]].filter(({ inService }) => inService).map((item) => {
+    return [...whole[list]].filter(canFail).map((item) => {
       return { name: item.name ?? describe(whole, KIND_OF[list], item), list, id: item.id };
     });
   });

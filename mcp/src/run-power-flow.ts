@@ -27,13 +27,13 @@ const THREE_WINDINGS = {
     "tapPos, tapNeutral, tapMin, tapMax, tapStepPercent, tapStepDegree, tapChangerType.",
 };
 
-/** Fields that only count in a short circuit, by the list they are in. */
+/** Fields that only count in a short circuit, by the list they are in. A model can also do without `slack`. */
 const FOR_SHORT_CIRCUITS: Record<string, readonly string[]> = {
   externalGrids: ["sScMaxMva", "sScMinMva", "rxMax", "rxMin"],
   lines: ["endtempDegree"],
   transformers: ["oltc", "ptPercent"],
-  staticGenerators: ["snMva", "k"],
-  generators: ["snMva", "vnKv", "xdssPu", "rdssOhm", "cosPhi", "pgPercent", "powerStationTrafo"],
+  staticGenerators: ["snMva", "k", "generatorType"],
+  generators: ["slack", "snMva", "vnKv", "xdssPu", "rdssOhm", "cosPhi", "pgPercent", "powerStationTrafo", "k"],
 };
 
 /** Names are optional in powerlib itself. Here every item needs one, because changes refer to equipment by name. */

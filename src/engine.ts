@@ -210,14 +210,16 @@ function explainFailure(
 
 /** 'this load (12 MW, 9 MW of it from external grids)', or the generation if that is larger. */
 function loadInWords(network: Network): string {
+  const generators = [...network.generators].filter(({ slack }) => !slack);
   type Power = { inService: boolean; pMw: number; scaling: number };
   const sum = (items: Iterable<Power>): number =>
     [...items].reduce((total, { inService, pMw, scaling }) => total + (inService ? pMw * scaling : 0), 0);
-  const [load, generation] = [sum(allLoads(network)), sum(network.staticGenerators) + sum(network.generators)];
+  const [load, generation] = [sum(allLoads(network)), sum(network.staticGenerators) + sum(generators)];
   const [name, larger, smaller, direction] =
     load >= generation ? ["load", load, generation, "from"] as const : ["generation", generation, load, "to"] as const;
   if (larger <= 0) return "this load";
   const rest = larger - smaller;
-  const exchange = smaller > 0 && rest > 0 ? `, ${short(rest)} MW of it ${direction} external grids` : "";
+  const others = generators.length < network.generators.size ? "external grids and slack generators" : "external grids";
+  const exchange = smaller > 0 && rest > 0 ? `, ${short(rest)} MW of it ${direction} ${others}` : "";
   return `this ${name} (${short(larger)} MW${exchange})`;
 }

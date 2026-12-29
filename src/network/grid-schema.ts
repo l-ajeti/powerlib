@@ -565,6 +565,15 @@ export const gridSchema = {
           k: {
             type: "number",
             description: "Its short-circuit current divided by the rated current. Default 1.2, as usual for inverters."
+          },
+          generatorType: {
+            type: "string",
+            enum: [
+              "current_source",
+              "async",
+              "async_doubly_fed"
+            ],
+            description: "\"current_source\" for anything behind an inverter. \"async\" and \"async_doubly_fed\" are wind turbines and others that feed the grid without one, so the highest short-circuit currents cannot be calculated. Default \"current_source\"."
           }
         },
         required: [
@@ -608,6 +617,10 @@ export const gridSchema = {
             type: "number",
             description: "Highest reactive power it can feed in."
           },
+          slack: {
+            type: "boolean",
+            description: "Whether it supplies whatever power is missing, like an external grid. Then pMw does not count. Default false."
+          },
           scaling: {
             type: "number",
             description: "Multiplies the active power. Default 1."
@@ -639,6 +652,10 @@ export const gridSchema = {
           powerStationTrafo: {
             type: "string",
             description: "Name of the transformer that connects only this generator to the grid, if it has one of its own."
+          },
+          k: {
+            type: "number",
+            description: "Only for an inverter that holds the voltage: its short-circuit current divided by the rated current. It does not need xdssPu then. 0 if it feeds no short circuit."
           }
         },
         required: [

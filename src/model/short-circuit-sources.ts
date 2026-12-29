@@ -1,9 +1,9 @@
 import { describe } from "../network/describe.ts";
-import type { BusId, ExternalGrid, Generator, Motor, Transformer } from "../network/equipment.ts";
+import type { BusId, ExternalGrid, Generator, Motor, StaticGenerator, Transformer } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import type { Network } from "../network/network.ts";
 import { highestVoltageFactor, isLowVoltage, type ShortCircuitCase, USUAL, voltageFactor } from "./short-circuit-case.ts";
-import type { Supply } from "./supply.ts";
+import { isMachine, type Supply } from "./supply.ts";
 
 /** Something that feeds a fault, as an impedance in ohm with a voltage behind it. */
 export interface Source {
@@ -38,7 +38,7 @@ export function findSources(
   const unitOf = new Map(units.map((unit) => [unit.generator.id, unit]));
   const sources = [...externalGrids].filter(isActive).map((grid) => gridImpedance(network, grid, which));
   for (const generator of generators) {
-    if (!isActive(generator)) continue;
+    if (!isActive(generator) || !isMachine(generator)) continue;
     const factor = unitOf.get(generator.id)?.correction ?? generatorCorrection(network, generator, which);
     const { bus, r, x, rFading } = generatorImpedance(network, generator);
     sources.push({ bus, r: r * factor, x: x * factor, rFading: rFading * factor });
@@ -102,7 +102,7 @@ export function findUnits(network: Network, supply: Supply, which: ShortCircuitC
   const { nodeOfBus, from, to } = supply;
   const unitAt = new Map<number, PowerStationUnit>();
   for (const generator of network.generators) {
-    if (!generator.inService || generator.powerStationTrafo === undefined) continue;
+    if (!generator.inService || !isMachine(generator) || generator.powerStationTrafo === undefined) continue;
     const transformer = network.transformers.get(generator.powerStationTrafo);
     const branch = network.lines.size + transformer.id;
     const node = nodeOfBus[generator.bus];
@@ -140,12 +140,21 @@ function unitCorrections(
  */
 export function inverterCurrents(network: Network, { nodeOfBus }: Supply): Map<number, number> {
   const currentAt = new Map<number, number>();
-  for (const { inService, bus, pMw, qMvar, scaling, snMva, k = USUAL.k } of network.staticGenerators) {
+  for (const inverter of [...network.staticGenerators, ...findInverters(network)]) {
+    const { inService, bus, snMva, k = USUAL.k, scaling } = inverter;
     const node = nodeOfBus[bus];
     if (!inService || node < 0) continue;
     // One that feeds in less at present can still give its full current.
-    const ratedMva = snMva ?? Math.hypot(pMw, qMvar) * Math.max(1, scaling);
+    const ratedMva = snMva ?? feedsMva(inverter) * Math.max(1, scaling);
     currentAt.set(node, (currentAt.get(node) ?? 0) + k * ratedMva);
   }
   return currentAt;
 }
+
+/** The generators that are inverters and hold the voltage. */
+export const findInverters = (network: Network): Generator[] =>
+  [...network.generators].filter((generator) => !isMachine(generator));
+
+/** The power that an inverter feeds in, before its scaling. */
+export const feedsMva = (inverter: StaticGenerator | Generator): number =>
+  "qMvar" in inverter ? Math.hypot(inverter.pMw, inverter.qMvar) : Math.abs(inverter.pMw);

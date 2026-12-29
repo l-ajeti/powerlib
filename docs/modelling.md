@@ -95,7 +95,8 @@ z of the low-voltage winding     = (z high-low + z medium-low - z high-medium) /
 
 - **An external grid** holds the voltage `vmPu` and the angle `vaDegree`, and supplies whatever power is missing. Several at one bus share it equally.
 - **A generator** feeds in `pMw` times `scaling` and holds the voltage `vmPu`. Its reactive power follows from that. Several at one bus share it by the size of their range from `minQMvar` to `maxQMvar`.
-- **At the bus of an external grid,** generators stop at their limits, and the external grid supplies the rest.
+- **A generator with `slack`** supplies whatever power is missing, like an external grid with `vaDegree` 0. Its `pMw` does not count.
+- **At the bus of an external grid or a generator with `slack`,** other generators stop at their limits, and it supplies the rest.
 
 ### Reactive limits
 
@@ -110,7 +111,7 @@ powerlib first solves the grid without limits, and then stops the generators tha
 - **A closed switch between two buses** joins them into one, without any impedance.
 - **An open switch at a line or transformer** disconnects that end. The other end stays connected, so a line still draws its charging current.
 - **A line to a bus that is out of service** is open at that end. A transformer goes out of service with its bus, unless an open switch separates them. With three windings, only the one at that bus is open, and the other two stay connected.
-- **Buses that no external grid reaches** have no voltage. Their `energised` is false, their `vmPu` is 0, and their loads count as `unsuppliedLoadMw`. A generator alone does not supply them.
+- **Buses that no external grid reaches** have no voltage. Their `energised` is false, their `vmPu` is 0, and their loads count as `unsuppliedLoadMw`. A generator alone only supplies them if it has `slack`.
 
 ## How a solution is found
 
@@ -152,9 +153,8 @@ It reads what pandapower 2.0 or newer has saved with `to_json`. Open older files
 
 | In the file | In powerlib |
 |---|---|
-| Buses, lines, transformers, loads, static generators, generators, external grids, shunts, switches | The same |
-| Generator with `slack` | External grid |
-| Storage or motor | Load |
+| Buses, lines, transformers, loads, motors, static generators, generators, external grids, shunts, switches | The same |
+| Storage | Load |
 | Single-phase load or generator | The same power, spread evenly over the three phases |
 | Part of a load with a constant impedance | Shunt |
 | Ward, which stands for the grid behind a bus | Load and shunt. An extended ward also has a generator behind a line |
@@ -164,6 +164,7 @@ It reads what pandapower 2.0 or newer has saved with `to_json`. Open older files
 | Controllers | Left out. Taps and set points stay as they are in the file |
 | Costs, measurements and coordinates | Left out without a note |
 
+- **Short circuits** use what the file says about its equipment. Storage, wards and DC lines feed none. A value that cannot be right, such as a rated power of 0, counts as missing.
 - **What powerlib cannot calculate,** such as a load with a constant current, an SVC or a DC grid, makes it refuse the file and say what it is. The results would be wrong without it. It only accepts such equipment if it is out of service.
 - **Equipment without a name** is called by its table and number in the file, such as `line 12`. If a name is used twice, the number is added to it.
 - **Options in the file:** `trafo_model`, `voltage_depend_loads` and `switch_rx_ratio` apply here too. `notes` names those that powerlib does not follow, such as `enforce_q_lims`.

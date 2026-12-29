@@ -1,23 +1,11 @@
-import type { Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
+import type { Line } from "../network/equipment.ts";
+import { hasLimit } from "../network/has-limit.ts";
 import { lineTypes } from "../network/standard-types.ts";
 import { converted, short } from "./findings.ts";
 
 export type Warn = (rule: string, text: string) => void;
 
 const SPEED_OF_LIGHT_KM_PER_S = 299_792;
-
-/**
- * Whether the limit of a line or transformer is a real one. pandapower writes 99,999 kA where none is known, and grids
- * converted from MATPOWER write exactly 9,900 MVA, or 99.999 or 9,999 for transformers.
- */
-export function hasLimit(item: Line, kv: number): boolean;
-export function hasLimit(item: Transformer | ThreeWindingTransformer): boolean;
-export function hasLimit(item: Line | Transformer | ThreeWindingTransformer, kv = 0): boolean {
-  if ("snMva" in item) return !isPlaceholder(item.snMva);
-  if ("snHvMva" in item) return ![item.snHvMva, item.snMvMva, item.snLvMva].some(isPlaceholder);
-  return item.maxIKa !== undefined && item.maxIKa < 90_000 && !isPlaceholder(Math.sqrt(3) * kv * item.maxIKa);
-}
-const isPlaceholder = (mva: number): boolean => mva === 99.999 || mva === 9999 || Math.abs(mva / 9900 - 1) < 0.001;
 
 /** Whether a line only stands for an impedance, so that nothing about it is per km. */
 export const isImpedance = ({ lengthKm, cNfPerKm, maxIKa }: Line): boolean =>

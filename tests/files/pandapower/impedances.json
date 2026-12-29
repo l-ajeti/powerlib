@@ -43,7 +43,7 @@
   "ext_grid": {
    "_module": "pandas.core.frame",
    "_class": "DataFrame",
-   "_object": "{\"columns\":[\"name\",\"bus\",\"vm_pu\",\"va_degree\",\"slack_weight\",\"in_service\",\"controllable\"],\"index\":[0],\"data\":[[null,0,1.03,0.0,1.0,true,false]]}",
+   "_object": "{\"columns\":[\"name\",\"bus\",\"vm_pu\",\"va_degree\",\"slack_weight\",\"in_service\",\"controllable\",\"s_sc_max_mva\",\"s_sc_min_mva\",\"rx_min\",\"rx_max\"],\"index\":[0],\"data\":[[null,0,1.03,0.0,1.0,true,false,4000.0,2500.0,0.1,0.1]]}",
    "orient": "split",
    "dtype": {
     "name": "object",
@@ -52,7 +52,11 @@
     "va_degree": "float64",
     "slack_weight": "float64",
     "in_service": "bool",
-    "controllable": "bool"
+    "controllable": "bool",
+    "s_sc_max_mva": "float64",
+    "s_sc_min_mva": "float64",
+    "rx_min": "float64",
+    "rx_max": "float64"
    },
    "is_multiindex": false,
    "is_multicolumn": false
@@ -60,7 +64,7 @@
   "line": {
    "_module": "pandas.core.frame",
    "_class": "DataFrame",
-   "_object": "{\"columns\":[\"name\",\"std_type\",\"from_bus\",\"to_bus\",\"length_km\",\"r_ohm_per_km\",\"x_ohm_per_km\",\"c_nf_per_km\",\"g_us_per_km\",\"max_i_ka\",\"df\",\"parallel\",\"type\",\"in_service\",\"geo\"],\"index\":[0],\"data\":[[null,null,3,4,3.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null]]}",
+   "_object": "{\"columns\":[\"name\",\"std_type\",\"from_bus\",\"to_bus\",\"length_km\",\"r_ohm_per_km\",\"x_ohm_per_km\",\"c_nf_per_km\",\"g_us_per_km\",\"max_i_ka\",\"df\",\"parallel\",\"type\",\"in_service\",\"geo\",\"endtemp_degree\"],\"index\":[0],\"data\":[[null,null,3,4,3.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,250.0]]}",
    "orient": "split",
    "dtype": {
     "name": "object",
@@ -77,7 +81,8 @@
     "parallel": "uint32",
     "type": "object",
     "in_service": "bool",
-    "geo": "object"
+    "geo": "object",
+    "endtemp_degree": "float64"
    },
    "is_multiindex": false,
    "is_multicolumn": false
@@ -192,6 +197,38 @@
    "is_multiindex": false,
    "is_multicolumn": false
   },
-  "user_pf_options": {}
+  "user_pf_options": {},
+  "res_bus_sc_3ph_max": {
+   "_module": "pandas.core.frame",
+   "_class": "DataFrame",
+   "_object": "{\"columns\":[\"ikss_ka\",\"skss_mw\",\"ip_ka\",\"ith_ka\",\"rk_ohm\",\"xk_ohm\"],\"index\":[0,1,2,3,4],\"data\":[[20.994555243259114,3999.999999999998636,51.840165306776463,21.349785590046977,0.331098625042374,3.310986250423739],[9.43176231301403,1796.992068415901485,21.111464595538767,9.518691507828516,1.42840781505218,7.267782335084934],[10.867796569556848,2070.593340727473333,23.674035842627862,10.95571635300306,1.412359209356123,6.271030912969382],[15.33695113969393,531.287572143025727,35.906571877987588,15.517429903976256,0.163137070184399,0.811950108930042],[15.191948890987925,526.264546903614928,35.420800793023716,15.366432850141306,0.171053842252137,0.818396415676241]]}",
+   "orient": "split",
+   "dtype": {
+    "ikss_ka": "float64",
+    "skss_mw": "float64",
+    "ip_ka": "float64",
+    "ith_ka": "float64",
+    "rk_ohm": "float64",
+    "xk_ohm": "float64"
+   },
+   "is_multiindex": false,
+   "is_multicolumn": false
+  },
+  "res_bus_sc_2ph_min": {
+   "_module": "pandas.core.frame",
+   "_class": "DataFrame",
+   "_object": "{\"columns\":[\"ikss_ka\",\"skss_mw\",\"ip_ka\",\"ith_ka\",\"rk_ohm\",\"xk_ohm\"],\"index\":[0,1,2,3,4],\"data\":[[11.363636363636358,721.687836487031859,28.059312557533211,11.55591042895726,0.481598000061635,4.81598000061635],[6.150168739319349,390.588173492841179,13.999427154962907,6.211979614907156,1.591896411306144,8.800018509066151],[6.889442884315778,437.538387420889308,15.378308690906554,6.952071216851974,1.589335010679354,7.823423736579456],[10.542817690976539,121.737972638049086,25.096758521860039,10.680311126404673,0.219614303049739,0.92273860571002],[10.39241034070834,120.001218154740215,24.671826071691335,10.525619832797759,0.231550858289596,0.933965378134146]]}",
+   "orient": "split",
+   "dtype": {
+    "ikss_ka": "float64",
+    "skss_mw": "float64",
+    "ip_ka": "float64",
+    "ith_ka": "float64",
+    "rk_ohm": "float64",
+    "xk_ohm": "float64"
+   },
+   "is_multiindex": false,
+   "is_multicolumn": false
+  }
  }
 }

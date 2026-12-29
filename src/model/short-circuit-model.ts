@@ -4,12 +4,13 @@ import {
   type ComplexList, factoriseSymmetric, type Factors, inverseColumn, inverseDiagonal,
 } from "../linalg/factorise-symmetric.ts";
 import type { Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
+import { hasLimit } from "../network/has-limit.ts";
 import type { Network } from "../network/network.ts";
 import { buildAdmittance } from "./admittance.ts";
 import { type BranchEquipment, buildBranches } from "./grid-model.ts";
 import { highestVoltageFactor, type ShortCircuitCase, USUAL } from "./short-circuit-case.ts";
 import { findSources, findUnits, inverterCurrents, type PowerStationUnit, type Source } from "./short-circuit-sources.ts";
-import { findSupply } from "./supply.ts";
+import { findSupply, isMachine } from "./supply.ts";
 
 /** What a fault at each node meets on its way to all sources together. */
 export interface ShortCircuitModel {
@@ -33,7 +34,7 @@ const PEAK_FREQUENCY = 0.4;
 
 export function buildShortCircuitModel(network: Network, which: ShortCircuitCase): ShortCircuitModel {
   const { baseMva, buses, lines } = network;
-  const supply = findSupply(network, true);
+  const supply = findSupply(network, isMachine);
   const { nodeOfBus, from } = supply;
   const size = supply.vaUnloaded.length;
   const units = findUnits(network, supply, which);
@@ -162,10 +163,12 @@ function correctedEquipment(
 
   /**
    * How high the voltage was before the fault depends on the load of a transformer and on its taps. The standard covers
-   * both with this factor for its impedance, which it calls K_T.
+   * both with this factor for its impedance, which it calls K_T. It takes a reactance that belongs to a real rating.
    */
-  const usualCorrection = (vk: number, vkr: number, lvKv: number): number =>
-    isMax ? (0.95 * highestVoltageFactor(lvKv, which)) / (1 + (0.6 * Math.sqrt(vk * vk - vkr * vkr)) / 100) : 1;
+  const usualCorrection = (item: Transformer | ThreeWindingTransformer, vk: number, vkr: number, lvKv: number): number =>
+    isMax && hasLimit(item)
+      ? (0.95 * highestVoltageFactor(lvKv, which)) / (1 + (0.6 * Math.sqrt(vk * vk - vkr * vkr)) / 100)
+      : 1;
   /** The short-circuit voltage between two windings and its resistive part, in percent. */
   const windings = (vk: number, vkr: number, correction: number): [vk: number, vkr: number] => {
     const reactance = Math.sqrt(vk * vk - vkr * vkr);
@@ -175,12 +178,12 @@ function correctedEquipment(
 
   const transformer = (item: Transformer): Transformer => {
     const { vkPercent: vk, vkrPercent: vkr } = item;
-    const correction = unitOf.get(item.id)?.correction ?? usualCorrection(vk, vkr, buses.get(item.lvBus).vnKv);
+    const correction = unitOf.get(item.id)?.correction ?? usualCorrection(item, vk, vkr, buses.get(item.lvBus).vnKv);
     const [vkPercent, vkrPercent] = windings(vk, vkr, correction);
     return { ...item, ...withoutNoLoad, vkPercent, vkrPercent, tapPos: item.tapNeutral, shiftDegree: 0 };
   };
   const threeWindings = (item: ThreeWindingTransformer): ThreeWindingTransformer => {
-    const pair = (vk: number, vkr: number, lvKv: number) => windings(vk, vkr, usualCorrection(vk, vkr, lvKv));
+    const pair = (vk: number, vkr: number, lvKv: number) => windings(vk, vkr, usualCorrection(item, vk, vkr, lvKv));
     const [mvKv, lvKv] = [buses.get(item.mvBus).vnKv, buses.get(item.lvBus).vnKv];
     const [vkHvPercent, vkrHvPercent] = pair(item.vkHvPercent, item.vkrHvPercent, mvKv);
     const [vkMvPercent, vkrMvPercent] = pair(item.vkMvPercent, item.vkrMvPercent, lvKv);

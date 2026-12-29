@@ -1,5 +1,5 @@
 import { describe } from "../network/describe.ts";
-import type { BusId } from "../network/equipment.ts";
+import type { BusId, Generator } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import type { Network } from "../network/network.ts";
 import { switchProblem } from "../network/switch-place.ts";
@@ -23,11 +23,14 @@ export interface Supply {
 /** Whether a branch connects two nodes, so that power can flow through it. */
 export const isConnected = ({ from, to }: Supply, branch: number): boolean => from[branch] >= 0 && to[branch] >= 0;
 
-/**
- * External grids supply everything that they can reach. In a short circuit, generators feed a part of the grid too, even
- * if it is cut off from every external grid.
- */
-export function findSupply(network: Network, byGenerators = false): Supply {
+/** Whether a generator can keep a part of the grid running that is cut off from every external grid. */
+type IsSupply = (generator: Generator) => boolean;
+const coversPower: IsSupply = ({ slack }) => slack;
+/** In a short circuit, every machine feeds the grid around it. The currents of inverters need one to add to. */
+export const isMachine: IsSupply = ({ k }) => k === undefined;
+
+/** External grids supply everything that they can reach, and so do some generators. */
+export function findSupply(network: Network, isSupply = coversPower): Supply {
   const { buses, externalGrids, generators, switches } = network;
   for (const item of switches) {
     const problem = switchProblem(network, item);
@@ -59,22 +62,15 @@ export function findSupply(network: Network, byGenerators = false): Supply {
     busesOfNode.push(group);
     angles.push(angle);
   };
-  let explored = 0;
-  const explore = (): void => {
-    for (; explored < busesOfNode.length; explored++) {
-      const angle = angles[explored];
-      for (const member of busesOfNode[explored]) for (const { bus, turn } of neighbours[member]) reach(bus, angle + turn);
-    }
-  };
   for (const grid of externalGrids) if (grid.inService) reach(grid.bus, radians(grid.vaDegree));
-  explore();
-  for (const generator of byGenerators ? generators : []) {
-    if (generator.inService) reach(generator.bus, 0);
-    explore();
-  }
+  for (const generator of generators) if (generator.inService && isSupply(generator)) reach(generator.bus, 0);
   if (busesOfNode.length === 0) {
-    const sources = byGenerators ? "external grid or generator" : "external grid";
+    const sources = isSupply === isMachine ? "external grid or synchronous generator" : "external grid";
     throw new NetworkError(`The network needs at least one ${sources} in service, on a bus that is in service.`);
+  }
+  for (let explored = 0; explored < busesOfNode.length; explored++) {
+    const angle = angles[explored];
+    for (const member of busesOfNode[explored]) for (const { bus, turn } of neighbours[member]) reach(bus, angle + turn);
   }
   const nodesAt = (ends: Int32Array): Int32Array => ends.map((bus) => (bus < 0 ? -1 : nodeOfBus[bus]));
   return { nodeOfBus, vaUnloaded: Float64Array.from(angles), from: nodesAt(from), to: nodesAt(to) };

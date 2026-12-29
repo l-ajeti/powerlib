@@ -91,7 +91,8 @@ export function highestLoadKa(network: Network, bus: BusId): number {
 }
 
 /**
- * What everything connected to a node can carry together. Infinity when that is unknown, or at an external grid.
+ * What everything connected to a node can carry together. Infinity when that is unknown, or where any missing power comes
+ * from.
  *
  * A limit in the wrong unit counts as unknown. Otherwise it would hide a load in the wrong unit.
  */
@@ -126,6 +127,8 @@ function capacityAtNodes(
       if (nodes[side] >= 0) capacity[nodes[side]] += isWrong ? Infinity : snMva;
     });
   }
-  for (const grid of network.externalGrids) if (grid.inService) capacity[nodeOfBus[grid.bus]] = Infinity;
+  for (const { inService, bus } of [...network.externalGrids, ...[...network.generators].filter(({ slack }) => slack)]) {
+    if (inService) capacity[nodeOfBus[bus]] = Infinity;
+  }
   return capacity;
 }

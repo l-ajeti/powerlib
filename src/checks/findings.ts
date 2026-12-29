@@ -13,7 +13,8 @@ export class Findings {
 
   get messages(): string[] {
     return [...this.#groups.values()].flatMap((group) => {
-      const inFull = group.length > 3 ? group.slice(0, 1) : group;
+      const isRepeated = group.every(({ text }) => text === group[0].text);
+      const inFull = isRepeated || group.length > 3 ? group.slice(0, 1) : group;
       const messages = inFull.map(({ label, text }) => `${label}: ${text}`);
       messages[messages.length - 1] += andOthers(group.slice(inFull.length).map(({ label }) => label));
       return messages;

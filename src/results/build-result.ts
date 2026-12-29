@@ -1,7 +1,9 @@
 import { type GridModel, SLACK } from "../model/grid-model.ts";
 import { allLoads } from "../model/motor.ts";
 import { firstPairOf, PAIRS } from "../model/three-windings.ts";
-import type { BusId, Generator, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
+import type {
+  BusId, ExternalGrid, Generator, Line, ThreeWindingTransformer, Transformer,
+} from "../network/equipment.ts";
 import { lookupIn } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { Solution } from "../solver/newton-raphson.ts";
@@ -60,7 +62,7 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
   const missingP = (node: number): number => (solution.p[node] - model.p[node]) * baseMva;
   const missingQ = (node: number): number => (solution.q[node] - model.q[node]) * baseMva;
 
-  const generatorsAt = groupByNode(network.generators, nodeOfBus);
+  const generatorsAt = groupByNode([...network.generators].filter(({ slack }) => !slack), nodeOfBus);
   const generatorQ = new Map<number, number>();
   const suppliedQ = new Map<number, number>();
   for (const [node, group] of generatorsAt) {
@@ -72,31 +74,31 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
     group.forEach((generator, i) => generatorQ.set(generator.id, shares[i]));
     suppliedQ.set(node, sum(shares));
   }
-  const generators: GeneratorResult[] = [];
-  for (const generator of network.generators) {
-    const pMw = isActive(generator) ? generator.pMw * generator.scaling : 0;
-    const qMvar = generatorQ.get(generator.id) ?? 0;
-    const limitedBy = isActive(generator) ? LIMITS[solution.limit[nodeOfBus[generator.bus]]] : undefined;
-    draw(generator.bus, -pMw, -qMvar);
+  const slackGenerators = [...network.generators].filter(({ slack }) => slack);
+  const coveringAt = groupByNode([...network.externalGrids, ...slackGenerators], nodeOfBus);
+  /** What an external grid or slack generator supplies: an equal share of what nothing else at its node covers. */
+  const coveredBy = (item: ExternalGrid | Generator): { pMw: number; qMvar: number } => {
+    if (!isActive(item)) return { pMw: 0, qMvar: 0 };
+    const node = nodeOfBus[item.bus];
+    const sharedBy = coveringAt.get(node)!.length;
+    return { pMw: missingP(node) / sharedBy, qMvar: (missingQ(node) - (suppliedQ.get(node) ?? 0)) / sharedBy };
+  };
+  const supply = (bus: BusId, pMw: number, qMvar: number): void => {
+    draw(bus, -pMw, -qMvar);
     generationMw += pMw;
-    generators.push({ id: generator.id, name: generator.name, pMw, qMvar, limitedBy });
-  }
-
-  const gridsAt = groupByNode(network.externalGrids, nodeOfBus);
-  const externalGrids: ExternalGridResult[] = [];
-  for (const grid of network.externalGrids) {
-    let pMw = 0;
-    let qMvar = 0;
-    if (isActive(grid)) {
-      const node = nodeOfBus[grid.bus];
-      const sharedBy = gridsAt.get(node)?.length ?? 1;
-      pMw = missingP(node) / sharedBy;
-      qMvar = (missingQ(node) - (suppliedQ.get(node) ?? 0)) / sharedBy;
-    }
-    draw(grid.bus, -pMw, -qMvar);
-    generationMw += pMw;
-    externalGrids.push({ id: grid.id, name: grid.name, pMw, qMvar });
-  }
+  };
+  const generators = Array.from(network.generators, (generator): GeneratorResult => {
+    const { id, name, bus, slack, scaling } = generator;
+    const fixed = { pMw: isActive(generator) ? generator.pMw * scaling : 0, qMvar: generatorQ.get(id) ?? 0 };
+    const { pMw, qMvar } = slack ? coveredBy(generator) : fixed;
+    supply(bus, pMw, qMvar);
+    return { id, name, pMw, qMvar, limitedBy: isActive(generator) ? LIMITS[solution.limit[nodeOfBus[bus]]] : undefined };
+  });
+  const externalGrids = Array.from(network.externalGrids, (grid): ExternalGridResult => {
+    const { pMw, qMvar } = coveredBy(grid);
+    supply(grid.bus, pMw, qMvar);
+    return { id: grid.id, name: grid.name, pMw, qMvar };
+  });
 
   const lines = Array.from(network.lines, (line) => lineResult(network, model, solution, line));
   const transformers = Array.from(network.transformers, (item) => transformerResult(network, model, solution, item));

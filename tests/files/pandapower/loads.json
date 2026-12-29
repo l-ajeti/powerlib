@@ -43,7 +43,7 @@
   "motor": {
    "_module": "pandas.core.frame",
    "_class": "DataFrame",
-   "_object": "{\"columns\":[\"name\",\"bus\",\"pn_mech_mw\",\"loading_percent\",\"cos_phi\",\"cos_phi_n\",\"efficiency_percent\",\"efficiency_n_percent\",\"lrc_pu\",\"vn_kv\",\"scaling\",\"in_service\",\"rx\"],\"index\":[0],\"data\":[[null,2,0.5,70.0,0.85,null,92.0,null,null,null,0.8,true,null]]}",
+   "_object": "{\"columns\":[\"name\",\"bus\",\"pn_mech_mw\",\"loading_percent\",\"cos_phi\",\"cos_phi_n\",\"efficiency_percent\",\"efficiency_n_percent\",\"lrc_pu\",\"vn_kv\",\"scaling\",\"in_service\",\"rx\"],\"index\":[0],\"data\":[[null,2,0.5,70.0,0.85,0.88,92.0,94.0,5.5,20.0,0.8,true,0.12]]}",
    "orient": "split",
    "dtype": {
     "name": "object",
@@ -138,7 +138,7 @@
   "ext_grid": {
    "_module": "pandas.core.frame",
    "_class": "DataFrame",
-   "_object": "{\"columns\":[\"name\",\"bus\",\"vm_pu\",\"va_degree\",\"slack_weight\",\"in_service\",\"controllable\"],\"index\":[0],\"data\":[[null,0,1.02,0.0,1.0,true,false]]}",
+   "_object": "{\"columns\":[\"name\",\"bus\",\"vm_pu\",\"va_degree\",\"slack_weight\",\"in_service\",\"controllable\",\"s_sc_max_mva\",\"s_sc_min_mva\",\"rx_min\",\"rx_max\"],\"index\":[0],\"data\":[[null,0,1.02,0.0,1.0,true,false,500.0,320.0,0.2,0.12]]}",
    "orient": "split",
    "dtype": {
     "name": "object",
@@ -147,7 +147,11 @@
     "va_degree": "float64",
     "slack_weight": "float64",
     "in_service": "bool",
-    "controllable": "bool"
+    "controllable": "bool",
+    "s_sc_max_mva": "float64",
+    "s_sc_min_mva": "float64",
+    "rx_min": "float64",
+    "rx_max": "float64"
    },
    "is_multiindex": false,
    "is_multicolumn": false
@@ -155,7 +159,7 @@
   "line": {
    "_module": "pandas.core.frame",
    "_class": "DataFrame",
-   "_object": "{\"columns\":[\"name\",\"std_type\",\"from_bus\",\"to_bus\",\"length_km\",\"r_ohm_per_km\",\"x_ohm_per_km\",\"c_nf_per_km\",\"g_us_per_km\",\"max_i_ka\",\"df\",\"parallel\",\"type\",\"in_service\",\"geo\"],\"index\":[0,1,2,3,4,5],\"data\":[[null,null,0,1,4.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null],[null,null,1,2,4.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null],[null,null,2,3,4.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null],[null,null,3,4,4.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null],[null,null,4,5,4.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null],[null,null,5,6,4.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null]]}",
+   "_object": "{\"columns\":[\"name\",\"std_type\",\"from_bus\",\"to_bus\",\"length_km\",\"r_ohm_per_km\",\"x_ohm_per_km\",\"c_nf_per_km\",\"g_us_per_km\",\"max_i_ka\",\"df\",\"parallel\",\"type\",\"in_service\",\"geo\",\"endtemp_degree\"],\"index\":[0,1,2,3,4,5],\"data\":[[null,null,0,1,4.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,160.0],[null,null,1,2,4.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,160.0],[null,null,2,3,4.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,160.0],[null,null,3,4,4.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,160.0],[null,null,4,5,4.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,160.0],[null,null,5,6,4.0,0.208,0.08,261.0,0.0,0.27,1.0,1,null,true,null,160.0]]}",
    "orient": "split",
    "dtype": {
     "name": "object",
@@ -172,7 +176,8 @@
     "parallel": "uint32",
     "type": "object",
     "in_service": "bool",
-    "geo": "object"
+    "geo": "object",
+    "endtemp_degree": "float64"
    },
    "is_multiindex": false,
    "is_multicolumn": false
@@ -294,6 +299,38 @@
    "is_multiindex": false,
    "is_multicolumn": false
   },
-  "user_pf_options": {}
+  "user_pf_options": {},
+  "res_bus_sc_3ph_max": {
+   "_module": "pandas.core.frame",
+   "_class": "DataFrame",
+   "_object": "{\"columns\":[\"ikss_ka\",\"skss_mw\",\"ip_ka\",\"ith_ka\",\"rk_ohm\",\"xk_ohm\"],\"index\":[0,1,2,3,4,5,6],\"data\":[[14.547206071917133,503.930000494698902,35.037908456018286,14.752601848286101,0.104173199546259,0.867422320348179],[8.469473793767941,293.391178483584099,13.426788384248413,8.489509988894483,0.919272883107299,1.186867940954514],[5.542600834185849,192.001325017670609,8.310164371564849,5.552458597509325,1.724447373731529,1.514743357915166],[4.045207209189629,140.130088269206794,5.942009542842732,4.051424788934637,2.556447373731529,1.834743357915166],[3.169952388387415,109.81037188522626,4.62100706529159,3.17450559120529,3.388447373731529,2.154743357915167],[2.60174777230658,90.127186602282805,3.77928492490279,2.605354186218754,4.220447373731529,2.474743357915166],[2.204586931497462,76.369131501119455,3.196243846550188,2.207580437124919,5.052447373731529,2.794743357915167]]}",
+   "orient": "split",
+   "dtype": {
+    "ikss_ka": "float64",
+    "skss_mw": "float64",
+    "ip_ka": "float64",
+    "ith_ka": "float64",
+    "rk_ohm": "float64",
+    "xk_ohm": "float64"
+   },
+   "is_multiindex": false,
+   "is_multicolumn": false
+  },
+  "res_bus_sc_2ph_min": {
+   "_module": "pandas.core.frame",
+   "_class": "DataFrame",
+   "_object": "{\"columns\":[\"ikss_ka\",\"skss_mw\",\"ip_ka\",\"ith_ka\",\"rk_ohm\",\"xk_ohm\"],\"index\":[0,1,2,3,4,5,6],\"data\":[[8.000000000000002,92.376043070340145,17.624895643150804,8.068238341334883,0.24514516892273,1.22572584461365],[4.578532608709824,52.868340682641929,6.922083964746636,4.58708898253226,1.54306516892273,1.54572584461365],[2.94217819607809,33.97334747019066,4.286399120402425,2.94637719752878,2.84098516892273,1.86572584461365],[2.136482271267361,24.669972288701484,3.091970353284949,2.139323356272811,4.138905168922729,2.18572584461365],[1.670435664756208,19.288529614218959,2.413048291504941,1.672608405948375,5.436825168922729,2.50572584461365],[1.369201323925228,15.810175058860443,1.976559158506511,1.370967220482136,6.734745168922728,2.82572584461365],[1.159196890053194,13.385252730319778,1.672895770962155,1.160686208563485,8.032665168922728,3.145725844613651]]}",
+   "orient": "split",
+   "dtype": {
+    "ikss_ka": "float64",
+    "skss_mw": "float64",
+    "ip_ka": "float64",
+    "ith_ka": "float64",
+    "rk_ohm": "float64",
+    "xk_ohm": "float64"
+   },
+   "is_multiindex": false,
+   "is_multicolumn": false
+  }
  }
 }

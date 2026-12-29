@@ -13,7 +13,7 @@ from power_grid_model import (
     ShortCircuitVoltageScaling, WindingType, initialize_array,
 )
 
-from generate import OUT, text
+from generate import OUT, is_stand_in, text
 
 LEFT_OUT = {
     # It splits the size of their impedances among the windings. That is only exact if R/X is the same in all of them.
@@ -121,7 +121,7 @@ def currents(grid, run, inside=None):
         if not item["inService"] or is_cut_off:
             continue
         vk, vkr = item["vkPercent"], item["vkrPercent"]
-        k = correction(vk, vkr, factor(lv, "max")) if is_max else 1
+        k = correction(vk, vkr, factor(lv, "max")) if is_max and not is_stand_in(item["snMva"]) else 1
         k = units.get(item["id"], [k])[0]
         va = item["snMva"] * 1e6 * item["parallel"]
         add(Kind.transformer, from_node=high, from_status=high_closed, to_node=low, to_status=low_closed,

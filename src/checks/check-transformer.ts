@@ -3,8 +3,9 @@ import { windingImpedances } from "../model/three-windings.ts";
 import { tapEffect } from "../model/transformer.ts";
 import { busName } from "../network/describe.ts";
 import type { BusId, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
+import { hasLimit } from "../network/has-limit.ts";
 import type { Network } from "../network/network.ts";
-import { checkFactor, hasLimit, type Warn } from "./check-line.ts";
+import { checkFactor, type Warn } from "./check-line.ts";
 import { converted, short } from "./findings.ts";
 
 /** One winding of a transformer, and the names of the fields that describe it. */

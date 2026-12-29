@@ -14,7 +14,7 @@ import { radians, type TransformerModel, writeTransformer } from "./transformer.
 export const PQ = 0;
 /** A generator holds the voltage. */
 export const PV = 1;
-/** An external grid holds the voltage and angle. */
+/** An external grid or a slack generator holds the voltage and angle. */
 export const SLACK = 2;
 
 /** The network reduced to nodes and branches in per unit, ready to solve. */
@@ -90,7 +90,8 @@ export function buildGridModel(
   for (const generator of network.generators) {
     if (!active(generator)) continue;
     const node = nodeOf(generator.bus);
-    holdVoltage(node, generator.vmPu, PV);
+    holdVoltage(node, generator.vmPu, generator.slack ? SLACK : PV);
+    if (generator.slack) continue;
     addPower(generator.bus, generator.pMw * generator.scaling, 0);
     const { minQMvar = -Infinity, maxQMvar = Infinity } = enforceReactiveLimits ? generator : {};
     qMin[node] += minQMvar / baseMva;

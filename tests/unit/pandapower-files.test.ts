@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { Network, NetworkError, readGridFile, runPowerFlow } from "../../src/index.ts";
+import { Network, NetworkError, readGridFile, runPowerFlow, runShortCircuit } from "../../src/index.ts";
 
 type Row = Record<string, unknown>;
 
@@ -105,6 +105,100 @@ describe("values", () => {
   });
 });
 
+describe("data for short circuits", () => {
+  const TRAFO = {
+    hv_bus: 0, lv_bus: 1, sn_mva: 25, vn_hv_kv: 110, vn_lv_kv: 20, vk_percent: 12, vkr_percent: 0.4, pfe_kw: 0, i0_percent: 0,
+  };
+
+  test("comes with the grid", () => {
+    const { grid, notes } = readGridFile(
+      saved({
+        ext_grid: [{ bus: 0, vm_pu: 1, s_sc_max_mva: 500, s_sc_min_mva: 300, rx_max: 0.1, rx_min: 0.2 }],
+        line: [{ from_bus: 0, to_bus: 1, length_km: 3, r_ohm_per_km: 0.2, x_ohm_per_km: 0.1, c_nf_per_km: 200, endtemp_degree: 160 }],
+        trafo: [
+          { ...TRAFO, index: 3, name: "Step-up", oltc: true, pt_percent: 5, power_station_unit: true },
+          { ...TRAFO, oltc: 0 },
+          { ...TRAFO, oltc: null, pt_percent: null },
+        ],
+        gen: [{
+          bus: 1, p_mw: 5, vm_pu: 1, sn_mva: 10, vn_kv: 21, xdss_pu: 0.2, rdss_ohm: 0.1, cos_phi: 0.8, pg_percent: 5,
+          power_station_trafo: 3, slack: false,
+        }],
+        sgen: [{ bus: 1, p_mw: 1, q_mvar: 0, sn_mva: 1.5, k: 1.3 }, { bus: 1, p_mw: 1, q_mvar: 0, generator_type: "async", k: 1.1 }],
+        motor: [{
+          bus: 1, pn_mech_mw: 2, cos_phi: 0.8, cos_phi_n: 0.9, efficiency_percent: 91, efficiency_n_percent: 95, loading_percent: 70,
+          scaling: 0.5, vn_kv: 20, lrc_pu: 5, rx: 0.1,
+        }],
+      }),
+    );
+    expect(notes).toEqual(['Equipment without a name of its own is called by its number in the file, such as "bus 0".']);
+    expect(grid.externalGrids).toMatchObject([{ sScMaxMva: 500, sScMinMva: 300, rxMax: 0.1, rxMin: 0.2 }]);
+    expect(grid.lines).toMatchObject([{ endtempDegree: 160 }]);
+    expect(grid.transformers!.map(({ oltc, ptPercent }) => [oltc, ptPercent])).toEqual([[true, 5], [false, undefined], [undefined, undefined]]);
+    expect(grid.generators).toEqual([{
+      name: "gen 0", bus: "bus 1", pMw: 5, vmPu: 1, snMva: 10, vnKv: 21, xdssPu: 0.2, rdssOhm: 0.1, cosPhi: 0.8, pgPercent: 5,
+      powerStationTrafo: "Step-up",
+    }]);
+    expect(grid.staticGenerators).toMatchObject([{ snMva: 1.5, k: 1.3 }, { k: 1.1, generatorType: "async" }]);
+    expect(grid.motors).toEqual([{
+      name: "motor 0", bus: "bus 1", pnMechMw: 2, cosPhi: 0.8, cosPhiN: 0.9, efficiencyPercent: 91, efficiencyNPercent: 95,
+      loadingPercent: 70, scaling: 0.5, vnKv: 20, lrcPu: 5, rx: 0.1,
+    }]);
+  });
+
+  test("counts as missing if it cannot be right, so that the power flow still works", () => {
+    const { grid, notes } = readGridFile(
+      saved({
+        ext_grid: [{ bus: 0, vm_pu: 1, s_sc_max_mva: 0, s_sc_min_mva: "?", rx_max: -1, rx_min: 0 }],
+        gen: [{ bus: 1, p_mw: 5, vm_pu: 1.01, sn_mva: 0, vn_kv: 0, xdss_pu: 0, rdss_ohm: 0, cos_phi: 0, power_station_trafo: 7 }],
+        sgen: [{ bus: 1, p_mw: 1, q_mvar: 0, sn_mva: 0, k: -1 }],
+      }),
+    );
+    expect(notes).toHaveLength(1);
+    const known = Object.fromEntries(["externalGrids", "generators", "staticGenerators"].map((list) => {
+      return [list, Object.keys((grid[list as "generators"]!)[0]).filter((field) => /^(sSc|rx|sn|vn|xd|rd|cos|k|power)/.test(field))];
+    }));
+    expect(known).toEqual({ externalGrids: ["rxMin"], generators: ["rdssOhm"], staticGenerators: [] });
+    expect(runPowerFlow(Network.fromJSON(grid)).converged).toBe(true);
+    expect(() => runShortCircuit(Network.fromJSON(grid))).toThrow(
+      /^External grid "ext_grid 0": sScMaxMva is missing.*\n.*Generator "gen 0": snMva and xdssPu are missing/,
+    );
+  });
+
+  test("is not needed for equipment that feeds no short circuit, and a note says so", () => {
+    const { grid, notes } = readGridFile(
+      saved({
+        ext_grid: [{ bus: 0, vm_pu: 1, s_sc_max_mva: 500, rx_max: 0.1 }],
+        storage: [{ bus: 1, p_mw: 1, q_mvar: 0 }],
+        ward: [{ bus: 1, ps_mw: 1, qs_mvar: 0, pz_mw: 1, qz_mvar: 1 }],
+        xward: [{ bus: 1, ps_mw: 1, qs_mvar: 0, pz_mw: 1, qz_mvar: 1, r_ohm: 1, x_ohm: 3, vm_pu: 1 }],
+        dcline: [{ from_bus: 0, to_bus: 1, p_mw: 1, loss_mw: 0, loss_percent: 0, vm_from_pu: 1, vm_to_pu: 1 }],
+        sgen: [{ bus: 1, p_mw: 1, q_mvar: 0, current_source: false }],
+        motor: [{ bus: 1, pn_mech_mw: -1, cos_phi: 0.8, efficiency_percent: 90, loading_percent: 100 }],
+      }),
+    );
+    for (const note of notes.slice(0, -1)) expect(note).toMatch(/feeds no short circuits/);
+    expect(notes).toHaveLength(7);
+    const { assumptions, buses } = runShortCircuit(Network.fromJSON(grid));
+    expect(assumptions).toEqual([]);
+    const { grid: without } = readGridFile(saved({ ext_grid: [{ bus: 0, vm_pu: 1, s_sc_max_mva: 500, rx_max: 0.1 }] }));
+    const alone = runShortCircuit(Network.fromJSON(without)).buses;
+    for (const i of [0, 1]) expect(buses[i].ikssKa).toBeCloseTo(alone[i].ikssKa, 12);
+  });
+});
+
+test("a generator that covers the missing power stays a generator", () => {
+  const { grid, notes } = readGridFile(
+    saved({ ext_grid: [], gen: [{ bus: 0, p_mw: 0, vm_pu: 1.02, slack: true, min_q_mvar: -5, max_q_mvar: 5, name: "Diesel" }] }),
+  );
+  expect(notes.join()).not.toContain("Diesel");
+  expect(grid.externalGrids ?? []).toEqual([]);
+  expect(grid.generators).toMatchObject([{ name: "Diesel", slack: true, minQMvar: -5, maxQMvar: 5 }]);
+  const result = runPowerFlow(Network.fromJSON(grid));
+  if (!result.converged) throw new Error(result.reason);
+  expect(result.generator("Diesel").pMw).toBeGreaterThan(1);
+});
+
 describe("notes", () => {
   test("say what became of equipment that powerlib does not have", () => {
     const { notes } = readGridFile(
@@ -115,7 +209,7 @@ describe("notes", () => {
       }),
     );
     expect(notes.slice(0, 2)).toEqual([
-      'storage "Battery" and storage 1: calculated as a load, which is negative while it feeds in.',
+      'storage "Battery" and storage 1: calculated as a load, which is negative while it feeds in. It feeds no short circuits.',
       "controller 0: left out. Taps and set points stay as they are in the file.",
     ]);
   });
