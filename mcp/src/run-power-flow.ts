@@ -30,9 +30,14 @@ const THREE_WINDINGS = {
 
 /** Fields that only count in a short circuit, by the list they are in. A model can also do without `slack`. */
 const FOR_SHORT_CIRCUITS: Record<string, readonly string[]> = {
-  externalGrids: ["sScMaxMva", "sScMinMva", "rxMax", "rxMin"],
-  lines: ["endtempDegree"],
-  transformers: ["oltc", "ptPercent"],
+  externalGrids: [
+    "sScMaxMva", "sScMinMva", "rxMax", "rxMin", "x0xMax", "r0x0Max", "x0xMin", "r0x0Min", "ik1MaxKa", "ik1MinKa",
+  ],
+  lines: ["endtempDegree", "r0OhmPerKm", "x0OhmPerKm", "c0NfPerKm"],
+  transformers: [
+    "oltc", "ptPercent", "vectorGroup", "vk0Percent", "vkr0Percent", "mag0Percent", "mag0Rx", "si0HvPartial", "rnHvOhm",
+    "xnHvOhm", "rnLvOhm", "xnLvOhm",
+  ],
   staticGenerators: ["snMva", "k", "generatorType"],
   generators: ["slack", "snMva", "vnKv", "xdssPu", "rdssOhm", "cosPhi", "pgPercent", "powerStationTrafo", "k"],
 };
@@ -46,9 +51,9 @@ function describeList(name: string, { items, ...list }: { items: ItemSchema }): 
 
 /**
  * What a model has to know. The circuit for transformers makes a tiny difference, so it is not worth a line here, although
- * files can set it. Without a short circuit, a motor is only another load.
+ * files can set it. Without a short circuit, a motor is only another load, and an earthing transformer does nothing.
  */
-const { transformerModel: _model, motors: _motors, ...DESCRIBED } = gridSchema.properties;
+const { transformerModel: _model, motors: _motors, earthingTransformers: _earthing, ...DESCRIBED } = gridSchema.properties;
 
 const eachField = (change: (schema: Item, isList: boolean, field: string) => object): Item =>
   Object.fromEntries(

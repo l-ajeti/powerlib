@@ -88,15 +88,15 @@ export class EquipmentTable<T extends Named, Input extends { name?: string | und
   }
 }
 
-const SET_BY_TYPE = [lineTypes, transformerTypes, threeWindingTransformerTypes].flatMap((types) =>
-  Object.keys(Object.values(types)[0]),
+const SET_BY_TYPE = new Set(
+  [lineTypes, transformerTypes, threeWindingTransformerTypes].flatMap((types) => Object.values(types).flatMap(Object.keys)),
 );
 
 /** Values that are given come before those of the type, so the old ones have to go, or a new type would change nothing. */
 export function withChanges<Input extends object>(input: Input, changes: Partial<Input>): Input {
   const [before, after] = [input, changes].map((item) => (item as { stdType?: unknown }).stdType);
   const isNewType = after !== undefined && after !== before;
-  const kept = Object.entries(input).filter(([field]) => !isNewType || !SET_BY_TYPE.includes(field));
+  const kept = Object.entries(input).filter(([field]) => !isNewType || !SET_BY_TYPE.has(field));
   return { ...Object.fromEntries(kept), ...changes } as Input;
 }
 

@@ -1,13 +1,11 @@
-import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import {
-  type MotorInput, type Network, runShortCircuit, type ShortCircuitBusResult, type ShortCircuitOptions,
-} from "../../src/index.ts";
-import { buildNetwork, type GridFile, readGrid } from "./grid-file.ts";
+import { type Network, runShortCircuit, type ShortCircuitBusResult, type ShortCircuitOptions } from "../../src/index.ts";
+import { readGrid } from "./grid-file.ts";
+import { type AddedData, read, readRandomGrids, withData, withoutInverters } from "./short-circuit-data.ts";
 
 /** What tools/reference/short_circuits.py adds to a grid, and what pandapower calculates for it. */
 interface ShortCircuits {
-  data: Record<string, Array<{ id: number } & Record<string, unknown>>>;
+  data: AddedData;
   runs: Run[];
 }
 interface Run {
@@ -22,27 +20,11 @@ interface Run {
   xk_ohm: Array<number | null>;
 }
 
-const read = <T>(file: string): T => JSON.parse(readFileSync(new URL(`./${file}`, import.meta.url), "utf8")) as T;
 const known = Object.entries(read<Record<string, ShortCircuits>>("short-circuits.json"));
 const random = Object.entries(read<Record<string, ShortCircuits>>("random-short-circuits.json"));
 /** ikssKa of the known grids from power-grid-model. tools/reference/independent_short_circuits.py says how. */
 const independent = Object.entries(read<Record<string, Array<Array<number | null>>>>("power-grid-model-short-circuits.json"));
-const randomGrids = new Map(read<GridFile[]>("random.json").map((grid) => [grid.name, grid]));
-
-function withData(file: GridFile, { motors = [], ...data }: ShortCircuits["data"]): Network {
-  const { network, idsOf } = buildNetwork(file);
-  for (const [list, rows] of Object.entries(data)) {
-    for (const { id, ...values } of rows) {
-      const trafo = values.powerStationTrafo;
-      const input = trafo === undefined ? values : { ...values, powerStationTrafo: idsOf.transformers.get(trafo as number) };
-      network[list as "lines"].update(idsOf[list].get(id) as never, input);
-    }
-  }
-  for (const { id, ...motor } of motors) {
-    network.addMotor({ ...motor, bus: idsOf.buses.get(motor.bus as number) } as unknown as MotorInput);
-  }
-  return network;
-}
+const randomGrids = readRandomGrids();
 
 const optionsOf = ({ fault, case: extreme, tk_s: tkS, lv_tol_percent: lvTolPercent }: Run): ShortCircuitOptions =>
   ({ fault, case: extreme, tkS, lvTolPercent });
@@ -107,9 +89,7 @@ test("a fault at the open end of a line is like one at a bus there", () => {
 
 test.each(independent)("%s: short circuits match power-grid-model", (name, expected) => {
   const { data, runs } = known.find(([other]) => other === name)![1];
-  const network = withData(readGrid(name), data);
-  // It leaves out inverters.
-  for (const { id } of network.staticGenerators) network.staticGenerators.update(id, { inService: false });
+  const network = withoutInverters(withData(readGrid(name), data));
   runs.forEach((run, i) => {
     const { ikssKa } = differences(network, { ...run, ikss_ka: expected[i] });
     expect(ikssKa).toBeLessThan(ALLOWED);

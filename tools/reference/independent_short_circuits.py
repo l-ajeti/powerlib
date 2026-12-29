@@ -6,6 +6,7 @@ after the fault, and leaves out inverters. Generators and motors are sources wit
 """
 import json
 import math
+import re
 
 import numpy as np
 from power_grid_model import (
@@ -20,6 +21,15 @@ LEFT_OUT = {
     "small_three_windings_t", "small_three_windings_pi",
 }
 PAIRS = [("Hv", "Hv", "Mv"), ("Mv", "Mv", "Lv"), ("Lv", "Hv", "Lv")]
+WINDINGS = {"yn": WindingType.wye_n, "y": WindingType.wye, "d": WindingType.delta, "zn": WindingType.zigzag_n}
+FAULTS = {
+    "3ph": (FaultType.three_phase, FaultPhase.abc),
+    "2ph": (FaultType.two_phase, FaultPhase.bc),
+    "2ph-earth": (FaultType.two_phase_to_ground, FaultPhase.bc),
+    "1ph": (FaultType.single_phase_to_ground, FaultPhase.a),
+}
+# Generators and motors have no way to earth, so theirs gets this many times the usual impedance.
+NO_WAY = 1e8
 
 
 class Equipment:
@@ -59,12 +69,19 @@ def unit_corrections(generator, transformer, hv, highest):
     return ratio**2 * highest / (1 + abs(x - xt) * sine), own
 
 
-def currents(grid, run, inside=None):
+def windings_in(group):
+    """Splits "Dyn5" into how both windings are connected, and its number."""
+    hv, lv, number = re.fullmatch(r"(yn|zn|y|d)(yn|zn|y|d)(\d+)", group.lower()).groups()
+    return WINDINGS[hv], WINDINGS[lv], int(number)
+
+
+def currents(grid, run, inside=None, in_earth=False):
     """The current right after a fault at each bus in kA, or None where nothing feeds it.
 
-    With the generator of a power station as inside, it only holds for faults between that one and its transformer.
+    With the generator of a power station as inside, it only holds for faults between that one and its transformer. With
+    two lines to earth, it is that of the line with more, or what flows into the earth.
     """
-    is_max = run["case"] == "max"
+    is_max, is_to_earth = run["case"] == "max", run["fault"] in ("1ph", "2ph-earth")
     volt = {bus["id"]: bus["vnKv"] * 1e3 for bus in grid["buses"]}
     in_service = {bus["id"]: bus["inService"] for bus in grid["buses"]}
     opened = {(item["et"], item["element"], item["bus"]) for item in grid["switches"] if not item["closed"]}
@@ -111,8 +128,12 @@ def currents(grid, run, inside=None):
         r, x = line["rOhmPerKm"] * km * warmer, line["xOhmPerKm"] * km
         (start, starts), (stop, stops) = end("l", line, line["fromBus"]), end("l", line, line["toBus"])
         # The values with 0 at the end belong to faults to earth. It asks for them in faults between two phases as well.
+        r0, x0, c0 = r, x, 0
+        if is_to_earth:
+            r0, x0 = line["r0OhmPerKm"] * km * warmer, line["x0OhmPerKm"] * km
+            c0 = line["c0NfPerKm"] * 1e-9 * line["lengthKm"] * line["parallel"]
         add(Kind.line, from_node=start, to_node=stop, from_status=starts, to_status=stops, r1=r, x1=x, c1=0, tan1=0,
-            r0=r, x0=x, c0=0, tan0=0, i_n=1000)
+            r0=r0, x0=x0, c0=c0, tan0=0, i_n=1000)
 
     for item in grid["transformers"]:
         hv, lv = item["hvBus"], item["lvBus"]
@@ -124,10 +145,13 @@ def currents(grid, run, inside=None):
         k = correction(vk, vkr, factor(lv, "max")) if is_max and not is_stand_in(item["snMva"]) else 1
         k = units.get(item["id"], [k])[0]
         va = item["snMva"] * 1e6 * item["parallel"]
+        of_hv, of_lv, clock = windings_in(item["vectorGroup"] if is_to_earth else "YNyn0")
+        earthing = {f"{r}_grounding_{end}": item.get(f"{r}n{side}Ohm", 0) / item["parallel"]
+                    for r in ("r", "x") for end, side in (("from", "Hv"), ("to", "Lv"))}
         add(Kind.transformer, from_node=high, from_status=high_closed, to_node=low, to_status=low_closed,
             u1=item["vnHvKv"] * 1e3, u2=item["vnLvKv"] * 1e3, sn=va, uk=k * vk / 100, pk=k * vkr / 100 * va, i0=0, p0=0,
-            winding_from=WindingType.wye_n, winding_to=WindingType.wye_n, clock=0, tap_side=0, tap_pos=0, tap_min=0,
-            tap_max=0, tap_nom=0, tap_size=0)
+            winding_from=of_hv, winding_to=of_lv, clock=clock, tap_side=0, tap_pos=0, tap_min=0, tap_max=0, tap_nom=0,
+            tap_size=0, **earthing)
 
     for item in grid.get("threeWindingTransformers", []):
         if not item["inService"]:
@@ -145,15 +169,26 @@ def currents(grid, run, inside=None):
         add(Kind.three_winding_transformer, **values, clock_12=0, clock_13=0, i0=0, p0=0, tap_side=0, tap_pos=0,
             tap_min=0, tap_max=0, tap_nom=0, tap_size=0)
 
-    def add_source(bus, ohm, rx):
+    def add_source(bus, ohm, rx, x0x=NO_WAY, r0x0=1):
         """It gets a power instead of the impedance, and calculates that with a voltage factor of its own."""
         its_factor = 1.1 if is_max else 0.95 if volt[bus] <= 1000 else 1
-        add(Kind.source, node=node[find(bus)], status=1, u_ref=1, sk=its_factor * volt[bus]**2 / ohm, rx_ratio=rx)
+        place = node[find(bus)]
+        if not is_to_earth:
+            add(Kind.source, node=place, status=1, u_ref=1, sk=its_factor * volt[bus]**2 / ohm, rx_ratio=rx)
+            return
+        # Faults to earth right at a source come out wrong if its impedance for them is another one. So each source gets a
+        # node of its own, and a line for its impedance. See https://github.com/PowerGridModel/power-grid-model/issues/1753.
+        x = ohm / math.hypot(1, rx)
+        behind = add(Kind.node, u_rated=volt[bus])
+        add(Kind.source, node=behind, status=1, u_ref=1, sk=1e9 * volt[bus]**2 / ohm, rx_ratio=0.1)
+        add(Kind.line, from_node=behind, to_node=place, from_status=1, to_status=1, r1=rx * x, x1=x, c1=0, tan1=0,
+            r0=r0x0 * x0x * x, x0=x0x * x, c0=0, tan0=0, i_n=1000)
 
     for item in grid["externalGrids"]:
         if item["inService"] and in_service[item["bus"]]:
             bus, which = item["bus"], "Max" if is_max else "Min"
-            add_source(bus, factor(bus) * volt[bus]**2 / (item[f"sSc{which}Mva"] * 1e6), item[f"rx{which}"])
+            to_earth = [item[f"x0x{which}"], item[f"r0x0{which}"]] if is_to_earth else []
+            add_source(bus, factor(bus) * volt[bus]**2 / (item[f"sSc{which}Mva"] * 1e6), item[f"rx{which}"], *to_earth)
     for item in generators:
         bus, kv = item["bus"], item["vnKv"]
         r, x = item["rdssOhm"], item["xdssPu"] * kv**2 / item["snMva"]
@@ -182,16 +217,15 @@ def currents(grid, run, inside=None):
         add_source(item["bus"], item["vnKv"]**2 / (item["lrcPu"] * rated_mva), item["rx"])
     voltage = voltages()
 
-    has_two_phases = run["fault"] == "2ph"
-    equipment.rows[Kind.fault][0].update(
-        r_f=0, fault_type=FaultType.two_phase if has_two_phases else FaultType.three_phase,
-        fault_phase=FaultPhase.bc if has_two_phases else FaultPhase.abc)
+    fault_type, fault_phase = FAULTS[run["fault"]]
+    equipment.rows[Kind.fault][0].update(r_f=0, fault_type=fault_type, fault_phase=fault_phase)
     model = equipment.model(grid["frequencyHz"])
     places = list(node.values())
     each = initialize_array(DatasetType.update, Kind.fault, (len(places), 1))
     each["id"], each["status"], each["fault_object"] = fault, 1, np.array(places).reshape(-1, 1)
-    found = model.calculate_short_circuit(update_data={Kind.fault: each}, **options)
-    amps = dict(zip(places, found[Kind.fault]["i_f"][:, 0, :].max(axis=1)))
+    found = model.calculate_short_circuit(update_data={Kind.fault: each}, **options)[Kind.fault]
+    size, angle = found["i_f"][:, 0, :], found["i_f_angle"][:, 0, :]
+    amps = dict(zip(places, np.abs((size * np.exp(1j * angle)).sum(axis=1)) if in_earth else size.max(axis=1)))
 
     # The rated voltage of a generator drives a fault between it and its transformer.
     above = 1 if inside is None else inside["vnKv"] * 1e3 / volt[inside["bus"]]
@@ -206,9 +240,22 @@ def currents(grid, run, inside=None):
     if inside is not None:
         return {bus: value for bus, value in found.items() if find(bus) == find(inside["bus"]) and in_service[bus]}
     for item in generators:
-        if "powerStationTrafo" in item:
+        if "powerStationTrafo" in item and not is_to_earth:
             found.update(currents(grid, run, item))
     return found
+
+
+def with_data(grid, *added):
+    """The grid with more values for its equipment. Motors are new."""
+    grid = {"generators": [], "transformers": [], "motors": [], **grid}
+    for data in added:
+        for kind, rows in data.items():
+            if kind == "motors":
+                grid["motors"] = rows
+                continue
+            by_id = {row["id"]: row for row in rows}
+            grid[kind] = [{**item, **by_id.get(item["id"], {})} for item in grid[kind]]
+    return grid
 
 
 def main():
@@ -216,11 +263,7 @@ def main():
     for name, added in json.loads((OUT.parent / "short-circuits.json").read_text()).items():
         if name in LEFT_OUT:
             continue
-        grid = {"generators": [], "transformers": [], **json.loads((OUT / f"{name}.json").read_text())}
-        grid["motors"] = added["data"].pop("motors", [])
-        for kind, rows in added["data"].items():
-            by_id = {row["id"]: row for row in rows}
-            grid[kind] = [{**item, **by_id.get(item["id"], {})} for item in grid[kind]]
+        grid = with_data(json.loads((OUT / f"{name}.json").read_text()), added["data"])
         results[name] = [list(currents(grid, run).values()) for run in added["runs"]]
         print(name)
     (OUT.parent / "power-grid-model-short-circuits.json").write_text(text(results) + "\n")

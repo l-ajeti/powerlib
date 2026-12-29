@@ -1,11 +1,11 @@
 export { builtInEngine, type PowerFlowEngine, type PowerFlowOptions, runPowerFlow } from "./engine.ts";
 export { type GridFile, readGridFile } from "./files/read-grid-file.ts";
 export type {
-  Bus, BusId, BusInput, BusRef, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput,
-  GridInput, Line, LineId, LineInput, LineRef, Load, LoadId, LoadInput, Motor, MotorId, MotorInput, Shunt, ShuntId,
-  ShuntInput, StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput,
-  ThreeWindingTransformer, ThreeWindingTransformerId, ThreeWindingTransformerInput, ThreeWindingTransformerRef,
-  Transformer, TransformerId, TransformerInput, TransformerRef,
+  Bus, BusId, BusInput, BusRef, EarthingTransformer, EarthingTransformerId, EarthingTransformerInput, ExternalGrid,
+  ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput, GridInput, Line, LineId, LineInput, LineRef,
+  Load, LoadId, LoadInput, Motor, MotorId, MotorInput, Shunt, ShuntId, ShuntInput, StaticGenerator, StaticGeneratorId,
+  StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer, ThreeWindingTransformerId,
+  ThreeWindingTransformerInput, ThreeWindingTransformerRef, Transformer, TransformerId, TransformerInput, TransformerRef,
 } from "./network/equipment.ts";
 export type { TransformerModel } from "./model/transformer.ts";
 export { type ChangedGrid, changeGrid, type GridChanges, type RelativeChange } from "./network/change-grid.ts";
@@ -19,7 +19,7 @@ export {
 export type { EquipmentTable } from "./network/table.ts";
 export { type Outage, type OutageKind, type OutageOptions, type Outages, runOutages } from "./outages.ts";
 export type {
-  BusResult, ConvergedPowerFlow, EngineResult, ExternalGridResult, FailedPowerFlow, GeneratorResult, LineResult,
+  BusResult, ConvergedPowerFlow, EngineResult, ExternalGridResult, FailedPowerFlow, Fault, GeneratorResult, LineResult,
   PowerFlowResult, ShortCircuitBusResult, ShortCircuitOpenEndResult, ShortCircuitResult, ShuntResult,
   ThreeWindingTransformerResult, Totals, TransformerResult,
 } from "./results/result-types.ts";

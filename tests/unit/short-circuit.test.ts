@@ -578,8 +578,7 @@ test("refuses what cannot be right", () => {
 });
 
 test.each<[string, object, string]>([
-  ["faults to earth", { fault: "1ph" }, 'The options: faults to earth are not possible yet, only fault "3ph" and "2ph".'],
-  ["other faults", { fault: "3p" }, 'The options: fault must be "3ph" or "2ph", got "3p".'],
+  ["other faults", { fault: "3p" }, 'The options: fault must be "3ph" or "2ph" or "2ph-earth" or "1ph", got "3p".'],
   ["other cases", { case: "maximum" }, 'The options: case must be "max" or "min", got "maximum".'],
   ["no time", { tkS: 0 }, "The options: tkS must be greater than 0, got 0."],
   ["other tolerances", { lvTolPercent: 5 }, "The options: lvTolPercent must be 6 or 10, got 5."],

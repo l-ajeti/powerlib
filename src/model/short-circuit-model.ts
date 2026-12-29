@@ -14,8 +14,8 @@ import { findSupply, isMachine, type Supply } from "./supply.ts";
 
 /** What a fault at each node meets on its way to all sources together. */
 export interface ShortCircuitModel {
-  /** Node of each bus, or -1 for a bus that no source reaches. Buses that closed switches join share a node. */
-  readonly nodeOfBus: Int32Array;
+  /** How the grid is connected. Buses that no source reaches have no node. Open ends of lines have nodes of their own. */
+  readonly supply: Supply;
   readonly openEnds: readonly OpenEnd[];
   /** Impedance in per unit of the voltage of the node. */
   readonly impedance: ComplexList;
@@ -23,8 +23,7 @@ export interface ShortCircuitModel {
   readonly peakImpedance: ComplexList;
   /** What inverters add to the current, as the power in MVA that it would carry at the nominal voltage. */
   readonly inverterMva: Float64Array;
-  /** The generators with a transformer of their own, by node. Their rated voltage drives a fault right at them. */
-  readonly unitAt: ReadonlyMap<number, PowerStationUnit>;
+  readonly units: readonly PowerStationUnit[];
 }
 
 /** The far end of a line that is open only there. It still has voltage, so a fault can happen at it too. */
@@ -90,9 +89,23 @@ export function buildShortCircuitModel(network: Network, which: ShortCircuitCase
     }
     for (let i = 0; i < size; i++) inverterMva[i] /= sizeOf(impedance, i);
   }
-  const unitAt = new Map(units.map((unit) => [nodeOfBus[unit.generator.bus], unit]));
-  return { nodeOfBus, openEnds, impedance, peakImpedance, inverterMva, unitAt };
+  return { supply, openEnds, impedance, peakImpedance, inverterMva, units };
 }
+
+/**
+ * How high the voltage was before the fault depends on the load of a transformer and on its taps. The standard covers both
+ * with this factor for its impedance, which it calls K_T. It takes a reactance that belongs to a real rating.
+ */
+export const transformerCorrection = (
+  item: Transformer | ThreeWindingTransformer, vk: number, vkr: number, lvKv: number, which: ShortCircuitCase,
+): number =>
+  which.extreme === "max" && hasLimit(item)
+    ? (0.95 * highestVoltageFactor(lvKv, which)) / (1 + (0.6 * Math.sqrt(vk * vk - vkr * vkr)) / 100)
+    : 1;
+
+/** Conductors are hot at the end of a fault. That raises their resistance, which makes the lowest current even lower. */
+export const heatFactor = ({ endtempDegree = USUAL.endtempDegree }: Line, { extreme }: ShortCircuitCase): number =>
+  extreme === "max" ? 1 : 1 + 0.004 * (endtempDegree - 20);
 
 /** Gives each open end a node of its own, after those of the buses. */
 function connectOpenEnds(network: Network, { vaUnloaded, from, to }: Supply): OpenEnd[] {
@@ -169,29 +182,14 @@ function correctedEquipment(
   network: Network, which: ShortCircuitCase, frequency: number, units: readonly PowerStationUnit[],
 ): BranchEquipment {
   const { buses } = network;
-  const isMax = which.extreme === "max";
   const unitOf = new Map(units.map((unit) => [unit.transformer.id, unit]));
-
-  /** Conductors are hot at the end of a fault, which makes the lowest current even lower. */
-  const line = (item: Line): Line => {
-    const warmer = isMax ? 1 : 1 + 0.004 * ((item.endtempDegree ?? USUAL.endtempDegree) - 20);
-    return {
-      ...item,
-      rOhmPerKm: item.rOhmPerKm * warmer,
-      xOhmPerKm: item.xOhmPerKm * frequency,
-      cNfPerKm: 0,
-      gUsPerKm: 0,
-    };
-  };
-
-  /**
-   * How high the voltage was before the fault depends on the load of a transformer and on its taps. The standard covers
-   * both with this factor for its impedance, which it calls K_T. It takes a reactance that belongs to a real rating.
-   */
-  const usualCorrection = (item: Transformer | ThreeWindingTransformer, vk: number, vkr: number, lvKv: number): number =>
-    isMax && hasLimit(item)
-      ? (0.95 * highestVoltageFactor(lvKv, which)) / (1 + (0.6 * Math.sqrt(vk * vk - vkr * vkr)) / 100)
-      : 1;
+  const line = (item: Line): Line => ({
+    ...item,
+    rOhmPerKm: item.rOhmPerKm * heatFactor(item, which),
+    xOhmPerKm: item.xOhmPerKm * frequency,
+    cNfPerKm: 0,
+    gUsPerKm: 0,
+  });
   /** The short-circuit voltage between two windings and its resistive part, in percent. */
   const windings = (vk: number, vkr: number, correction: number): [vk: number, vkr: number] => {
     const reactance = Math.sqrt(vk * vk - vkr * vkr);
@@ -201,12 +199,13 @@ function correctedEquipment(
 
   const transformer = (item: Transformer): Transformer => {
     const { vkPercent: vk, vkrPercent: vkr } = item;
-    const correction = unitOf.get(item.id)?.correction ?? usualCorrection(item, vk, vkr, buses.get(item.lvBus).vnKv);
+    const correction = unitOf.get(item.id)?.correction ?? transformerCorrection(item, vk, vkr, buses.get(item.lvBus).vnKv, which);
     const [vkPercent, vkrPercent] = windings(vk, vkr, correction);
     return { ...item, ...withoutNoLoad, vkPercent, vkrPercent, tapPos: item.tapNeutral, shiftDegree: 0 };
   };
   const threeWindings = (item: ThreeWindingTransformer): ThreeWindingTransformer => {
-    const pair = (vk: number, vkr: number, lvKv: number) => windings(vk, vkr, usualCorrection(item, vk, vkr, lvKv));
+    const pair = (vk: number, vkr: number, lvKv: number) =>
+      windings(vk, vkr, transformerCorrection(item, vk, vkr, lvKv, which));
     const [mvKv, lvKv] = [buses.get(item.mvBus).vnKv, buses.get(item.lvBus).vnKv];
     const [vkHvPercent, vkrHvPercent] = pair(item.vkHvPercent, item.vkrHvPercent, mvKv);
     const [vkMvPercent, vkrMvPercent] = pair(item.vkMvPercent, item.vkrMvPercent, lvKv);

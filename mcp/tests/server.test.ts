@@ -59,30 +59,31 @@ describe("the description of the tools", () => {
   afterAll(() => client.stop());
 
   test("stays small, because every conversation pays for it", () => {
-    expect(JSON.stringify(tools).length).toBeLessThan(16_075);
-  });
-
-  test("names every field of a transformer with three windings", () => {
-    const { grid } = tools[0].inputSchema.properties as { grid: { properties: Record<string, { description: string }> } };
-    const { description } = grid.properties.threeWindingTransformers;
-    const fields = Object.keys(gridSchema.properties.threeWindingTransformers.items.properties);
-    expect(fields.filter((field) => field !== "name" && !new RegExp(`\\b${field}\\b`).test(description))).toEqual([]);
+    expect(JSON.stringify(tools).length).toBeLessThan(17_100);
   });
 
   test("names every field that only counts in short circuits with the tool for them", () => {
-    type Lists = Record<string, { items?: { properties: object } }>;
+    type Lists = Record<string, { description?: string; items?: { properties?: object } }>;
     type Grid = { properties: Lists; description: string };
     const [first, second] = tools.map(({ inputSchema }) => inputSchema.properties.grid as Grid);
     const fieldsOf = (lists: Lists, list: string): string[] => Object.keys(lists[list]?.items?.properties ?? {});
-    // Transformers with three windings are described in words, which another test checks.
-    const lists = Object.keys(gridSchema.properties).filter((list) => list !== "threeWindingTransformers");
-    const missing = lists.flatMap((list) => {
-      const others = fieldsOf(gridSchema.properties as Lists, list).filter((field) => !fieldsOf(first.properties, list).includes(field));
+    /** Where the text says so, the field of one winding stands for those of all three. */
+    const isNamed = (field: string, text: string): boolean => {
+      const name = text.includes("for each of Hv, Mv and Lv") ? field.replace(/Mv|Lv/, "Hv") : field;
+      return new RegExp(`\\b${name}\\b`).test(text);
+    };
+    const missing = Object.keys(gridSchema.properties).flatMap((list) => {
+      const [fields, inFirst] = [gridSchema.properties as Lists, first.properties].map((lists) => fieldsOf(lists, list));
+      // The first tool describes transformers with three windings in words.
+      const inWords = list === "threeWindingTransformers" ? (first.properties[list].description ?? "") : "";
       const [, described = ""] = new RegExp(`\\b${list}\\b([^]*?)\\. `).exec(`${second.description} `) ?? [];
-      return others.filter((field) => !new RegExp(`\\b${field}\\b`).test(described)).map((field) => `${list}.${field}`);
+      const others = fields.filter((field) => !inFirst.includes(field) && !isNamed(field, inWords) && !isNamed(field, described));
+      return others.map((field) => `${list}.${field}`);
     });
-    // The first two are the same in every list, and an external grid does the same as the last one.
-    expect(missing).toEqual(["motors.inService", "motors.scaling", "generators.slack"]);
+    // Most of these are the same in every list, and an external grid does the same as slack.
+    expect(missing).toEqual([
+      "threeWindingTransformers.name", "motors.inService", "motors.scaling", "generators.slack", "earthingTransformers.inService",
+    ]);
   });
 
   test("matches what the server accepts", () => {

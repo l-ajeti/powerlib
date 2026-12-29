@@ -126,7 +126,7 @@ The grid is kept as ${gridId}. Ask the user for what is missing, and do not make
       const [, problem] = /^Nothing was calculated, because of mistakes in the arguments:\n- (.*)\nThe grid is kept as /.exec(text)!;
       return problem;
     };
-    expect(await refusal({ fault: "1ph" })).toBe('The options: faults to earth are not possible yet, only fault "3ph" and "2ph".');
+    expect(await refusal({ fault: "3p" })).toBe('The options: fault must be "3ph" or "2ph" or "2ph-earth" or "1ph", got "3p".');
     expect(await refusal({ case: "highest" })).toBe('The options: case must be "max" or "min", got "highest".');
     expect(await refusal({ lvTolPercent: 8 })).toBe("The options: lvTolPercent must be 6 or 10, got 8.");
     expect(await refusal({ switchgear: [{ vnKv: 24, ikKa: 16 }] })).toBe("switchgear[0]: no bus has a vnKv of 24. This grid has 110 and 20 kV.");

@@ -85,6 +85,30 @@ export const gridSchema = {
           rxMin: {
             type: "number",
             description: "The same for the lowest short-circuit currents. Default: rxMax."
+          },
+          x0xMax: {
+            type: "number",
+            description: "For faults to earth: reactance of the wider grid for currents that return through the earth (zero sequence), divided by the usual one. This is for the highest currents."
+          },
+          r0x0Max: {
+            type: "number",
+            description: "Resistance for such currents divided by their reactance. Default 0.1."
+          },
+          x0xMin: {
+            type: "number",
+            description: "The same as x0xMax for the lowest currents. Default: x0xMax."
+          },
+          r0x0Min: {
+            type: "number",
+            description: "The same as r0x0Max for the lowest currents. Default: r0x0Max."
+          },
+          ik1MaxKa: {
+            type: "number",
+            description: "In place of x0xMax: the highest current of a fault from one line to earth at this bus in kA. 0 if nothing is earthed."
+          },
+          ik1MinKa: {
+            type: "number",
+            description: "In place of x0xMin: the lowest one."
           }
         },
         required: [
@@ -153,6 +177,18 @@ export const gridSchema = {
           endtempDegree: {
             type: "number",
             description: "Conductor temperature in degrees Celsius at the end of a short circuit, for the lowest currents. Default 80."
+          },
+          r0OhmPerKm: {
+            type: "number",
+            description: "For faults to earth: resistance per km for currents that return through the earth (zero sequence). Default up to 1 kV: 4 times rOhmPerKm."
+          },
+          x0OhmPerKm: {
+            type: "number",
+            description: "Reactance per km for such currents. Default up to 1 kV: 4 times xOhmPerKm."
+          },
+          c0NfPerKm: {
+            type: "number",
+            description: "Capacitance between a conductor and earth per km. Default: cNfPerKm for cables, and half of it for overhead lines."
           }
         },
         required: [
@@ -274,6 +310,45 @@ export const gridSchema = {
           ptPercent: {
             type: "number",
             description: "Without oltc: how far its taps are off tapNeutral for good, in percent of the voltage. Default 0."
+          },
+          vectorGroup: {
+            type: "string",
+            description: "How the windings are connected, such as \"Dyn5\". Faults to earth need it. An N stands for an earthed star point, so leave it out if that is not earthed. The number also sets shiftDegree, if that is not given."
+          },
+          vk0Percent: {
+            type: "number",
+            description: "Short-circuit voltage in percent for currents that return through the earth (zero sequence). Default: a little less than vkPercent."
+          },
+          vkr0Percent: {
+            type: "number",
+            description: "Resistive part of vk0Percent. Default: the same share as vkrPercent has in vkPercent."
+          },
+          mag0Percent: {
+            type: "number",
+            description: "Magnetising impedance for such currents, in percent of vk0Percent. It only matters without a delta winding. The core decides: 300 to 1000 is normal with three limbs, and 1000 to 10000 with five."
+          },
+          mag0Rx: {
+            type: "number",
+            description: "Resistance of mag0Percent divided by its reactance. Default 0."
+          },
+          si0HvPartial: {
+            type: "number",
+            description: "Share of vk0Percent on the high-voltage side, from 0 to 1. Default 0.5."
+          },
+          rnHvOhm: {
+            type: "number",
+            description: "Resistance in ohm between the star point of the high-voltage side and earth. Default 0."
+          },
+          xnHvOhm: {
+            type: "number",
+            description: "Reactance between them, such as that of a coil. Default 0."
+          },
+          rnLvOhm: {
+            type: "number",
+            description: "The same on the low-voltage side."
+          },
+          xnLvOhm: {
+            type: "number"
           }
         },
         required: [
@@ -413,6 +488,58 @@ export const gridSchema = {
           tapAtStarPoint: {
             type: "boolean",
             description: "Whether the taps are behind the impedance of their winding, at the point where all three meet. Default false."
+          },
+          vectorGroup: {
+            type: "string",
+            description: "How the windings are connected, from high to low voltage, such as \"YNyn0d5\". Faults to earth need it. An N stands for an earthed star point. The numbers also set shiftMvDegree and shiftLvDegree, if those are not given."
+          },
+          vk0HvPercent: {
+            type: "number",
+            description: "vkHvPercent for currents that return through the earth (zero sequence). Default: a little less than vkHvPercent."
+          },
+          vk0MvPercent: {
+            type: "number"
+          },
+          vk0LvPercent: {
+            type: "number"
+          },
+          vkr0HvPercent: {
+            type: "number",
+            description: "Resistive part of vk0HvPercent. Default: the same share as vkrHvPercent has in vkHvPercent."
+          },
+          vkr0MvPercent: {
+            type: "number"
+          },
+          vkr0LvPercent: {
+            type: "number"
+          },
+          mag0Percent: {
+            type: "number",
+            description: "Magnetising impedance for such currents, in percent of vk0HvPercent. It only matters without a delta winding."
+          },
+          mag0Rx: {
+            type: "number",
+            description: "Resistance of mag0Percent divided by its reactance. Default 0."
+          },
+          rnHvOhm: {
+            type: "number",
+            description: "Resistance in ohm between the star point of the high-voltage winding and earth. Default 0."
+          },
+          xnHvOhm: {
+            type: "number",
+            description: "Reactance between them, such as that of a coil. Default 0."
+          },
+          rnMvOhm: {
+            type: "number"
+          },
+          xnMvOhm: {
+            type: "number"
+          },
+          rnLvOhm: {
+            type: "number"
+          },
+          xnLvOhm: {
+            type: "number"
           }
         },
         required: [
@@ -748,6 +875,47 @@ export const gridSchema = {
         additionalProperties: false
       },
       description: "A switch between a bus and one of these: toBus, line, transformer or threeWindingTransformer. Lines and transformers are connected without a switch too."
+    },
+    earthingTransformers: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: {
+            type: "string",
+            description: "Refers to this item later. Two items of the same kind cannot share a name."
+          },
+          inService: {
+            type: "boolean",
+            description: "Default true."
+          },
+          bus: {
+            type: "string",
+            description: "Name of a bus."
+          },
+          x0Ohm: {
+            type: "number",
+            description: "Its own reactance in ohm per phase for currents to earth (zero sequence). Default 0."
+          },
+          r0Ohm: {
+            type: "number",
+            description: "Its own resistance for them. Default 0."
+          },
+          rnOhm: {
+            type: "number",
+            description: "Resistance in ohm between its star point and earth. Default 0."
+          },
+          xnOhm: {
+            type: "number",
+            description: "Reactance between them, such as that of a coil. Default 0."
+          }
+        },
+        required: [
+          "bus"
+        ],
+        additionalProperties: false
+      },
+      description: "A transformer that only earths the grid at its bus, often through a coil or a resistor. It is for grids whose other transformers have no star point there, and only matters for faults to earth."
     }
   },
   required: [

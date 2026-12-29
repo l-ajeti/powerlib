@@ -144,6 +144,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 | `addStaticGenerator`: solar, wind, or any other fixed power | `bus`, `pMw` | `qMvar` 0, `scaling` 1 |
 | `addGenerator`: holds the voltage at its bus | `bus`, `pMw` | `vmPu` 1, `minQMvar`, `maxQMvar`, `scaling` 1, `slack` false |
 | `addShunt`: a capacitor (negative `qMvar`) or reactor | `bus`, `qMvar` | `pMw` 0, `vnKv` of the bus, `step` 1 |
+| `addEarthingTransformer`: only connects its bus to earth, often through a coil. It matters for faults to earth | `bus`, `x0Ohm` | `r0Ohm` 0, `rnOhm` 0, `xnOhm` 0 |
 | `addSwitch`: at a line or transformer, or between two buses | `bus`, and one of `line`, `transformer`, `threeWindingTransformer`, `toBus` | `closed` true |
 
 - Everything can have a `name`, and other equipment refers to it by that name or by the id that `add…` returns.
@@ -151,7 +152,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 - `lineTypes`, `transformerTypes` and `threeWindingTransformerTypes` list the standard types with their data.
 - Your editor shows what each field means. [How equipment is modelled](docs/modelling.md) has the equations.
 
-A grid can also be plain JSON, with the same fields in the lists `buses`, `externalGrids`, `lines`, `transformers`, `threeWindingTransformers`, `loads`, `motors`, `staticGenerators`, `generators`, `shunts` and `switches`. `JSON.stringify(net)` writes one, and `gridSchema` describes it for an AI model.
+A grid can also be plain JSON, with the same fields in the lists `buses`, `externalGrids`, `lines`, `transformers`, `threeWindingTransformers`, `loads`, `motors`, `staticGenerators`, `generators`, `shunts`, `switches` and `earthingTransformers`. `JSON.stringify(net)` writes one, and `gridSchema` describes it for an AI model.
 
 ```ts
 import { Network, runPowerFlow, summarize } from "powerlib";
@@ -222,14 +223,14 @@ Substation, 20, 17.32, 42.77, 17.61, 600
 Village, 20, 4.457, 6.639, 4.465, 154.4
 ```
 
-`result.bus(name)` has the current right after the fault as `ikssKa`, its first peak as `ipKa`, the steady current that heats just as much as `ithKa`, the short-circuit power `skssMva`, and the impedance of the grid as `rkOhm` and `xkOhm`. `energised` is false if nothing feeds a fault at the bus.
+`result.bus(name)` has the current right after the fault as `ikssKa`, its first peak as `ipKa`, the steady current that heats just as much as `ithKa`, the short-circuit power `skssMva`, and the impedance of the grid as `rkOhm` and `xkOhm`. `energised` is false if nothing feeds a fault at the bus. Faults to earth also have the impedance for currents that return through the earth as `rk0Ohm` and `xk0Ohm`, and with two lines, what flows into the earth as `ikEarthKa`. `isUnearthed` is true if no star point is earthed there, or only through a coil. Then so little flows that the grid can often stay in service.
 
 `result.openEnds` has the same currents for lines that are open at one end, where the lowest one of a grid can be. `bus` is the id of the bus that they would lead to.
 
 | For short circuits | Default | |
 |---|---|---|
 | `case` | `"max"` | The highest current, which switchgear has to survive. `"min"` gives the lowest, which protection has to notice |
-| `fault` | `"3ph"` for `"max"`, `"2ph"` for `"min"` | Between three phases or two |
+| `fault` | `"3ph"` for `"max"`, `"2ph"` for `"min"` | Between three phases or two, or a fault to earth: `"1ph"` from one of them, `"2ph-earth"` from two. `summarizeShortCircuit` also takes a list of results, to show several kinds side by side |
 | `tkS` | `1` | How many seconds the fault lasts, for `ithKa` |
 | `lvTolPercent` | `10` | How far the voltage in low-voltage grids can be above the nominal one. `6` is the other choice |
 | `checks` | `true` | `false` leaves out the warnings, and accepts unlikely input |
@@ -244,6 +245,15 @@ The grid needs some more data. Without a value that has no default here, there i
 | `addStaticGenerator` | `snMva` as `pMw` and `qMvar`, `k` 1.2, `generatorType` "current_source" |
 | `addLine` | `endtempDegree` 80 |
 | `addTransformer` | `oltc` false, `ptPercent` 0 |
+
+Faults to earth depend on how the transformers are connected, and that has no default. Other values are only needed where such a current gets to. If one is missing, `result.missing` says so, and the currents that depend on it are `NaN`.
+
+| | For faults to earth only, with the default |
+|---|---|
+| `addTransformer` | `vectorGroup`, such as "Dyn5", `vk0Percent` a little below `vkPercent`, `vkr0Percent`, `mag0Percent`, `mag0Rx` 0, `si0HvPartial` 0.5, and between star point and earth `rnHvOhm` 0, `xnHvOhm` 0, `rnLvOhm` 0, `xnLvOhm` 0 |
+| `addThreeWindingTransformer` | `vectorGroup`, such as "YNyn0d5", `vk0HvPercent`, `vk0MvPercent`, `vk0LvPercent`, `vkr0HvPercent`, `vkr0MvPercent`, `vkr0LvPercent`, `mag0Percent`, `mag0Rx` 0, and between star point and earth `rnHvOhm` 0, `xnHvOhm` 0, `rnMvOhm` 0, `xnMvOhm` 0, `rnLvOhm` 0, `xnLvOhm` 0 |
+| `addLine` | `r0OhmPerKm` and `x0OhmPerKm`, up to 1 kV 4 times the usual ones, `c0NfPerKm` as `cNfPerKm` for cables and half of it for overhead lines |
+| `addExternalGrid` | `x0xMax`, `x0xMin` as `x0xMax`, `r0x0Max` 0.1, `r0x0Min` as `r0x0Max`. In place of `x0xMax` and `x0xMin`, the known currents `ik1MaxKa` and `ik1MinKa` |
 
 ## Read the results
 
@@ -310,7 +320,7 @@ Start from the [MCP server](mcp/src/run-power-flow.ts). What it uses is part of 
 
 ## What it leaves out
 
-Short circuits to earth, unbalanced grids, loads that depend on the voltage, and optimisation. For a time series, change the loads and solve again for each step.
+Unbalanced grids, loads that depend on the voltage, and optimisation. For a time series, change the loads and solve again for each step.
 
 ## More
 

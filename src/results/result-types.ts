@@ -140,19 +140,32 @@ export interface FailedPowerFlow extends Checked {
 
 export type PowerFlowResult = ConvergedPowerFlow | FailedPowerFlow;
 
+/** What a short circuit connects: all three lines, two of them, two of them and earth, or one line and earth. */
+export type Fault = "3ph" | "2ph" | "2ph-earth" | "1ph";
+
 /** The currents of a short circuit at one place. */
 export interface ShortCircuitCurrents {
-  /** Current right after the fault, without the part that fades (Ik''). */
+  /** Current right after the fault, without the part that fades (Ik''). With two lines to earth, that of the line with more. */
   readonly ikssKa: number;
   /** Highest value at any moment, which the current reaches in its first peak (ip). */
   readonly ipKa: number;
   /** Steady current that would heat equipment just as much during tkS seconds (Ith). */
   readonly ithKa: number;
+  /** What flows into the earth. Only for "2ph-earth", because with "1ph" all of the current does. */
+  readonly ikEarthKa: number | undefined;
   /** The nominal voltage times the current right after the fault, times the root of 3. Only for three phases. */
   readonly skssMva: number | undefined;
   /** Impedance between the fault and all sources together. */
   readonly rkOhm: number;
   readonly xkOhm: number;
+  /** The same for currents that return through the earth (zero sequence). Only for faults to earth. Infinite without a way. */
+  readonly rk0Ohm: number | undefined;
+  readonly xk0Ohm: number | undefined;
+  /**
+   * Only for faults to earth: true if no star point is earthed here, or only through a coil that makes up for the
+   * capacitance of the lines. One line to earth is no short circuit then, and the grid can often stay in service.
+   */
+  readonly isUnearthed: boolean | undefined;
 }
 
 export interface ShortCircuitBusResult extends Identity<BusId>, ShortCircuitCurrents {
@@ -167,7 +180,7 @@ export interface ShortCircuitOpenEndResult extends Identity<LineId>, ShortCircui
 }
 
 export interface ShortCircuitResult extends Checked {
-  readonly fault: "3ph" | "2ph";
+  readonly fault: Fault;
   readonly case: "max" | "min";
   readonly tkS: number;
   readonly lvTolPercent: 6 | 10;
@@ -176,6 +189,8 @@ export interface ShortCircuitResult extends Checked {
   bus(ref: BusId | string): ShortCircuitBusResult;
   /** Lines with one open end. The lowest current of a grid can be there. The highest is at a bus, as lines lower it. */
   readonly openEnds: readonly ShortCircuitOpenEndResult[];
+  /** What has to be known about the grid for faults to earth at some buses, and is not. The currents there are NaN. */
+  readonly missing: readonly string[];
   /** Usual values that stand in for what the grid does not say, and the equipment that they are for. */
   readonly assumptions: readonly string[];
 }

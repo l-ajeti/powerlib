@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
-  type LineId, type LineInput, Network, NetworkError, runShortCircuit, type ShortCircuitOptions, type ShortCircuitSummaryOptions,
-  summarizeShortCircuit, type Switchgear,
+  type ExternalGridInput, type Fault, type LineId, type LineInput, Network, NetworkError, runShortCircuit,
+  type ShortCircuitOptions, type ShortCircuitSummaryOptions, summarizeShortCircuit, type Switchgear, type TransformerInput,
 } from "../../src/index.ts";
 
 /**
@@ -127,6 +127,93 @@ Mill, 20, `);
     const long = summaryOf({ show: ["buses"] }, {}, network);
     expect(long).toContain("The 100 of 153 buses with the highest currents. Ask for others by name.\n");
     expect(rows(long)).toHaveLength(100);
+  });
+});
+
+describe("several kinds of fault side by side", () => {
+  /** The village with a transformer whose star point is earthed. At 20 kV, only the cable leads to earth. */
+  const EARTHED = { vectorGroup: "Dyn5" };
+  function earthed(transformer: Partial<TransformerInput> = EARTHED, grid: Partial<ExternalGridInput> = { ik1MaxKa: 0 }): Network {
+    const network = village();
+    network.transformers.update("T", transformer);
+    network.externalGrids.update("Grid", grid);
+    return network;
+  }
+  const sideBySide = (network: Network, faults: Fault[], options?: ShortCircuitSummaryOptions, which: "max" | "min" = "max"): string =>
+    summarizeShortCircuit(network, faults.map((fault) => runShortCircuit(network, { fault, case: which })), options);
+
+  test("each get their own part, and share the table", () => {
+    // At 20 kV, 1.1 * 20 kV * root of 3 * 2 pi * 50 Hz * 250 nF * 5 km is 14.96 A. The village has 6.009 + j 24.15 milliohm for
+    // all faults, and 5.654 + j 22.38 on the way back through the transformer. So one phase gets 1.1 * 0.4 kV * root of 3 /
+    // 72.87 milliohm = 10.46 kA.
+    expect(sideBySide(earthed(), ["3ph", "1ph"], { switchgear: [{ vnKv: 0.4, ikKa: 16, tkS: 1, ipKa: 40 }] })).toBe(
+      `The highest short-circuit currents after IEC 60909, for faults between three phases and from one phase to earth. No warnings.
+
+Between three phases:
+- 20 kV, 2 buses: from 7.376 kA at Mill to 14.43 kA at Station, with a peak of up to 35.64 kA at Station.
+- 0.4 kV: 10.21 kA at Village, with a peak of 21.43 kA.
+
+From one phase to earth:
+- 20 kV, 2 buses: no short circuit, because no star point is earthed there, or only through a coil. Current to earth: 0.01498 kA at each.
+- 0.4 kV: 10.46 kA at Village, with a peak of 21.96 kA.
+Where it is no short circuit, the grid can often stay in service for a while.
+
+Switchgear:
+- 0.4 kV, 16 kA for 1 s and a peak of 40 kA: enough for Village (one phase to earth: Ik'' 10.46, Ith 10.53, ip 21.96 kA), 65.8% of what it can take.
+
+Assumed, because the grid does not say it:
+- 4 times rOhmPerKm and xOhmPerKm as r0OhmPerKm and x0OhmPerKm, which hardly matters without an earthed star point, for Line "Cable".
+- cNfPerKm as c0NfPerKm, the capacitance to earth, for Line "Cable".
+- 0.95 times the usual reactance as vk0Percent, the short-circuit voltage for currents to earth, for Transformer "T".
+
+bus, voltage kV, Ik'' kA, peak ip kA, Ith for 1 s kA, Sk'' MVA, Ik'' from one phase to earth kA
+Station, 20, 14.43, 35.64, 14.68, 500, 0.01498
+Village, 0.4, 10.21, 21.43, 10.28, 7.071, 10.46
+Mill, 20, 7.376, 12.32, 7.398, 255.5, 0.01498`,
+    );
+  });
+
+  test("start the table with the lowest current that is a short circuit", () => {
+    const rows = (faults: Fault[]): string[] => sideBySide(earthed(), faults, {}, "min").split("\n\nbus, ")[1].split("\n").slice(1);
+    // The two buses at 20 kV have a lower current to earth, but that is no short circuit.
+    expect(rows(["1ph"]).map((row) => row.split(",")[0])).toEqual(["Village", "Station", "Mill"]);
+    expect(rows(["2ph", "1ph"]).map((row) => row.split(",")[0])).toEqual(["Mill", "Village", "Station"]);
+  });
+
+  test("say what is missing for some buses, and what flows at the others", () => {
+    // The farm has 0.2893 + j 3.288 ohm for all faults, and 0.2018 + j 2.292 on the way back through its transformer. So one
+    // phase gets 1.1 * 20 kV * root of 3 / 8.903 ohm = 4.28 kA, and kappa is 1.773. With vk0Percent 6, the village has
+    // 5.654 + j 23.56 milliohm on the way back, so 10.3 kA.
+    const network = earthed({ vectorGroup: "Dyn5", vk0Percent: 6 }, { ik1MaxKa: undefined });
+    network.addBus({ name: "Farm", vnKv: 20 });
+    network.addTransformer({ hvBus: "Station", lvBus: "Farm", snMva: 10, vnHvKv: 20, vnLvKv: 20, vkPercent: 6, vkrPercent: 0.5, vectorGroup: "Dyn11" });
+    const text = sideBySide(network, ["3ph", "1ph"], { switchgear: [{ vnKv: 20, ikKa: 16, tkS: 1, ipKa: 40 }, { vnKv: 0.4, ikKa: 16, tkS: 1, ipKa: 40 }] });
+    const [, toEarth] = text.split("From one phase to earth:\n");
+    expect(toEarth.split("\n\n")[0]).toBe(
+      `- 20 kV: 4.28 kA at Farm, with a peak of 10.73 kA.
+- 20 kV, 2 buses (Station and Mill): not known, because data is missing.
+- 0.4 kV: 10.3 kA at Village, with a peak of 21.62 kA.
+Missing data for faults to earth:
+- External grid "Grid": x0xMax is missing, the reactance of that grid for currents to earth divided by the usual one. Its operator knows it. The highest current from one line to earth there, ik1MaxKa, does as well.`,
+    );
+    expect(text).toMatch(/\n- 20 kV, .* 91\.7% of what it can take\. Faults to earth are not checked at 2 of them, because data is missing\.\n/);
+    expect(text).toMatch(/\n- 0\.4 kV, .* 64\.8% of what it can take\.\n/);
+    expect(text).toMatch(/\nMill, 20, 7\.376, 12\.32, 7\.398, 255\.5, unknown\nFarm, 20, 3\.848, 9\.646, 3\.922, 133\.3, 4\.28$/);
+  });
+
+  test("have a column for the current in the earth if two phases are at earth", () => {
+    const text = sideBySide(earthed(), ["2ph-earth"]);
+    expect(text).toMatch(/^The highest .*, for faults between two phases and earth\. No warnings\.\n\n20 kV, 2 buses: from 6\.39 kA at Mill/);
+    expect(text).toContain("\nbus, voltage kV, Ik'' kA, peak ip kA, Ith for 1 s kA, into the earth kA\nStation, 20, 12.5, ");
+    expect(text).toMatch(/\nStation, .*, 0\.007485\n/);
+  });
+
+  test("have to be all the highest or all the lowest", () => {
+    const network = earthed();
+    const results = (["max", "min"] as const).map((which) => runShortCircuit(network, { case: which }));
+    expect(() => summarizeShortCircuit(network, results)).toThrow(
+      new NetworkError("The highest and the lowest currents need a summary of their own, but these results have both."),
+    );
   });
 });
 

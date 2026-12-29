@@ -1,14 +1,16 @@
 import type { Checker } from "./checker.ts";
 import type {
-  Bus, BusId, BusInput, Common, CommonInput, ExternalGrid, ExternalGridId, ExternalGridInput, FixedPower, Generator,
-  GeneratorId, GeneratorInput, Line, LineId, LineInput, Load, LoadId, LoadInput, Motor, MotorId, MotorInput, NamedInput,
-  Shunt, ShuntId, ShuntInput, StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput,
-  ThreeWindingTransformer, ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId,
-  TransformerInput,
+  Bus, BusId, BusInput, Common, CommonInput, EarthingTransformer, EarthingTransformerId, EarthingTransformerInput,
+  ExternalGrid, ExternalGridId, ExternalGridInput, FixedPower, Generator, GeneratorId, GeneratorInput, Line, LineId,
+  LineInput, Load, LoadId, LoadInput, Motor, MotorId, MotorInput, NamedInput, Shunt, ShuntId, ShuntInput, StaticGenerator,
+  StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
+  ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId, TransformerInput,
 } from "./equipment.ts";
+import { quoted } from "./names.ts";
 import type { Network } from "./network.ts";
 import { lineTypes, threeWindingTransformerTypes, transformerTypes } from "./standard-types.ts";
 import { notAtBus } from "./switch-place.ts";
+import { isEarthed, readVectorGroup, type VectorGroup } from "./vector-group.ts";
 
 const nameIn = ({ name }: NamedInput, check: Checker): string | undefined =>
   name === undefined ? undefined : check.text("name", name);
@@ -32,15 +34,21 @@ const ifGiven = <Input, Field extends keyof Input & string>(
     fields.map((field) => [field, input[field] === undefined ? undefined : rule(field, input[field] as number)]),
   ) as Record<Field, number | undefined>;
 
-export const buildExternalGrid = (id: number, input: ExternalGridInput, check: Checker): ExternalGrid => ({
-  id: id as ExternalGridId,
-  ...common(input, check),
-  bus: check.bus("bus", input.bus),
-  vmPu: check.positive("vmPu", input.vmPu ?? 1),
-  vaDegree: check.number("vaDegree", input.vaDegree ?? 0),
-  ...ifGiven(check.positive, input, "sScMaxMva", "sScMinMva"),
-  ...ifGiven(check.notNegative, input, "rxMax", "rxMin"),
-});
+export function buildExternalGrid(id: number, input: ExternalGridInput, check: Checker): ExternalGrid {
+  const grid: ExternalGrid = {
+    id: id as ExternalGridId,
+    ...common(input, check),
+    bus: check.bus("bus", input.bus),
+    vmPu: check.positive("vmPu", input.vmPu ?? 1),
+    vaDegree: check.number("vaDegree", input.vaDegree ?? 0),
+    ...ifGiven(check.positive, input, "sScMaxMva", "sScMinMva", "x0xMax", "x0xMin"),
+    ...ifGiven(check.notNegative, input, "rxMax", "rxMin", "r0x0Max", "r0x0Min", "ik1MaxKa", "ik1MinKa"),
+  };
+  for (const [ratio, current] of [["x0xMax", "ik1MaxKa"], ["x0xMin", "ik1MinKa"]] as const) {
+    if (grid[ratio] !== undefined && grid[current] !== undefined) check.fail(`${ratio} and ${current} say the same, so give only one.`);
+  }
+  return grid;
+}
 
 export function buildLine(id: number, given: LineInput, check: Checker): Line {
   const input = check.withStandardType(given, lineTypes);
@@ -58,15 +66,18 @@ export function buildLine(id: number, given: LineInput, check: Checker): Line {
     ...ifGiven(check.positive, input, "maxIKa"),
     df: check.positive("df", input.df ?? 1),
     parallel: check.positive("parallel", input.parallel ?? 1),
-    ...ifGiven(check.number, input, "endtempDegree"),
+    ...ifGiven(check.number, input, "endtempDegree", "r0OhmPerKm", "x0OhmPerKm"),
+    ...ifGiven(check.notNegative, input, "c0NfPerKm"),
   };
   if (line.fromBus === line.toBus) check.fail("fromBus and toBus are the same bus.");
   if (line.rOhmPerKm === 0 && line.xOhmPerKm === 0) check.fail("rOhmPerKm and xOhmPerKm cannot both be 0.");
+  if (line.r0OhmPerKm === 0 && line.x0OhmPerKm === 0) check.fail("r0OhmPerKm and x0OhmPerKm cannot both be 0.");
   return line;
 }
 
 export function buildTransformer(id: number, given: TransformerInput, check: Checker): Transformer {
   const input = check.withStandardType(given, transformerTypes);
+  const group = vectorGroupIn(given, input, given.shiftDegree !== undefined, 2, check);
   const transformer: Transformer = {
     id: id as TransformerId,
     ...common(input, check),
@@ -80,14 +91,20 @@ export function buildTransformer(id: number, given: TransformerInput, check: Che
     vkrPercent: check.number("vkrPercent", input.vkrPercent),
     pfeKw: check.notNegative("pfeKw", input.pfeKw ?? 0),
     i0Percent: check.number("i0Percent", input.i0Percent ?? 0),
-    shiftDegree: check.number("shiftDegree", input.shiftDegree ?? 0),
+    shiftDegree: check.number("shiftDegree", given.shiftDegree ?? group?.shiftDegree[1] ?? input.shiftDegree ?? 0),
     ...tapChanger(input, ["hv", "lv"], check),
     df: check.positive("df", input.df ?? 1),
     parallel: check.positive("parallel", input.parallel ?? 1),
     oltc: input.oltc === undefined ? undefined : check.flag("oltc", input.oltc),
     ...ifGiven(check.number, input, "ptPercent"),
+    vectorGroup: group?.name,
+    ...ifGiven(check.positive, input, "vk0Percent", "mag0Percent"),
+    ...ifGiven(check.notNegative, input, "vkr0Percent", "mag0Rx", "rnHvOhm", "xnHvOhm", "rnLvOhm", "xnLvOhm"),
+    ...ifGiven(check.share, input, "si0HvPartial"),
   };
   const { hvBus, lvBus, vkPercent, vkrPercent } = transformer;
+  checkResistivePart(transformer, "vk0Percent", "vkr0Percent", check);
+  checkStarPoints(transformer, group, ["Hv", "Lv"], check);
   if (hvBus === lvBus) check.fail("hvBus and lvBus are the same bus.");
   if (vkPercent === 0) check.fail("vkPercent cannot be 0.");
   if (Math.abs(vkrPercent) > Math.abs(vkPercent)) {
@@ -100,6 +117,9 @@ export function buildThreeWindingTransformer(
   id: number, given: ThreeWindingTransformerInput, check: Checker,
 ): ThreeWindingTransformer {
   const input = check.withStandardType(given, threeWindingTransformerTypes);
+  const hasShift = given.shiftMvDegree !== undefined || given.shiftLvDegree !== undefined;
+  const group = vectorGroupIn(given, input, hasShift, 3, check);
+  const [, shiftMv, shiftLv] = group?.shiftDegree ?? [];
   const positive = <Field extends keyof ThreeWindingTransformerInput>(field: Field): number =>
     check.positive(field, input[field] as number | undefined);
   const transformer: ThreeWindingTransformer = {
@@ -123,11 +143,19 @@ export function buildThreeWindingTransformer(
     vkrLvPercent: check.number("vkrLvPercent", input.vkrLvPercent),
     pfeKw: check.notNegative("pfeKw", input.pfeKw ?? 0),
     i0Percent: check.number("i0Percent", input.i0Percent ?? 0),
-    shiftMvDegree: check.number("shiftMvDegree", input.shiftMvDegree ?? 0),
-    shiftLvDegree: check.number("shiftLvDegree", input.shiftLvDegree ?? 0),
+    shiftMvDegree: check.number("shiftMvDegree", given.shiftMvDegree ?? shiftMv ?? input.shiftMvDegree ?? 0),
+    shiftLvDegree: check.number("shiftLvDegree", given.shiftLvDegree ?? shiftLv ?? input.shiftLvDegree ?? 0),
     ...tapChanger(input, ["hv", "mv", "lv"], check),
     tapAtStarPoint: check.flag("tapAtStarPoint", input.tapAtStarPoint ?? false),
+    vectorGroup: group?.name,
+    ...ifGiven(check.positive, input, "vk0HvPercent", "vk0MvPercent", "vk0LvPercent", "mag0Percent"),
+    ...ifGiven(check.notNegative, input, "vkr0HvPercent", "vkr0MvPercent", "vkr0LvPercent", "mag0Rx"),
+    ...ifGiven(check.notNegative, input, "rnHvOhm", "xnHvOhm", "rnMvOhm", "xnMvOhm", "rnLvOhm", "xnLvOhm"),
   };
+  for (const side of ["Hv", "Mv", "Lv"] as const) {
+    checkResistivePart(transformer, `vk0${side}Percent`, `vkr0${side}Percent`, check);
+  }
+  checkStarPoints(transformer, group, ["Hv", "Mv", "Lv"], check);
   const buses = ["hvBus", "mvBus", "lvBus"] as const;
   for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) {
     if (transformer[buses[a]] === transformer[buses[b]]) check.fail(`${buses[a]} and ${buses[b]} are the same bus.`);
@@ -138,6 +166,46 @@ export function buildThreeWindingTransformer(
     }
   }
   return transformer;
+}
+
+/**
+ * The connection of the windings, if it is given. The number in the name of a standard type goes away if the phase shift is
+ * given on its own, because another connection such as Dyn11 has the same letters.
+ */
+function vectorGroupIn(
+  given: { vectorGroup?: string | undefined }, { vectorGroup }: { vectorGroup?: string | undefined }, hasShift: boolean,
+  count: 2 | 3, check: Checker,
+): (VectorGroup & { readonly name: string }) | undefined {
+  if (vectorGroup === undefined) return undefined;
+  const name = check.text("vectorGroup", given.vectorGroup === undefined && hasShift ? vectorGroup.replace(/\d+/g, "") : vectorGroup);
+  const group = readVectorGroup(String(name), count);
+  if (group !== undefined) return { ...group, name };
+  const windings = count === 2 ? 'both windings are connected, such as "Dyn5"' : 'all three windings are connected, such as "YNyn0d5"';
+  check.fail(`vectorGroup must say how ${windings}, got ${quoted(name)}.`);
+  return undefined;
+}
+
+function checkResistivePart<Field extends string>(
+  item: { readonly [field in Field]: number | undefined }, vkField: Field, vkrField: Field, check: Checker,
+): void {
+  const { [vkField]: vk, [vkrField]: vkr } = item;
+  if (vk !== undefined && vkr !== undefined && vkr > vk) check.fail(`${vkrField} (${vkr}) cannot be larger than ${vkField} (${vk}).`);
+}
+
+/** Refuses an impedance at a star point that does not exist, because it would be ignored. */
+function checkStarPoints(
+  item: Transformer | ThreeWindingTransformer, group: VectorGroup | undefined, sides: ReadonlyArray<"Hv" | "Mv" | "Lv">,
+  check: Checker,
+): void {
+  if (group === undefined) return;
+  sides.forEach((side, i) => {
+    if (isEarthed(group.windings[i])) return;
+    for (const field of [`rn${side}Ohm`, `xn${side}Ohm`]) {
+      if (((item as Record<string, unknown>)[field] ?? 0) === 0) continue;
+      const where = { Hv: "high", Mv: "medium", Lv: "low" }[side];
+      check.fail(`${field} has no effect, because vectorGroup ${quoted(item.vectorGroup)} has no earthed star point at ${where} voltage. That takes an N.`);
+    }
+  });
 }
 
 type TapField =
@@ -245,6 +313,22 @@ export const buildShunt = (id: number, input: ShuntInput, check: Checker): Shunt
   vnKv: input.vnKv === undefined ? undefined : check.positive("vnKv", input.vnKv),
   step: check.notNegative("step", input.step ?? 1),
 });
+
+export function buildEarthingTransformer(id: number, input: EarthingTransformerInput, check: Checker): EarthingTransformer {
+  const item: EarthingTransformer = {
+    id: id as EarthingTransformerId,
+    ...common(input, check),
+    bus: check.bus("bus", input.bus),
+    x0Ohm: check.notNegative("x0Ohm", input.x0Ohm ?? 0),
+    r0Ohm: check.notNegative("r0Ohm", input.r0Ohm ?? 0),
+    rnOhm: check.notNegative("rnOhm", input.rnOhm ?? 0),
+    xnOhm: check.notNegative("xnOhm", input.xnOhm ?? 0),
+  };
+  if (item.x0Ohm + item.r0Ohm + item.rnOhm + item.xnOhm === 0) {
+    check.fail("x0Ohm is missing, its reactance per phase for currents to earth. Its nameplate has it.");
+  }
+  return item;
+}
 
 export function buildSwitch(id: number, input: SwitchInput, check: Checker, network: Network): Switch {
   const item: Switch = {

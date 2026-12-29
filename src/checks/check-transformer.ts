@@ -5,6 +5,7 @@ import { busName } from "../network/describe.ts";
 import type { BusId, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import { hasLimit } from "../network/has-limit.ts";
 import type { Network } from "../network/network.ts";
+import { readVectorGroup } from "../network/vector-group.ts";
 import { checkFactor, type Warn } from "./check-line.ts";
 import { converted, short } from "./findings.ts";
 
@@ -119,19 +120,30 @@ export function checkTransformer(network: Network, item: Transformer | ThreeWind
   }
 
   if ("shiftDegree" in item) {
-    checkShift("shiftDegree", item.shiftDegree, item.vnHvKv, item.vnLvKv, warn);
+    checkShift(item, "shiftDegree", item.shiftDegree, 1, warn);
   } else {
-    checkShift("shiftMvDegree", item.shiftMvDegree, item.vnHvKv, item.vnMvKv, warn);
-    checkShift("shiftLvDegree", item.shiftLvDegree, item.vnHvKv, item.vnLvKv, warn);
+    checkShift(item, "shiftMvDegree", item.shiftMvDegree, 1, warn);
+    checkShift(item, "shiftLvDegree", item.shiftLvDegree, 2, warn);
   }
   checkTaps(item, warn);
 }
 
-/** Vector groups have numbers from 0 to 11, for 30 degrees each. */
-function checkShift(field: string, shift: number, vnKv: number, otherKv: number, warn: Warn): void {
+/** Vector groups have numbers from 0 to 11, for 30 degrees each. The winding is counted from the one for high voltage. */
+function checkShift(
+  item: Transformer | ThreeWindingTransformer, field: string, shift: number, winding: number, warn: Warn,
+): void {
+  const windings = windingsOf(item);
+  const [vnKv, otherKv] = [windings[0].vnKv, windings[winding].vnKv];
   const changesVoltage = Math.max(vnKv, otherKv) > 1.2 * Math.min(vnKv, otherKv);
-  if (!changesVoltage || !Number.isInteger(shift) || shift <= 0 || shift >= 12) return;
-  warn(field, `${field} is ${shift}. It is in degrees, so vector group number ${shift} is ${shift * 30}.`);
+  if (changesVoltage && Number.isInteger(shift) && shift > 0 && shift < 12) {
+    warn(field, `${field} is ${shift}. It is in degrees, so vector group number ${shift} is ${shift * 30}.`);
+    return;
+  }
+  const { vectorGroup } = item;
+  const named = vectorGroup && readVectorGroup(vectorGroup, windings.length as 2 | 3)?.shiftDegree[winding];
+  if (typeof named === "number" && (shift - named) % 360 !== 0) {
+    warn("vectorGroup", `${field} is ${shift}, but the number in vectorGroup "${vectorGroup}" stands for ${named}.`);
+  }
 }
 
 function checkRatedVoltage(network: Network, { vnField, vnKv, bus }: Winding, warn: Warn): void {

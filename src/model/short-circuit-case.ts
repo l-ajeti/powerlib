@@ -17,6 +17,18 @@ export const USUAL = {
   cosPhi: 0.8,
   /** Short-circuit current of an inverter, divided by its rated current. */
   k: 1.2,
+  /** Resistance divided by the reactance of an external grid, for currents to earth. */
+  r0x0: 0.1,
+  /** Reactance of a transformer for currents to earth, as a share of its usual one. The standard's example has the same. */
+  x0Share: 0.95,
+  /** Impedance of a zigzag winding for them, as a share of the usual one. In it, their magnetic fields nearly cancel out. */
+  zigzagShare: 0.1,
+  si0HvPartial: 0.5,
+  /**
+   * Impedance of a low-voltage line for currents to earth, as a multiple of the usual one. Those of all three conductors come
+   * back through the fourth. If it has the same size, they meet it once on their way and three times on their way back.
+   */
+  earthReturn: 4,
 } as const;
 
 /** The standard counts up to exactly 1 kV as low voltage. */

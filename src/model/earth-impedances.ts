@@ -1,0 +1,153 @@
+import { add, type Complex, scale } from "../linalg/complex.ts";
+import type { BusId, ExternalGrid, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
+import type { Network } from "../network/network.ts";
+import type { Winding } from "../network/vector-group.ts";
+import { type Extreme, isLowVoltage, type ShortCircuitCase, USUAL, voltageFactor } from "./short-circuit-case.ts";
+import { transformerCorrection } from "./short-circuit-model.ts";
+import { gridImpedance } from "./short-circuit-sources.ts";
+import { windingImpedances } from "./three-windings.ts";
+
+/** A cable has far more capacitance than an overhead line. */
+export const isCable = ({ cNfPerKm }: Line): boolean => cNfPerKm > 50;
+
+/** The line with its values for currents that return through the earth. Unknown impedances become a multiple of the usual. */
+export function lineToEarth(line: Line, multiple: number): Line {
+  const { rOhmPerKm, xOhmPerKm, cNfPerKm } = line;
+  return {
+    ...line,
+    rOhmPerKm: line.r0OhmPerKm ?? multiple * rOhmPerKm,
+    xOhmPerKm: line.x0OhmPerKm ?? multiple * xOhmPerKm,
+    // Overhead lines also have capacitance between their conductors, which does not count here.
+    cNfPerKm: line.c0NfPerKm ?? cNfPerKm * (isCable(line) ? 1 : 0.5),
+    gUsPerKm: 0,
+  };
+}
+
+/** A transformer as a current to earth sees it. */
+export interface TransformerToEarth {
+  /** Its impedance without any correction, in per unit of the rated power and voltage. */
+  readonly whole: Complex;
+  /** Whether the grid says how large that is. */
+  readonly isWholeKnown: boolean;
+  readonly windings: readonly WindingToEarth[];
+}
+
+export interface WindingToEarth {
+  readonly kind: Winding;
+  /** -1 if it is not connected. */
+  readonly node: number;
+  /** Between its bus and the point where all windings meet, in per unit of the rated power and voltage. */
+  readonly z: Complex;
+  /** Voltage of the bus divided by the rated voltage. */
+  readonly ratio: number;
+  /** Whether nothing says what is between its star point and earth. At low voltage, that is usually nothing. */
+  readonly isStarPointUnknown: boolean;
+}
+
+export function transformerToEarth(
+  network: Network, item: Transformer, kinds: readonly Winding[], nodes: readonly number[], correction: number,
+): TransformerToEarth {
+  const { hvBus, lvBus, snMva, vnHvKv, vnLvKv, vkPercent, vkrPercent, vk0Percent, vkr0Percent } = item;
+  const { x0Share, zigzagShare } = USUAL;
+  const usualShare: Complex = kinds.includes("zn") ? [zigzagShare, zigzagShare] : [1, x0Share];
+  const whole = shortCircuitVoltage(vkPercent, vkrPercent, vk0Percent, vkr0Percent, usualShare);
+  // If only one winding lets such a current in, all of the impedance is on its side.
+  const hvShare = item.si0HvPartial ?? USUAL.si0HvPartial;
+  const shares = kinds.every((kind) => kind === "yn" || kind === "d") ? [hvShare, 1 - hvShare] : [1, 1];
+  const winding = (i: number, bus: BusId, kv: number, rn?: number, xn?: number): WindingToEarth =>
+    windingToEarth(network, bus, kv, snMva, scale(whole, shares[i] * correction), kinds[i], nodes[i], rn, xn);
+  const windings = [
+    winding(0, hvBus, vnHvKv, item.rnHvOhm, item.xnHvOhm),
+    winding(1, lvBus, vnLvKv, item.rnLvOhm, item.xnLvOhm),
+  ];
+  return { whole, isWholeKnown: vk0Percent !== undefined, windings };
+}
+
+/** Here, the impedance through the windings for high and medium voltage stands for the whole one. */
+export function threeWindingsToEarth(
+  network: Network, item: ThreeWindingTransformer, kinds: readonly Winding[], nodes: readonly number[], which: ShortCircuitCase,
+): TransformerToEarth {
+  const { snHvMva, snMvMva, hvBus, mvBus, lvBus, vnHvKv, vnMvKv, vnLvKv } = item;
+  const between = (side: "Hv" | "Mv" | "Lv", lowerBus: BusId): { z: Complex; vk0: number; vkr0: number } => {
+    const [vk, vkr] = [item[`vk${side}Percent`], item[`vkr${side}Percent`]];
+    const z = shortCircuitVoltage(vk, vkr, item[`vk0${side}Percent`], item[`vkr0${side}Percent`], [1, USUAL.x0Share]);
+    const percent = 100 * transformerCorrection(item, vk, vkr, network.buses.get(lowerBus).vnKv, which);
+    return { z, vk0: Math.hypot(...z) * percent, vkr0: z[0] * percent };
+  };
+  const [hvMv, mvLv, hvLv] = [between("Hv", mvBus), between("Mv", lvBus), between("Lv", lvBus)];
+  const impedances = windingImpedances({
+    ...item,
+    vkHvPercent: hvMv.vk0, vkrHvPercent: hvMv.vkr0,
+    vkMvPercent: mvLv.vk0, vkrMvPercent: mvLv.vkr0,
+    vkLvPercent: hvLv.vk0, vkrLvPercent: hvLv.vkr0,
+  });
+  const winding = (i: number, bus: BusId, kv: number, rn?: number, xn?: number): WindingToEarth =>
+    windingToEarth(network, bus, kv, snHvMva, impedances[i], kinds[i], nodes[i], rn, xn);
+  return {
+    whole: scale(hvMv.z, snHvMva / Math.min(snHvMva, snMvMva)),
+    isWholeKnown: ![item.vk0HvPercent, item.vk0MvPercent, item.vk0LvPercent].includes(undefined),
+    windings: [
+      winding(0, hvBus, vnHvKv, item.rnHvOhm, item.xnHvOhm),
+      winding(1, mvBus, vnMvKv, item.rnMvOhm, item.xnMvOhm),
+      winding(2, lvBus, vnLvKv, item.rnLvOhm, item.xnLvOhm),
+    ],
+  };
+}
+
+const reactive = (vk: number, vkr: number): number => Math.sqrt(Math.max(0, vk * vk - vkr * vkr));
+
+/** The short-circuit voltage for currents to earth, resistive and reactive. Unknown ones become a share of the usual. */
+function shortCircuitVoltage(
+  vk: number, vkr: number, vk0: number | undefined, vkr0: number | undefined, [rShare, xShare]: Complex,
+): Complex {
+  const sign = Math.sign(vk) / 100;
+  if (vk0 === undefined) return [(vkr0 ?? rShare * Math.abs(vkr)) / 100, sign * xShare * reactive(vk, vkr)];
+  const r = vkr0 ?? Math.abs(vkr / vk) * vk0;
+  return [r / 100, sign * reactive(vk0, r)];
+}
+
+function windingToEarth(
+  { buses }: Network, bus: BusId, kv: number, mva: number, z: Complex, kind: Winding, node: number, rn?: number, xn?: number,
+): WindingToEarth {
+  // What is between star point and earth counts three times, because it carries the currents of all three conductors.
+  const whole = add(z, scale([rn ?? 0, xn ?? 0], (3 * mva) / (kv * kv)));
+  return {
+    kind,
+    node,
+    // Impedances can cancel out, or a share of 0 leaves nothing. This is too small to change any result noticeably.
+    z: Math.hypot(...whole) < 1e-7 ? [0, 1e-7] : whole,
+    ratio: buses.get(bus).vnKv / kv,
+    isStarPointUnknown: rn === undefined && xn === undefined && !isLowVoltage(kv),
+  };
+}
+
+/** The impedance of the wider grid for currents to earth in ohm. Undefined if it is not known. */
+export function gridToEarth(network: Network, grid: ExternalGrid, which: ShortCircuitCase): Complex | "not earthed" | undefined {
+  const { x0xMax, x0xMin, r0x0Max = USUAL.r0x0, r0x0Min = r0x0Max, ik1MaxKa, ik1MinKa } = grid;
+  if (ik1MaxKa === 0 || ik1MinKa === 0) return "not earthed";
+  const ratioFor = (extreme: Extreme): number | undefined => {
+    const [ratio, r0x0, ik1Ka] = extreme === "max" ? [x0xMax, r0x0Max, ik1MaxKa] : [x0xMin, r0x0Min, ik1MinKa];
+    return ratio ?? reactanceRatio(network, grid, { ...which, extreme }, r0x0, ik1Ka);
+  };
+  const ratio = ratioFor(which.extreme) ?? ratioFor("max");
+  if (ratio === undefined) return undefined;
+  const x0 = ratio * gridImpedance(network, grid, which).x;
+  return [(which.extreme === "max" ? r0x0Max : r0x0Min) * x0, x0];
+}
+
+/**
+ * The reactance for currents to earth divided by the usual one, if the current of such a fault is known. It tells how large
+ * all impedances on its way are together. Twice the usual one is known, and the rest is the one for the earth.
+ */
+function reactanceRatio(
+  network: Network, grid: ExternalGrid, which: ShortCircuitCase, r0x0: number, ik1Ka: number | undefined,
+): number | undefined {
+  if (ik1Ka === undefined) return undefined;
+  const { r, x } = gridImpedance(network, grid, which);
+  const { vnKv } = network.buses.get(grid.bus);
+  const total = (Math.sqrt(3) * voltageFactor(vnKv, which) * vnKv) / ik1Ka;
+  const [a, half, c] = [1 + r0x0 * r0x0, 2 * (r0x0 * r + x), 4 * (r * r + x * x) - total * total];
+  const x0 = (Math.sqrt(Math.max(0, half * half - a * c)) - half) / a;
+  // The short-circuit power for this case may be unknown.
+  return Number.isNaN(x0) ? undefined : x0 / x;
+}

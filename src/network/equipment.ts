@@ -15,6 +15,7 @@ export type StaticGeneratorId = Id<"staticGenerator">;
 export type GeneratorId = Id<"generator">;
 export type ShuntId = Id<"shunt">;
 export type SwitchId = Id<"switch">;
+export type EarthingTransformerId = Id<"earthingTransformer">;
 
 /** A bus, by its name or by the id that addBus returned. */
 export type BusRef = BusId | string;
@@ -53,6 +54,21 @@ export interface ExternalGridInput extends CommonInput {
   rxMax?: number | undefined;
   /** The same for the lowest short-circuit currents. Default: rxMax. */
   rxMin?: number | undefined;
+  /**
+   * For faults to earth: reactance of the wider grid for currents that return through the earth (zero sequence), divided by
+   * the usual one. This is for the highest currents.
+   */
+  x0xMax?: number | undefined;
+  /** Resistance for such currents divided by their reactance. Default 0.1. */
+  r0x0Max?: number | undefined;
+  /** The same as x0xMax for the lowest currents. Default: x0xMax. */
+  x0xMin?: number | undefined;
+  /** The same as r0x0Max for the lowest currents. Default: r0x0Max. */
+  r0x0Min?: number | undefined;
+  /** In place of x0xMax: the highest current of a fault from one line to earth at this bus in kA. 0 if nothing is earthed. */
+  ik1MaxKa?: number | undefined;
+  /** In place of x0xMin: the lowest one. */
+  ik1MinKa?: number | undefined;
 }
 
 /**
@@ -80,6 +96,15 @@ export interface LineInput extends CommonInput {
   parallel?: number | undefined;
   /** Conductor temperature in degrees Celsius at the end of a short circuit, for the lowest currents. Default 80. */
   endtempDegree?: number | undefined;
+  /**
+   * For faults to earth: resistance per km for currents that return through the earth (zero sequence). Default up to 1 kV: 4
+   * times rOhmPerKm.
+   */
+  r0OhmPerKm?: number | undefined;
+  /** Reactance per km for such currents. Default up to 1 kV: 4 times xOhmPerKm. */
+  x0OhmPerKm?: number | undefined;
+  /** Capacitance between a conductor and earth per km. Default: cNfPerKm for cables, and half of it for overhead lines. */
+  c0NfPerKm?: number | undefined;
 }
 
 /** A transformer with two windings. Needs a stdType, or snMva, vnHvKv, vnLvKv, vkPercent and vkrPercent. */
@@ -126,6 +151,31 @@ export interface TransformerInput extends CommonInput {
   oltc?: boolean | undefined;
   /** Without oltc: how far its taps are off tapNeutral for good, in percent of the voltage. Default 0. */
   ptPercent?: number | undefined;
+  /**
+   * How the windings are connected, such as "Dyn5". Faults to earth need it. An N stands for an earthed star point, so leave
+   * it out if that is not earthed. The number also sets shiftDegree, if that is not given.
+   */
+  vectorGroup?: string | undefined;
+  /** Short-circuit voltage in percent for currents that return through the earth (zero sequence). Default: a little less than vkPercent. */
+  vk0Percent?: number | undefined;
+  /** Resistive part of vk0Percent. Default: the same share as vkrPercent has in vkPercent. */
+  vkr0Percent?: number | undefined;
+  /**
+   * Magnetising impedance for such currents, in percent of vk0Percent. It only matters without a delta winding. The core
+   * decides: 300 to 1000 is normal with three limbs, and 1000 to 10000 with five.
+   */
+  mag0Percent?: number | undefined;
+  /** Resistance of mag0Percent divided by its reactance. Default 0. */
+  mag0Rx?: number | undefined;
+  /** Share of vk0Percent on the high-voltage side, from 0 to 1. Default 0.5. */
+  si0HvPartial?: number | undefined;
+  /** Resistance in ohm between the star point of the high-voltage side and earth. Default 0. */
+  rnHvOhm?: number | undefined;
+  /** Reactance between them, such as that of a coil. Default 0. */
+  xnHvOhm?: number | undefined;
+  /** The same on the low-voltage side. */
+  rnLvOhm?: number | undefined;
+  xnLvOhm?: number | undefined;
 }
 
 /**
@@ -180,6 +230,31 @@ export interface ThreeWindingTransformerInput extends CommonInput {
   tapChangerType?: "Ratio" | "Ideal" | undefined;
   /** Whether the taps are behind the impedance of their winding, at the point where all three meet. Default false. */
   tapAtStarPoint?: boolean | undefined;
+  /**
+   * How the windings are connected, from high to low voltage, such as "YNyn0d5". Faults to earth need it. An N stands for an
+   * earthed star point. The numbers also set shiftMvDegree and shiftLvDegree, if those are not given.
+   */
+  vectorGroup?: string | undefined;
+  /** vkHvPercent for currents that return through the earth (zero sequence). Default: a little less than vkHvPercent. */
+  vk0HvPercent?: number | undefined;
+  vk0MvPercent?: number | undefined;
+  vk0LvPercent?: number | undefined;
+  /** Resistive part of vk0HvPercent. Default: the same share as vkrHvPercent has in vkHvPercent. */
+  vkr0HvPercent?: number | undefined;
+  vkr0MvPercent?: number | undefined;
+  vkr0LvPercent?: number | undefined;
+  /** Magnetising impedance for such currents, in percent of vk0HvPercent. It only matters without a delta winding. */
+  mag0Percent?: number | undefined;
+  /** Resistance of mag0Percent divided by its reactance. Default 0. */
+  mag0Rx?: number | undefined;
+  /** Resistance in ohm between the star point of the high-voltage winding and earth. Default 0. */
+  rnHvOhm?: number | undefined;
+  /** Reactance between them, such as that of a coil. Default 0. */
+  xnHvOhm?: number | undefined;
+  rnMvOhm?: number | undefined;
+  xnMvOhm?: number | undefined;
+  rnLvOhm?: number | undefined;
+  xnLvOhm?: number | undefined;
 }
 
 /** Constant power drawn from the grid. */
@@ -305,6 +380,22 @@ export interface SwitchInput extends NamedInput {
   closed?: boolean | undefined;
 }
 
+/**
+ * A transformer that only earths the grid at its bus, often through a coil or a resistor. It is for grids whose other
+ * transformers have no star point there, and only matters for faults to earth.
+ */
+export interface EarthingTransformerInput extends CommonInput {
+  bus: BusRef;
+  /** Its own reactance in ohm per phase for currents to earth (zero sequence). Default 0. */
+  x0Ohm?: number | undefined;
+  /** Its own resistance for them. Default 0. */
+  r0Ohm?: number | undefined;
+  /** Resistance in ohm between its star point and earth. Default 0. */
+  rnOhm?: number | undefined;
+  /** Reactance between them, such as that of a coil. Default 0. */
+  xnOhm?: number | undefined;
+}
+
 /** A whole grid as plain data that can be stored as JSON. Equipment refers to buses by name. */
 export interface GridInput {
   name?: string | undefined;
@@ -323,6 +414,7 @@ export interface GridInput {
   generators?: GeneratorInput[] | undefined;
   shunts?: ShuntInput[] | undefined;
   switches?: SwitchInput[] | undefined;
+  earthingTransformers?: EarthingTransformerInput[] | undefined;
 }
 
 export type Common = { readonly name: string | undefined; readonly inService: boolean };
@@ -336,6 +428,12 @@ export type ExternalGrid = Common & {
   readonly sScMinMva: number | undefined;
   readonly rxMax: number | undefined;
   readonly rxMin: number | undefined;
+  readonly x0xMax: number | undefined;
+  readonly r0x0Max: number | undefined;
+  readonly x0xMin: number | undefined;
+  readonly r0x0Min: number | undefined;
+  readonly ik1MaxKa: number | undefined;
+  readonly ik1MinKa: number | undefined;
 };
 export type Line = Common & {
   readonly id: LineId;
@@ -351,6 +449,9 @@ export type Line = Common & {
   readonly df: number;
   readonly parallel: number;
   readonly endtempDegree: number | undefined;
+  readonly r0OhmPerKm: number | undefined;
+  readonly x0OhmPerKm: number | undefined;
+  readonly c0NfPerKm: number | undefined;
 };
 export type Transformer = Common & {
   readonly id: TransformerId;
@@ -377,6 +478,16 @@ export type Transformer = Common & {
   readonly parallel: number;
   readonly oltc: boolean | undefined;
   readonly ptPercent: number | undefined;
+  readonly vectorGroup: string | undefined;
+  readonly vk0Percent: number | undefined;
+  readonly vkr0Percent: number | undefined;
+  readonly mag0Percent: number | undefined;
+  readonly mag0Rx: number | undefined;
+  readonly si0HvPartial: number | undefined;
+  readonly rnHvOhm: number | undefined;
+  readonly xnHvOhm: number | undefined;
+  readonly rnLvOhm: number | undefined;
+  readonly xnLvOhm: number | undefined;
 };
 export type ThreeWindingTransformer = Common & {
   readonly id: ThreeWindingTransformerId;
@@ -409,6 +520,21 @@ export type ThreeWindingTransformer = Common & {
   readonly tapStepDegree: number;
   readonly tapChangerType: "Ratio" | "Ideal";
   readonly tapAtStarPoint: boolean;
+  readonly vectorGroup: string | undefined;
+  readonly vk0HvPercent: number | undefined;
+  readonly vk0MvPercent: number | undefined;
+  readonly vk0LvPercent: number | undefined;
+  readonly vkr0HvPercent: number | undefined;
+  readonly vkr0MvPercent: number | undefined;
+  readonly vkr0LvPercent: number | undefined;
+  readonly mag0Percent: number | undefined;
+  readonly mag0Rx: number | undefined;
+  readonly rnHvOhm: number | undefined;
+  readonly xnHvOhm: number | undefined;
+  readonly rnMvOhm: number | undefined;
+  readonly xnMvOhm: number | undefined;
+  readonly rnLvOhm: number | undefined;
+  readonly xnLvOhm: number | undefined;
 };
 export type FixedPower = Common & {
   readonly bus: BusId;
@@ -473,4 +599,12 @@ export type Switch = {
   readonly transformer: TransformerId | undefined;
   readonly threeWindingTransformer: ThreeWindingTransformerId | undefined;
   readonly closed: boolean;
+};
+export type EarthingTransformer = Common & {
+  readonly id: EarthingTransformerId;
+  readonly bus: BusId;
+  readonly x0Ohm: number;
+  readonly r0Ohm: number;
+  readonly rnOhm: number;
+  readonly xnOhm: number;
 };

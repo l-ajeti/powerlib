@@ -1,10 +1,11 @@
 import { short, shortList } from "../checks/findings.ts";
 import { checker } from "../network/checker.ts";
 import { busName } from "../network/describe.ts";
+import type { BusId } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import { listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
-import type { ShortCircuitBusResult, ShortCircuitResult } from "./result-types.ts";
+import type { Fault, ShortCircuitCurrents, ShortCircuitResult } from "./result-types.ts";
 import { number } from "./summarize.ts";
 
 /** What switchgear can take, as its nameplate says, and where it is. */
@@ -24,11 +25,18 @@ const FIELDS = ["vnKv", "bus", "ikKa", "tkS", "ipKa"];
 /** How many buses to name where it is not enough. */
 const MOST_NAMES = 10;
 
-/** Says for each switchgear whether it can take the currents at its buses. Each voltage gets a line of its own. */
+/** The currents of one kind of fault at a bus. */
+type AtBus = ShortCircuitCurrents & { readonly id: BusId; readonly fault: Fault };
+
+/**
+ * Says for each switchgear whether it can take the currents at its buses. Each voltage gets a line of its own. With several
+ * results, the fault counts that is the worst for the switchgear.
+ */
 export function checkSwitchgear(
-  network: Network, result: ShortCircuitResult, switchgear: readonly Switchgear[],
+  network: Network, results: readonly ShortCircuitResult[], switchgear: readonly Switchgear[],
 ): string[] {
-  if (result.case !== "max" || result.fault !== "3ph") {
+  const [{ case: extreme, tkS, buses: all }] = results;
+  if (extreme !== "max" || !results.some(({ fault }) => fault === "3ph")) {
     throw new NetworkError('switchgear has to take the highest currents, so it only goes with case "max" and fault "3ph".');
   }
   const levels = [...new Set(Array.from(network.buses, ({ vnKv }) => vnKv))].sort((a, b) => b - a);
@@ -49,23 +57,30 @@ export function checkSwitchgear(
 
   /** How precisely it says where it is. The most precise one counts for a bus. */
   const precision = ({ bus, vnKv }: Switchgear): number => (bus !== undefined ? 2 : vnKv !== undefined ? 1 : 0);
-  const fits = ({ bus, vnKv }: Switchgear, id: ShortCircuitBusResult["id"]): boolean =>
+  const fits = ({ bus, vnKv }: Switchgear, id: BusId): boolean =>
     bus !== undefined ? network.buses.get(bus).id === id : vnKv === undefined || network.buses.get(id).vnKv === vnKv;
-  const best = new Map(result.buses.map(({ id }) => {
+  const best = new Map(all.map(({ id }) => {
     return [id, Math.max(...switchgear.map((item) => (fits(item, id) ? precision(item) : -1)))];
   }));
+  const faultsAt = (ids: readonly BusId[]): AtBus[][] =>
+    ids.filter((id) => all[id].energised).map((id) => results.map(({ fault, buses }) => ({ ...buses[id], fault })));
   return switchgear.flatMap((item) => {
-    const buses = result.buses.filter(({ id }) => fits(item, id) && best.get(id) === precision(item));
-    if (item.bus !== undefined) return [`${item.bus}, ${verdict(network, result.tkS, item, buses)}`];
+    const ids = all.map(({ id }) => id).filter((id) => fits(item, id) && best.get(id) === precision(item));
+    if (item.bus !== undefined) return [`${item.bus}, ${verdict(network, tkS, item, faultsAt(ids))}`];
     return levels.flatMap((kv) => {
-      const here = buses.filter(({ id }) => network.buses.get(id).vnKv === kv);
-      return here.length === 0 ? [] : [`${kv} kV, ${verdict(network, result.tkS, item, here)}`];
+      const here = ids.filter((id) => network.buses.get(id).vnKv === kv);
+      return here.length === 0 ? [] : [`${kv} kV, ${verdict(network, tkS, item, faultsAt(here))}`];
     });
   });
 }
 
+const PREFIX: Readonly<Record<Fault, string>> = {
+  "3ph": "", "2ph": "two phases: ", "2ph-earth": "two phases to earth: ", "1ph": "one phase to earth: ",
+};
+
+/** The buses are those that something feeds. For each one, there are the currents of all kinds of fault. */
 function verdict(
-  network: Network, lastsS: number, { ikKa, tkS, ipKa }: Switchgear, buses: readonly ShortCircuitBusResult[],
+  network: Network, lastsS: number, { ikKa, tkS, ipKa }: Switchgear, buses: ReadonlyArray<readonly AtBus[]>,
 ): string {
   const ratedS = tkS ?? 1;
   /** A fault that lasts longer than it can carry its current has to be lower, so that the heat stays the same. */
@@ -75,18 +90,20 @@ function verdict(
     ...(ikKa === undefined ? [] : [`${ikKa} kA for ${ratedS} s${tkS === undefined ? " (assumed)" : ""}${forLonger}`]),
     ...(ipKa === undefined ? [] : [`a peak of ${ipKa} kA`]),
   ];
-  const use = (bus: ShortCircuitBusResult): number =>
-    Math.max(bus.ikssKa / (ikKa ?? Infinity), bus.ithKa / carriesKa, bus.ipKa / (ipKa ?? Infinity));
-  const inWords = (bus: ShortCircuitBusResult): string => {
+  const use = (at: AtBus): number =>
+    Math.max(at.ikssKa / (ikKa ?? Infinity), at.ithKa / carriesKa, at.ipKa / (ipKa ?? Infinity));
+  const inWords = (at: AtBus): string => {
     const currents = [
-      ...(ikKa === undefined ? [] : [`Ik'' ${number(bus.ikssKa)}`, `Ith ${number(bus.ithKa)}`]),
-      ...(ipKa === undefined ? [] : [`ip ${number(bus.ipKa)}`]),
+      ...(ikKa === undefined ? [] : [`Ik'' ${number(at.ikssKa)}`, `Ith ${number(at.ithKa)}`]),
+      ...(ipKa === undefined ? [] : [`ip ${number(at.ipKa)}`]),
     ];
-    return `${busName(network, bus.id)} (${currents.join(", ")} kA)`;
+    return `${busName(network, at.id)} (${PREFIX[at.fault]}${currents.join(", ")} kA)`;
   };
 
-  const sorted = buses.filter(({ energised }) => energised).sort((a, b) => use(b) - use(a));
-  const tooHigh = sorted.filter((bus) => use(bus) > 1);
+  // The worst fault at each bus. Currents that are not known cannot count, which is said below.
+  const known = buses.map((faults) => faults.filter(({ ikssKa }) => !Number.isNaN(ikssKa)));
+  const sorted = known.map((faults) => faults.reduce((most, at) => (use(at) > use(most) ? at : most))).sort((a, b) => use(b) - use(a));
+  const tooHigh = sorted.filter((at) => use(at) > 1);
   const closest = sorted[tooHigh.length];
   const share = closest === undefined ? "" : `${short(use(closest) * 100)}% of what it can take`;
   let answer: string;
@@ -100,5 +117,8 @@ function verdict(
   else answer = `enough at ${sorted.length === 2 ? "both" : `all ${sorted.length}`} buses. The highest is ${inWords(closest)}, ${share}`;
   const missing = ikKa === undefined ? "the current that it can carry and switch off (ikKa)" : "the peak that it can take (ipKa)";
   const unchecked = ikKa === undefined || ipKa === undefined ? ` Not checked, because it is not given: ${missing}.` : "";
-  return `${listed(ratings)}: ${answer}.${unchecked}`;
+  const unknown = known.filter((faults, i) => faults.length < buses[i].length).length;
+  const where = unknown === buses.length ? "" : ` at ${unknown} of them`;
+  const withoutEarth = unknown === 0 ? "" : ` Faults to earth are not checked${where}, because data is missing.`;
+  return `${listed(ratings)}: ${answer}.${unchecked}${withoutEarth}`;
 }

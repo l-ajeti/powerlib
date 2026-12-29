@@ -49,7 +49,7 @@ export function findSources(
 }
 
 /** Behind this impedance, the wider grid has its nominal voltage. */
-function gridImpedance(network: Network, grid: ExternalGrid, which: ShortCircuitCase): Source {
+export function gridImpedance(network: Network, grid: ExternalGrid, which: ShortCircuitCase): Source {
   const { bus, sScMaxMva, sScMinMva, rxMax = USUAL.rx, rxMin = rxMax } = grid;
   const { vnKv } = network.buses.get(bus);
   const [sScMva, rx] = which.extreme === "max" ? [sScMaxMva, rxMax] : [sScMinMva, rxMin];

@@ -21,6 +21,7 @@ export const KIND_OF = {
   generators: "Generator",
   shunts: "Shunt",
   switches: "Switch",
+  earthingTransformers: "Earthing transformer",
 } as const;
 export type ListName = keyof typeof KIND_OF;
 export const LISTS = Object.keys(KIND_OF) as ListName[];

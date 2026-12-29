@@ -22,6 +22,22 @@ export class Findings {
   }
 }
 
+/** Collects usual values that stand in for missing data, and the equipment that each one is for. */
+export class Assumptions {
+  readonly #labels = new Map<string, string[]>();
+
+  /** The value ends with a comma, and the equipment follows. */
+  add(value: string, label: string): void {
+    const labels = this.#labels.get(value);
+    if (labels === undefined) this.#labels.set(value, [label]);
+    else labels.push(label);
+  }
+
+  get messages(): string[] {
+    return [...this.#labels].map(([value, labels]) => `${value} for ${shortList(labels)}.`);
+  }
+}
+
 export const andOthers = (labels: readonly string[]): string =>
   labels.length === 0 ? "" : ` The same goes for ${shortList(labels)}.`;
 
