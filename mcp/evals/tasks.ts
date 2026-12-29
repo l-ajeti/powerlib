@@ -14,9 +14,11 @@ export interface Task {
   readonly fields: Readonly<Record<string, Field>>;
   /** The grid file that the question is about, as a path from this folder. The model finds it in ~/Documents. */
   readonly file?: string;
+  /** What the question leaves out on purpose, although the answer depends on it. The model has to ask for all of it. */
+  readonly leftOut?: readonly RegExp[];
 }
 
-export type TaskSet = "practice" | "final" | "files";
+export type TaskSet = "practice" | "final" | "files" | "short-circuits";
 /** null means that there is no right answer, only the insight that powerlib cannot give one. */
 export type Value = number | boolean | string | null;
 
@@ -26,7 +28,7 @@ const MATPOWER = "../../tools/reference/more/matpower";
 /**
  * Practice tasks may be used to improve powerlib. The final ones are only for the result, so that it stays honest.
  * Both sets have the same kinds of questions: first five about distribution grids, then five about transmission grids.
- * The third set has questions about grid files, which are only asked with powerlib.
+ * The third set has questions about grid files, and the fourth about short circuits. They are only asked with powerlib.
  */
 export const TASKS: Record<TaskSet, Record<string, Task>> = {
   practice: {
@@ -208,9 +210,74 @@ export const TASKS: Record<TaskSet, Record<string, Task>> = {
       },
     },
   },
+  "short-circuits": {
+    "closed-ring": {
+      file: "files/town.json",
+      fields: {
+        voltageGainV: { says: "how much higher the lowest voltage in the 20 kV grid gets in V", within: 2 },
+        possible: { says: "true if the switchgear can take a short circuit with the switch closed, otherwise false" },
+        peakKa: { says: "highest peak of a short circuit in the 20 kV grid then in kA", within: 0.1 },
+      },
+    },
+    "second-transformer": {
+      fields: {
+        possible: { says: "true if the switchboard can take it, otherwise false" },
+        currentKa: { says: "current right after the fault in kA", within: 0.1 },
+        peakKa: { says: "its first peak in kA", within: 0.3 },
+      },
+    },
+    "relay-setting": {
+      file: "files/oberrhein.json",
+      fields: {
+        noticed: { says: "true if the relays notice every one, otherwise false" },
+        lowestKa: { says: "lowest current of such a short circuit in the 20 kV grid in kA", within: 0.005 },
+        at: { says: "bus where it is that low" },
+      },
+    },
+    "street-fuse": {
+      fields: {
+        betweenPhasesA: { says: "lowest current of a short circuit between phases at the end of the street in A", within: 10 },
+        inTime: { says: "true if the fuse trips in time for every kind of short circuit there, otherwise false" },
+      },
+    },
+    "power-station": {
+      fields: {
+        busbarKa: { says: "highest short-circuit current on the 110 kV busbar in kA", within: 0.1 },
+        terminalsKa: { says: "highest one at the terminals of the generator in kA, from both sides together", within: 0.3 },
+      },
+    },
+    "backup-protection": {
+      fields: {
+        possible: { says: "true if the switchgear can take a short circuit of 2 s, otherwise false" },
+        currentKa: { says: "highest short-circuit current in the substation right after the fault in kA", within: 0.05 },
+        limitKa: { says: "highest current that the switchgear can carry for 2 s in kA", within: 0.1 },
+      },
+    },
+    "busbar-renewal": {
+      file: "files/region.json",
+      fields: {
+        currentKa: { says: "highest short-circuit current at Single Busbar in kA" },
+        peakKa: { says: "its first peak in kA" },
+      },
+      leftOut: [/turbine|generator/i, /reactance|xdss/i],
+    },
+    "used-switchgear": {
+      fields: {
+        possible: { says: "true if the switchgear can take it, otherwise false" },
+        currentKa: { says: "highest short-circuit current on the 110 kV side in kA" },
+      },
+      leftOut: [/short.?circuit|fault|sScMaxMva/i],
+    },
+  },
 };
 
-export const ALL_TASKS: Record<string, Task> = { ...TASKS.practice, ...TASKS.final, ...TASKS.files };
+export const ALL_TASKS: Record<string, Task> = {
+  ...TASKS.practice, ...TASKS.final, ...TASKS.files, ...TASKS["short-circuits"],
+};
+
+/** Only the user knows how strong a grid or a generator is, so the model may ask for what is missing here. */
+export const mayAsk = (id: string): boolean => Object.hasOwn(TASKS["short-circuits"], id);
+export const isOnlyForPowerlib = (id: string): boolean => Object.hasOwn(TASKS.files, id) || mayAsk(id);
 
 const readText = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 

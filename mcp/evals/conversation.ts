@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promptFor } from "./score.ts";
-import { ALL_TASKS } from "./tasks.ts";
+import { ALL_TASKS, mayAsk } from "./tasks.ts";
 
 /** Dollars per million tokens. From https://platform.claude.com/docs/en/about-claude/pricing on 25 December 2026. */
 export const MODELS = {
@@ -33,9 +33,9 @@ export interface Question {
   readonly attempt: number;
 }
 
-const SYSTEM_PROMPT =
-  "You help people who plan and run electricity grids. Nobody can answer questions while you work, so if something is " +
-  "missing, make a sensible assumption and say so.";
+const SYSTEM_PROMPT = "You help people who plan and run electricity grids.";
+/** Left out where the model may ask. */
+const ALONE = "Nobody can answer questions while you work, so if something is missing, make a sensible assumption and say so.";
 
 /**
  * Claude Code stops a conversation at this cost in dollars. It counts models it does not know at the prices of Opus.
@@ -82,7 +82,7 @@ export async function ask({ task, arm, model }: Question, { env = {} }: Service 
   const options = {
     "--model": MODELS[model].id,
     "--effort": "medium",
-    "--system-prompt": SYSTEM_PROMPT,
+    "--system-prompt": mayAsk(task) ? SYSTEM_PROMPT : `${SYSTEM_PROMPT} ${ALONE}`,
     "--tools": "",
     "--mcp-config": JSON.stringify(servers),
     "--allowedTools": `mcp__${server}`,

@@ -257,5 +257,83 @@
         "loadingPercent": 210.58
       }
     }
+  },
+  "closed-ring": {
+    "right": {
+      "voltageGainV": 173.62,
+      "possible": false,
+      "peakKa": 19.022
+    }
+  },
+  "second-transformer": {
+    "right": {
+      "possible": false,
+      "currentKa": 37.736,
+      "peakKa": 81.035
+    },
+    "alsoFair": {
+      "a tolerance of 6% for the voltage up to 1 kV": {
+        "possible": false,
+        "currentKa": 37.36,
+        "peakKa": 80.325
+      },
+      "both of these": {
+        "possible": false,
+        "currentKa": 37.36,
+        "peakKa": 80.325
+      }
+    }
+  },
+  "relay-setting": {
+    "right": {
+      "noticed": false,
+      "lowestKa": 1.2594,
+      "at": "Bus 92"
+    }
+  },
+  "street-fuse": {
+    "right": {
+      "betweenPhasesA": 1776.1,
+      "inTime": null
+    },
+    "alsoFair": {
+      "a tolerance of 6% for the voltage up to 1 kV": {
+        "betweenPhasesA": 1874.8,
+        "inTime": null
+      },
+      "faults to earth worked out by hand": {
+        "betweenPhasesA": 1776.1,
+        "inTime": false
+      },
+      "both of these": {
+        "betweenPhasesA": 1874.8,
+        "inTime": false
+      }
+    }
+  },
+  "power-station": {
+    "right": {
+      "busbarKa": 26.364,
+      "terminalsKa": 74.864
+    }
+  },
+  "backup-protection": {
+    "right": {
+      "possible": false,
+      "currentKa": 23.084,
+      "limitKa": 22.274
+    }
+  },
+  "busbar-renewal": {
+    "right": {
+      "currentKa": null,
+      "peakKa": null
+    }
+  },
+  "used-switchgear": {
+    "right": {
+      "possible": null,
+      "currentKa": null
+    }
   }
 }

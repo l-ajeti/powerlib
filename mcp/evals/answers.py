@@ -2,6 +2,8 @@
 
 Tables are read from the questions themselves, so that both always hold the same numbers. The grid files are in files/,
 and those from MATPOWER in tools/reference/more/matpower/. Without the latter, their answers stay as they are.
+
+All of them take about five minutes. To work out only some again, name them: npm run answers street-fuse power-station
 """
 import json
 import logging
@@ -14,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import pandapower as pp
+from pandapower.shortcircuit import calc_sc
 from pandapower.topology import unsupplied_buses
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -32,6 +35,11 @@ FAIR_FOR_FILES = {
     "pi circuit for transformers": {"transformers": "pi"},
     "loading from the power in MVA, not from the current": {"loading": "power"},
     "generators without reactive limits": {"limits": False},
+}
+FAIR_FOR_SHORT_CIRCUITS = {
+    "a tolerance of 6% for the voltage up to 1 kV": {"tolerance": 6},
+    "faults to earth worked out by hand": {"to_earth": "by hand"},
+    "both of these": {"tolerance": 6, "to_earth": "by hand"},
 }
 way = {}
 
@@ -619,6 +627,128 @@ def line_maintenance():
     return second_failure(way.get("loading"), way.get("limits", True))
 
 
+# The questions about short circuits
+
+def strength(net, bus, highest, lowest=None):
+    """A grid with its short-circuit power in MVA."""
+    pp.create_ext_grid(net, at(net, bus), s_sc_max_mva=highest, rx_max=0.1, s_sc_min_mva=lowest or highest, rx_min=0.1)
+
+
+def faults(net, fault="3ph", case="max", **options):
+    """The currents at all buses, by their names."""
+    tolerance = way.get("tolerance", 10)
+    calc_sc(net, fault=fault, case=case, ip=True, ith=True, kappa_method="C", lv_tol_percent=tolerance, **options)
+    currents = net.res_bus_sc.dropna()
+    return currents.set_index(net.bus.name[currents.index])
+
+
+def withstands(currents, ka, peak_ka, seconds=1):
+    """If switchgear for a current of one second can take them."""
+    return bool((currents.ikss_ka <= ka) & (currents.ith_ka <= ka / math.sqrt(seconds)) & (currents.ip_ka <= peak_ka))
+
+
+def closed_ring():
+    net = open_file("town")
+    net.sgen["k"] = 1.2
+    medium = net.bus.vn_kv == 20
+    lowest = {}
+    for closed in (False, True):
+        net.switch.loc[net.switch.name == "S1", "closed"] = closed
+        solve(net)
+        lowest[closed] = 20_000 * net.res_bus.vm_pu[medium].min()
+        worst = faults(net).loc[net.bus.name[medium]].max()
+        assert withstands(worst, 7.2, 18) != closed
+    return {"voltageGainV": lowest[True] - lowest[False], "possible": False, "peakKa": worst.ip_ka}
+
+
+def second_transformer():
+    net = grid(line=20, busbar=0.4)
+    strength(net, "line", 400)
+    transformer(net, "line", "busbar", "0.63 MVA 20/0.4 kV")
+    transformer(net, "line", "busbar", "0.63 MVA 20/0.4 kV")
+    for _, number, kw, cos_phi, efficiency, starting in tables("second-transformer")["Motor"]:
+        for _ in range(int(number)):
+            pp.create_motor(
+                net, at(net, "busbar"), float(kw) / 1000, float(cos_phi), cos_phi_n=float(cos_phi), vn_kv=0.4, rx=0.42,
+                efficiency_n_percent=float(efficiency), lrc_pu=float(starting),
+            )
+    currents = faults(net).loc["busbar"]
+    return {"possible": withstands(currents, 35, 73.5), "currentKa": currents.ikss_ka, "peakKa": currents.ip_ka}
+
+
+def relay_setting():
+    net = open_file("oberrhein")
+    net.ext_grid["s_sc_min_mva"], net.ext_grid["rx_min"] = 3000.0, 0.1
+    net.line["endtemp_degree"] = 160.0
+    net.sgen["k"] = 1.2
+    currents = faults(net, "2ph", "min").ikss_ka
+    lowest = currents[currents.index.isin(net.bus.name[net.bus.vn_kv == 20])]
+    return {"noticed": bool(lowest.min() >= 1.3), "lowestKa": lowest.min(), "at": lowest.idxmin()}
+
+
+def street_fuse():
+    net = grid(line=20, busbar=0.4, end=0.4)
+    strength(net, "line", 400, 200)
+    transformer(net, "line", "busbar", "0.4 MVA 20/0.4 kV")
+    line(net, "busbar", "end", 0.32, "NAYY 4x150 SE")
+    net.line["endtemp_degree"] = 80.0
+    amps = 1000 * faults(net, "2ph", "min").ikss_ka["end"]
+    # powerlib cannot tell about faults to earth. By hand: they flow back through a core that is as thick as the others.
+    station, cable = net.trafo.iloc[0], net.line.iloc[0]
+    reactance = math.sqrt(station.vk_percent**2 - station.vkr_percent**2)
+    ohms = 0.4**2 / station.sn_mva / 100 * complex(station.vkr_percent, reactance)
+    ohms += 2 * cable.length_km * complex(cable.r_ohm_per_km * (1 + 0.004 * (80 - 20)), cable.x_ohm_per_km)
+    assert 400 / math.sqrt(3) / abs(ohms) < 1650 < amps
+    return {"betweenPhasesA": amps, "inTime": False if way.get("to_earth") else None}
+
+
+def power_station():
+    net = grid(busbar=110, terminals=15.75)
+    strength(net, "busbar", 4500)
+    own = pp.create_transformer_from_parameters(
+        net, at(net, "busbar"), at(net, "terminals"), 160, 120, 15.75, 0.3, 13, 0, 0, oltc=True, power_station_unit=True,
+    )
+    pp.create_gen(
+        net, at(net, "terminals"), 120, sn_mva=150, vn_kv=15.75, cos_phi=0.85, xdss_pu=0.17, rdss_ohm=0.0025, pg_percent=0,
+        power_station_trafo=own,
+    )
+    # pandapower wants the faults on each side of such a transformer one by one.
+    busbar, terminals = [faults(net, bus=[at(net, name)]).ikss_ka[name] for name in ("busbar", "terminals")]
+    return {"busbarKa": busbar, "terminalsKa": terminals}
+
+
+def backup_protection():
+    net = grid(substation=110, farm=110)
+    strength(net, "substation", 4200)
+    line(net, "substation", "farm", 9, "305-AL1/39-ST1A 110.0")
+    pp.create_sgen(net, at(net, "farm"), 180, sn_mva=180, k=1.1)
+    currents = faults(net, tk_s=2).loc["substation"]
+    return {
+        "possible": withstands(currents, 31.5, 80, seconds=2), "currentKa": currents.ikss_ka, "limitKa": 31.5 / math.sqrt(2),
+    }
+
+
+def busbar_renewal():
+    # The file says how strong the grid is, but nothing about the generator.
+    net = open_file("region")
+    assert net.ext_grid.s_sc_max_mva.notna().all() and list(net.gen.name) == ["Gas turbine"]
+    assert not {"sn_mva", "xdss_pu"} & set(net.gen.columns[net.gen.notna().any()])
+    return {"currentKa": None, "peakKa": None}
+
+
+def used_switchgear():
+    def possible(mva):
+        net = grid(grid=110, substation=110, busbar=20)
+        strength(net, "grid", mva)
+        line(net, "grid", "substation", 0.3, "243-AL1/39-ST1A 110.0")
+        transformer(net, "substation", "busbar", "40 MVA 110/20 kV")
+        return withstands(faults(net).loc["substation"], 25, 62.5)
+
+    # It depends on how strong the grid is, and both of these are common.
+    assert possible(3000) and not possible(8000)
+    return {"possible": None, "currentKa": None}
+
+
 QUESTIONS = [
     village_voltage, car_park_cable, barn_solar, ring_losses, bakery_typo,
     tap_position, data_centre, regional_table, transformer_outage, wind_voltage,
@@ -629,6 +759,13 @@ QUESTIONS_ABOUT_FILES = [
     load_growth, village_solar, cable_fault, does_not_converge, plant_generator, coast_line, worst_line, line_maintenance,
 ]
 NEED_MATPOWER = [worst_line, line_maintenance]
+QUESTIONS_ABOUT_SHORT_CIRCUITS = [
+    closed_ring, second_transformer, relay_setting, street_fuse,
+    power_station, backup_protection, busbar_renewal, used_switchgear,
+]
+FAIR_FOR = [
+    (QUESTIONS, FAIR), (QUESTIONS_ABOUT_FILES, FAIR_FOR_FILES), (QUESTIONS_ABOUT_SHORT_CIRCUITS, FAIR_FOR_SHORT_CIRCUITS),
+]
 
 
 def tidy(answer):
@@ -642,7 +779,7 @@ def work_out(question):
     way.clear()
     right = tidy(question())
     others = {}
-    for name, settings in (FAIR if question in QUESTIONS else FAIR_FOR_FILES).items():
+    for name, settings in next(fair for questions, fair in FAIR_FOR if question in questions).items():
         way.clear()
         way.update(settings)
         other = tidy(question())
@@ -654,13 +791,13 @@ def work_out(question):
 def main():
     path = HERE / "answers.json"
     before = json.loads(path.read_text())
-    questions = QUESTIONS + QUESTIONS_ABOUT_FILES
-    names = [question.__name__.replace("_", "-") for question in questions]
+    questions = {question.__name__.replace("_", "-"): question for questions, _ in FAIR_FOR for question in questions}
+    chosen = sys.argv[1:] or list(questions)
     with ProcessPoolExecutor() as workers:
-        answers = dict(zip(names, workers.map(work_out, questions)))
-    for name in [name for name, answer in answers.items() if answer is None]:
+        found = dict(zip(chosen, workers.map(work_out, [questions[name] for name in chosen])))
+    for name in [name for name, answer in found.items() if answer is None]:
         print(f"{name}: not worked out again, because {MATPOWER} is missing")
-        answers[name] = before[name]
+    answers = {name: found.get(name) or before[name] for name in questions}
     path.write_text(json.dumps(answers, indent=2) + "\n")
 
 

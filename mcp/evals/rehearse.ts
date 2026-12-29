@@ -15,7 +15,7 @@ import { type Arm, ARMS, ask, MOST_PER_CONVERSATION, type Question, type Service
 import { readResults, report } from "./report.ts";
 import { allQuestions, askAll } from "./run.ts";
 import { promptFor } from "./score.ts";
-import { ALL_TASKS, ANSWERS, readQuestion, TASKS } from "./tasks.ts";
+import { ALL_TASKS, ANSWERS, mayAsk, readQuestion } from "./tasks.ts";
 import { SOLUTIONS } from "./with-powerlib.ts";
 
 const FAKE_KEY = "not-a-real-key";
@@ -32,6 +32,8 @@ interface Request {
 
 const tasks = Object.keys(ALL_TASKS);
 const planFor = (task: string, arm: Arm): Plan => PLANS[(tasks.indexOf(task) + (arm === "powerlib" ? 0 : 1)) % PLANS.length];
+/** powerlib cannot calculate the file of the first one, and needs more data for the others. That counts as an error of the tool. */
+const REFUSED = ["coast-line", "relay-setting", "busbar-renewal", "used-switchgear"];
 
 /** What each request costs in the rehearsal, to check the sums. */
 const USAGE = { input_tokens: 1000, cache_creation_input_tokens: 2000, cache_read_input_tokens: 30_000 };
@@ -49,18 +51,19 @@ Path("questions/${task}.md").write_text(${JSON.stringify(readQuestion(task))})
 ${answers}
 print(json.dumps(tidy(${task.replaceAll("-", "_")}())))`;
 
-function play({ messages, tools = [] }: Request): Block {
+function play({ system, messages, tools = [] }: Request): Block {
   const arm: Arm = tools.some(({ name }) => name === "mcp__powerlib__run_power_flow") ? "powerlib" : "pandapower";
   const asked = messages.map(({ content }) => textOf(content)).join("\n");
   const task = tasks.find((id) => asked.includes(promptFor(id)));
   assert(task !== undefined, "the question arrived incomplete");
+  assert.equal(JSON.stringify(system).includes("Nobody can answer"), !mayAsk(task), "only some questions allow to ask back");
   const plan = planFor(task, arm);
   const results = messages.flatMap(({ content }) => (typeof content === "string" ? [] : content.filter(({ type }) => type === "tool_result")));
 
   const slips = plan === "right after a slip" ? 1 : 0;
   if (results.length < slips + 1) return callTool(arm, task, results.length < slips);
   const right = arm === "pandapower" ? (JSON.parse(textOf(results.at(-1)!.content as Content)) as object) : ANSWERS[task].right;
-  return { type: "text", text: finalText(plan, right) };
+  return { type: "text", text: finalText(plan, right, ALL_TASKS[task].leftOut) };
 }
 
 function callTool(arm: Arm, task: string, withSlip: boolean): Block {
@@ -68,20 +71,22 @@ function callTool(arm: Arm, task: string, withSlip: boolean): Block {
     return { type: "tool_use", name: "mcp__python__run_python", input: { code: withSlip ? "import pandapowr" : pythonFor(task) } };
   }
   const { file } = ALL_TASKS[task];
+  const name = `mcp__powerlib__${mayAsk(task) ? "run_short_circuit" : "run_power_flow"}`;
   if (file !== undefined) {
-    // powerlib refuses the file of coast-line, which counts as an error of the tool.
     const input = { gridFile: withSlip ? "~/Documents/nothing.json" : `~/Documents/${basename(file)}` };
-    return { type: "tool_use", name: "mcp__powerlib__run_power_flow", input };
+    return { type: "tool_use", name, input };
   }
   const grid = SOLUTIONS[task]?.grid ?? SOLUTIONS["ring-losses"].grid;
-  return { type: "tool_use", name: "mcp__powerlib__run_power_flow", input: { grid: withSlip ? { ...grid, cables: [] } : grid } };
+  return { type: "tool_use", name, input: { grid: withSlip ? { ...grid, cables: [] } : grid } };
 }
 
-function finalText(plan: Plan, right: object): string {
+function finalText(plan: Plan, right: object, leftOut: readonly RegExp[] = []): string {
   if (plan === "no answer") return "It depends.";
   const { doubts, ...values } = right as Record<string, unknown>;
   const spoiled = Object.fromEntries(Object.keys(values).map((name) => [name, "wrong"]));
-  const answer = plan === "wrong" ? { ...spoiled, doubts: ["everything"] } : { ...values, doubts: doubts === undefined ? [] : [doubts] };
+  const missing = leftOut.map(({ source }) => source);
+  const answer =
+    plan === "wrong" ? { ...spoiled, doubts: ["everything"] } : { ...values, doubts: doubts === undefined ? [] : [doubts], missing };
   return `I calculated it.\n\nANSWER: ${JSON.stringify(answer)}`;
 }
 
@@ -164,18 +169,18 @@ const service: Service = {
 };
 
 try {
-  console.log("1. All questions with both sets of tools, and those about files with powerlib");
+  console.log("1. All questions with both sets of tools, and those about files and short circuits with powerlib");
   const questions = allQuestions(tasks, ["sonnet"], Object.keys(ARMS) as Arm[], 1);
   const folder = join(place, "all");
   assert.equal(await askAll(questions, folder, { budget: 100, parallel: 6 }, service), undefined);
   const results = readResults(folder);
-  assert.equal(results.length, 2 * tasks.length - Object.keys(TASKS.files).length);
+  assert.equal(results.length, questions.length);
   for (const { task, arm, ...result } of results) {
     const plan = planFor(task, arm);
     const what = `${task}, ${arm}, planned: ${plan}. ${JSON.stringify(result)}`;
     const slips = plan === "right after a slip" ? 1 : 0;
     assert.equal(result.correct, plan.startsWith("right"), what);
-    assert.deepEqual([result.toolCalls, result.toolErrors], [slips + 1, slips + (task === "coast-line" ? 1 : 0)], what);
+    assert.deepEqual([result.toolCalls, result.toolErrors], [slips + 1, slips + (REFUSED.includes(task) ? 1 : 0)], what);
     assert(Math.abs(result.cost - (slips + 2) * SONNET_REQUEST) < 1e-9, what);
   }
   console.log(`\n${report(folder)}\n`);

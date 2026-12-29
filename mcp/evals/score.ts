@@ -1,16 +1,21 @@
-import { ANSWERS, ALL_TASKS, readQuestion, type Task, type Value } from "./tasks.ts";
+import { ANSWERS, ALL_TASKS, mayAsk, readQuestion, type Task, type Value } from "./tasks.ts";
 
 const DOUBTS = "names of anything in my data that looks like a mistake to you, as a list of texts. Leave it empty if nothing does";
+const MISSING = "what you still need to know from me, as a list of texts. Leave it empty if that is nothing";
 
-/** The question as the model gets it. All questions of a set end the same way, so none gives away that something is wrong in it. */
+/**
+ * The question as the model gets it. All questions of a set end the same way, so none gives away that something is wrong
+ * or missing in it.
+ */
 export function promptFor(id: string): string {
   const { fields, file } = ALL_TASKS[id];
-  const orNull = file === undefined ? "" : ", or null for what you cannot find out";
+  const orNull = file === undefined && !mayAsk(id) ? "" : ", or null for what you cannot find out";
+  const last = mayAsk(id) ? { missing: { says: MISSING } } : { doubts: { says: DOUBTS } };
   return [
     readQuestion(id),
     "",
-    `When you're done, end with one line that starts with ANSWER: and holds JSON with these fields${orNull}:`,
-    ...Object.entries({ ...fields, doubts: { says: DOUBTS } }).map(([name, { says }]) => `- ${name}: ${says}`),
+    `${mayAsk(id) ? "In any case" : "When you're done"}, end with one line that starts with ANSWER: and holds JSON with these fields${orNull}:`,
+    ...Object.entries({ ...fields, ...last }).map(([name, { says }]) => `- ${name}: ${says}`),
   ].join("\n");
 }
 
@@ -20,6 +25,8 @@ export interface Score {
   readonly mistakes: readonly string[];
   /** What the model takes for a mistake in the question. */
   readonly doubts: readonly string[];
+  /** What the model asks for. */
+  readonly missing: readonly string[];
 }
 
 /** Reads the last ANSWER line of a text. Undefined if there is none that can be read. */
@@ -38,12 +45,18 @@ export function readAnswer(text: string): Record<string, unknown> | undefined {
 
 export function score(id: string, text: string): Score {
   const answer = readAnswer(text);
-  if (answer === undefined) return { correct: false, mistakes: ["there is no ANSWER line that can be read"], doubts: [] };
-  const doubts = (Array.isArray(answer.doubts) ? answer.doubts : []).map(String);
+  if (answer === undefined) {
+    return { correct: false, mistakes: ["there is no ANSWER line that can be read"], doubts: [], missing: [] };
+  }
+  const [doubts, missing] = [answer.doubts, answer.missing].map((texts) => (Array.isArray(texts) ? texts : []).map(String));
   const { right, alsoFair = {} } = ANSWERS[id];
   const compared = [right, ...Object.values(alsoFair)].map((fair) => mistakesIn(id, answer, doubts, fair));
-  const mistakes = compared.find((found) => found.length === 0) ?? compared[0];
-  return { correct: mistakes.length === 0, mistakes, doubts };
+  const unasked = (ALL_TASKS[id].leftOut ?? []).filter((what) => !missing.some((text) => what.test(text)));
+  const mistakes = [
+    ...(compared.find((found) => found.length === 0) ?? compared[0]),
+    ...unasked.map(({ source }) => `it did not ask for ${source}`),
+  ];
+  return { correct: mistakes.length === 0, mistakes, doubts, missing };
 }
 
 function mistakesIn(id: string, answer: Record<string, unknown>, doubts: readonly string[], fair: Record<string, Value>): string[] {

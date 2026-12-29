@@ -1,7 +1,7 @@
 /**
  * Asks AI models the questions, once with powerlib and once with Python and pandapower. This costs money. Run it with
  *   node evals/run.ts <name> --budget <dollars> --plan <plan> [--set practice] [--models haiku,sonnet,opus] [--attempts 1]
- * The sets are practice, final and files. Questions about files are only asked with powerlib.
+ * The sets are practice, final, files and short-circuits. The last two are only asked with powerlib.
  * Conversations are saved in evals/runs/<name>. Run it again with the same name to continue where it stopped.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import {
   type Arm, ARMS, ask, type Model, MODELS, MOST_PER_CONVERSATION, payingPlan, type Question, readConversation, type Service,
 } from "./conversation.ts";
 import { fileFor, report } from "./report.ts";
-import { ALL_TASKS, TASKS } from "./tasks.ts";
+import { ALL_TASKS, isOnlyForPowerlib, TASKS } from "./tasks.ts";
 
 export interface Limits {
   /** In dollars. Conversations only start if the total stays below this even if they get as expensive as they can. */
@@ -65,7 +65,7 @@ export async function askAll(questions: readonly Question[], folder: string, lim
 
 /** Every question to every model with every set of tools. Ordered so that an early stop leaves complete comparisons. */
 export function allQuestions(tasks: readonly string[], models: readonly Model[], arms: readonly Arm[], attempts: number): Question[] {
-  const armsFor = (task: string) => arms.filter((arm) => arm === "powerlib" || ALL_TASKS[task].file === undefined);
+  const armsFor = (task: string) => arms.filter((arm) => arm === "powerlib" || !isOnlyForPowerlib(task));
   return Array.from({ length: attempts }, (_, i) => i + 1).flatMap((attempt) =>
     models.flatMap((model) => tasks.flatMap((task) => armsFor(task).map((arm) => ({ task, arm, model, attempt })))),
   );

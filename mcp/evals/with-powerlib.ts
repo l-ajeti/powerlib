@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import {
   changeGrid, type ConvergedPowerFlow, type GridChanges, type GridInput, type LineTypeName, Network, readGridFile,
-  runOutages, runPowerFlow,
+  runOutages, runPowerFlow, runShortCircuit, type ShortCircuitOptions, summarizeShortCircuit, type Switchgear,
 } from "powerlib";
 import { ALL_TASKS, readQuestion, type Value } from "./tasks.ts";
 
@@ -40,6 +40,14 @@ const off = (name: string) => ({ name, inService: false });
 /** The grid in the file that a question is about. */
 export const gridOf = (id: string): GridInput =>
   readGridFile(readFileSync(new URL(ALL_TASKS[id].file!, import.meta.url), "utf8")).grid;
+
+/** The highest or lowest currents of a grid, and whether switchgear can take them. */
+function faults(grid: GridInput, options: ShortCircuitOptions = {}, switchgear: Switchgear[] = []) {
+  const network = Network.fromJSON(grid);
+  const result = runShortCircuit(network, options);
+  const { length: tooWeak } = summarizeShortCircuit(network, result, { switchgear }).match(/: NOT enough /g) ?? [];
+  return { result, possible: tooWeak === 0 };
+}
 
 // Numbers from the text of a question
 
@@ -505,6 +513,88 @@ export const SOLUTIONS: Record<string, Solution> = {
         if (loadingPercent! > worst.loadingPercent) worst = { outage: name, overloaded: overloaded!, loadingPercent: loadingPercent! };
       }
       return worst;
+    },
+  },
+
+  "closed-ring": {
+    get grid() { return gridOf("closed-ring"); },
+    answer: (run, grid) => {
+      const closed = { switches: [{ name: "S1", closed: true }] };
+      const inTown = ({ name }: { name?: string | undefined }) => name !== "Bus 0";
+      const [before, after] = [run(), run(closed)].map(({ buses }) => {
+        return 20 * Math.min(...buses.filter(inTown).map(({ vmPu }) => vmPu));
+      });
+      const { result, possible } = faults(changeGrid(grid, closed).grid, {}, [{ vnKv: 20, ikKa: 7.2, ipKa: 18 }]);
+      const peakKa = Math.max(...result.buses.filter(inTown).map(({ ipKa }) => ipKa));
+      return { voltageGainV: 1000 * (after - before), possible, peakKa };
+    },
+  },
+
+  "second-transformer": {
+    grid: {
+      buses: [...buses(20, "Grid"), ...buses(0.4, "Busbar")],
+      externalGrids: [{ bus: "Grid", sScMaxMva: 400 }],
+      transformers: [{ name: "T", hvBus: "Grid", lvBus: "Busbar", stdType: "0.63 MVA 20/0.4 kV", parallel: 2 }],
+      motors: table("second-transformer", "Motor").map(([name, ...cells]) => {
+        const [number, kw, cosPhi, efficiencyPercent, lrcPu] = cells.map(Number);
+        return { name, bus: "Busbar", pnMechMw: (number * kw) / 1000, cosPhi, efficiencyPercent, lrcPu };
+      }),
+    },
+    answer: (_run, grid) => {
+      const { result, possible } = faults(grid, {}, [{ bus: "Busbar", ikKa: 35, tkS: 1, ipKa: 73.5 }]);
+      const { ikssKa, ipKa } = result.bus("Busbar");
+      return { possible, currentKa: ikssKa, peakKa: ipKa };
+    },
+  },
+
+  "relay-setting": {
+    get grid() { return gridOf("relay-setting"); },
+    answer: (_run, grid) => {
+      const known = { externalGrids: [{ name: "*", sScMinMva: 3000 }], lines: [{ name: "*", endtempDegree: 160 }] };
+      const { result } = faults(changeGrid(grid, known).grid, { case: "min" });
+      const lowest = smallest(result.buses.filter(({ energised }) => energised), ({ ikssKa }) => ikssKa);
+      return { noticed: lowest.ikssKa >= 1.3, lowestKa: lowest.ikssKa, at: lowest.name! };
+    },
+  },
+
+  "street-fuse": {
+    grid: {
+      buses: [...buses(20, "Grid"), ...buses(0.4, "Start", "End")],
+      externalGrids: [{ bus: "Grid", sScMaxMva: 400, sScMinMva: 200 }],
+      transformers: [{ hvBus: "Grid", lvBus: "Start", stdType: "0.4 MVA 20/0.4 kV" }],
+      lines: [line("Start", "End", 0.32, STREET)],
+    },
+    // powerlib cannot calculate faults to earth yet, and they have less current than this.
+    answer: (_run, grid) => ({ betweenPhasesA: 1000 * faults(grid, { case: "min" }).result.bus("End").ikssKa, inTime: null }),
+  },
+
+  "power-station": {
+    grid: {
+      buses: [...buses(110, "Busbar"), ...buses(15.75, "Terminals")],
+      externalGrids: [{ bus: "Busbar", sScMaxMva: 4500 }],
+      transformers: [
+        { name: "Own", hvBus: "Busbar", lvBus: "Terminals", snMva: 160, vnHvKv: 120, vnLvKv: 15.75, vkPercent: 13, vkrPercent: 0.3, oltc: true },
+      ],
+      generators: [
+        { bus: "Terminals", pMw: 127.5, snMva: 150, cosPhi: 0.85, xdssPu: 0.17, rdssOhm: 0.0025, powerStationTrafo: "Own" },
+      ],
+    },
+    answer: (_run, grid) => {
+      const { result } = faults(grid);
+      return { busbarKa: result.bus("Busbar").ikssKa, terminalsKa: result.bus("Terminals").ikssKa };
+    },
+  },
+
+  "backup-protection": {
+    grid: {
+      buses: buses(110, "Substation", "Wind farm"),
+      externalGrids: [{ bus: "Substation", sScMaxMva: 4200 }],
+      lines: [line("Substation", "Wind farm", 9, "305-AL1/39-ST1A 110.0")],
+      staticGenerators: from(1, 30).map((i) => ({ name: `Turbine ${i}`, bus: "Wind farm", pMw: 6, snMva: 6, k: 1.1 })),
+    },
+    answer: (_run, grid) => {
+      const { result, possible } = faults(grid, { tkS: 2 }, [{ bus: "Substation", ikKa: 31.5, tkS: 1, ipKa: 80 }]);
+      return { possible, currentKa: result.bus("Substation").ikssKa, limitKa: 31.5 * Math.SQRT1_2 };
     },
   },
 };

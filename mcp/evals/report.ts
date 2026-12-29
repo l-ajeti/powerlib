@@ -47,6 +47,7 @@ export function report(folder: string): string {
 
   const wrong = results.filter(({ correct }) => !correct).map((result) => `- ${nameOf(result)}: ${result.mistakes.join("; ")}`);
   const falseAlarms = results.filter(({ task, doubts }) => doubts.length > 0 && ANSWERS[task].right.doubts === undefined);
+  const needless = results.filter(({ task, missing }) => missing.length > 0 && ALL_TASKS[task].leftOut === undefined);
   const replaced = results.filter(({ model, answeredBy }) => String(answeredBy) !== MODELS[model].id);
   const total = results.reduce((sum, { cost }) => sum + cost, 0);
   return [
@@ -58,6 +59,8 @@ export function report(folder: string): string {
     ...(wrong.length === 0 ? [] : ["", "Wrong answers:", ...wrong]),
     ...(falseAlarms.length === 0 ? [] : ["", "Doubts about data that is fine:"]),
     ...falseAlarms.map((result) => `- ${nameOf(result)}: ${result.doubts.join("; ")}`),
+    ...(needless.length === 0 ? [] : ["", "Asked for something, although nothing was left out:"]),
+    ...needless.map((result) => `- ${nameOf(result)}: ${result.missing.join("; ")}`),
     ...(replaced.length === 0 ? [] : ["", "Not answered by the model that was asked, or not only:"]),
     ...replaced.map((result) => `- ${nameOf(result)}: ${result.answeredBy.join(", ")}`),
   ].join("\n");
