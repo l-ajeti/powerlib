@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-  type GridInput, Network, readGridFile, runShortCircuit, type ShortCircuitOptions, type ShortCircuitSummaryOptions,
-  summarizeShortCircuit,
+  type Fault, type GridInput, Network, NetworkError, readGridFile, runShortCircuit, type ShortCircuitOptions,
+  type ShortCircuitSummaryOptions, summarizeShortCircuit,
 } from "powerlib";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { Client } from "./client.ts";
+import { GUIDE } from "./setup-guide.ts";
 
 const SERVER = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 /** The server runs in the folder with these files, so their names are enough. */
@@ -34,9 +35,30 @@ const DATA = {
   motors: [{ name: "Pump", lrcPu: 6 }],
 };
 
-const answerOf = (grid: GridInput, options?: ShortCircuitOptions, summary?: ShortCircuitSummaryOptions): string => {
+/** What the library says about these kinds of fault. */
+function answerOf(
+  grid: GridInput, faults: readonly Fault[], options: ShortCircuitOptions = {}, summary: ShortCircuitSummaryOptions = {},
+): string {
   const network = Network.fromJSON(grid);
-  return summarizeShortCircuit(network, runShortCircuit(network, options), summary);
+  return summarizeShortCircuit(network, faults.map((fault) => runShortCircuit(network, { ...options, fault })), summary);
+}
+
+/** What the library wants to know before it can say anything about faults to earth. */
+function missingIn(grid: GridInput, options: ShortCircuitOptions = {}): readonly string[] {
+  try {
+    runShortCircuit(Network.fromJSON(grid), { ...options, fault: "1ph" });
+  } catch (error) {
+    if (error instanceof NetworkError) return error.problems;
+  }
+  throw new Error("Something should be missing");
+}
+
+/** A street with one cable, behind a transformer that supplies it from the 20 kV grid. */
+const STREET: GridInput = {
+  buses: [{ name: "Station", vnKv: 20 }, { name: "Busbar", vnKv: 0.4 }, { name: "End", vnKv: 0.4 }],
+  externalGrids: [{ name: "Grid", bus: "Station", sScMaxMva: 250, sScMinMva: 200, rxMax: 0.1 }],
+  transformers: [{ name: "T", hvBus: "Station", lvBus: "Busbar", stdType: "0.4 MVA 20/0.4 kV" }],
+  lines: [{ name: "Cable", fromBus: "Busbar", toBus: "End", lengthKm: 0.32, stdType: "NAYY 4x150 SE", endtempDegree: 80 }],
 };
 
 describe("a conversation about short circuits", () => {
@@ -63,13 +85,86 @@ Switchgear:
 - 110 kV, 16 kA for 1 s (assumed) and a peak of 40 kA: NOT enough for Bus 0 (Ik'' 26.25, Ith 26.7, ip 64.82 kA).
 - 20 kV, 16 kA for 1 s (assumed) and a peak of 40 kA: enough at all 14 buses. The highest is Bus 1 (Ik'' 6.541, Ith 7.159, ip 17.97 kA), 44.9% of what it can take.
 `);
+    // The file does not say how its transformers are connected.
+    expect(text).toContain("\nFaults to earth are not included, because data is missing. ");
     const { grid } = readGridFile(readFileSync(new URL("town.json", FILES), "utf8"));
-    expect(text.endsWith(`\n${answerOf(grid, {}, { switchgear })}`)).toBe(true);
+    expect(text.endsWith(`\n${answerOf(grid, ["3ph"], {}, { switchgear, missing: missingIn(grid) })}`)).toBe(true);
 
     const gridId = idIn(text);
     expect(await ask({ gridId, case: "min", tkS: 0.5, show: ["buses"] })).toBe(
-      `gridId: ${gridId}\n${answerOf(grid, { case: "min", tkS: 0.5 })}`,
+      `gridId: ${gridId}\n${answerOf(grid, ["2ph"], { case: "min", tkS: 0.5 }, { missing: missingIn(grid) })}`,
     );
+  });
+
+  test("always hears about faults to earth, which decide whether a fuse trips", async () => {
+    const text = await ask({ grid: STREET, case: "min" });
+    expect(text).toBe(`gridId: ${idIn(text)}\n${answerOf(STREET, ["2ph", "1ph"], { case: "min" })}`);
+    // By hand, in ohm at 0.4 kV: the grid, the transformer, and 320 m of cable at 80 degrees Celsius.
+    const zGrid = (400 / 200) * (0.4 / 20) ** 2;
+    const [rT, xT] = [0.0057, Math.sqrt(0.024 ** 2 - 0.0057 ** 2)];
+    const [rCable, xCable] = [0.32 * 0.208 * 1.24, 0.32 * 0.08];
+    const [r1, x1] = [zGrid * (0.1 / Math.hypot(1, 0.1)) + rT + rCable, zGrid / Math.hypot(1, 0.1) + xT + xCable];
+    const twoPhases = (0.9 * 0.4) / 2 / Math.hypot(r1, x1);
+    // To earth, the current does not pass the grid, and comes back through the fourth conductor.
+    const toEarth = (Math.sqrt(3) * 0.9 * 0.4) / Math.hypot(2 * r1 + rT + 4 * rCable, 2 * x1 + 0.95 * xT + 4 * xCable);
+    expect([twoPhases, toEarth].map((ka) => ka.toFixed(3))).toEqual(["1.776", "1.115"]);
+    expect(GUIDE).toContain("Between two phases, 1,776 A flow there, but from one phase to earth only 1,115 A.");
+    expect(text).toMatch(/\nBetween two phases:\n.*\n- 0\.4 kV, 2 buses: from 1\.776 kA at End to /);
+    expect(text).toMatch(/\nFrom one phase to earth:\n.*\n- 0\.4 kV, 2 buses: from 1\.115 kA at End to /);
+    // What is missing only matters at 20 kV, and the answer says so.
+    expect(text).toMatch(/\nMissing data for faults to earth at Station:\n- External grid "Grid": x0xMax is missing, .*\n\nAssumed/);
+    expect(text).toMatch(/\nEnd, 0\.4, 1\.776, .*, 1\.115\n/);
+  });
+
+  test("hears that switchgear cannot take a fault to earth, although it can take three phases", async () => {
+    const board: GridInput = {
+      ...STREET,
+      transformers: [{ name: "T", hvBus: "Station", lvBus: "Busbar", stdType: "0.63 MVA 20/0.4 kV" }],
+    };
+    const text = await ask({ grid: board, switchgear: [{ vnKv: 0.4, ikKa: 16, ipKa: 40 }] });
+    // By hand again. A current to earth ends in the delta winding, so the grid stands in its way less than for three phases.
+    const zGrid = ((1.1 * 400) / 250) * (0.4 / 20) ** 2;
+    const [zT, rT] = [6, 1.206].map((percent) => ((percent / 100) * 0.4 ** 2) / 0.63);
+    const xT = Math.sqrt(zT ** 2 - rT ** 2);
+    const correction = (0.95 * 1.1) / (1 + (0.6 * xT * 0.63) / 0.4 ** 2);
+    const [r1, x1] = [zGrid * (0.1 / Math.hypot(1, 0.1)) + correction * rT, zGrid / Math.hypot(1, 0.1) + correction * xT];
+    const threePhases = (1.1 * 0.4) / Math.sqrt(3) / Math.hypot(r1, x1);
+    const toEarth = (Math.sqrt(3) * 1.1 * 0.4) / Math.hypot(2 * r1 + correction * rT, 2 * x1 + 0.95 * correction * xT);
+    expect([threePhases, toEarth].map((ka) => ka.toFixed(2))).toEqual(["15.80", "16.28"]);
+    expect(text).toMatch(
+      /\n- 0\.4 kV, 16 kA for 1 s \(assumed\) and a peak of 40 kA: NOT enough at 1 of 2 buses: Busbar \(one phase to earth: Ik'' 16\.28, /,
+    );
+    expect(text).toMatch(/\nBusbar, 0\.4, 15\.8, .*, 16\.28\n/);
+  });
+
+  test("hears about faults from two phases to earth where they are the worst", async () => {
+    const station = (r0x0Max: number): GridInput => ({
+      buses: [{ name: "Station", vnKv: 110 }],
+      externalGrids: [{ name: "Grid", bus: "Station", sScMaxMva: 5000, rxMax: 0, x0xMax: 1, r0x0Max }],
+    });
+    const threePhases = 5000 / (Math.sqrt(3) * 110);
+    const switchgear = [{ ikKa: 28 }];
+    const usual = await ask({ grid: station(0), switchgear });
+    expect(usual).toBe(`gridId: ${idIn(usual)}\n${answerOf(station(0), ["3ph", "1ph"], {}, { switchgear })}`);
+    expect(usual).toContain("enough for Station (Ik'' 26.24, ");
+    // By hand, in units of the reactance: Z = j and Z0 = 1 + j. The formulas are in docs/modelling.md.
+    const worst = (threePhases * Math.sqrt(3) * Math.hypot(1 + Math.sqrt(3) / 2, 1 + 1 / 2)) / Math.hypot(2, 3);
+    expect(worst.toFixed(2)).toBe("30.18");
+    const text = await ask({ grid: station(1), switchgear });
+    expect(text).toMatch(/^.*\nThe highest .*, for faults between three phases, from one phase to earth and between two phases and earth\./);
+    expect(text).toContain("NOT enough for Station (two phases to earth: Ik'' 30.18, ");
+    expect(text).toMatch(/\nStation, 110, 26\.24, .*, 5000, .*, 30\.18$/);
+  });
+
+  test("can ask for any kind of fault, and still gets the others", async () => {
+    const gridId = idIn(await ask({ grid: STREET }));
+    const answer = async (args: object): Promise<string> => (await ask({ gridId, ...args })).split("\n").slice(1).join("\n");
+    expect(await answer({ fault: "1ph" })).toBe(answerOf(STREET, ["1ph", "3ph"]));
+    expect(await answer({ fault: "2ph-earth", case: "min" })).toBe(answerOf(STREET, ["2ph-earth", "2ph", "1ph"], { case: "min" }));
+    expect(await answer({ fault: "3ph", case: "min" })).toBe(answerOf(STREET, ["3ph", "2ph", "1ph"], { case: "min" }));
+    // Without the data for them, the others still come.
+    const text = await ask({ gridFile: "town.json", fault: "1ph" });
+    expect(text).toContain(", for faults between three phases. No warnings.\nFaults to earth are not included, because data is missing.");
   });
 
   test("goes on with the same grid in the other tool", async () => {
@@ -96,7 +191,14 @@ The grid is kept as ${gridId}. Ask the user for what is missing, and do not make
       generators: [{ ...PLANT.generators![0], snMva: 10, xdssPu: 0.18 }, { ...PLANT.generators![1], xdssPu: 0.18 }],
       motors: [{ ...PLANT.motors![0], lrcPu: 6 }],
     };
-    expect(answer.split('- Motor "Pump": lrcPu unset -> 6.\n')[1]).toBe(answerOf(grid));
+    // What is missing only for faults to earth does not stop the others.
+    expect(answer.split('- Motor "Pump": lrcPu unset -> 6.\n')[1]).toBe(answerOf(grid, ["3ph", "1ph"]));
+    expect(answer).toContain(
+      `
+Missing data for faults to earth at Station, Busbar and Terminals:
+- Transformer "TG": vectorGroup is missing, how its windings are connected, such as "Dyn5". Its nameplate has it.
+- External grid "Grid": x0xMax is missing, `,
+    );
     // The lowest current does without the motor, but needs another value of the grid.
     const lowest = await ask({ gridId: idIn(answer), case: "min" }, true);
     expect(lowest.match(/^- .*/gm)).toEqual([
@@ -114,6 +216,11 @@ The grid is kept as ${gridId}. Ask the user for what is missing, and do not make
     const refused = await ask({ grid: wrong }, true);
     expect(refused).toMatch(/^Nothing was calculated, because of mistakes in the grid:\n- .* sScMinMva is 200, above sScMaxMva with 100\.\n/);
     expect(refused).toMatch(/Send only the corrections, as changes to it\.$/);
+    // The other currents would still be right, but such a mistake should not be missed.
+    const inAmps = { ...STREET, externalGrids: [{ ...STREET.externalGrids![0], ik1MaxKa: 5000 }] };
+    expect(await ask({ grid: inAmps }, true)).toMatch(
+      /^Nothing was calculated, because of mistakes in the grid:\n- External grid "Grid": ik1MaxKa is 5000, .* It is in kA, so 5000 A is 5\.\n/,
+    );
     const both = await ask({ grid: { ...wrong, motors: PLANT.motors } }, true);
     expect(both).toMatch(/^Nothing was calculated, because of missing data and mistakes:\n/);
     expect(await ask({ gridFile: "coast.json" }, true)).toMatch(/cannot use coast\.json:\n- svc "SVC Port Ellis"/);

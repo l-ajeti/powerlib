@@ -1,10 +1,12 @@
-import { runShortCircuit, type ShortCircuitOptions, summarizeShortCircuit } from "powerlib";
+import {
+  type Fault, type Network, NetworkError, runShortCircuit, type ShortCircuitOptions, type ShortCircuitResult, summarizeShortCircuit,
+} from "powerlib";
 import type { GridStore } from "./grid-store.ts";
 import { calculate, CORRECT_IT, keepGrid, type Refusal } from "./kept-grid.ts";
 import { readNames, readSwitchgear, withoutNulls } from "./read-arguments.ts";
 import type { Tool } from "./tool.ts";
 
-const DESCRIPTION = `Calculates the short-circuit current at every bus after IEC 60909, like pandapower: right after the fault (Ik''), the first peak (ip) and the steady current that heats as much (Ith). Use it for every question about short circuits, such as whether switchgear can take them. Faults to earth are not possible yet.
+const DESCRIPTION = `Calculates the short-circuit current at every bus after IEC 60909, like pandapower: right after the fault (Ik''), the first peak (ip) and the steady current that heats as much (Ith). Every answer has faults between phases and from one phase to earth. Use it for every question about short circuits, such as whether switchgear can take them or a fuse trips.
 
 It takes a grid in the same ways as run_power_flow, and a gridId works in both. If data is missing, the answer names all of it. Ask the user for it and never make it up. Tell the user what was assumed.`;
 
@@ -37,8 +39,8 @@ const INPUT_SCHEMA = {
     },
     fault: {
       type: "string",
-      enum: ["3ph", "2ph"],
-      description: "Between 3 phases (default for max) or 2 (default for min).",
+      enum: ["3ph", "2ph", "1ph", "2ph-earth"],
+      description: "The one to show in full. Default 3ph for max, 2ph for min. 1ph is from one phase to earth.",
     },
     tkS: { type: "number", description: "Seconds that the fault lasts, for Ith. Default 1." },
     lvTolPercent: { enum: [6, 10], description: "Voltage tolerance up to 1 kV. Default 10." },
@@ -65,21 +67,59 @@ export const runShortCircuitTool = (store: GridStore): Tool => ({
     const details = { switchgear: readSwitchgear(switchgear), show: readNames(show, "show") };
     const kept = keepGrid(store, given);
     const { result: answer } = calculate(
-      kept, (network) => summarizeShortCircuit(network, runShortCircuit(network, options), details), refuse,
+      kept,
+      (network) => {
+        const { results, missing } = calculateFaults(network, options);
+        return summarizeShortCircuit(network, results, { ...details, missing });
+      },
+      refuse,
     );
     return [`gridId: ${kept.id}`, ...kept.done, answer].join("\n");
   },
 });
+
+/** By how much a fault from two phases to earth has to be above the others to get a place in the answer. */
+const NOTABLE = 1.005;
+
+/**
+ * Faults to earth always come with the others, because nobody has to think of them then. If the data for them is missing, the
+ * others still come.
+ */
+function calculateFaults(
+  network: Network, options: ShortCircuitOptions,
+): { results: ShortCircuitResult[]; missing: readonly string[] } {
+  const usual: Fault = options.case === "min" ? "2ph" : "3ph";
+  const results: ShortCircuitResult[] = [];
+  let missing: readonly string[] = [];
+  for (const fault of new Set<Fault>([options.fault ?? usual, usual, "1ph"])) {
+    try {
+      results.push(runShortCircuit(network, { ...options, fault }));
+    } catch (error) {
+      const isLeftOut = fault !== usual && error instanceof NetworkError && error.problems.every(isMissing);
+      if (!isLeftOut) throw error;
+      missing = error.problems;
+    }
+  }
+  // Where the way through the earth is easy, or where it is mostly resistance, this can be the highest current of all.
+  if (usual === "3ph" && missing.length === 0 && options.fault !== "2ph-earth") {
+    const both = runShortCircuit(network, { ...options, fault: "2ph-earth" });
+    const isHighest = both.buses.some(({ ikssKa }, i) => results.every(({ buses }) => ikssKa > NOTABLE * buses[i].ikssKa));
+    if (isHighest) results.push(both);
+  }
+  return { results, missing };
+}
+
+const isMissing = (problem: string): boolean => problem.includes(" missing, ");
 
 /** Without data of the sources there is no result, and nobody but the user can have it. */
 function refuse(mistakes: string): Refusal {
   if (/^- (The options|switchgear)/.test(mistakes)) {
     return { because: "mistakes in the arguments", advice: "Send its gridId and the corrected arguments." };
   }
-  const isMissing = mistakes.split("\n").map((line) => line.includes(" missing, "));
-  if (!isMissing.includes(true)) return CORRECT_IT;
+  const problems = mistakes.split("\n");
+  if (!problems.some(isMissing)) return CORRECT_IT;
   return {
-    because: isMissing.includes(false) ? "missing data and mistakes" : "missing data",
+    because: problems.every(isMissing) ? "missing data" : "missing data and mistakes",
     advice:
       "Ask the user for what is missing, and do not make it up, because the currents depend on it. Then send only what is " +
       'new, as changes to this grid. With the name "*", a value counts for a whole list.',

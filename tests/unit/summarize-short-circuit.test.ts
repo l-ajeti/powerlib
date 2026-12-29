@@ -193,12 +193,21 @@ Mill, 20, 7.376, 12.32, 7.398, 255.5, 0.01498`,
       `- 20 kV: 4.28 kA at Farm, with a peak of 10.73 kA.
 - 20 kV, 2 buses (Station and Mill): not known, because data is missing.
 - 0.4 kV: 10.3 kA at Village, with a peak of 21.62 kA.
-Missing data for faults to earth:
+Missing data for faults to earth at Station and Mill:
 - External grid "Grid": x0xMax is missing, the reactance of that grid for currents to earth divided by the usual one. Its operator knows it. The highest current from one line to earth there, ik1MaxKa, does as well.`,
     );
     expect(text).toMatch(/\n- 20 kV, .* 91\.7% of what it can take\. Faults to earth are not checked at 2 of them, because data is missing\.\n/);
     expect(text).toMatch(/\n- 0\.4 kV, .* 64\.8% of what it can take\.\n/);
     expect(text).toMatch(/\nMill, 20, 7\.376, 12\.32, 7\.398, 255\.5, unknown\nFarm, 20, 3\.848, 9\.646, 3\.922, 133\.3, 4\.28$/);
+  });
+
+  test("say what is missing if there are no results for faults to earth", () => {
+    const missing = ["Transformer 0: vectorGroup is missing.", "External grid 0: x0xMax is missing."];
+    const text = sideBySide(earthed(), ["3ph"], { missing, switchgear: [{ vnKv: 20, ikKa: 16 }] });
+    expect(text).toMatch(
+      /^The highest .*, for faults between three phases\. No warnings\.\nFaults to earth are not included, because data is missing\. Next to a transformer or grid with an earthed neutral point, they can have higher currents\.\n\n20 kV, /,
+    );
+    expect(text).toContain(`\n\nMissing data for faults to earth:\n- ${missing.join("\n- ")}\n\nSwitchgear:\n- 20 kV, `);
   });
 
   test("have a column for the current in the earth if two phases are at earth", () => {

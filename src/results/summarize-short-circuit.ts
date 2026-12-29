@@ -13,6 +13,8 @@ export interface ShortCircuitSummaryOptions {
   show?: readonly string[] | undefined;
   /** What the switchgear can take, by voltage or by bus. The answer says where that is not enough. */
   switchgear?: readonly Switchgear[] | undefined;
+  /** What has to be known for faults to earth, if none of the results is about them for that reason. */
+  missing?: readonly string[] | undefined;
 }
 
 const SHORT_TABLE = 30;
@@ -44,7 +46,7 @@ interface Place {
  */
 export function summarizeShortCircuit(
   network: Network, result: ShortCircuitResult | readonly ShortCircuitResult[],
-  { show = [], switchgear = [] }: ShortCircuitSummaryOptions = {},
+  { show = [], switchgear = [], missing = [] }: ShortCircuitSummaryOptions = {},
 ): string {
   const results = "buses" in result ? [result] : result;
   const [{ case: extreme, buses }] = results;
@@ -60,11 +62,13 @@ export function summarizeShortCircuit(
   const faults = listed(results.map(({ fault }) => FAULT_IN_WORDS[fault]));
   const title = `The ${isMax ? "highest" : "lowest"} short-circuit currents after IEC 60909, for faults ${faults}.`;
   const hasEarthFault = results.some(({ fault }) => fault.includes("earth") || fault === "1ph");
+  const why = missing.length === 0 ? "" : ", because data is missing";
   return [
     ...(warnings.length === 0 ? [`${title} No warnings.`] : list(`${title} Check this before you trust the numbers:`, warnings)),
-    ...(hasEarthFault ? [] : [`Faults to earth are not included. ${isMax ? HIGHER_TO_EARTH : lowerToEarth(fed)}`]),
+    ...(hasEarthFault ? [] : [`Faults to earth are not included${why}. ${isMax ? HIGHER_TO_EARTH : lowerToEarth(fed)}`]),
     ...results.flatMap((item, i) => ["", ...describeFault(item, i, fed, results.length > 1)]),
     ...(unfed.length === 0 ? [] : [...(results.length > 1 ? [""] : []), `Nothing feeds a fault at ${shortList(unfed)}.`]),
+    ...(missing.length === 0 ? [] : ["", ...list("Missing data for faults to earth:", missing)]),
     ...(switchgear.length === 0 ? [] : ["", ...list("Switchgear:", checkSwitchgear(network, results, switchgear))]),
     ...(assumptions.length === 0 ? [] : ["", ...list("Assumed, because the grid does not say it:", assumptions)]),
     "",
@@ -168,11 +172,13 @@ function describeFault(
   if (left > 0) lines.push(left === 1 ? "The lowest voltage is left out here." : `The ${left} lowest voltages are left out here.`);
 
   const hasWeak = fed.some(({ currents }) => isKnown(currents[index]) && isNoShortCircuit(fault, currents[index]));
+  const unknown = fed.filter(({ currents }) => !isKnown(currents[index])).map(({ label }) => label);
   const words = FAULT_IN_WORDS[fault];
   return [
     ...(isOneOfMany ? list(`${words[0].toUpperCase()}${words.slice(1)}:`, lines) : lines),
     ...(hasWeak ? ["Where it is no short circuit, the grid can often stay in service for a while."] : []),
-    ...(missing.length === 0 ? [] : list("Missing data for faults to earth:", missing)),
+    // Whoever only asks about other places does without it.
+    ...(missing.length === 0 ? [] : list(`Missing data for faults to earth at ${shortList(unknown)}:`, missing)),
   ];
 }
 

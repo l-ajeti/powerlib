@@ -101,22 +101,27 @@ The file stays on your computer, and powerlib never changes it. The AI only sees
 
 > Take the grid in ~/Documents/oberrhein.json. The 110 kV grid has a short-circuit power of 5,000 MVA. How high is the short-circuit current at each bus, and can 20 kV switchgear for 16 kA and a peak of 40 kA take it?
 
-powerlib calculates the highest or the lowest current after the standard IEC 60909, for faults between two or three phases. Faults to earth are not possible yet.
+powerlib calculates the highest or the lowest current after the standard IEC 60909, for faults between phases and for faults to earth. The lowest one decides whether a fuse trips:
+
+> A street gets its power from a transformer of the type 0.4 MVA 20/0.4 kV, through 320 m of NAYY 4x150 SE. The cable starts at a 250 A fuse, which needs 1,650 A to trip in time. The 20 kV grid has a short-circuit power of at least 200 MVA. Does the fuse trip, whatever kind of short circuit happens at the end of the street?
+
+It does not. Between two phases, 1,776 A flow there, but from one phase to earth only 1,115 A.
 
 A grid needs some more data for this, in the file or in your question:
 
 - the short-circuit power of the wider grid, which its operator knows
 - for generators, the rated power and the subtransient reactance
 - for motors, the starting current
+- for faults to earth, how the windings of each transformer are connected, such as Dyn5. Its nameplate says that, and powerlib knows it for standard transformers. Above 1 kV, the zero-sequence impedance of the lines and of the wider grid can matter too
 
-If something is missing, powerlib names it, so that the AI can ask you for it. The answer also lists the usual values that it assumed, such as the temperature of a cable at the end of the fault.
+If something is missing, powerlib names it, so that the AI can ask you for it. If only faults to earth depend on it, the other currents still come. The answer also lists the usual values that it assumed, such as the temperature of a cable at the end of the fault.
 
 ## What it offers
 
 | Tool | What it does |
 |---|---|
 | `run_power_flow` | Calculates a grid, from the question or from a file. It remembers the grid, so the next question only has to send what changes. One call can compare up to 100 variants, or take out every line, transformer or generator in turn. |
-| `run_short_circuit` | Calculates the short-circuit current at every bus after IEC 60909, and whether switchgear can take it. The grid needs some more data for that. If any is missing, the answer names all of it. |
+| `run_short_circuit` | Calculates the short-circuit current at every bus after IEC 60909, between phases and to earth, and whether switchgear can take it. The grid needs some more data for that. If any is missing, the answer names all of it. |
 | `find_standard_types` | Lists standard cables, overhead lines and transformers with their data. |
 
 The answers are short on purpose. They start with warnings about values that are probably wrong. If there is no solution, they say how much of the load the grid can carry, and the probable cause.

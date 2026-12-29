@@ -414,6 +414,14 @@ describe("a conversation", () => {
     expect(off).toContain(`In the grid:\n${JSON.stringify({ motors: [{ ...motors[1], inService: false }] })}`);
   });
 
+  test("sees earthing transformers among the data, although only faults to earth need them", async () => {
+    const earthingTransformers = [{ name: "Petersen", bus: "Market", x0Ohm: 20, xnOhm: 300 }];
+    const text = await run({ grid: { ...TOWN, earthingTransformers }, show: ["earthingTransformers"] });
+    expect(text.split("\n\n").at(-1)).toBe(
+      "earthingTransformers in the grid, in the given order:\nname, bus, x0Ohm, xnOhm\nPetersen, Market, 20, 300",
+    );
+  });
+
   test("sees data without results next to variants and outages, too", async () => {
     const switches = [...TOWN.switches, { name: "Tie", bus: "Substation", toBus: "Solar park", closed: false }];
     const id = idIn(await run({ grid: { ...TOWN, switches } }));

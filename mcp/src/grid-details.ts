@@ -18,6 +18,7 @@ const WITHOUT_RESULTS: Readonly<Record<string, Order>> = {
   staticGenerators: { order: "largest first", weight: power },
   shunts: { order: "largest first", weight: power },
   switches: { order: "open ones first", weight: (item) => Number(isOpen(item)) },
+  earthingTransformers: { order: "in the given order", weight: () => 0 },
 };
 /** Without a solution, nothing has results. Then the data can show why, such as a length in metres at the top. */
 const WITHOUT_SOLUTION: Readonly<Record<string, Order>> = {
@@ -26,7 +27,7 @@ const WITHOUT_SOLUTION: Readonly<Record<string, Order>> = {
   lines: { order: "longest first", weight: ({ lengthKm }) => Number(lengthKm) },
   transformers: { order: "largest first", weight: ({ snMva = 0 }) => Number(snMva) },
   threeWindingTransformers: { order: "largest first", weight: ({ snHvMva = 0 }) => Number(snHvMva) },
-  externalGrids: { order: "as in the grid", weight: () => 0 },
+  externalGrids: { order: "in the given order", weight: () => 0 },
   generators: { order: "largest first", weight: power },
 };
 const LONGEST_TABLE = 100;
