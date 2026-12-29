@@ -1,4 +1,5 @@
 import { type GridModel, SLACK } from "../model/grid-model.ts";
+import { allLoads } from "../model/motor.ts";
 import { firstPairOf, PAIRS } from "../model/three-windings.ts";
 import type { BusId, Generator, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import { lookupIn } from "../network/names.ts";
@@ -27,7 +28,7 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
   let shuntMw = 0;
   let generationMw = 0;
 
-  for (const load of network.loads) {
+  for (const load of allLoads(network)) {
     if (!isActive(load)) {
       if (load.inService) unsuppliedLoadMw += load.pMw * load.scaling;
       continue;

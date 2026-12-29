@@ -16,6 +16,7 @@ export const KIND_OF = {
   transformers: "Transformer",
   threeWindingTransformers: "Three-winding transformer",
   loads: "Load",
+  motors: "Motor",
   staticGenerators: "Static generator",
   generators: "Generator",
   shunts: "Shunt",
@@ -49,7 +50,7 @@ export function unknownGridField(field: string): string {
 /** The fields that name other equipment, and the list it is in. */
 const REFERS_TO: Record<string, "buses" | Switched> = {
   bus: "buses", fromBus: "buses", toBus: "buses", hvBus: "buses", mvBus: "buses", lvBus: "buses", line: "lines",
-  transformer: "transformers", threeWindingTransformer: "threeWindingTransformers",
+  transformer: "transformers", threeWindingTransformer: "threeWindingTransformers", powerStationTrafo: "transformers",
 };
 /** What a switch can be at, and the field that names it. */
 const SWITCHED = {
@@ -107,8 +108,9 @@ type Broken = Record<Switched, Set<unknown>>;
 function add(network: Network, list: ListName, item: unknown, place: string, broken: Broken): readonly string[] {
   if (!isObject(item)) return [`${place} must be an object, got ${quoted(item)}.`];
   const input = readItem(item);
-  // A switch on something broken is not reported as well.
+  // What refers to something broken is not reported as well. A switch is nothing without it.
   if (SWITCHED_LISTS.some((kind) => broken[kind].has(input[SWITCHED[kind]]))) return [];
+  if (broken.transformers.has(input.powerStationTrafo)) delete input.powerStationTrafo;
   try {
     if (list === "buses" && input.name === undefined) throw new NetworkError(`${place}: name is missing.`);
     tableOf(network, list).add(input, place);
@@ -132,7 +134,7 @@ export const readItem = (item: Record<string, unknown>): AnyInput =>
       .map(([field, value]) => [field, isName(field) && typeof value === "number" ? String(value) : value]),
   );
 
-/** The opposite of addEverything. Buses without a name get one, and so does everything else that a switch refers to. */
+/** The opposite of addEverything. Buses without a name get one, and so does everything else that something refers to. */
 export function writeGrid(network: Network): GridInput {
   const namesIn = (list: ListName): string[] =>
     Array.from(tableOf(network, list), ({ id, name }) => {
@@ -150,6 +152,7 @@ export function writeGrid(network: Network): GridInput {
   for (const kind of SWITCHED_LISTS) {
     needsName[kind] = new Set(Array.from(network.switches, (item) => item[SWITCHED[kind]]));
   }
+  for (const { powerStationTrafo } of network.generators) needsName.transformers!.add(powerStationTrafo);
   const grid: Record<string, unknown> = {};
   if (network.name !== undefined) grid.name = network.name;
   grid.frequencyHz = network.frequencyHz;

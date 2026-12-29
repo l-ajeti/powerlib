@@ -1,3 +1,4 @@
+import { allLoads } from "../model/motor.ts";
 import { isConnected, type Supply } from "../model/supply.ts";
 import { firstPairOf, PAIRS, windingLags } from "../model/three-windings.ts";
 import { ratedVoltages } from "../model/transformer.ts";
@@ -13,7 +14,7 @@ export function checkSupply(network: Network, { nodeOfBus }: Supply, warnings: F
   const isCutOff = (bus: BusId): boolean => network.buses.get(bus).inService && nodeOfBus[bus] < 0;
   const cutOff = [...network.buses].filter(({ id }) => isCutOff(id));
   if (cutOff.length === 0) return;
-  const loads = [...network.loads].filter((load) => load.inService && isCutOff(load.bus));
+  const loads = allLoads(network).filter((load) => load.inService && isCutOff(load.bus));
   const loadMw = loads.reduce((sum, { pMw, scaling }) => sum + pMw * scaling, 0);
   const lost = loadMw > 0 ? ` ${short(loadMw)} MW of load there gets no power.` : "";
   const hasGenerator = [...network.generators].some((generator) => generator.inService && isCutOff(generator.bus));

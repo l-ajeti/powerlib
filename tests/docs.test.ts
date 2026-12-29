@@ -49,7 +49,7 @@ describe("the tables in the README match the code", () => {
     vnKv: 20, bus: "A", fromBus: "A", toBus: "B", hvBus: "A", mvBus: "C", lvBus: "B", lengthKm: 1, rOhmPerKm: 0.2,
     xOhmPerKm: 0.1, cNfPerKm: 200, snMva: 1, vnHvKv: 20, vnMvKv: 20, vnLvKv: 20, vkPercent: 6, vkrPercent: 1, pMw: 1,
     qMvar: 1, snHvMva: 1, snMvMva: 1, snLvMva: 1, vkHvPercent: 6, vkMvPercent: 6, vkLvPercent: 6, vkrHvPercent: 1,
-    vkrMvPercent: 1, vkrLvPercent: 1,
+    vkrMvPercent: 1, vkrLvPercent: 1, pnMechMw: 1, cosPhi: 0.9,
   };
   type List = Exclude<keyof typeof gridSchema.properties, "name" | "frequencyHz" | "transformerModel">;
   const lists = Object.entries(gridSchema.properties).filter(([, { type }]) => type === "array").map(([list]) => list as List);

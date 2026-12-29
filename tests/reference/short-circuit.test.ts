@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { type Network, runShortCircuit, type ShortCircuitBusResult } from "../../src/index.ts";
+import { type MotorInput, type Network, runShortCircuit, type ShortCircuitBusResult } from "../../src/index.ts";
 import { buildNetwork, type GridFile, readGrid } from "./grid-file.ts";
 
 /** What tools/reference/short_circuits.py adds to a grid, and what pandapower calculates for it. */
 interface ShortCircuits {
-  data: Record<string, Array<{ id: number }>>;
+  data: Record<string, Array<{ id: number } & Record<string, unknown>>>;
   runs: Run[];
 }
 interface Run {
@@ -27,10 +27,17 @@ const random = Object.entries(read<Record<string, ShortCircuits>>("random-short-
 const independent = Object.entries(read<Record<string, Array<Array<number | null>>>>("power-grid-model-short-circuits.json"));
 const randomGrids = new Map(read<GridFile[]>("random.json").map((grid) => [grid.name, grid]));
 
-function withData(file: GridFile, data: ShortCircuits["data"]): Network {
+function withData(file: GridFile, { motors = [], ...data }: ShortCircuits["data"]): Network {
   const { network, idsOf } = buildNetwork(file);
   for (const [list, rows] of Object.entries(data)) {
-    for (const { id, ...values } of rows) network[list as "lines"].update(idsOf[list].get(id) as never, values);
+    for (const { id, ...values } of rows) {
+      const trafo = values.powerStationTrafo;
+      const input = trafo === undefined ? values : { ...values, powerStationTrafo: idsOf.transformers.get(trafo as number) };
+      network[list as "lines"].update(idsOf[list].get(id) as never, input);
+    }
+  }
+  for (const { id, ...motor } of motors) {
+    network.addMotor({ ...motor, bus: idsOf.buses.get(motor.bus as number) } as unknown as MotorInput);
   }
   return network;
 }
@@ -68,6 +75,8 @@ test.each(random)("%s: short circuits match pandapower", (name, { data, runs }) 
 test.each(independent)("%s: short circuits match power-grid-model", (name, expected) => {
   const { data, runs } = known.find(([other]) => other === name)![1];
   const network = withData(readGrid(name), data);
+  // It leaves out inverters.
+  for (const { id } of network.staticGenerators) network.staticGenerators.update(id, { inService: false });
   runs.forEach((run, i) => {
     const { ikssKa } = differences(network, { ...run, ikss_ka: expected[i] });
     expect(ikssKa).toBeLessThan(ALLOWED);

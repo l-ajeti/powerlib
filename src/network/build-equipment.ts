@@ -1,9 +1,10 @@
 import type { Checker } from "./checker.ts";
 import type {
   Bus, BusId, BusInput, Common, CommonInput, ExternalGrid, ExternalGridId, ExternalGridInput, FixedPower, Generator,
-  GeneratorId, GeneratorInput, Line, LineId, LineInput, Load, LoadId, LoadInput, NamedInput, Shunt, ShuntId, ShuntInput,
-  StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
-  ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId, TransformerInput,
+  GeneratorId, GeneratorInput, Line, LineId, LineInput, Load, LoadId, LoadInput, Motor, MotorId, MotorInput, NamedInput,
+  Shunt, ShuntId, ShuntInput, StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput,
+  ThreeWindingTransformer, ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId,
+  TransformerInput,
 } from "./equipment.ts";
 import type { Network } from "./network.ts";
 import { lineTypes, threeWindingTransformerTypes, transformerTypes } from "./standard-types.ts";
@@ -88,6 +89,8 @@ export function buildTransformer(id: number, given: TransformerInput, check: Che
     ...tapChanger(input, ["hv", "lv"], check),
     df: check.positive("df", input.df ?? 1),
     parallel: check.positive("parallel", input.parallel ?? 1),
+    oltc: input.oltc === undefined ? undefined : check.flag("oltc", input.oltc),
+    ...ifGiven(check.number, input, "ptPercent"),
   };
   const { hvBus, lvBus, vkPercent, vkrPercent } = transformer;
   if (hvBus === lvBus) check.fail("hvBus and lvBus are the same bus.");
@@ -189,23 +192,43 @@ export const buildLoad = (id: number, input: LoadInput, check: Checker): Load =>
   ...fixedPower(input, check),
 });
 
+export const buildMotor = (id: number, input: MotorInput, check: Checker): Motor => ({
+  id: id as MotorId,
+  ...common(input, check),
+  bus: check.bus("bus", input.bus),
+  pnMechMw: check.positive("pnMechMw", input.pnMechMw),
+  cosPhi: check.powerFactor("cosPhi", input.cosPhi),
+  efficiencyPercent: check.positive("efficiencyPercent", input.efficiencyPercent ?? 100),
+  loadingPercent: check.notNegative("loadingPercent", input.loadingPercent ?? 100),
+  scaling: check.number("scaling", input.scaling ?? 1),
+  ...ifGiven(check.powerFactor, input, "cosPhiN"),
+  ...ifGiven(check.positive, input, "efficiencyNPercent", "vnKv", "lrcPu"),
+  ...ifGiven(check.notNegative, input, "rx"),
+});
+
 export const buildStaticGenerator = (id: number, input: StaticGeneratorInput, check: Checker): StaticGenerator => ({
   id: id as StaticGeneratorId,
   ...fixedPower(input, check),
+  ...ifGiven(check.positive, input, "snMva"),
+  ...ifGiven(check.notNegative, input, "k"),
 });
 
 export function buildGenerator(id: number, input: GeneratorInput, check: Checker): Generator {
-  const optional = (field: "minQMvar" | "maxQMvar"): number | undefined =>
-    input[field] === undefined ? undefined : check.number(field, input[field]);
+  const { powerStationTrafo } = input;
   const generator: Generator = {
     id: id as GeneratorId,
     ...common(input, check),
     bus: check.bus("bus", input.bus),
     pMw: check.number("pMw", input.pMw),
     vmPu: check.positive("vmPu", input.vmPu ?? 1),
-    minQMvar: optional("minQMvar"),
-    maxQMvar: optional("maxQMvar"),
+    ...ifGiven(check.number, input, "minQMvar", "maxQMvar"),
     scaling: check.number("scaling", input.scaling ?? 1),
+    ...ifGiven(check.positive, input, "snMva", "vnKv", "xdssPu"),
+    ...ifGiven(check.notNegative, input, "rdssOhm"),
+    ...ifGiven(check.powerFactor, input, "cosPhi"),
+    ...ifGiven(check.number, input, "pgPercent"),
+    powerStationTrafo:
+      powerStationTrafo === undefined ? undefined : check.transformer("powerStationTrafo", powerStationTrafo),
   };
   const { minQMvar, maxQMvar } = generator;
   if (minQMvar !== undefined && maxQMvar !== undefined && minQMvar > maxQMvar) {

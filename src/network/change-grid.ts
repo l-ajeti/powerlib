@@ -21,8 +21,8 @@ type ChangeTo<Item> = { name: string } & {
  * Changes to a grid. An item changes the equipment that has its name. With a new name it adds equipment. The name "*"
  * changes everything in the list, such as the scaling of all loads. A number can also change relative to what it is, so
  * a scaling of "+20%" raises all loads by a fifth, even if each has a scaling of its own. Generators and static
- * generators are easy to mix up, so a change finds its item in either list, and so it does for transformers with two and
- * three windings.
+ * generators are easy to mix up, so a change finds its item in either list. So it does for loads and motors, and for
+ * transformers with two and three windings.
  */
 export type GridChanges = {
   [Field in keyof GridInput]?: NonNullable<GridInput[Field]> extends ReadonlyArray<infer Item>
@@ -41,11 +41,11 @@ type Item = Record<string, unknown>;
 const EVERYTHING = "*";
 /** In which of these two lists something is can be hard to know. */
 const TWIN_OF: { readonly [list in ListName]?: ListName } = {
-  generators: "staticGenerators", staticGenerators: "generators",
+  loads: "motors", motors: "loads", generators: "staticGenerators", staticGenerators: "generators",
   transformers: "threeWindingTransformers", threeWindingTransformers: "transformers",
 };
 /** What a relative change starts from if a field is not set. */
-const WHEN_UNSET: Readonly<Record<string, number>> = { scaling: 1, vmPu: 1, df: 1, qMvar: 0 };
+const WHEN_UNSET: Readonly<Record<string, number>> = { scaling: 1, vmPu: 1, df: 1, qMvar: 0, loadingPercent: 100 };
 /** With more different results than this, a note about all items only gives an example. */
 const MOST_RESULTS = 3;
 

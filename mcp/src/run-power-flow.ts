@@ -31,6 +31,9 @@ const THREE_WINDINGS = {
 const FOR_SHORT_CIRCUITS: Record<string, readonly string[]> = {
   externalGrids: ["sScMaxMva", "sScMinMva", "rxMax", "rxMin"],
   lines: ["endtempDegree"],
+  transformers: ["oltc", "ptPercent"],
+  staticGenerators: ["snMva", "k"],
+  generators: ["snMva", "vnKv", "xdssPu", "rdssOhm", "cosPhi", "pgPercent", "powerStationTrafo"],
 };
 
 /** Names are optional in powerlib itself. Here every item needs one, because changes refer to equipment by name. */
@@ -40,8 +43,11 @@ function describeList(name: string, { items, ...list }: { items: ItemSchema }): 
   return { ...list, items: { ...items, properties, required: [...new Set(["name", ...items.required])] } };
 }
 
-/** The circuit for transformers makes a tiny difference. Files can set it, but it is not worth a line in the description. */
-const { transformerModel: _, ...DESCRIBED } = gridSchema.properties;
+/**
+ * What a model has to know. The circuit for transformers makes a tiny difference, so it is not worth a line here, although
+ * files can set it. Without a short circuit, a motor is only another load.
+ */
+const { transformerModel: _model, motors: _motors, ...DESCRIBED } = gridSchema.properties;
 
 const eachField = (change: (schema: Item, isList: boolean, field: string) => object): Item =>
   Object.fromEntries(

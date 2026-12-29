@@ -2,10 +2,10 @@ export { builtInEngine, type PowerFlowEngine, type PowerFlowOptions, runPowerFlo
 export { type GridFile, readGridFile } from "./files/read-grid-file.ts";
 export type {
   Bus, BusId, BusInput, BusRef, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput,
-  GridInput, Line, LineId, LineInput, LineRef, Load, LoadId, LoadInput, Shunt, ShuntId, ShuntInput, StaticGenerator,
-  StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
-  ThreeWindingTransformerId, ThreeWindingTransformerInput, ThreeWindingTransformerRef, Transformer, TransformerId,
-  TransformerInput, TransformerRef,
+  GridInput, Line, LineId, LineInput, LineRef, Load, LoadId, LoadInput, Motor, MotorId, MotorInput, Shunt, ShuntId,
+  ShuntInput, StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput,
+  ThreeWindingTransformer, ThreeWindingTransformerId, ThreeWindingTransformerInput, ThreeWindingTransformerRef,
+  Transformer, TransformerId, TransformerInput, TransformerRef,
 } from "./network/equipment.ts";
 export type { TransformerModel } from "./model/transformer.ts";
 export { type ChangedGrid, changeGrid, type GridChanges, type RelativeChange } from "./network/change-grid.ts";

@@ -70,6 +70,26 @@ describe("a grid as JSON", () => {
     });
   });
 
+  test("names the transformer of a power station, also when that comes later or has no name", () => {
+    const grid: GridInput = {
+      ...VILLAGE,
+      transformers: [{ name: "Step-up", hvBus: "Village", lvBus: "Houses", stdType: "0.4 MVA 20/0.4 kV" }],
+      generators: [{ name: "Turbine", bus: "Houses", pMw: 0.1, powerStationTrafo: "Step-up" }],
+    };
+    const network = Network.fromJSON(grid);
+    expect(network.generators.get("Turbine").powerStationTrafo).toBe(network.transformers.get("Step-up").id);
+    expect(network.toJSON()).toEqual(grid);
+    network.transformers.update("Step-up", { name: "Unit transformer" });
+    expect(network.toJSON().generators![0].powerStationTrafo).toBe("Unit transformer");
+    network.transformers.update("Unit transformer", { name: undefined });
+    const [{ name }] = network.toJSON().transformers!;
+    expect(network.toJSON().generators![0].powerStationTrafo).toBe(name);
+    expect(Network.fromJSON(network.toJSON()).generators.get("Turbine").powerStationTrafo).toBe(0);
+    expect(problemsWith({ generators: [{ bus: "Houses", pMw: 1, powerStationTrafo: "Setup" }], transformers: grid.transformers })).toEqual([
+      'generators[0]: powerStationTrafo must be an existing transformer, got "Setup". Closest names: "Step-up".',
+    ]);
+  });
+
   test("names buses that have no name", () => {
     const network = new Network();
     const first = network.addBus({ vnKv: 20 });
@@ -212,6 +232,6 @@ describe("the JSON Schema", () => {
     expect(lines.items.required).toEqual(["fromBus", "toBus", "lengthKm"]);
     expect(lines.items.properties.fromBus).toEqual({ type: "string", description: "Name of a bus." });
     expect(transformers.items.properties.tapSide).toEqual({ type: "string", enum: ["hv", "lv"], description: "Which side has the tap changer." });
-    expect(Object.keys(transformers.items.properties)).toHaveLength(23);
+    expect(Object.keys(transformers.items.properties)).toHaveLength(25);
   });
 });

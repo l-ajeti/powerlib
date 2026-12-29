@@ -133,3 +133,10 @@ export const isPercentage = (factor: number): boolean => factor > 5;
 export function checkFactor(field: "df" | "scaling", value: number, warn: Warn): void {
   if (isPercentage(value)) warn(field, `${field} is ${value}. It is a factor, so ${value}% is ${converted(value, 0.01)}.`);
 }
+
+/** The opposite mistake: a share such as 0.95 in a field that takes percent. */
+export const isShare = (percent: number): boolean => percent > 0 && percent <= 1;
+
+export function checkPercent(field: string, value: number, warn: Warn): void {
+  if (isShare(value)) warn(field, `${field} is ${value}. It is in percent, so a share of ${value} is ${converted(value, 100)}.`);
+}

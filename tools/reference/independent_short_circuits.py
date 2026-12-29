@@ -2,7 +2,7 @@
 
 It leaves out the corrections of the standard, so they are part of what it gets here. It also applies the voltage factor
 to the sources instead of the fault, which the voltage without a fault makes up for. It only calculates the current right
-after the fault.
+after the fault, and leaves out inverters. Generators and motors are sources with their own impedance.
 """
 import json
 import math
@@ -48,8 +48,22 @@ def correction(vk, vkr, highest):
     return 0.95 * highest / (1 + 0.6 * math.sqrt(vk**2 - vkr**2) / 100)
 
 
-def currents(grid, run):
-    """The current right after a fault at each bus in kA, or None where nothing feeds it."""
+def unit_corrections(generator, transformer, hv, highest):
+    """The factors for a generator and its own transformer: for both in general, and for a fault between them."""
+    x, sine = generator["xdssPu"], math.sqrt(1 - generator["cosPhi"]**2)
+    ratio = hv / generator["vnKv"] * transformer["vnLvKv"] / transformer["vnHvKv"]
+    own, above = highest / (1 + x * sine), 1 + generator["pgPercent"] / 100
+    if not transformer["oltc"]:
+        return ratio / above * (1 - transformer["ptPercent"] / 100) * own, own / above
+    xt = math.sqrt(transformer["vkPercent"]**2 - transformer["vkrPercent"]**2) / 100
+    return ratio**2 * highest / (1 + abs(x - xt) * sine), own
+
+
+def currents(grid, run, inside=None):
+    """The current right after a fault at each bus in kA, or None where nothing feeds it.
+
+    With the generator of a power station as inside, it only holds for faults between that one and its transformer.
+    """
     is_max = run["case"] == "max"
     volt = {bus["id"]: bus["vnKv"] * 1e3 for bus in grid["buses"]}
     in_service = {bus["id"]: bus["inService"] for bus in grid["buses"]}
@@ -71,6 +85,16 @@ def currents(grid, run):
     for item in grid["switches"]:
         if item["et"] == "b" and item["closed"] and in_service[item["bus"]] and in_service[item["element"]]:
             first[find(item["bus"])] = find(item["element"])
+
+    transformers = {item["id"]: item for item in grid["transformers"]}
+    generators = [item for item in grid["generators"] if item["inService"] and in_service[item["bus"]]]
+    units = {}
+    for item in generators:
+        if "powerStationTrafo" in item:
+            transformer = transformers[item["powerStationTrafo"]]
+            hv = volt[transformer["hvBus"]] / 1e3
+            general, own = unit_corrections(item, transformer, hv, factor(item["bus"], "max"))
+            units[transformer["id"]] = (1, own) if item is inside else (general, general)
 
     equipment = Equipment()
     add = equipment.add
@@ -98,6 +122,7 @@ def currents(grid, run):
             continue
         vk, vkr = item["vkPercent"], item["vkrPercent"]
         k = correction(vk, vkr, factor(lv, "max")) if is_max else 1
+        k = units.get(item["id"], [k])[0]
         va = item["snMva"] * 1e6 * item["parallel"]
         add(Kind.transformer, from_node=high, from_status=high_closed, to_node=low, to_status=low_closed,
             u1=item["vnHvKv"] * 1e3, u2=item["vnLvKv"] * 1e3, sn=va, uk=k * vk / 100, pk=k * vkr / 100 * va, i0=0, p0=0,
@@ -120,36 +145,70 @@ def currents(grid, run):
         add(Kind.three_winding_transformer, **values, clock_12=0, clock_13=0, i0=0, p0=0, tap_side=0, tap_pos=0,
             tap_min=0, tap_max=0, tap_nom=0, tap_size=0)
 
+    def add_source(bus, ohm, rx):
+        """It gets a power instead of the impedance, and calculates that with a voltage factor of its own."""
+        its_factor = 1.1 if is_max else 0.95 if volt[bus] <= 1000 else 1
+        add(Kind.source, node=node[find(bus)], status=1, u_ref=1, sk=its_factor * volt[bus]**2 / ohm, rx_ratio=rx)
+
     for item in grid["externalGrids"]:
         if item["inService"] and in_service[item["bus"]]:
-            add(Kind.source, node=node[find(item["bus"])], status=1, u_ref=1, sk=item[f"sSc{'Max' if is_max else 'Min'}Mva"] * 1e6,
-                rx_ratio=item[f"rx{'Max' if is_max else 'Min'}"])
+            bus, which = item["bus"], "Max" if is_max else "Min"
+            add_source(bus, factor(bus) * volt[bus]**2 / (item[f"sSc{which}Mva"] * 1e6), item[f"rx{which}"])
+    for item in generators:
+        bus, kv = item["bus"], item["vnKv"]
+        r, x = item["rdssOhm"], item["xdssPu"] * kv**2 / item["snMva"]
+        if "powerStationTrafo" in item:
+            k = units[item["powerStationTrafo"]][1]
+        else:
+            load = 1 + item["xdssPu"] * math.sqrt(1 - item["cosPhi"]**2)
+            k = volt[bus] / 1e3 / kv / (1 + item["pgPercent"] / 100) * factor(bus, "max") / load
+        add_source(bus, k * math.hypot(r, x), r / x)
 
-    has_two_phases = run["fault"] == "2ph"
-    fault = add(Kind.fault, status=1, fault_object=0, r_f=0, x_f=0,
-                fault_type=FaultType.two_phase if has_two_phases else FaultType.three_phase,
-                fault_phase=FaultPhase.bc if has_two_phases else FaultPhase.abc)
+    # A fault through a huge resistance is none.
+    fault = add(Kind.fault, status=1, fault_object=0, r_f=1e15, x_f=0, fault_type=FaultType.three_phase,
+                fault_phase=FaultPhase.abc)
     options = dict(calculation_method=CalculationMethod.iec60909,
                    short_circuit_voltage_scaling=getattr(ShortCircuitVoltageScaling, "maximum" if is_max else "minimum"))
+
+    def voltages():
+        """The voltage at each node without a fault."""
+        found = equipment.model(grid["frequencyHz"]).calculate_short_circuit(**options)[Kind.node]
+        return dict(zip(found["id"].tolist(), found["u_pu"][:, 0]))
+
+    # Motors only feed a fault where something else keeps them running.
+    is_fed = {place: value > 0 for place, value in voltages().items()}
+    for item in grid["motors"] if is_max else []:
+        rated_mva = item["pnMechMw"] / (item["efficiencyNPercent"] / 100 * item["cosPhiN"])
+        add_source(item["bus"], item["vnKv"]**2 / (item["lrcPu"] * rated_mva), item["rx"])
+    voltage = voltages()
+
+    has_two_phases = run["fault"] == "2ph"
+    equipment.rows[Kind.fault][0].update(
+        r_f=0, fault_type=FaultType.two_phase if has_two_phases else FaultType.three_phase,
+        fault_phase=FaultPhase.bc if has_two_phases else FaultPhase.abc)
     model = equipment.model(grid["frequencyHz"])
     places = list(node.values())
     each = initialize_array(DatasetType.update, Kind.fault, (len(places), 1))
     each["id"], each["status"], each["fault_object"] = fault, 1, np.array(places).reshape(-1, 1)
     found = model.calculate_short_circuit(update_data={Kind.fault: each}, **options)
     amps = dict(zip(places, found[Kind.fault]["i_f"][:, 0, :].max(axis=1)))
-    # A fault through a huge resistance is none.
-    equipment.rows[Kind.fault][0].update(
-        r_f=1e15, fault_type=FaultType.three_phase, fault_phase=FaultPhase.abc)
-    before = equipment.model(grid["frequencyHz"]).calculate_short_circuit(**options)[Kind.node]
-    voltage = dict(zip(before["id"].tolist(), before["u_pu"][:, 0]))
+
+    # The rated voltage of a generator drives a fault between it and its transformer.
+    above = 1 if inside is None else inside["vnKv"] * 1e3 / volt[inside["bus"]]
 
     def current(bus):
         place = node[find(bus)]
-        if not in_service[bus] or not voltage[place] > 0:
+        if not in_service[bus] or not is_fed[place]:
             return None
-        return float(f"{amps[place] / 1e3 * factor(bus) / voltage[place]:.12g}")
+        return float(f"{amps[place] / 1e3 * factor(bus) / voltage[place] * above:.12g}")
 
-    return [current(bus) for bus in volt]
+    found = {bus: current(bus) for bus in volt}
+    if inside is not None:
+        return {bus: value for bus, value in found.items() if find(bus) == find(inside["bus"]) and in_service[bus]}
+    for item in generators:
+        if "powerStationTrafo" in item:
+            found.update(currents(grid, run, item))
+    return found
 
 
 def main():
@@ -157,11 +216,12 @@ def main():
     for name, added in json.loads((OUT.parent / "short-circuits.json").read_text()).items():
         if name in LEFT_OUT:
             continue
-        grid = json.loads((OUT / f"{name}.json").read_text())
+        grid = {"generators": [], "transformers": [], **json.loads((OUT / f"{name}.json").read_text())}
+        grid["motors"] = added["data"].pop("motors", [])
         for kind, rows in added["data"].items():
             by_id = {row["id"]: row for row in rows}
             grid[kind] = [{**item, **by_id.get(item["id"], {})} for item in grid[kind]]
-        results[name] = [currents(grid, run) for run in added["runs"]]
+        results[name] = [list(currents(grid, run).values()) for run in added["runs"]]
         print(name)
     (OUT.parent / "power-grid-model-short-circuits.json").write_text(text(results) + "\n")
 

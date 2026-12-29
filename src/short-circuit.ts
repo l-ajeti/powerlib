@@ -1,5 +1,6 @@
 import { checkShortCircuit } from "./checks/check-short-circuit.ts";
-import { buildShortCircuitModel, type ShortCircuitCase, voltageFactor } from "./model/short-circuit-model.ts";
+import { type ShortCircuitCase, voltageFactor } from "./model/short-circuit-case.ts";
+import { buildShortCircuitModel } from "./model/short-circuit-model.ts";
 import { checker } from "./network/checker.ts";
 import { lookupIn } from "./network/names.ts";
 import type { Network } from "./network/network.ts";
@@ -19,8 +20,9 @@ export interface ShortCircuitOptions {
 }
 
 /**
- * Calculates the current of a short circuit at every bus, after the standard IEC 60909. It counts what feeds the fault,
- * and leaves out loads.
+ * Calculates the current of a short circuit at every bus, after the standard IEC 60909. External grids, generators, motors
+ * and inverters feed the fault. The lowest current does not count on the last two, because they may be off. Loads never
+ * count.
  *
  * Throws a NetworkError if the network cannot be right, or if it does not say how strong its sources are. Look at the
  * warnings and assumptions before trusting the numbers.
@@ -37,22 +39,26 @@ export function runShortCircuit(network: Network, options: ShortCircuitOptions =
 
   const which: ShortCircuitCase = { extreme, lvTolPercent };
   const { assumptions, warnings } = checkShortCircuit(network, which, checks);
-  const { nodeOfBus, impedance, peakImpedance } = buildShortCircuitModel(network, which);
+  const { nodeOfBus, impedance, peakImpedance, inverterMva, unitAt } = buildShortCircuitModel(network, which);
+  // The voltage between two phases is higher by the root of 3, but its current goes through the impedance twice.
+  const share = fault === "3ph" ? 1 : Math.sqrt(3) / 2;
   const buses = Array.from(network.buses, ({ id, name, vnKv }): ShortCircuitBusResult => {
     const node = nodeOfBus[id];
     if (node < 0) return { id, name, ...WITHOUT_SUPPLY };
     const toOhm = vnKv ** 2 / network.baseMva;
     const [rkOhm, xkOhm] = [impedance.re[node] * toOhm, impedance.im[node] * toOhm];
-    // Between two phases, the current goes through the impedance twice, driven by the voltage between them.
-    const driving = voltageFactor(vnKv, which) * vnKv;
-    const ikssKa = driving / ((fault === "3ph" ? Math.sqrt(3) : 2) * Math.hypot(rkOhm, xkOhm));
+    const drivingKv = voltageFactor(vnKv, which) * (unitAt.get(node)?.generator.vnKv ?? vnKv);
+    const fromVoltage = (share * drivingKv) / (Math.sqrt(3) * Math.hypot(rkOhm, xkOhm));
+    const fromInverters = (share * inverterMva[node]) / (Math.sqrt(3) * vnKv);
+    const ikssKa = fromVoltage + fromInverters;
     const kappa = peakFactor(peakImpedance.re[node], peakImpedance.im[node]);
     return {
       id,
       name,
       energised: true,
       ikssKa,
-      ipKa: kappa * Math.SQRT2 * ikssKa,
+      // An inverter limits its current from the start.
+      ipKa: Math.SQRT2 * (kappa * fromVoltage + fromInverters),
       ithKa: ikssKa * Math.sqrt(1 + fadingHeat(kappa, network.frequencyHz, tkS)),
       skssMva: fault === "3ph" ? Math.sqrt(3) * vnKv * ikssKa : undefined,
       rkOhm,

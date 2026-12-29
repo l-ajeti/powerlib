@@ -10,6 +10,7 @@ export type LineId = Id<"line">;
 export type TransformerId = Id<"transformer">;
 export type ThreeWindingTransformerId = Id<"threeWindingTransformer">;
 export type LoadId = Id<"load">;
+export type MotorId = Id<"motor">;
 export type StaticGeneratorId = Id<"staticGenerator">;
 export type GeneratorId = Id<"generator">;
 export type ShuntId = Id<"shunt">;
@@ -121,6 +122,10 @@ export interface TransformerInput extends CommonInput {
   df?: number | undefined;
   /** Number of identical units in parallel. Default 1. */
   parallel?: number | undefined;
+  /** Whether it changes taps under load. Only for short circuits, and only if it belongs to a generator. Default false. */
+  oltc?: boolean | undefined;
+  /** Without oltc: how far its taps are off tapNeutral for good, in percent of the voltage. Default 0. */
+  ptPercent?: number | undefined;
 }
 
 /**
@@ -188,6 +193,31 @@ export interface LoadInput extends CommonInput {
   scaling?: number | undefined;
 }
 
+/** A motor. It draws constant power like a load, and also feeds a short circuit nearby. */
+export interface MotorInput extends CommonInput {
+  bus: BusRef;
+  /** Rated mechanical power in MW, so 0.2 for 200 kW. */
+  pnMechMw: number;
+  /** Power factor at present. */
+  cosPhi: number;
+  /** Efficiency at present, in percent. Default 100. */
+  efficiencyPercent?: number | undefined;
+  /** Mechanical power at present, in percent of pnMechMw. Default 100. */
+  loadingPercent?: number | undefined;
+  /** Multiplies the power it draws. Default 1. */
+  scaling?: number | undefined;
+  /** Rated power factor, for short circuits. Default: cosPhi. */
+  cosPhiN?: number | undefined;
+  /** Rated efficiency in percent, for short circuits. Default: efficiencyPercent. */
+  efficiencyNPercent?: number | undefined;
+  /** Rated voltage. Default: the nominal voltage of the bus. */
+  vnKv?: number | undefined;
+  /** Starting current divided by the rated current, usually 4 to 8. The highest short-circuit currents need it. */
+  lrcPu?: number | undefined;
+  /** Resistance divided by the reactance while it starts. Default: 0.42 up to 1 kV, and 0.1 above. */
+  rx?: number | undefined;
+}
+
 /** Constant power fed into the grid, without voltage control. Suits solar and wind. */
 export interface StaticGeneratorInput extends CommonInput {
   bus: BusRef;
@@ -197,6 +227,10 @@ export interface StaticGeneratorInput extends CommonInput {
   qMvar?: number | undefined;
   /** Multiplies both powers. Default 1. */
   scaling?: number | undefined;
+  /** Rated power in MVA, for the highest short-circuit currents. Default: the power it feeds in. */
+  snMva?: number | undefined;
+  /** Its short-circuit current divided by the rated current. Default 1.2, as usual for inverters. */
+  k?: number | undefined;
 }
 
 /** A generator that holds the voltage at its bus by adjusting its reactive power. */
@@ -212,6 +246,20 @@ export interface GeneratorInput extends CommonInput {
   maxQMvar?: number | undefined;
   /** Multiplies the active power. Default 1. */
   scaling?: number | undefined;
+  /** Rated power in MVA. Short circuits need it, and xdssPu. */
+  snMva?: number | undefined;
+  /** Rated voltage. Default: the nominal voltage of the bus. */
+  vnKv?: number | undefined;
+  /** Subtransient reactance in per unit of the ratings, so 0.2 for 20%. */
+  xdssPu?: number | undefined;
+  /** Subtransient resistance. Default: the usual share of the reactance. */
+  rdssOhm?: number | undefined;
+  /** Rated power factor. Default 0.8. */
+  cosPhi?: number | undefined;
+  /** How far the generator runs above its rated voltage for good, in percent. Default 0. */
+  pgPercent?: number | undefined;
+  /** Name of the transformer that connects only this generator to the grid, if it has one of its own. */
+  powerStationTrafo?: TransformerRef | undefined;
 }
 
 /** A capacitor bank, reactor or other constant impedance to earth. */
@@ -258,6 +306,7 @@ export interface GridInput {
   transformers?: TransformerInput[] | undefined;
   threeWindingTransformers?: ThreeWindingTransformerInput[] | undefined;
   loads?: LoadInput[] | undefined;
+  motors?: MotorInput[] | undefined;
   staticGenerators?: StaticGeneratorInput[] | undefined;
   generators?: GeneratorInput[] | undefined;
   shunts?: ShuntInput[] | undefined;
@@ -314,6 +363,8 @@ export type Transformer = Common & {
   readonly tapChangerType: "Ratio" | "Ideal";
   readonly df: number;
   readonly parallel: number;
+  readonly oltc: boolean | undefined;
+  readonly ptPercent: number | undefined;
 };
 export type ThreeWindingTransformer = Common & {
   readonly id: ThreeWindingTransformerId;
@@ -354,7 +405,25 @@ export type FixedPower = Common & {
   readonly scaling: number;
 };
 export type Load = FixedPower & { readonly id: LoadId };
-export type StaticGenerator = FixedPower & { readonly id: StaticGeneratorId };
+export type Motor = Common & {
+  readonly id: MotorId;
+  readonly bus: BusId;
+  readonly pnMechMw: number;
+  readonly cosPhi: number;
+  readonly efficiencyPercent: number;
+  readonly loadingPercent: number;
+  readonly scaling: number;
+  readonly cosPhiN: number | undefined;
+  readonly efficiencyNPercent: number | undefined;
+  readonly vnKv: number | undefined;
+  readonly lrcPu: number | undefined;
+  readonly rx: number | undefined;
+};
+export type StaticGenerator = FixedPower & {
+  readonly id: StaticGeneratorId;
+  readonly snMva: number | undefined;
+  readonly k: number | undefined;
+};
 export type Generator = Common & {
   readonly id: GeneratorId;
   readonly bus: BusId;
@@ -363,6 +432,13 @@ export type Generator = Common & {
   readonly minQMvar: number | undefined;
   readonly maxQMvar: number | undefined;
   readonly scaling: number;
+  readonly snMva: number | undefined;
+  readonly vnKv: number | undefined;
+  readonly xdssPu: number | undefined;
+  readonly rdssOhm: number | undefined;
+  readonly cosPhi: number | undefined;
+  readonly pgPercent: number | undefined;
+  readonly powerStationTrafo: TransformerId | undefined;
 };
 export type Shunt = Common & {
   readonly id: ShuntId;

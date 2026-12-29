@@ -14,6 +14,7 @@ interface Order {
 /** These have no results of their own, only data. What matters most comes first. */
 const WITHOUT_RESULTS: Readonly<Record<string, Order>> = {
   loads: { order: "largest first", weight: power },
+  motors: { order: "largest first", weight: ({ pnMechMw }) => Number(pnMechMw) },
   staticGenerators: { order: "largest first", weight: power },
   shunts: { order: "largest first", weight: power },
   switches: { order: "open ones first", weight: (item) => Number(isOpen(item)) },
@@ -121,6 +122,6 @@ export function gridAsTables(network: Network): string {
   const json = JSON.stringify(toTables(network.toJSON()));
   return json.length <= MOST_CHARACTERS
     ? `\nThe grid in the form of gridTables:\n${json}`
-    : '\nThe grid is too large to show in full. Put "loads", "staticGenerators", "shunts" or "switches" in show for a table of ' +
-        "them, or names of buses, lines and transformers for their data.";
+    : '\nThe grid is too large to show in full. Put "loads", "motors", "staticGenerators", "shunts" or "switches" in show for ' +
+        "a table of them, or names of buses, lines and transformers for their data.";
 }

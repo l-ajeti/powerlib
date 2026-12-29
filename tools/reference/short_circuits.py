@@ -13,8 +13,9 @@ import warnings
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
+import pandapower as pp
 import pandapower.shortcircuit as sc
-from pandapower.pypower.idx_bus_sc import IKSS1, IKSS2, ITH, KAPPA
+from pandapower.pypower.idx_bus_sc import IKCV, IKSS1, IKSS2, ITH, KAPPA
 
 import random_grids
 import small_grids
@@ -24,6 +25,11 @@ from generate import KNOWN_GRIDS, OUT, rows, text
 DATA = {
     "ext_grid": ("externalGrids", ["s_sc_max_mva", "s_sc_min_mva", "rx_max", "rx_min"]),
     "line": ("lines", ["endtemp_degree"]),
+    "trafo": ("transformers", ["oltc", "pt_percent"]),
+    "gen": ("generators", ["in_service", "sn_mva", "vn_kv", "xdss_pu", "rdss_ohm", "cos_phi", "pg_percent",
+                           "power_station_trafo"]),
+    "sgen": ("staticGenerators", ["sn_mva", "k"]),
+    "motor": ("motors", ["bus", "pn_mech_mw", "cos_phi", "cos_phi_n", "efficiency_n_percent", "vn_kv", "lrc_pu", "rx"]),
 }
 RESULTS = ["ikss_ka", "ip_ka", "ith_ka", "rk_ohm", "xk_ohm"]
 RUNS = [
@@ -50,6 +56,22 @@ def thermal_current(net, ppci):
     bus[:, ITH] = (bus[:, IKSS1] + bus[:, IKSS2]) * np.sqrt(1 + heat)
 
 
+def inverter_currents(net, ppci, bus_idx):
+    """Adds up the sizes of all currents, as the standard does. That gives the published results of its wind farm.
+
+    pandapower 3.5.6 adds them up with their angles, and leaves out the factor for faults between two phases.
+    """
+    pandapowers_way(net, ppci, bus_idx)
+    if net._options["case"] == "min":
+        return
+    bus, base, z = ppci["bus"], ppci["internal"]["baseI"], np.abs(ppci["internal"]["Zbus"])
+    factor = 1 if net._options["fault"] == "3ph" else math.sqrt(3) / 2
+    bus[:, IKSS2] = factor * (z @ (bus[:, IKCV].real * base)) / np.diag(z) / base
+
+
+currents = importlib.import_module("pandapower.shortcircuit.currents")
+pandapowers_way = currents._current_source_current
+currents._current_source_current = inverter_currents
 importlib.import_module("pandapower.shortcircuit.calc_sc")._calc_ith = thermal_current
 kappa = importlib.import_module("pandapower.shortcircuit.kappa")
 any_kappa = kappa._kappa
@@ -58,6 +80,17 @@ kappa._kappa = lambda rx: np.minimum(any_kappa(rx), 2)
 
 logging.disable(logging.WARNING)
 warnings.filterwarnings("ignore", module="pandapower")
+
+
+def joined_buses(net):
+    """The same number for all buses that closed switches join."""
+    number = {bus: bus for bus in net.bus.index}
+    for item in net.switch[(net.switch.et == "b") & net.switch.closed].itertuples():
+        if not net.bus.in_service[[item.bus, item.element]].all():
+            continue
+        old, new = number[item.bus], number[item.element]
+        number = {bus: new if value == old else value for bus, value in number.items()}
+    return number
 
 
 def add_data(net, pick):
@@ -80,8 +113,51 @@ def add_data(net, pick):
     for column, value in rx.items():
         fill("ext_grid", column, lambda _, value=value: value)
     fill("line", "endtemp_degree", lambda _: round(pick.uniform(40, 250)))
-    net.gen["in_service"] = False
-    net.sgen["in_service"] = False
+
+    # pandapower also mixes up a generator with other sources at its bus. So each kind of source keeps to its own buses,
+    # and a unit test covers the others.
+    node = joined_buses(net)
+    taken = {node[bus] for bus in net.ext_grid.bus}
+    for index in net.gen.index[net.gen.in_service]:
+        place = node[net.gen.bus[index]]
+        net.gen.at[index, "in_service"] = bool(net.bus.in_service[net.gen.bus[index]]) and place not in taken
+        taken.add(place)
+    for bus in net.bus.index[net.bus.vn_kv <= 35]:
+        if node[bus] in taken or pick.random() > 0.2:
+            continue
+        taken.add(node[bus])
+        rx = between(0.1, 0.5)
+        for _ in range(pick.choice([1, 1, 2])):
+            pp.create_motor(net, bus, pn_mech_mw=float(f"{net.bus.vn_kv[bus] * between(0.05, 0.5):.3g}"), rx=rx,
+                            cos_phi=between(0.7, 0.9), cos_phi_n=between(0.8, 0.95), lrc_pu=between(4, 8),
+                            efficiency_n_percent=round(100 * between(0.85, 0.97), 1),
+                            vn_kv=float(f"{net.bus.vn_kv[bus] * pick.choice([0.95, 1]):.5g}"))
+
+    fill("gen", "sn_mva", lambda gen: round(max(abs(gen.p_mw * gen.scaling), 0.05) * between(1.1, 1.8), 3))
+    fill("gen", "vn_kv", lambda gen: float(f"{net.bus.vn_kv[gen.bus] * pick.choice([1, 1.05]):.5g}"))
+    fill("gen", "xdss_pu", lambda _: between(0.1, 0.3))
+    fill("gen", "rdss_ohm", lambda gen: float(f"{between(0.01, 0.15) * gen.xdss_pu * gen.vn_kv**2 / gen.sn_mva:.4g}"))
+    fill("gen", "cos_phi", lambda _: between(0.75, 0.95))
+    fill("gen", "pg_percent", lambda _: pick.choice([0, 0, 5, 7.5]))
+    fill("sgen", "sn_mva", lambda gen: round(max(abs(gen.p_mw * gen.scaling), 0.01) * between(1, 1.4), 3))
+    fill("sgen", "k", lambda _: between(1, 2))
+
+    # Some generators have a transformer of their own.
+    net.gen["power_station_trafo"] = None
+    net.trafo["power_station_unit"] = False
+    net.trafo["oltc"], net.trafo["pt_percent"] = None, math.nan
+    opened = set(net.switch.element[(net.switch.et == "t") & ~net.switch.closed])
+    for index, trafo in net.trafo.iterrows():
+        is_connected = trafo.in_service and net.bus.in_service[[trafo.hv_bus, trafo.lv_bus]].all() and index not in opened
+        if not is_connected or pick.random() < 0.3:
+            continue
+        free = net.gen.in_service & net.gen.power_station_trafo.isna()
+        for generator in net.gen.index[free & (net.gen.bus.map(node) == node[trafo.lv_bus])]:
+            net.gen.at[generator, "power_station_trafo"] = index
+            net.trafo.at[index, "power_station_unit"] = True
+            net.trafo.at[index, "oltc"] = pick.random() < 0.5
+            # Without this, pandapower takes the last tap instead of the neutral one.
+            net.trafo.at[index, "pt_percent"] = pick.choice([0, between(1, 12)])
 
 
 def rounded(values):
@@ -95,8 +171,8 @@ def reference(net, runs):
         sc.calc_sc(net, ip=True, ith=True, kappa_method="C", **run)
         found = {column: rounded(net.res_bus_sc[column].reindex(net.bus.index)) for column in RESULTS}
         results.append({**run, **found})
-    data = {ours: rows(net[table], columns) for table, (ours, columns) in DATA.items() if len(net[table])}
-    return {"data": data, "runs": results}
+    data = {ours: [row for row in rows(net[table], columns) if len(row) > 1] for table, (ours, columns) in DATA.items()}
+    return {"data": {ours: items for ours, items in data.items() if items}, "runs": results}
 
 
 def known(name):

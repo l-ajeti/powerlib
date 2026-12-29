@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 import { type Complex, inverse, subtract, times } from "../../src/linalg/complex.ts";
 import { eliminationOrder } from "../../src/linalg/elimination-order.ts";
-import { factoriseSymmetric, inverseDiagonal, type SymmetricMatrix } from "../../src/linalg/factorise-symmetric.ts";
+import {
+  type Factors, factoriseSymmetric, inverseColumn, inverseDiagonal, type SymmetricMatrix,
+} from "../../src/linalg/factorise-symmetric.ts";
 
 /** The admittance matrix of some branches between nodes, and of some that lead to earth. */
 function matrixOf(size: number, branches: Array<[number, number, Complex]>, toEarth: Array<[number, Complex]>): SymmetricMatrix {
@@ -29,10 +31,10 @@ function matrixOf(size: number, branches: Array<[number, number, Complex]>, toEa
   };
 }
 
-const diagonalOf = (matrix: SymmetricMatrix): Complex[] => {
-  const { re, im } = inverseDiagonal(factoriseSymmetric(matrix, eliminationOrder(matrix.start, matrix.column)));
-  return Array.from(re, (value, i) => [value, im[i]]);
-};
+const factorsOf = (matrix: SymmetricMatrix): Factors =>
+  factoriseSymmetric(matrix, eliminationOrder(matrix.start, matrix.column));
+const listOf = ({ re, im }: { re: Float64Array; im: Float64Array }): Complex[] => Array.from(re, (value, i) => [value, im[i]]);
+const diagonalOf = (matrix: SymmetricMatrix): Complex[] => listOf(inverseDiagonal(factorsOf(matrix)));
 
 /** Gauss and Jordan on the full table of numbers, which is slow but simple. */
 function simpleInverse({ size, start, column, g, b }: SymmetricMatrix): Complex[][] {
@@ -75,6 +77,10 @@ test("agrees with a simple solver on random grids", () => {
     const matrix = matrixOf(size, branches, toEarth);
     const all = simpleInverse(matrix);
     diagonalOf(matrix).forEach((value, i) => (largest = Math.max(largest, difference(value, all[i][i]))));
+    const column = below(size);
+    listOf(inverseColumn(factorsOf(matrix), column)).forEach((value, i) => {
+      largest = Math.max(largest, difference(value, all[i][column]));
+    });
   }
   expect(largest).toBeLessThan(1e-11);
 });

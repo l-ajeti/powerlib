@@ -381,6 +381,22 @@ describe("a conversation", () => {
     );
   });
 
+  test("sees motors among the data, although only short circuits need more than a load", async () => {
+    const motors = [
+      { name: "Saw", bus: "Mill", pnMechMw: 0.02, cosPhi: 0.85, lrcPu: 6 },
+      { name: "Pump", bus: "Market", pnMechMw: 0.4, cosPhi: 0.9, efficiencyPercent: 80 },
+    ];
+    const text = await run({ grid: { ...TOWN, motors }, show: ["motors"] });
+    expect(text.split("\n\n").at(-1)).toBe(
+      "motors in the grid, largest first:\nname, bus, pnMechMw, cosPhi, lrcPu, efficiencyPercent\n" +
+        "Pump, Market, 0.4, 0.9, default, 80\nSaw, Mill, 0.02, 0.85, 6, default",
+    );
+    expect(text).toContain("Loads draw 4.57 MW.");
+    const off = await run({ gridId: idIn(text), changes: { loads: [{ name: "Pump", inService: false }] }, show: ["Pump"] });
+    expect(off).toContain('Changes:\n- Motor "Pump": inService true -> false.\n');
+    expect(off).toContain(`In the grid:\n${JSON.stringify({ motors: [{ ...motors[1], inService: false }] })}`);
+  });
+
   test("sees data without results next to variants and outages, too", async () => {
     const switches = [...TOWN.switches, { name: "Tie", bus: "Substation", toBus: "Solar park", closed: false }];
     const id = idIn(await run({ grid: { ...TOWN, switches } }));

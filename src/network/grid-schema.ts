@@ -266,6 +266,14 @@ export const gridSchema = {
           parallel: {
             type: "number",
             description: "Number of identical units in parallel. Default 1."
+          },
+          oltc: {
+            type: "boolean",
+            description: "Whether it changes taps under load. Only for short circuits, and only if it belongs to a generator. Default false."
+          },
+          ptPercent: {
+            type: "number",
+            description: "Without oltc: how far its taps are off tapNeutral for good, in percent of the voltage. Default 0."
           }
         },
         required: [
@@ -454,6 +462,73 @@ export const gridSchema = {
       },
       description: "Constant power drawn from the grid."
     },
+    motors: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: {
+            type: "string",
+            description: "Refers to this item later. Two items of the same kind cannot share a name."
+          },
+          inService: {
+            type: "boolean",
+            description: "Default true."
+          },
+          bus: {
+            type: "string",
+            description: "Name of a bus."
+          },
+          pnMechMw: {
+            type: "number",
+            description: "Rated mechanical power in MW, so 0.2 for 200 kW."
+          },
+          cosPhi: {
+            type: "number",
+            description: "Power factor at present."
+          },
+          efficiencyPercent: {
+            type: "number",
+            description: "Efficiency at present, in percent. Default 100."
+          },
+          loadingPercent: {
+            type: "number",
+            description: "Mechanical power at present, in percent of pnMechMw. Default 100."
+          },
+          scaling: {
+            type: "number",
+            description: "Multiplies the power it draws. Default 1."
+          },
+          cosPhiN: {
+            type: "number",
+            description: "Rated power factor, for short circuits. Default: cosPhi."
+          },
+          efficiencyNPercent: {
+            type: "number",
+            description: "Rated efficiency in percent, for short circuits. Default: efficiencyPercent."
+          },
+          vnKv: {
+            type: "number",
+            description: "Rated voltage. Default: the nominal voltage of the bus."
+          },
+          lrcPu: {
+            type: "number",
+            description: "Starting current divided by the rated current, usually 4 to 8. The highest short-circuit currents need it."
+          },
+          rx: {
+            type: "number",
+            description: "Resistance divided by the reactance while it starts. Default: 0.42 up to 1 kV, and 0.1 above."
+          }
+        },
+        required: [
+          "bus",
+          "pnMechMw",
+          "cosPhi"
+        ],
+        additionalProperties: false
+      },
+      description: "A motor. It draws constant power like a load, and also feeds a short circuit nearby."
+    },
     staticGenerators: {
       type: "array",
       items: {
@@ -482,6 +557,14 @@ export const gridSchema = {
           scaling: {
             type: "number",
             description: "Multiplies both powers. Default 1."
+          },
+          snMva: {
+            type: "number",
+            description: "Rated power in MVA, for the highest short-circuit currents. Default: the power it feeds in."
+          },
+          k: {
+            type: "number",
+            description: "Its short-circuit current divided by the rated current. Default 1.2, as usual for inverters."
           }
         },
         required: [
@@ -528,6 +611,34 @@ export const gridSchema = {
           scaling: {
             type: "number",
             description: "Multiplies the active power. Default 1."
+          },
+          snMva: {
+            type: "number",
+            description: "Rated power in MVA. Short circuits need it, and xdssPu."
+          },
+          vnKv: {
+            type: "number",
+            description: "Rated voltage. Default: the nominal voltage of the bus."
+          },
+          xdssPu: {
+            type: "number",
+            description: "Subtransient reactance in per unit of the ratings, so 0.2 for 20%."
+          },
+          rdssOhm: {
+            type: "number",
+            description: "Subtransient resistance. Default: the usual share of the reactance."
+          },
+          cosPhi: {
+            type: "number",
+            description: "Rated power factor. Default 0.8."
+          },
+          pgPercent: {
+            type: "number",
+            description: "How far the generator runs above its rated voltage for good, in percent. Default 0."
+          },
+          powerStationTrafo: {
+            type: "string",
+            description: "Name of the transformer that connects only this generator to the grid, if it has one of its own."
           }
         },
         required: [

@@ -3,9 +3,10 @@ import * as build from "./build-equipment.ts";
 import { type Checker, checker } from "./checker.ts";
 import type {
   Bus, BusId, BusInput, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput,
-  GridInput, Line, LineId, LineInput, Load, LoadId, LoadInput, NamedInput, Shunt, ShuntId, ShuntInput, StaticGenerator,
-  StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
-  ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId, TransformerInput,
+  GridInput, Line, LineId, LineInput, Load, LoadId, LoadInput, Motor, MotorId, MotorInput, NamedInput, Shunt, ShuntId,
+  ShuntInput, StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput,
+  ThreeWindingTransformer, ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId,
+  TransformerInput,
 } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
 import { addEverything, copyEverything, fieldsOf, KIND_OF, type ListName, parseGrid, writeGrid } from "./grid-json.ts";
@@ -34,6 +35,7 @@ export class Network {
   readonly transformers: EquipmentTable<Transformer, TransformerInput>;
   readonly threeWindingTransformers: EquipmentTable<ThreeWindingTransformer, ThreeWindingTransformerInput>;
   readonly loads: EquipmentTable<Load, LoadInput>;
+  readonly motors: EquipmentTable<Motor, MotorInput>;
   readonly staticGenerators: EquipmentTable<StaticGenerator, StaticGeneratorInput>;
   readonly generators: EquipmentTable<Generator, GeneratorInput>;
   readonly shunts: EquipmentTable<Shunt, ShuntInput>;
@@ -69,6 +71,7 @@ export class Network {
     this.transformers = table("transformers", build.buildTransformer);
     this.threeWindingTransformers = table("threeWindingTransformers", build.buildThreeWindingTransformer);
     this.loads = table("loads", build.buildLoad);
+    this.motors = table("motors", build.buildMotor);
     this.staticGenerators = table("staticGenerators", build.buildStaticGenerator);
     this.generators = table("generators", build.buildGenerator);
     this.shunts = table("shunts", build.buildShunt);
@@ -126,6 +129,10 @@ export class Network {
 
   addLoad(input: LoadInput): LoadId {
     return this.loads.add(input);
+  }
+
+  addMotor(input: MotorInput): MotorId {
+    return this.motors.add(input);
   }
 
   addStaticGenerator(input: StaticGeneratorInput): StaticGeneratorId {

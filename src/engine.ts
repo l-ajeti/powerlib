@@ -3,6 +3,7 @@ import { checkGrid } from "./checks/check-grid.ts";
 import { checkResult } from "./checks/check-result.ts";
 import { short, shortList } from "./checks/findings.ts";
 import { buildGridModel, type GridModel, PV } from "./model/grid-model.ts";
+import { allLoads } from "./model/motor.ts";
 import { findSupply } from "./model/supply.ts";
 import type { TransformerModel } from "./model/transformer.ts";
 import { describe } from "./network/describe.ts";
@@ -208,11 +209,11 @@ function explainFailure(
 }
 
 /** 'this load (12 MW, 9 MW of it from external grids)', or the generation if that is larger. */
-function loadInWords({ loads, staticGenerators, generators }: Network): string {
+function loadInWords(network: Network): string {
   type Power = { inService: boolean; pMw: number; scaling: number };
   const sum = (items: Iterable<Power>): number =>
     [...items].reduce((total, { inService, pMw, scaling }) => total + (inService ? pMw * scaling : 0), 0);
-  const [load, generation] = [sum(loads), sum(staticGenerators) + sum(generators)];
+  const [load, generation] = [sum(allLoads(network)), sum(network.staticGenerators) + sum(network.generators)];
   const [name, larger, smaller, direction] =
     load >= generation ? ["load", load, generation, "from"] as const : ["generation", generation, load, "to"] as const;
   if (larger <= 0) return "this load";

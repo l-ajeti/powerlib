@@ -5,6 +5,7 @@ import { labelOf, listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { type AdmittanceMatrix, type Branches, buildAdmittance, openEnd } from "./admittance.ts";
 import { writeLine } from "./line.ts";
+import { allLoads } from "./motor.ts";
 import { findSupply, type Supply } from "./supply.ts";
 import { firstPairOf, writeThreeWindings } from "./three-windings.ts";
 import { radians, type TransformerModel, writeTransformer } from "./transformer.ts";
@@ -95,7 +96,7 @@ export function buildGridModel(
     qMin[node] += minQMvar / baseMva;
     qMax[node] += maxQMvar / baseMva;
   }
-  for (const load of network.loads) {
+  for (const load of allLoads(network)) {
     if (active(load)) addPower(load.bus, -load.pMw * load.scaling, -load.qMvar * load.scaling);
   }
   for (const source of network.staticGenerators) {

@@ -1,10 +1,11 @@
+import { motorAsLoad } from "../model/motor.ts";
 import { isConnected, type Supply } from "../model/supply.ts";
 import { firstPairOf } from "../model/three-windings.ts";
 import { busName, describe } from "../network/describe.ts";
 import type { BusId, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import type { Named } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
-import { checkFactor, isLimitInAmps, isPercentage } from "./check-line.ts";
+import { checkFactor, checkPercent, isLimitInAmps, isPercentage, isShare } from "./check-line.ts";
 import { ratingsInKva, windingsOf } from "./check-transformer.ts";
 import { converted, type Findings, short } from "./findings.ts";
 
@@ -25,7 +26,7 @@ export function checkPower(
       : `a current of ${short(mva / (Math.sqrt(3) * kv))} kA at ${kv} kV`;
   };
   const check = (kind: string, item: Power, highestKa: number): void => {
-    const { pMw, qMvar = 0, scaling = 1, step = 1 } = item;
+    const { pMw, qMvar = 0, scaling = 1, step = 1, pnMechMw } = item;
     const label = describe(network, kind, item);
     checkFactor("scaling", scaling, (rule, text) => warnings.add(`${kind} ${rule}`, label, text));
 
@@ -34,13 +35,22 @@ export function checkPower(
     const problem = tooMuch(item.bus, Math.hypot(pMw, qMvar) * times, highestKa);
     if (problem === undefined) return;
     const mostlyP = Math.abs(pMw) >= Math.abs(qMvar);
-    const [field, value, unit, smallUnit] = mostlyP ? ["pMw", pMw, "MW", "kW"] : ["qMvar", qMvar, "Mvar", "kvar"];
+    const [field, value, unit, smallUnit] =
+      pnMechMw !== undefined ? ["pnMechMw", pnMechMw, "MW", "kW"] : mostlyP ? ["pMw", pMw, "MW", "kW"] : ["qMvar", qMvar, "Mvar", "kvar"];
     const [factor, perStep] = item.step === undefined ? ["scaling", ""] : ["step", " per step"];
     const given = `${field} is ${value}${times === 1 ? "" : ` and ${factor} ${times}`}`;
     warnings.add(`${kind} size`, label, `${given}, ${problem}. ${unitHint(field, value, unit + perStep, smallUnit)}`);
   };
 
   for (const load of network.loads) if (load.inService) check("Load", load, highestLoadKa(network, load.bus));
+  for (const motor of network.motors) {
+    if (!motor.inService) continue;
+    const percentages = ["efficiencyPercent", "loadingPercent"] as const;
+    const label = describe(network, "Motor", motor);
+    for (const field of percentages) checkPercent(field, motor[field], (rule, text) => warnings.add(`Motor ${rule}`, label, text));
+    if (percentages.some((field) => isShare(motor[field]))) continue;
+    check("Motor", { ...motor, ...motorAsLoad(motor) }, highestLoadKa(network, motor.bus));
+  }
   for (const generator of network.staticGenerators) {
     if (!generator.inService) continue;
     check("Static generator", generator, highestLoadKa(network, generator.bus));
@@ -64,18 +74,18 @@ export function checkPower(
   for (const shunt of network.shunts) if (shunt.inService) check("Shunt", shunt, 6);
 }
 
-type Power = Named & { bus: BusId; pMw: number; qMvar?: number; scaling?: number; step?: number };
+type Power = Named & { bus: BusId; pMw: number; qMvar?: number; scaling?: number; step?: number; pnMechMw?: number };
 
-const LARGEST_GENERATOR_KA = 60;
+export const LARGEST_GENERATOR_KA = 60;
 
 /** Whether a limit such as 9999 or 1e9 only says that there is none. */
 const isStandIn = (limit: number): boolean => /^(9{3,}|10{3,})$/.test(String(Math.abs(limit)));
 
-const unitHint = (field: string, value: number, unit: string, smallUnit: string): string =>
+export const unitHint = (field: string, value: number, unit: string, smallUnit: string): string =>
   `${field} is in ${unit}, so ${Math.abs(value)} ${smallUnit} is ${converted(Math.abs(value), 0.001)}.`;
 
 /** The highest current that a single load could draw at the voltage of its bus. */
-function highestLoadKa(network: Network, bus: BusId): number {
+export function highestLoadKa(network: Network, bus: BusId): number {
   const { vnKv } = network.buses.get(bus);
   return vnKv <= 1 ? 3.6 : vnKv <= 60 ? 5 : 6;
 }

@@ -136,6 +136,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 | `addTransformer` | `hvBus`, `lvBus`, and either `stdType` or `snMva`, `vnHvKv`, `vnLvKv`, `vkPercent`, `vkrPercent` | `pfeKw` 0, `i0Percent` 0, `shiftDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `df` 1, `parallel` 1 |
 | `addThreeWindingTransformer` | `hvBus`, `mvBus`, `lvBus`, and either `stdType` or `snHvMva`, `snMvMva`, `snLvMva`, `vnHvKv`, `vnMvKv`, `vnLvKv`, `vkHvPercent`, `vkMvPercent`, `vkLvPercent`, `vkrHvPercent`, `vkrMvPercent`, `vkrLvPercent` | `pfeKw` 0, `i0Percent` 0, `shiftMvDegree` 0, `shiftLvDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `tapAtStarPoint` false |
 | `addLoad` | `bus`, `pMw` | `qMvar` 0, `scaling` 1 |
+| `addMotor`: a load that also feeds short circuits | `bus`, `pnMechMw`, `cosPhi` | `efficiencyPercent` 100, `loadingPercent` 100, `scaling` 1 |
 | `addStaticGenerator`: solar, wind, or any other fixed power | `bus`, `pMw` | `qMvar` 0, `scaling` 1 |
 | `addGenerator`: holds the voltage at its bus | `bus`, `pMw` | `vmPu` 1, `minQMvar`, `maxQMvar`, `scaling` 1 |
 | `addShunt`: a capacitor (negative `qMvar`) or reactor | `bus`, `qMvar` | `pMw` 0, `vnKv` of the bus, `step` 1 |
@@ -146,7 +147,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 - `lineTypes`, `transformerTypes` and `threeWindingTransformerTypes` list the standard types with their data.
 - Your editor shows what each field means. [How equipment is modelled](docs/modelling.md) has the equations.
 
-A grid can also be plain JSON, with the same fields in the lists `buses`, `externalGrids`, `lines`, `transformers`, `threeWindingTransformers`, `loads`, `staticGenerators`, `generators`, `shunts` and `switches`. `JSON.stringify(net)` writes one, and `gridSchema` describes it for an AI model.
+A grid can also be plain JSON, with the same fields in the lists `buses`, `externalGrids`, `lines`, `transformers`, `threeWindingTransformers`, `loads`, `motors`, `staticGenerators`, `generators`, `shunts` and `switches`. `JSON.stringify(net)` writes one, and `gridSchema` describes it for an AI model.
 
 ```ts
 import { Network, runPowerFlow, summarize } from "powerlib";
@@ -188,7 +189,11 @@ Cable, 59.5, 0.1897, 6.219, 1.821, 0.2194
 | | For short circuits only, with the default |
 |---|---|
 | `addExternalGrid` | `sScMaxMva`, `sScMinMva`, `rxMax` 0.1, `rxMin` as `rxMax` |
+| `addGenerator` | `snMva`, `xdssPu`, `vnKv` of the bus, `cosPhi` 0.8, `rdssOhm` as usual for `xdssPu`, `pgPercent` 0, `powerStationTrafo` |
+| `addMotor` | `lrcPu`, `vnKv` of the bus, `rx` 0.42 up to 1 kV and 0.1 above, `cosPhiN` as `cosPhi`, `efficiencyNPercent` as `efficiencyPercent` |
+| `addStaticGenerator` | `snMva` as `pMw` and `qMvar`, `k` 1.2 |
 | `addLine` | `endtempDegree` 80 |
+| `addTransformer` | `oltc` false, `ptPercent` 0 |
 
 ## Read the results
 

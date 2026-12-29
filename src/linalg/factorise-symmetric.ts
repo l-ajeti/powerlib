@@ -106,6 +106,40 @@ export function factoriseSymmetric({ size, start, column, g, b }: SymmetricMatri
   return { order, lower, inverseD };
 }
 
+/** One column of the inverse matrix, which is also a row of it. */
+export function inverseColumn({ order, lower, inverseD }: Factors, column: number): ComplexList {
+  const size = order.length;
+  const re = new Float64Array(size);
+  const im = new Float64Array(size);
+  const first = order.indexOf(column);
+  re[first] = 1;
+  for (let j = first; j < size; j++) {
+    const ownRe = re[j];
+    const ownIm = im[j];
+    if (ownRe === 0 && ownIm === 0) continue;
+    const { row, re: lRe, im: lIm } = lower[j];
+    for (let at = 0; at < row.length; at++) {
+      re[row[at]] -= lRe[at] * ownRe - lIm[at] * ownIm;
+      im[row[at]] -= lRe[at] * ownIm + lIm[at] * ownRe;
+    }
+    re[j] = ownRe * inverseD.re[j] - ownIm * inverseD.im[j];
+    im[j] = ownRe * inverseD.im[j] + ownIm * inverseD.re[j];
+  }
+
+  const result = { re: new Float64Array(size), im: new Float64Array(size) };
+  for (let j = size - 1; j >= 0; j--) {
+    const { row, re: lRe, im: lIm } = lower[j];
+    for (let at = 0; at < row.length; at++) {
+      const i = row[at];
+      re[j] -= lRe[at] * re[i] - lIm[at] * im[i];
+      im[j] -= lRe[at] * im[i] + lIm[at] * re[i];
+    }
+    result.re[order[j]] = re[j];
+    result.im[order[j]] = im[j];
+  }
+  return result;
+}
+
 /**
  * The diagonal of the inverse matrix, without the rest of it.
  *
