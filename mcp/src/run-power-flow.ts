@@ -1,10 +1,11 @@
-import { changeGrid, type GridChanges, type GridInput, gridSchema, Network, runPowerFlow } from "powerlib";
-import { type Base, compareOutages, compareVariants, OPTIONS } from "./compare.ts";
+import { gridSchema, runPowerFlow } from "powerlib";
+import { compareOutages, compareVariants, OPTIONS } from "./compare.ts";
 import { gridAsTables, summarizeWithData } from "./grid-details.ts";
-import { GridStore } from "./grid-store.ts";
+import type { GridStore } from "./grid-store.ts";
 import { EXAMPLE } from "./grid-tables.ts";
-import { OUTAGES, readChanges, readOutages, readShow, readStart, readVariants } from "./read-arguments.ts";
-import { correctable, type Tool, ToolError } from "./tool.ts";
+import { calculate, keepGrid } from "./kept-grid.ts";
+import { OUTAGES, readOutages, readShow, readVariants } from "./read-arguments.ts";
+import { type Tool, ToolError } from "./tool.ts";
 
 type Item = Record<string, unknown>;
 type ItemSchema = { readonly properties: Item; readonly required: readonly string[] };
@@ -113,61 +114,27 @@ const INPUT_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-export function runPowerFlowTool(): Tool {
-  const store = new GridStore();
-  return {
-    name: "run_power_flow",
-    title: "Run power flow",
-    description: DESCRIPTION,
-    inputSchema: INPUT_SCHEMA,
-    run: ({ changes, variants, outages, show, ...ways }) => {
-      const [options, kinds, details] = [readVariants(variants), readOutages(outages), readShow(show)];
-      if (options.length > 0 && kinds.length > 0) {
-        throw new ToolError("Send either variants or outages. For the outages of one variant, make it with changes.");
-      }
-      const { start, about } = readStart(store, ways);
-      const base = calculate(store, start, about, readChanges(changes));
-      const names = details.filter((name) => name !== "grid");
-      const answer =
-        options.length > 0
-          ? compareVariants(base, options, names)
-          : kinds.length > 0
-            ? compareOutages(base, kinds, names)
-            : summarizeWithData(base.network, base.result, names);
-      const inFull = details.includes("grid") ? [gridAsTables(base.network)] : [];
-      return [`gridId: ${base.id}`, ...base.done, answer, ...inFull].join("\n");
-    },
-  };
-}
-
-interface Calculated extends Base {
-  readonly id: string;
-  /** Says what is in the file, and what the changes did. */
-  readonly done: readonly string[];
-}
-
-function calculate(store: GridStore, start: GridInput, about: readonly string[], changes: GridChanges): Calculated {
-  const startId = store.keep(start);
-  const { grid, notes } = correctable(
-    () => changeGrid(start, changes),
-    (mistakes) =>
-      [...about, "Nothing was calculated, because of mistakes in changes:", mistakes, `The grid is still ${startId}.`].join("\n"),
-  );
-  const id = store.keep(grid);
-  const done = [...about, ...(notes.length === 0 ? [] : ["Changes:", ...notes.map((note) => `- ${note}`)])];
-  const kept = id === startId ? id : `${id} with these changes, and as ${startId} without them`;
-  const { network, result } = correctable(
-    () => {
-      const network = Network.fromJSON(grid);
-      return { network, result: runPowerFlow(network, OPTIONS) };
-    },
-    (mistakes) =>
-      [
-        ...done,
-        "Nothing was calculated, because of mistakes in the grid:",
-        mistakes,
-        `The grid is kept as ${kept}. Send only the corrections, as changes to it.`,
-      ].join("\n"),
-  );
-  return { id, done, grid, network, result };
-}
+export const runPowerFlowTool = (store: GridStore): Tool => ({
+  name: "run_power_flow",
+  title: "Run power flow",
+  description: DESCRIPTION,
+  inputSchema: INPUT_SCHEMA,
+  run: ({ variants, outages, show, ...given }) => {
+    const [options, kinds, details] = [readVariants(variants), readOutages(outages), readShow(show)];
+    if (options.length > 0 && kinds.length > 0) {
+      throw new ToolError("Send either variants or outages. For the outages of one variant, make it with changes.");
+    }
+    const kept = keepGrid(store, given);
+    const { network, result } = calculate(kept, (network) => runPowerFlow(network, OPTIONS));
+    const base = { grid: kept.grid, network, result };
+    const names = details.filter((name) => name !== "grid");
+    const answer =
+      options.length > 0
+        ? compareVariants(base, options, names)
+        : kinds.length > 0
+          ? compareOutages(base, kinds, names)
+          : summarizeWithData(network, result, names);
+    const inFull = details.includes("grid") ? [gridAsTables(network)] : [];
+    return [`gridId: ${kept.id}`, ...kept.done, answer, ...inFull].join("\n");
+  },
+});

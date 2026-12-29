@@ -2,7 +2,7 @@ import { existsSync, globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import * as powerlib from "../src/index.ts";
-import { gridSchema, Network, runPowerFlow } from "../src/index.ts";
+import { gridSchema, Network, runPowerFlow, runShortCircuit } from "../src/index.ts";
 
 const ROOT = new URL("..", import.meta.url);
 const read = (path: string): string => readFileSync(new URL(path, ROOT), "utf8");
@@ -100,10 +100,20 @@ describe("the tables in the README match the code", () => {
     }
   });
 
-  test("the options", () => {
-    const [, options] = /interface PowerFlowOptions \{\n([^]*?)\n\}/.exec(read("src/engine.ts"))!;
+  test("the results of a short circuit", () => {
+    const network = Network.fromJSON({ buses: [{ name: "X", vnKv: 20 }], externalGrids: [{ bus: "X", sScMaxMva: 500 }] });
+    const fields = Object.keys(runShortCircuit(network).bus("X")).filter((key) => key !== "id" && key !== "name");
+    const [, sentences] = README.split("```\n\n`result.bus(name)` has the current");
+    expect(codeIn(sentences.split("\n")[0]).sort()).toEqual(fields.sort());
+  });
+
+  test.each([
+    ["| Option | Default | |", "PowerFlowOptions", "src/engine.ts"],
+    ["| For short circuits | Default | |", "ShortCircuitOptions", "src/short-circuit.ts"],
+  ])("the options in %s", (title, type, file) => {
+    const [, options] = new RegExp(`interface ${type} \\{\\n([^]*?)\\n\\}`).exec(read(file))!;
     const documented = [...options.matchAll(/\/\*\*([^]*?)\*\/\s+(\w+)\?:/g)].map(([, comment, name]) => [name, comment]);
-    const rows = table("| Option | Default | |").map(([name, value]) => [codeIn(name)[0], value.replaceAll("`", "")]);
+    const rows = table(title).map(([name, value]) => [codeIn(name)[0], value.replaceAll("`", "")]);
     expect(rows.map(([name]) => name).sort()).toEqual(documented.map(([name]) => name).sort());
     for (const [name, value] of rows) {
       expect(new Map(documented as [string, string][]).get(name)!.replace("Default:", "Default")).toContain(`Default ${value}`);

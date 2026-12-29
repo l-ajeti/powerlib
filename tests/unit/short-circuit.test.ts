@@ -42,6 +42,14 @@ describe("currents", () => {
     expect(two.bus("Village").skssMva).toBeUndefined();
   });
 
+  test("are the highest or lowest ones unless the fault is given", () => {
+    const network = village(STRONG, { endtempDegree: 80 });
+    expect(runShortCircuit(network)).toMatchObject({ case: "max", fault: "3ph" });
+    const lowest = runShortCircuit(network, { case: "min" });
+    expect(lowest).toMatchObject({ case: "min", fault: "2ph" });
+    expect(lowest.buses).toEqual(runShortCircuit(network, { case: "min", fault: "2ph" }).buses);
+    expect(lowest.bus("Village").ikssKa).toBeLessThan(runShortCircuit(network, { case: "min", fault: "3ph" }).bus("Village").ikssKa);
+  });
 
   test.each([[50, 1], [60, 0.3], [60, 0.05]])("heat as much as the real one at %s Hz in %s s", (frequencyHz, tkS) => {
     const { ikssKa, ipKa, ithKa } = runShortCircuit(village(STRONG, {}, frequencyHz), { tkS }).bus("Station");
@@ -112,7 +120,7 @@ describe("currents", () => {
     network.addBus({ name: "A", vnKv });
     network.addExternalGrid({ bus: "A", sScMaxMva: vnKv * 10, sScMinMva: vnKv * 10 });
     const factor = (options: ShortCircuitOptions): number => {
-      const { ikssKa, rkOhm, xkOhm } = runShortCircuit(network, options).buses[0];
+      const { ikssKa, rkOhm, xkOhm } = runShortCircuit(network, { fault: "3ph", ...options }).buses[0];
       return (ikssKa * Math.sqrt(3) * Math.hypot(rkOhm, xkOhm)) / vnKv;
     };
     expect(factor({ case: "max" })).toBeCloseTo(max, 12);

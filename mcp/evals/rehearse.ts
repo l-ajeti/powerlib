@@ -190,7 +190,8 @@ try {
   for (const body of bodies) {
     for (const secret of personal) assert(!readByModel(body).includes(secret), secret);
     const names = (JSON.parse(body) as Request).tools!.map(({ name }) => name).sort();
-    assert([["mcp__powerlib__find_standard_types", "mcp__powerlib__run_power_flow"], ["mcp__python__run_python"]].some((tools) => String(tools) === String(names)), String(names));
+    const ofPowerlib = ["find_standard_types", "run_power_flow", "run_short_circuit"].map((name) => `mcp__powerlib__${name}`);
+    assert([ofPowerlib, ["mcp__python__run_python"]].some((tools) => String(tools) === String(names)), String(names));
   }
 
   // The same with a made-up account that has a plan.

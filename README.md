@@ -184,7 +184,51 @@ Cable, 59.5, 0.1897, 6.219, 1.821, 0.2194
 
 ## Short circuits
 
-`runShortCircuit(net, options)` calculates the current of a short circuit at every bus, after the standard IEC 60909. The grid needs some more data for it:
+`runShortCircuit(net, options)` calculates the current of a short circuit at every bus, after the standard IEC 60909. `summarizeShortCircuit` puts the result into words, and checks whether switchgear can take the currents:
+
+```ts
+import { Network, runShortCircuit, summarizeShortCircuit } from "powerlib";
+
+const net = Network.fromJSON({
+  buses: [{ name: "Substation", vnKv: 20 }, { name: "Village", vnKv: 20 }],
+  externalGrids: [{ bus: "Substation", sScMaxMva: 600 }],
+  lines: [{
+    name: "Cable", fromBus: "Substation", toBus: "Village", lengthKm: 10,
+    stdType: "NA2XS2Y 1x150 RM/25 12/20 kV",
+  }],
+});
+const switchgear = [{ vnKv: 20, ikKa: 16, tkS: 1, ipKa: 40 }];
+console.log(summarizeShortCircuit(net, runShortCircuit(net), { switchgear }));
+```
+
+```text
+The highest short-circuit currents after IEC 60909, for faults between three phases. No warnings.
+Faults to earth are not included. Next to a transformer or grid with an earthed neutral point, they can have higher currents.
+
+20 kV, 2 buses: from 4.457 kA at Village to 17.32 kA at Substation, with a peak of up to 42.77 kA at Substation.
+
+Switchgear:
+- 20 kV, 16 kA for 1 s and a peak of 40 kA: NOT enough at 1 of 2 buses: Substation (Ik'' 17.32, Ith 17.61, ip 42.77 kA). The others reach at most 27.9% of what it can take.
+
+Assumed, because the grid does not say it:
+- 0.1 as rxMax, the resistance divided by the reactance, for External grid 0 (at Substation).
+
+bus, voltage kV, Ik'' kA, peak ip kA, Ith for 1 s kA, Sk'' MVA
+Substation, 20, 17.32, 42.77, 17.61, 600
+Village, 20, 4.457, 6.639, 4.465, 154.4
+```
+
+`result.bus(name)` has the current right after the fault as `ikssKa`, its first peak as `ipKa`, the steady current that heats just as much as `ithKa`, the short-circuit power `skssMva`, and the impedance of the grid as `rkOhm` and `xkOhm`. `energised` is false if nothing feeds a fault at the bus.
+
+| For short circuits | Default | |
+|---|---|---|
+| `case` | `"max"` | The highest current, which switchgear has to survive. `"min"` gives the lowest, which protection has to notice |
+| `fault` | `"3ph"` for `"max"`, `"2ph"` for `"min"` | Between three phases or two |
+| `tkS` | `1` | How many seconds the fault lasts, for `ithKa` |
+| `lvTolPercent` | `10` | How far the voltage in low-voltage grids can be above the nominal one. `6` is the other choice |
+| `checks` | `true` | `false` leaves out the warnings, and accepts unlikely input |
+
+The grid needs some more data. Without a value that has no default here, there is no result, because the currents depend on it. `result.assumptions` names every default that was used.
 
 | | For short circuits only, with the default |
 |---|---|
@@ -255,8 +299,8 @@ Start from the [MCP server](mcp/src/run-power-flow.ts). What it uses is part of 
 
 - `gridSchema` describes a grid for an AI model.
 - `readGridFile` reads a file, and `changeGrid(grid, changes)` changes a grid by name. `{ loads: [{ name: "*", pMw: "+20%" }] }` raises the active power of all loads by 20%.
-- `runPowerFlow` and `runOutages` calculate.
-- `summarize`, `summarizeVariants` and `summarizeOutages` put the results into words, with the worst first.
+- `runPowerFlow`, `runOutages` and `runShortCircuit` calculate.
+- `summarize`, `summarizeVariants`, `summarizeOutages` and `summarizeShortCircuit` put the results into words, with the worst first.
 
 ## What it leaves out
 

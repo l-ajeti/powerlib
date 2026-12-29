@@ -25,5 +25,7 @@ export type {
 } from "./results/result-types.ts";
 export { summarize, type SummaryOptions } from "./results/summarize.ts";
 export { type OutageSummaryOptions, summarizeOutages } from "./results/summarize-outages.ts";
+export { type ShortCircuitSummaryOptions, summarizeShortCircuit } from "./results/summarize-short-circuit.ts";
 export { summarizeVariants, type Variant } from "./results/summarize-variants.ts";
+export type { Switchgear } from "./results/switchgear.ts";
 export { runShortCircuit, type ShortCircuitOptions } from "./short-circuit.ts";

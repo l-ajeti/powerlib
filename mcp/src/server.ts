@@ -1,20 +1,24 @@
 import { readFileSync } from "node:fs";
 import { McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import { findStandardTypes } from "./find-standard-types.ts";
+import { GridStore } from "./grid-store.ts";
 import { runPowerFlowTool } from "./run-power-flow.ts";
+import { runShortCircuitTool } from "./run-short-circuit.ts";
 import { type Tool, ToolError } from "./tool.ts";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
 
 const INSTRUCTIONS =
-  "powerlib calculates voltages, loadings and losses in AC power grids. Use run_power_flow whenever a question depends " +
-  "on them, instead of estimating or writing your own solver. It also opens grid files of pandapower and MATPOWER. " +
-  "Units: kV, MW, Mvar, MVA, kA, km, percent.";
+  "powerlib calculates voltages, loadings, losses and short-circuit currents in AC power grids. Use run_power_flow or " +
+  "run_short_circuit whenever a question depends on them, instead of estimating or writing your own solver. Both also " +
+  "open grid files of pandapower and MATPOWER. Units: kV, MW, Mvar, MVA, kA, km, percent.";
 
 export function createServer(): McpServer {
   const server = new McpServer({ name: "powerlib", version }, { instructions: INSTRUCTIONS });
   const annotations = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
-  for (const tool of [runPowerFlowTool(), findStandardTypes]) {
+  // They share the grids, so a gridId from one of them works in the other.
+  const store = new GridStore();
+  for (const tool of [runPowerFlowTool(store), runShortCircuitTool(store), findStandardTypes]) {
     const { name, title, description } = tool;
     const inputSchema = unchecked(tool.inputSchema);
     server.registerTool(name, { title, description, annotations, inputSchema }, (args) => call(tool, args));

@@ -42,7 +42,7 @@ describe.each<ProtocolVersion>(["2025-11-25", "2026-07-28"])("a client that spea
     expect(hello.instructions).toContain("run_power_flow");
 
     const { tools } = ListToolsResultSchema.parse(await client.request("tools/list"));
-    expect(tools.map(({ name }) => name)).toEqual(["run_power_flow", "find_standard_types"]);
+    expect(tools.map(({ name }) => name)).toEqual(["run_power_flow", "run_short_circuit", "find_standard_types"]);
     const result = CallToolResultSchema.parse(await client.request("tools/call", { name: "run_power_flow", arguments: { grid: TOWN } }));
     expect(result.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("Solved, no warnings.") });
     expect([await client.stop(), client.noise]).toEqual([0, []]);
@@ -59,7 +59,7 @@ describe("the description of the tools", () => {
   afterAll(() => client.stop());
 
   test("stays small, because every conversation pays for it", () => {
-    expect(JSON.stringify(tools).length).toBeLessThan(13_400);
+    expect(JSON.stringify(tools).length).toBeLessThan(16_075);
   });
 
   test("names every field of a transformer with three windings", () => {
@@ -67,6 +67,22 @@ describe("the description of the tools", () => {
     const { description } = grid.properties.threeWindingTransformers;
     const fields = Object.keys(gridSchema.properties.threeWindingTransformers.items.properties);
     expect(fields.filter((field) => field !== "name" && !new RegExp(`\\b${field}\\b`).test(description))).toEqual([]);
+  });
+
+  test("names every field that only counts in short circuits with the tool for them", () => {
+    type Lists = Record<string, { items?: { properties: object } }>;
+    type Grid = { properties: Lists; description: string };
+    const [first, second] = tools.map(({ inputSchema }) => inputSchema.properties.grid as Grid);
+    const fieldsOf = (lists: Lists, list: string): string[] => Object.keys(lists[list]?.items?.properties ?? {});
+    // Transformers with three windings are described in words, which another test checks.
+    const lists = Object.keys(gridSchema.properties).filter((list) => list !== "threeWindingTransformers");
+    const missing = lists.flatMap((list) => {
+      const others = fieldsOf(gridSchema.properties as Lists, list).filter((field) => !fieldsOf(first.properties, list).includes(field));
+      const [, described = ""] = new RegExp(`\\b${list}\\b([^]*?)\\. `).exec(`${second.description} `) ?? [];
+      return others.filter((field) => !new RegExp(`\\b${field}\\b`).test(described)).map((field) => `${list}.${field}`);
+    });
+    // The first two are the same in every list, and an external grid does the same as the last one.
+    expect(missing).toEqual(["motors.inService", "motors.scaling", "generators.slack"]);
   });
 
   test("matches what the server accepts", () => {

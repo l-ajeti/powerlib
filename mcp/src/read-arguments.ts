@@ -1,4 +1,4 @@
-import type { GridChanges, GridInput, OutageKind } from "powerlib";
+import type { GridChanges, GridInput, OutageKind, Switchgear } from "powerlib";
 import { openGridFile } from "./grid-file.ts";
 import type { GridStore } from "./grid-store.ts";
 import { withoutTables } from "./grid-tables.ts";
@@ -34,16 +34,27 @@ export const readChanges = (value: unknown): GridChanges => (isGiven(value) ? re
 export const readShow = (value: unknown): string[] =>
   readNames(value, "show").map((name) => (name === "externalGrids" || name === "generators" ? "sources" : name));
 
-function readNames(value: unknown, field: string): string[] {
+export function readNames(value: unknown, field: string): string[] {
   const names = typeof value === "string" ? [value] : (value ?? []);
   if (Array.isArray(names) && names.every((name) => typeof name === "string")) return names;
   throw new ToolError(`${field} must be a list of names.`);
 }
 
+/** Models also send a single item without a list around it. */
+function readItems<T extends object>(value: unknown, field: string, form?: string): T[] {
+  const list = readJson(value ?? [], field);
+  return (Array.isArray(list) ? list : [list]).map((item, i) => readObject<T>(item, `${field}[${i}]`, form));
+}
+
+export const readSwitchgear = (value: unknown): Switchgear[] =>
+  readItems<Switchgear>(value, "switchgear", 'such as {"vnKv": 20, "ikKa": 16, "ipKa": 40}').map(withoutNulls);
+
+/** Models send null for what they do not know. */
+export const withoutNulls = <T extends object>(values: T): T =>
+  Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null)) as T;
+
 export function readVariants(value: unknown): GridChanges[] {
-  const list = readJson(value ?? [], "variants");
-  return (Array.isArray(list) ? list : [list]).map((given, i) => {
-    const variant = readObject<GridChanges & { changes?: GridChanges }>(given, `variants[${i}]`);
+  return readItems<GridChanges & { changes?: GridChanges }>(value, "variants").map((variant) => {
     // Models like to put the changes one level deeper, next to a name.
     const { changes, ...others } = variant;
     return changes === undefined ? variant : { ...others, ...changes };
@@ -68,11 +79,9 @@ function readJson(value: unknown, name: string): unknown {
   }
 }
 
-function readObject<T extends object>(value: unknown, name: string): T {
+function readObject<T extends object>(value: unknown, name: string, form = "with lists such as buses and lines"): T {
   const data = readJson(value, name);
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    throw new ToolError(`${name} must be an object with lists such as buses and lines.`);
-  }
+  if (typeof data !== "object" || data === null || Array.isArray(data)) throw new ToolError(`${name} must be an object ${form}.`);
   return data as T;
 }
 

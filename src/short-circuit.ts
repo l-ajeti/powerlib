@@ -7,10 +7,13 @@ import type { Network } from "./network/network.ts";
 import type { ShortCircuitBusResult, ShortCircuitResult } from "./results/result-types.ts";
 
 export interface ShortCircuitOptions {
-  /** Between all three phases ("3ph") or between two of them ("2ph"). Default "3ph", which gives the higher currents. */
-  fault?: "3ph" | "2ph" | undefined;
   /** The highest current, which switchgear has to survive, or the lowest, which protection has to notice. Default "max". */
   case?: "max" | "min" | undefined;
+  /**
+   * Between all three phases or between two of them. Default "3ph" for "max", "2ph" for "min", because these are the highest
+   * and the lowest currents.
+   */
+  fault?: "3ph" | "2ph" | undefined;
   /** How many seconds the fault lasts, for ithKa. Default 1. */
   tkS?: number | undefined;
   /** How far the voltage in low-voltage grids can be above the nominal one, in percent. Default 10. */
@@ -28,7 +31,8 @@ export interface ShortCircuitOptions {
  * warnings and assumptions before trusting the numbers.
  */
 export function runShortCircuit(network: Network, options: ShortCircuitOptions = {}): ShortCircuitResult {
-  const { fault = "3ph", case: extreme = "max", tkS = 1, lvTolPercent = 10, checks = true } = options;
+  const { case: extreme = "max", tkS = 1, lvTolPercent = 10, checks = true } = options;
+  const { fault = extreme === "min" ? "2ph" : "3ph" } = options;
   const check = checker("The options", undefined);
   if ((fault as string) === "1ph") check.fail("faults to earth are not possible yet, only fault \"3ph\" and \"2ph\".");
   else check.oneOf("fault", fault, ["3ph", "2ph"]);

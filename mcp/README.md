@@ -102,6 +102,7 @@ The file stays on your computer, and powerlib never changes it. The AI only sees
 | Tool | What it does |
 |---|---|
 | `run_power_flow` | Calculates a grid, from the question or from a file. It remembers the grid, so the next question only has to send what changes. One call can compare up to 100 variants, or take out every line, transformer or generator in turn. |
+| `run_short_circuit` | Calculates the short-circuit current at every bus after IEC 60909, and whether switchgear can take it. The grid needs some more data for that. If any is missing, the answer names all of it. |
 | `find_standard_types` | Lists standard cables, overhead lines and transformers with their data. |
 
 The answers are short on purpose. They start with warnings about values that are probably wrong. If there is no solution, they say how much of the load the grid can carry, and the probable cause.
