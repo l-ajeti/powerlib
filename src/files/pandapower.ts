@@ -234,11 +234,13 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
     xward: (row, item) => {
       item.add("loads", "bus", () => ({ pMw: row.ps_mw, qMvar: row.qs_mvar }));
       item.add("shunts", "bus", () => ({ pMw: row.pz_mw, qMvar: row.qz_mvar }));
-      const inside = () => draft.nameOf("buses", "xward", row.index);
-      item.add("buses", "", () => ({ vnKv: kvOf.get(row.bus as number) }));
+      // A name that shows in every answer that no short circuit can happen there.
+      const suffix = " (inside)";
+      const inside = () => draft.nameOf("buses", `xward${suffix}`, row.index);
+      item.add("buses", "", () => ({ vnKv: kvOf.get(row.bus as number) }), suffix);
       item.add("generators", "vm_pu", () => ({ bus: inside(), pMw: 0, k: 0 }));
       item.addImpedance(numberIn(row.r_ohm), numberIn(row.x_ohm), () => ({ fromBus: busName(row.bus), toBus: inside() }));
-      item.note(`calculated as a load, a shunt, and a generator behind a line. ${NOT_IN_SHORT_CIRCUITS}`);
+      item.note(`calculated as a load, a shunt, and a generator behind a line, at a bus that is no real place. ${NOT_IN_SHORT_CIRCUITS}`);
     },
 
     dcline: (row, item) => {

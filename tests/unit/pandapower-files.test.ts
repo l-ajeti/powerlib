@@ -179,6 +179,9 @@ describe("data for short circuits", () => {
     );
     for (const note of notes.slice(0, -1)) expect(note).toMatch(/left out of short circuits/i);
     expect(notes).toHaveLength(7);
+    // Where the source of an extended ward sits, nothing can happen. Its name says so in every answer.
+    expect(grid.buses.at(-1)).toEqual({ name: "xward 0 (inside)", vnKv: 20 });
+    expect(notes.join()).toContain("at a bus that is no real place");
     const { assumptions, buses } = runShortCircuit(Network.fromJSON(grid));
     expect(assumptions).toEqual([]);
     const { grid: without } = readGridFile(saved({ ext_grid: [{ bus: 0, vm_pu: 1, s_sc_max_mva: 500, rx_max: 0.1 }] }));
