@@ -177,7 +177,7 @@ describe("data for short circuits", () => {
         motor: [{ bus: 1, pn_mech_mw: -1, cos_phi: 0.8, efficiency_percent: 90, loading_percent: 100 }],
       }),
     );
-    for (const note of notes.slice(0, -1)) expect(note).toMatch(/feeds no short circuits/);
+    for (const note of notes.slice(0, -1)) expect(note).toMatch(/left out of short circuits/i);
     expect(notes).toHaveLength(7);
     const { assumptions, buses } = runShortCircuit(Network.fromJSON(grid));
     expect(assumptions).toEqual([]);
@@ -209,7 +209,7 @@ describe("notes", () => {
       }),
     );
     expect(notes.slice(0, 2)).toEqual([
-      'storage "Battery" and storage 1: calculated as a load, which is negative while it feeds in. It feeds no short circuits.',
+      'storage "Battery" and storage 1: calculated as a load, which is negative while it feeds in. Left out of short circuits.',
       "controller 0: left out. Taps and set points stay as they are in the file.",
     ]);
   });

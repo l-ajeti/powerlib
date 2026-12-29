@@ -188,7 +188,7 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
       item.add("staticGenerators", `bus p_mw q_mvar scaling${isAsynchronous ? " generator_type" : ""}`, () => {
         return { ...forShortCircuits("sgen", row), ...(isLeftOut && { k: 0 }) };
       });
-      if (isLeftOut) item.note(`${NOT_IN_SHORT_CIRCUITS}, because the file says so (current_source).`);
+      if (isLeftOut) item.note("left out of short circuits, because the file says so (current_source).");
     },
     gen: (row, item) => {
       // One that is not in the file could not have any effect.
@@ -210,7 +210,7 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
     },
     storage: (_, item) => {
       item.add("loads", "bus p_mw q_mvar scaling");
-      item.note(`calculated as a load, which is negative while it feeds in. It ${NOT_IN_SHORT_CIRCUITS}.`);
+      item.note(`calculated as a load, which is negative while it feeds in. ${NOT_IN_SHORT_CIRCUITS}`);
     },
     motor: (row, item) => {
       const [rated, cosPhi, efficiency, loading] =
@@ -222,14 +222,14 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
       // Such as one that feeds in, or that has no size.
       const p = (rated * loading) / efficiency;
       item.add("loads", "bus scaling", () => ({ pMw: p, qMvar: Math.sqrt((p / cosPhi) ** 2 - p ** 2) }));
-      item.note(`calculated as a load, because of its values. It ${NOT_IN_SHORT_CIRCUITS}.`);
+      item.note(`calculated as a load, because of its values. ${NOT_IN_SHORT_CIRCUITS}`);
     },
     asymmetric_load: (row, item) => addThreePhases("loads", row, item),
     asymmetric_sgen: (row, item) => addThreePhases("staticGenerators", row, item, forShortCircuits("asymmetric_sgen", row)),
     ward: (row, item) => {
       item.add("loads", "bus", () => ({ pMw: row.ps_mw, qMvar: row.qs_mvar }));
       item.add("shunts", "bus", () => ({ pMw: row.pz_mw, qMvar: row.qz_mvar }));
-      item.note(`calculated as a load and a shunt. It ${NOT_IN_SHORT_CIRCUITS}.`);
+      item.note(`calculated as a load and a shunt. ${NOT_IN_SHORT_CIRCUITS}`);
     },
     xward: (row, item) => {
       item.add("loads", "bus", () => ({ pMw: row.ps_mw, qMvar: row.qs_mvar }));
@@ -238,7 +238,7 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
       item.add("buses", "", () => ({ vnKv: kvOf.get(row.bus as number) }));
       item.add("generators", "vm_pu", () => ({ bus: inside(), pMw: 0, k: 0 }));
       item.addImpedance(numberIn(row.r_ohm), numberIn(row.x_ohm), () => ({ fromBus: busName(row.bus), toBus: inside() }));
-      item.note(`calculated as a load, a shunt, and a generator behind a line. It ${NOT_IN_SHORT_CIRCUITS}.`);
+      item.note(`calculated as a load, a shunt, and a generator behind a line. ${NOT_IN_SHORT_CIRCUITS}`);
     },
 
     dcline: (row, item) => {
@@ -256,7 +256,7 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
         });
         item.add("generators", "", values, ` ${end}`);
       }
-      item.note(`calculated as a generator at each end. It ${NOT_IN_SHORT_CIRCUITS}.`);
+      item.note(`calculated as a generator at each end. ${NOT_IN_SHORT_CIRCUITS}`);
     },
     impedance: (row, item) => {
       const base = numberIn(row.sn_mva);
@@ -315,7 +315,8 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
   };
 }
 
-const NOT_IN_SHORT_CIRCUITS = "feeds no short circuits";
+/** One note can be about several items, so it has no subject. */
+const NOT_IN_SHORT_CIRCUITS = "Left out of short circuits.";
 
 /** Marks a transformer that has no rating. Grids from MATPOWER use the same number. */
 const NO_RATING = 9999;
