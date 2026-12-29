@@ -4,7 +4,7 @@ This page gives the equations behind the results, so that you can check them or 
 
 ## What is calculated
 
-powerlib calculates the steady state of a balanced three-phase grid. All three phases carry the same, so one circuit stands for all of them. It also calculates [short circuits](#short-circuits) between two or three phases.
+powerlib calculates the steady state of a balanced three-phase grid. All three phases carry the same, so one circuit stands for all of them. It also calculates [short circuits](#short-circuits) between phases and to earth.
 
 It leaves out short circuits to earth, unbalanced grids, loads that depend on the voltage, HVDC, and anything that changes with time. [Grids from files](#grids-from-files) can have some of that, and are converted where that is possible.
 
