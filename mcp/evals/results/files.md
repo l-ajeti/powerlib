@@ -25,7 +25,7 @@ One gap already showed while the questions were written. Without a solution, pow
 
 ## What tripped the models up
 
-All of this has changed since. These changes have not been tested with models yet.
+All of this has changed since. The [second round](files-2.md) shows how the models did with that.
 
 | What happened | What powerlib does now |
 | --- | --- |
