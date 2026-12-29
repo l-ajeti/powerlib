@@ -1,5 +1,6 @@
 import { findSupply } from "../model/supply.ts";
 import { busName, describe } from "../network/describe.ts";
+import type { Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import type { Network } from "../network/network.ts";
 import { switchProblem } from "../network/switch-place.ts";
@@ -18,9 +19,22 @@ export interface GridWarnings {
   readonly others: readonly string[];
 }
 
-/** Refuses a grid that cannot be right, and returns warnings about unlikely values, with the probable mistake. */
-export function checkGrid(network: Network): GridWarnings {
-  const [wrong, power, values, harmless] = [new Findings(), new Findings(), new Findings(), new Findings()];
+/** What stands out in the equipment itself, no matter what is calculated. */
+export interface EquipmentFindings extends Pick<GridWarnings, "isConverted"> {
+  /** What cannot be right. */
+  readonly wrong: Findings;
+  /** Unlikely values. */
+  readonly values: Findings;
+  /** The same for limits, which only matter for the loading. */
+  readonly harmless: Findings;
+  /** Everything in service. */
+  readonly lines: readonly Line[];
+  readonly transformers: readonly Transformer[];
+  readonly threeWindings: readonly ThreeWindingTransformer[];
+}
+
+export function checkEquipment(network: Network): EquipmentFindings {
+  const [wrong, values, harmless] = [new Findings(), new Findings(), new Findings()];
   const lines = [...network.lines].filter((line) => line.inService);
   const transformers = [...network.transformers].filter((transformer) => transformer.inService);
   // Grids converted from per unit have lines of 1 km that carry the values of the whole line. The ratings of their
@@ -85,7 +99,13 @@ export function checkGrid(network: Network): GridWarnings {
     const problem = switchProblem(network, item);
     if (problem !== undefined) wrong.add("switch", describe(network, "Switch", item), problem);
   }
+  return { wrong, values, harmless, isConverted, lines, transformers, threeWindings };
+}
 
+/** Refuses a grid that cannot be right, and returns warnings about unlikely values, with the probable mistake. */
+export function checkGrid(network: Network): GridWarnings {
+  const { wrong, values, harmless, isConverted, lines, transformers, threeWindings } = checkEquipment(network);
+  const power = new Findings();
   const problems = wrong.messages;
   if (problems.length > 0) throw new NetworkError(problems);
   const supply = findSupply(network);

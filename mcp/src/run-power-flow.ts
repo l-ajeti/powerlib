@@ -27,19 +27,30 @@ const THREE_WINDINGS = {
     "tapPos, tapNeutral, tapMin, tapMax, tapStepPercent, tapStepDegree, tapChangerType.",
 };
 
+/** Fields that only count in a short circuit, by the list they are in. */
+const FOR_SHORT_CIRCUITS: Record<string, readonly string[]> = {
+  externalGrids: ["sScMaxMva", "sScMinMva", "rxMax", "rxMin"],
+  lines: ["endtempDegree"],
+};
+
 /** Names are optional in powerlib itself. Here every item needs one, because changes refer to equipment by name. */
-function withNames({ items, ...list }: { items: ItemSchema }): object {
-  const properties = { ...items.properties, name: { type: "string" } };
+function describeList(name: string, { items, ...list }: { items: ItemSchema }): object {
+  const left = Object.entries(items.properties).filter(([field]) => !FOR_SHORT_CIRCUITS[name]?.includes(field));
+  const properties = { ...Object.fromEntries(left), name: { type: "string" } };
   return { ...list, items: { ...items, properties, required: [...new Set(["name", ...items.required])] } };
 }
 
 /** The circuit for transformers makes a tiny difference. Files can set it, but it is not worth a line in the description. */
 const { transformerModel: _, ...DESCRIBED } = gridSchema.properties;
 
-const eachField = (change: (schema: Item, isList: boolean) => object): Item =>
-  Object.fromEntries(Object.entries(DESCRIBED).map(([field, schema]) => [field, change(schema, schema.type === "array")]));
+const eachField = (change: (schema: Item, isList: boolean, field: string) => object): Item =>
+  Object.fromEntries(
+    Object.entries(DESCRIBED).map(([field, schema]) => [field, change(schema, schema.type === "array", field)]),
+  );
 
-const gridFields = eachField((schema, isList) => (isList ? withNames(schema as { items: ItemSchema }) : schema));
+const gridFields = eachField((schema, isList, field) => {
+  return isList ? describeList(field, schema as { items: ItemSchema }) : schema;
+});
 
 const INPUT_SCHEMA = {
   type: "object",

@@ -181,6 +181,15 @@ Cable, 59.5, 0.1897, 6.219, 1.821, 0.2194
 
 `summarize` puts a result into words for an AI model or a log.
 
+## Short circuits
+
+`runShortCircuit(net, options)` calculates the current of a short circuit at every bus, after the standard IEC 60909. The grid needs some more data for it:
+
+| | For short circuits only, with the default |
+|---|---|
+| `addExternalGrid` | `sScMaxMva`, `sScMinMva`, `rxMax` 0.1, `rxMin` as `rxMax` |
+| `addLine` | `endtempDegree` 80 |
+
 ## Read the results
 
 | | Fields |
@@ -246,7 +255,7 @@ Start from the [MCP server](mcp/src/run-power-flow.ts). What it uses is part of 
 
 ## What it leaves out
 
-Short circuits, unbalanced grids, loads that depend on the voltage, and optimisation. For a time series, change the loads and solve again for each step.
+Short circuits to earth, unbalanced grids, loads that depend on the voltage, and optimisation. For a time series, change the loads and solve again for each step.
 
 ## More
 

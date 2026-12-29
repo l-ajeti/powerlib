@@ -44,6 +44,14 @@ export interface ExternalGridInput extends CommonInput {
   vmPu?: number | undefined;
   /** Voltage angle in degrees. Default 0. */
   vaDegree?: number | undefined;
+  /** Highest short-circuit power in MVA, for the highest short-circuit currents. The operator of that grid knows it. */
+  sScMaxMva?: number | undefined;
+  /** Lowest short-circuit power in MVA, for the lowest short-circuit currents. */
+  sScMinMva?: number | undefined;
+  /** Resistance of the wider grid divided by its reactance, for the highest short-circuit currents. Default 0.1. */
+  rxMax?: number | undefined;
+  /** The same for the lowest short-circuit currents. Default: rxMax. */
+  rxMin?: number | undefined;
 }
 
 /**
@@ -69,6 +77,8 @@ export interface LineInput extends CommonInput {
   df?: number | undefined;
   /** Number of identical circuits in parallel. Default 1. */
   parallel?: number | undefined;
+  /** Conductor temperature in degrees Celsius at the end of a short circuit, for the lowest currents. Default 80. */
+  endtempDegree?: number | undefined;
 }
 
 /** A transformer with two windings. Needs a stdType, or snMva, vnHvKv, vnLvKv, vkPercent and vkrPercent. */
@@ -261,6 +271,10 @@ export type ExternalGrid = Common & {
   readonly bus: BusId;
   readonly vmPu: number;
   readonly vaDegree: number;
+  readonly sScMaxMva: number | undefined;
+  readonly sScMinMva: number | undefined;
+  readonly rxMax: number | undefined;
+  readonly rxMin: number | undefined;
 };
 export type Line = Common & {
   readonly id: LineId;
@@ -275,6 +289,7 @@ export type Line = Common & {
   readonly maxIKa: number | undefined;
   readonly df: number;
   readonly parallel: number;
+  readonly endtempDegree: number | undefined;
 };
 export type Transformer = Common & {
   readonly id: TransformerId;

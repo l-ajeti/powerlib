@@ -140,5 +140,34 @@ export interface FailedPowerFlow extends Checked {
 
 export type PowerFlowResult = ConvergedPowerFlow | FailedPowerFlow;
 
+/** The currents of a short circuit at one bus. */
+export interface ShortCircuitBusResult extends Identity<BusId> {
+  /** False when no source can feed a fault at this bus. All currents are then 0, and the impedance is infinite. */
+  readonly energised: boolean;
+  /** Current right after the fault, without the part that fades (Ik''). */
+  readonly ikssKa: number;
+  /** Highest value at any moment, which the current reaches in its first peak (ip). */
+  readonly ipKa: number;
+  /** Steady current that would heat equipment just as much during tkS seconds (Ith). */
+  readonly ithKa: number;
+  /** The nominal voltage times the current right after the fault, times the root of 3. Only for three phases. */
+  readonly skssMva: number | undefined;
+  /** Impedance between the fault and all sources together. */
+  readonly rkOhm: number;
+  readonly xkOhm: number;
+}
+
+export interface ShortCircuitResult extends Checked {
+  readonly fault: "3ph" | "2ph";
+  readonly case: "max" | "min";
+  readonly tkS: number;
+  readonly lvTolPercent: 6 | 10;
+  readonly buses: readonly ShortCircuitBusResult[];
+  /** Result of one bus, by id or by name. */
+  bus(ref: BusId | string): ShortCircuitBusResult;
+  /** Usual values that stand in for what the grid does not say, and the equipment that they are for. */
+  readonly assumptions: readonly string[];
+}
+
 /** What an engine returns. The warnings are added afterwards. */
 export type EngineResult = Omit<ConvergedPowerFlow, "warnings"> | Omit<FailedPowerFlow, "warnings">;

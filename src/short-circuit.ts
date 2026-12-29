@@ -1,0 +1,79 @@
+import { checkShortCircuit } from "./checks/check-short-circuit.ts";
+import { buildShortCircuitModel, type ShortCircuitCase, voltageFactor } from "./model/short-circuit-model.ts";
+import { checker } from "./network/checker.ts";
+import { lookupIn } from "./network/names.ts";
+import type { Network } from "./network/network.ts";
+import type { ShortCircuitBusResult, ShortCircuitResult } from "./results/result-types.ts";
+
+export interface ShortCircuitOptions {
+  /** Between all three phases ("3ph") or between two of them ("2ph"). Default "3ph", which gives the higher currents. */
+  fault?: "3ph" | "2ph" | undefined;
+  /** The highest current, which switchgear has to survive, or the lowest, which protection has to notice. Default "max". */
+  case?: "max" | "min" | undefined;
+  /** How many seconds the fault lasts, for ithKa. Default 1. */
+  tkS?: number | undefined;
+  /** How far the voltage in low-voltage grids can be above the nominal one, in percent. Default 10. */
+  lvTolPercent?: 6 | 10 | undefined;
+  /** Refuse impossible values such as a line from 20 kV to 0.4 kV, and warn about unlikely ones. Default true. */
+  checks?: boolean | undefined;
+}
+
+/**
+ * Calculates the current of a short circuit at every bus, after the standard IEC 60909. It counts what feeds the fault,
+ * and leaves out loads.
+ *
+ * Throws a NetworkError if the network cannot be right, or if it does not say how strong its sources are. Look at the
+ * warnings and assumptions before trusting the numbers.
+ */
+export function runShortCircuit(network: Network, options: ShortCircuitOptions = {}): ShortCircuitResult {
+  const { fault = "3ph", case: extreme = "max", tkS = 1, lvTolPercent = 10, checks = true } = options;
+  const check = checker("The options", undefined);
+  if ((fault as string) === "1ph") check.fail("faults to earth are not possible yet, only fault \"3ph\" and \"2ph\".");
+  else check.oneOf("fault", fault, ["3ph", "2ph"]);
+  check.oneOf("case", extreme, ["max", "min"]);
+  check.positive("tkS", tkS);
+  if (lvTolPercent !== 6 && lvTolPercent !== 10) check.fail(`lvTolPercent must be 6 or 10, got ${lvTolPercent}.`);
+  check.finish();
+
+  const which: ShortCircuitCase = { extreme, lvTolPercent };
+  const { assumptions, warnings } = checkShortCircuit(network, which, checks);
+  const { nodeOfBus, impedance, peakImpedance } = buildShortCircuitModel(network, which);
+  const buses = Array.from(network.buses, ({ id, name, vnKv }): ShortCircuitBusResult => {
+    const node = nodeOfBus[id];
+    if (node < 0) return { id, name, ...WITHOUT_SUPPLY };
+    const toOhm = vnKv ** 2 / network.baseMva;
+    const [rkOhm, xkOhm] = [impedance.re[node] * toOhm, impedance.im[node] * toOhm];
+    // Between two phases, the current goes through the impedance twice, driven by the voltage between them.
+    const driving = voltageFactor(vnKv, which) * vnKv;
+    const ikssKa = driving / ((fault === "3ph" ? Math.sqrt(3) : 2) * Math.hypot(rkOhm, xkOhm));
+    const kappa = peakFactor(peakImpedance.re[node], peakImpedance.im[node]);
+    return {
+      id,
+      name,
+      energised: true,
+      ikssKa,
+      ipKa: kappa * Math.SQRT2 * ikssKa,
+      ithKa: ikssKa * Math.sqrt(1 + fadingHeat(kappa, network.frequencyHz, tkS)),
+      skssMva: fault === "3ph" ? Math.sqrt(3) * vnKv * ikssKa : undefined,
+      rkOhm,
+      xkOhm,
+    };
+  });
+  return { fault, case: extreme, tkS, lvTolPercent, buses, bus: lookupIn("bus", buses), assumptions, warnings };
+}
+
+const WITHOUT_SUPPLY = {
+  energised: false, ikssKa: 0, ipKa: 0, ithKa: 0, skssMva: 0, rkOhm: Infinity, xkOhm: Infinity,
+} as const;
+
+/**
+ * How much higher the first peak is than that of the steady current. The current starts with a part that fades, at most
+ * as large as the steady one. The standard calls this kappa.
+ */
+const peakFactor = (r: number, x: number): number => Math.min(2, 1.02 + 0.98 * Math.exp((-3 * r) / x));
+
+/** Heat of the part that fades, as a share of the heat of the steady current. The standard calls it m. */
+function fadingHeat(kappa: number, frequencyHz: number, tkS: number): number {
+  const fading = 2 * frequencyHz * tkS * Math.log(kappa - 1);
+  return fading === 0 ? 2 : Math.expm1(2 * fading) / fading;
+}

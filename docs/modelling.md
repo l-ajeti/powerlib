@@ -6,7 +6,7 @@ This page gives the equations behind the results, so that you can check them or 
 
 powerlib calculates the steady state of a balanced three-phase grid. All three phases carry the same, so one circuit stands for all of them.
 
-It leaves out short circuits, unbalanced grids, loads that depend on the voltage, HVDC, and anything that changes with time. [Grids from files](#grids-from-files) can have some of that, and are converted where that is possible.
+It leaves out short circuits to earth, unbalanced grids, loads that depend on the voltage, HVDC, and anything that changes with time. [Grids from files](#grids-from-files) can have some of that, and are converted where that is possible.
 
 ## Units and signs
 

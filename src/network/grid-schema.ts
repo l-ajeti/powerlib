@@ -69,6 +69,22 @@ export const gridSchema = {
           vaDegree: {
             type: "number",
             description: "Voltage angle in degrees. Default 0."
+          },
+          sScMaxMva: {
+            type: "number",
+            description: "Highest short-circuit power in MVA, for the highest short-circuit currents. The operator of that grid knows it."
+          },
+          sScMinMva: {
+            type: "number",
+            description: "Lowest short-circuit power in MVA, for the lowest short-circuit currents."
+          },
+          rxMax: {
+            type: "number",
+            description: "Resistance of the wider grid divided by its reactance, for the highest short-circuit currents. Default 0.1."
+          },
+          rxMin: {
+            type: "number",
+            description: "The same for the lowest short-circuit currents. Default: rxMax."
           }
         },
         required: [
@@ -133,6 +149,10 @@ export const gridSchema = {
           parallel: {
             type: "number",
             description: "Number of identical circuits in parallel. Default 1."
+          },
+          endtempDegree: {
+            type: "number",
+            description: "Conductor temperature in degrees Celsius at the end of a short circuit, for the lowest currents. Default 80."
           }
         },
         required: [

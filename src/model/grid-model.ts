@@ -1,5 +1,5 @@
 import { eliminationOrder } from "../linalg/elimination-order.ts";
-import type { BusId } from "../network/equipment.ts";
+import type { BusId, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import { labelOf, listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
@@ -121,22 +121,32 @@ export function buildGridModel(
 
 const degrees = (angle: number): number => Number(((angle * 180) / Math.PI).toPrecision(12));
 
-function buildBranches(network: Network, { from, to }: Supply, transformerModel: TransformerModel): Branches {
-  const { lines, transformers, threeWindingTransformers, buses, frequencyHz, baseMva } = network;
+/** The equipment that becomes branches. */
+export interface BranchEquipment {
+  readonly lines: Iterable<Line>;
+  readonly transformers: Iterable<Transformer>;
+  readonly threeWindingTransformers: Iterable<ThreeWindingTransformer>;
+}
+
+/** The equipment can have other values than in the network, but it has to be connected in the same way. */
+export function buildBranches(
+  network: Network, { from, to }: Supply, transformerModel: TransformerModel, equipment: BranchEquipment = network,
+): Branches {
+  const { lines, transformers, buses, frequencyHz, baseMva } = network;
   const count = from.length;
   const y = new Float64Array(8 * count);
   const hasSupply = (k: number): boolean => from[k] >= 0 || to[k] >= 0;
-  for (const line of lines) {
+  for (const line of equipment.lines) {
     if (!hasSupply(line.id)) continue;
     writeLine(y, 8 * line.id, line, buses.get(line.fromBus).vnKv, buses.get(line.toBus).vnKv, frequencyHz, baseMva);
   }
-  for (const transformer of transformers) {
+  for (const transformer of equipment.transformers) {
     const { hvBus, lvBus } = transformer;
     const k = lines.size + transformer.id;
     if (!hasSupply(k)) continue;
     writeTransformer(y, 8 * k, transformer, buses.get(hvBus).vnKv, buses.get(lvBus).vnKv, transformerModel, baseMva);
   }
-  for (const transformer of threeWindingTransformers) {
+  for (const transformer of equipment.threeWindingTransformers) {
     const { hvBus, mvBus, lvBus } = transformer;
     const first = firstPairOf(network, transformer);
     const isOpen = [from[first] < 0, to[first] < 0, to[first + 1] < 0];

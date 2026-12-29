@@ -46,6 +46,7 @@ function switchInput(row: Record<string, unknown>, idsOf: Record<string, Map<num
 export function buildNetwork(file: GridFile): {
   network: Network;
   busOf: Map<number, BusId>;
+  idsOf: Record<string, Map<number, number>>;
   options: PowerFlowOptions;
 } {
   const network = new Network({ frequencyHz: file.frequencyHz, baseMva: file.baseMva });
@@ -62,7 +63,7 @@ export function buildNetwork(file: GridFile): {
       ids.set(id, (network[adder] as (input: unknown) => number)(input));
     }
   }
-  return { network, busOf, options: file.settings };
+  return { network, busOf, idsOf, options: file.settings };
 }
 
 export interface Deviation {

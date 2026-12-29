@@ -23,13 +23,28 @@ export const buildBus = (id: number, input: BusInput, check: Checker): Bus => ({
   vnKv: check.positive("vnKv", input.vnKv),
 });
 
-export const buildExternalGrid = (id: number, input: ExternalGridInput, check: Checker): ExternalGrid => ({
-  id: id as ExternalGridId,
-  ...common(input, check),
-  bus: check.bus("bus", input.bus),
-  vmPu: check.positive("vmPu", input.vmPu ?? 1),
-  vaDegree: check.number("vaDegree", input.vaDegree ?? 0),
-});
+/** Applies one of the rules of a checker to the fields that are given, and leaves the others undefined. */
+const ifGiven = <Input, Field extends keyof Input & string>(
+  rule: (field: string, value: number | undefined) => number, input: Input, ...fields: readonly Field[]
+) =>
+  Object.fromEntries(
+    fields.map((field) => [field, input[field] === undefined ? undefined : rule(field, input[field] as number)]),
+  ) as Record<Field, number | undefined>;
+
+export function buildExternalGrid(id: number, input: ExternalGridInput, check: Checker): ExternalGrid {
+  const grid: ExternalGrid = {
+    id: id as ExternalGridId,
+    ...common(input, check),
+    bus: check.bus("bus", input.bus),
+    vmPu: check.positive("vmPu", input.vmPu ?? 1),
+    vaDegree: check.number("vaDegree", input.vaDegree ?? 0),
+    ...ifGiven(check.positive, input, "sScMaxMva", "sScMinMva"),
+    ...ifGiven(check.notNegative, input, "rxMax", "rxMin"),
+  };
+  const { sScMaxMva = Infinity, sScMinMva = 0 } = grid;
+  if (sScMinMva > sScMaxMva) check.fail(`sScMinMva (${sScMinMva}) is above sScMaxMva (${sScMaxMva}).`);
+  return grid;
+}
 
 export function buildLine(id: number, given: LineInput, check: Checker): Line {
   const input = check.withStandardType(given, lineTypes);
@@ -44,9 +59,10 @@ export function buildLine(id: number, given: LineInput, check: Checker): Line {
     xOhmPerKm: check.number("xOhmPerKm", input.xOhmPerKm),
     cNfPerKm: check.number("cNfPerKm", input.cNfPerKm),
     gUsPerKm: check.number("gUsPerKm", input.gUsPerKm ?? 0),
-    maxIKa: input.maxIKa === undefined ? undefined : check.positive("maxIKa", input.maxIKa),
+    ...ifGiven(check.positive, input, "maxIKa"),
     df: check.positive("df", input.df ?? 1),
     parallel: check.positive("parallel", input.parallel ?? 1),
+    ...ifGiven(check.number, input, "endtempDegree"),
   };
   if (line.fromBus === line.toBus) check.fail("fromBus and toBus are the same bus.");
   if (line.rOhmPerKm === 0 && line.xOhmPerKm === 0) check.fail("rOhmPerKm and xOhmPerKm cannot both be 0.");
