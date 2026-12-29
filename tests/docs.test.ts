@@ -23,14 +23,20 @@ describe("the examples in the README print what it says", () => {
   const examples = [...README.matchAll(example)].map(([, code, block, quote]) => ({ code, output: block ?? quote }));
   test("all of them are found", () => expect(examples.length).toBe(README.split("```ts\n").length - 1));
 
+  /** The modules that the examples import. The grid files they open are those of the questions for AI models. */
+  const modules: Record<string, object> = {
+    powerlib,
+    "node:fs": { readFileSync: (file: string, encoding: "utf8") => readFileSync(new URL(`mcp/evals/files/${file}`, ROOT), encoding) },
+  };
+
   test.each(examples.map((_, i) => i))("example %i", (i) => {
     let first = i;
     while (!examples[first].code.startsWith("import ")) first--;
     const printed: string[][] = [];
     const parts = examples.slice(first, i + 1).map(({ code }) => `printed.push([]);\n${code}`);
-    const code = parts.join("\n").replace(/^import (\{.*\}) from "powerlib";/m, "const $1 = powerlib;");
+    const code = parts.join("\n").replace(/^import (\{.*\}) from (".*");$/gm, "const $1 = modules[$2];");
     const log = (...words: unknown[]): unknown => printed.at(-1)!.push(words.join(" "));
-    new Function("powerlib", "printed", "console", code)(powerlib, printed, { log });
+    new Function("modules", "printed", "console", code)(modules, printed, { log });
     expect(printed.at(-1)!.join("\n")).toBe(examples[i].output);
   });
 });

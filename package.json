@@ -1,6 +1,6 @@
 {
   "name": "powerlib",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Power flow for electricity grids: voltages, loadings and losses. For AI apps, Node and the browser.",
   "keywords": [
     "power-flow",
@@ -9,7 +9,8 @@
     "electricity-grid",
     "electrical-engineering",
     "newton-raphson",
-    "pandapower"
+    "pandapower",
+    "matpower"
   ],
   "license": "MIT",
   "repository": {

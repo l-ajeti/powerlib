@@ -3,8 +3,9 @@
 powerlib calculates voltages, loadings and losses in electricity grids. It is made for people who work with AI: an AI app can use it directly, and an AI that writes code gets a small TypeScript library with clear names and helpful errors.
 
 - **Real equipment.** Cables have a type and a length, transformers a nameplate, and loads are in MW. 51 standard lines and 16 standard transformers are built in.
+- **It opens grid files** from [pandapower](https://www.pandapower.org) and [MATPOWER](https://matpower.org), and says what it converted or left out.
 - **It notices mistakes,** such as kW in place of MW, or a transformer connected the wrong way round. It names the equipment and the probable cause.
-- **It is checked.** Results match [pandapower](https://www.pandapower.org) in more than 250 grids with up to 9,241 buses. Three AI models answered 10 questions about grids with it, three times each, and [all 90 answers](mcp/evals/results/final.md) were right.
+- **It is checked.** Results match pandapower in more than 250 grids with up to 9,241 buses, and MATPOWER's equations in 76 grids with up to 13,659. In the last rounds of its tests, three AI models gave [90 of 90](mcp/evals/results/final.md) right answers to questions about grids, and [24 of 24](mcp/evals/results/files-2.md) about grid files.
 - **It is small and fast.** It has no dependencies, runs in Node and in the browser, and takes milliseconds.
 
 ## Ask an AI about a grid
@@ -16,6 +17,10 @@ Tell your AI:
 This works in Claude Code, the Claude desktop app, ChatGPT, Codex, Cursor, VS Code and others. [That page](mcp/README.md) also has the steps for doing it yourself. Then ask, for example:
 
 > A 400 kVA transformer supplies a village from the 20 kV grid. The homes draw 300 kW. How much more fits before the transformer is full, and what happens to the voltage?
+
+Or about a grid that you have in a file:
+
+> Take the grid in ~/Documents/oberrhein.json. Which lines are overloaded if one of the two transformers fails?
 
 ## Use it in code
 
@@ -80,7 +85,43 @@ for (const pMw of [0.35, 0.4, 0.45]) {
 In a web page without a build step, import it from a CDN, inside `<script type="module">`:
 
 ```js
-import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.1/dist/index.js";
+import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.2/dist/index.js";
+```
+
+## Read a grid file
+
+`readGridFile` takes the text of a file that pandapower has saved with `to_json`, of a MATPOWER case file (`.m`), or of a grid in powerlib's own JSON. This example reads [oberrhein.json](mcp/evals/files/oberrhein.json), a 20 kV grid from pandapower:
+
+```ts
+import { readFileSync } from "node:fs";
+import { Network, readGridFile, runOutages, runPowerFlow } from "powerlib";
+
+const { grid, notes } = readGridFile(readFileSync("oberrhein.json", "utf8"));
+for (const note of notes) console.log(note);
+
+const net = Network.fromJSON(grid);
+const result = runPowerFlow(net);
+if (result.converged) console.log(net.buses.size, "buses,", result.totals.loadMw.toFixed(1), "MW of load");
+```
+
+```text
+179 buses, 37.1 MW of load
+```
+
+`notes` says what was converted or left out. If the file has equipment that powerlib cannot calculate, you get an error that names it, because the results would be wrong without it. [Grids from files](docs/modelling.md#grids-from-files) lists what happens with each kind of equipment.
+
+`runOutages` takes out every line, transformer or generator in turn, starting with what carries the most power:
+
+```ts
+for (const { name, result } of runOutages(net, ["lines", "transformers"])) {
+  if (!result.converged || result.totals.unsuppliedLoadMw < 15) continue;
+  console.log("Without", name, "there is no supply for", result.totals.unsuppliedLoadMw.toFixed(1), "MW");
+}
+```
+
+```text
+Without HV/MV Transformer 1 there is no supply for 20.3 MW
+Without HV/MV Transformer 0 there is no supply for 16.8 MW
 ```
 
 ## Describe a grid
@@ -194,7 +235,14 @@ if (!result.converged) console.log(result.reason);
 
 `new Network({ frequencyHz: 60 })` is for grids at 60 Hz. The default is 50.
 
-To build your own AI tool, start from the [MCP server](mcp/src/run-power-flow.ts). It uses `changeGrid`, `runOutages`, `summarize`, `summarizeVariants` and `summarizeOutages`, which are part of the library.
+## Build your own AI tool
+
+Start from the [MCP server](mcp/src/run-power-flow.ts). What it uses is part of the library:
+
+- `gridSchema` describes a grid for an AI model.
+- `readGridFile` reads a file, and `changeGrid(grid, changes)` changes a grid by name. `{ loads: [{ name: "*", pMw: "+20%" }] }` raises the active power of all loads by 20%.
+- `runPowerFlow` and `runOutages` calculate.
+- `summarize`, `summarizeVariants` and `summarizeOutages` put the results into words, with the worst first.
 
 ## What it leaves out
 
@@ -203,8 +251,9 @@ Short circuits, unbalanced grids, loads that depend on the voltage, and optimisa
 ## More
 
 - [Set it up in an AI app](mcp/README.md)
-- [How equipment is modelled](docs/modelling.md): equations, grids given in per unit, and differences from pandapower
+- [How equipment is modelled](docs/modelling.md): equations, grids from files, and differences from pandapower
 - [How powerlib is checked](docs/validation.md): accuracy, speed, and what can still go wrong
+- [What changed](CHANGELOG.md) in each version
 
 To work on powerlib itself, use Node 24, then `npm ci`, `npm test` and `npm run build`. `npm run reference` recreates the reference data, for which you need the Python packages in [tools/reference](tools/reference).
 

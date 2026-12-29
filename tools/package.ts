@@ -42,10 +42,19 @@ async function tryOut(files: readonly string[], project: string): Promise<void> 
 
   // Every example has to compile. One without an import goes on from the example before it.
   const readme = readFileSync(join(ROOT, "README.md"), "utf8");
-  const programs = [...readme.matchAll(/```ts\n([^]*?)```/g)].map(([, code]) => code).join("").split(/^(?=import )/m);
+  const programs: string[] = [];
+  for (const [, code] of readme.matchAll(/```ts\n([^]*?)```/g)) {
+    if (code.startsWith("import ")) programs.push(code);
+    else programs[programs.length - 1] += code;
+  }
   const names = programs.map((_, i) => `example-${i + 1}.ts`);
   programs.forEach((code, i) => writeFileSync(join(project, names[i]), code));
-  run(project, process.execPath, TSC, "--strict", "--module", "nodenext", "--lib", "es2022,dom", ...names);
+  const compile = (files: string[], ...options: string[]): string =>
+    run(project, process.execPath, TSC, "--strict", "--module", "nodenext", "--lib", "es2022,dom", ...options, ...files);
+  // The library has to do without the types of Node. Only examples that open a file need them.
+  const withFile = names.filter((_, i) => programs[i].includes('from "node:'));
+  compile(names.filter((name) => !withFile.includes(name)));
+  compile(withFile, "--types", "node", "--typeRoots", join(ROOT, "node_modules/@types"));
   const [, expected] = /```text\n([^]*?)```/.exec(readme)!;
   const printed = run(project, process.execPath, "example-1.js");
   if (!printed.startsWith(expected)) throw new Error(`The first example in the README prints something else:\n${printed}`);

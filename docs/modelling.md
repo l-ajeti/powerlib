@@ -6,7 +6,7 @@ This page gives the equations behind the results, so that you can check them or 
 
 powerlib calculates the steady state of a balanced three-phase grid. All three phases carry the same, so one circuit stands for all of them.
 
-It leaves out short circuits, unbalanced grids, loads that depend on the voltage, HVDC, and anything that changes with time.
+It leaves out short circuits, unbalanced grids, loads that depend on the voltage, HVDC, and anything that changes with time. [Grids from files](#grids-from-files) can have some of that, and are converted where that is possible.
 
 ## Units and signs
 
@@ -103,6 +103,8 @@ Generators only stop at `minQMvar` and `maxQMvar` if `enforceReactiveLimits` is 
 
 A generator at its upper limit can no longer keep the voltage up, so the voltage has to be below `vmPu`. At its lower limit it has to be above. powerlib checks both, and lets a generator hold its voltage again where that is possible. `limitedBy` in the results names the limit.
 
+powerlib first solves the grid without limits, and then stops the generators that are beyond theirs. If that leads nowhere, it tries again with the limits in place from the first step. That result only counts if all voltages stay below 1.2 pu. With many generators at their lower limits, there can be another solution far above that, where no real grid runs.
+
 ## Switches and parts without supply
 
 - **A closed switch between two buses** joins them into one, without any impedance.
@@ -128,9 +130,62 @@ A few grids have no solution with only a part of their load, for example because
 
 A grid can only carry so much. Beyond that its voltage collapses, and there is no solution. powerlib then raises the load from zero to find out how much the grid can carry. It reports that as `carriesPercent`, right to about one percentage point, and says in `reason` where the voltage gives out first.
 
+## Outages
+
+`runOutages` calculates the grid once for every line, transformer or generator, each time without it.
+
+- **Of several circuits or units in parallel,** only one fails.
+- **What carries the most power comes first.** So if you stop early, or give it a time limit with `longestMs`, the most important outages are done. `size` says how many there are in all.
+- **Each calculation starts from the solved grid,** with its voltages and with the same generators at their limits. If that does not lead to a usable solution, the whole search described above follows. The results are the same as when each outage is calculated on its own, except in rare cases [close to voltage collapse](validation.md#what-can-still-go-wrong). It is several times faster in large grids.
+- **A part of the grid that loses its supply** has no voltage. Its load counts as `unsuppliedLoadMw`.
+- **Unlikely input** is only looked for once, in the whole grid, so the results of outages have no warnings.
+
+`summarizeOutages` puts all of them into words, with the worst first. It counts voltages outside 0.9 to 1.1 pu and loadings above 100%. What is beyond a limit even without an outage only counts where it gets worse by 0.01 pu or by 5 percentage points.
+
+## Grids from files
+
+`readGridFile` turns a file into a grid with powerlib's own fields. Its `notes` say what was converted or left out.
+
+### Files from pandapower
+
+It reads what pandapower 2.0 or newer has saved with `to_json`. Open older files in a newer version first, and save them again.
+
+| In the file | In powerlib |
+|---|---|
+| Buses, lines, transformers, loads, static generators, generators, external grids, shunts, switches | The same |
+| Generator with `slack` | External grid |
+| Storage or motor | Load |
+| Single-phase load or generator | The same power, spread evenly over the three phases |
+| Part of a load with a constant impedance | Shunt |
+| Ward, which stands for the grid behind a bus | Load and shunt. An extended ward also has a generator behind a line |
+| DC line | Generator at each end |
+| Impedance between two buses, or closed switch with an impedance | Line. An impedance that joins two voltages is a transformer |
+| Values that differ for each tap position or shunt step | Those of the present position, which cannot be changed then |
+| Controllers | Left out. Taps and set points stay as they are in the file |
+| Costs, measurements and coordinates | Left out without a note |
+
+- **What powerlib cannot calculate,** such as a load with a constant current, an SVC or a DC grid, makes it refuse the file and say what it is. The results would be wrong without it. It only accepts such equipment if it is out of service.
+- **Equipment without a name** is called by its table and number in the file, such as `line 12`. If a name is used twice, the number is added to it.
+- **Options in the file:** `trafo_model`, `voltage_depend_loads` and `switch_rx_ratio` apply here too. `notes` names those that powerlib does not follow, such as `enforce_q_lims`.
+
+### Files from MATPOWER
+
+It reads case files (`.m`) of version 1 and 2. They give everything in per unit, and have no lengths and mostly no names.
+
+- **Names** come from the numbers of the buses, such as `generator at bus 5` or `line 5-6`. A second line between the same buses is `line 5-6 (2)`.
+- **A branch** between two buses with the same voltage, without a ratio or phase shift, is a line of 1 km with the values of the whole line. All others are transformers with the pi circuit.
+- **The ratio** of a transformer becomes a tap position in steps of 1%, so 0.97 is `tapPos` -3. The tap changer is at the "from" end, as in MATPOWER, even if that is the side with the lower voltage.
+- **The first generator at the reference bus** is an external grid, because it covers whatever power is missing. Generators at buses with a fixed power are static generators.
+- **`rateA`** is the rating. Without one, a line has no `maxIKa`, and a transformer gets 9,999 MVA.
+- **Buses without a nominal voltage,** as in case14, get 100 kV. Results in per unit and in MW are right then, but currents in kA mean nothing.
+- **DC lines** are left out, as in MATPOWER unless `toggle_dcline` is on.
+- **Code after the tables** that converts units, such as loads from kW to MW, is carried out. Any other code makes powerlib refuse the file and name the line, because the grid could be a different one without it.
+
+The files do not give a frequency. powerlib takes 50 Hz, which makes no difference to the results.
+
 ## Grids given in per unit
 
-Test cases from MATPOWER or IEEE files give impedances in per unit. For a bus with `kv` and a base of `mva`, 1 pu is `kv² / mva` ohm. If a file has no voltages, give every bus 100 kV and take 100 MVA. Then 1 pu is 100 ohm.
+Other test cases, such as those of the IEEE, also give impedances in per unit. This is how to convert them. For a bus with `kv` and a base of `mva`, 1 pu is `kv² / mva` ohm. If a file has no voltages, give every bus 100 kV and take 100 MVA. Then 1 pu is 100 ohm.
 
 | | Fields |
 |---|---|
@@ -139,6 +194,8 @@ Test cases from MATPOWER or IEEE files give impedances in per unit. For a bus wi
 | Shunt with G and B in MW and Mvar at 1 pu | `pMw: G`, `qMvar: -B` |
 
 [One of the tests](../tests/reference/ieee.test.ts) builds four IEEE grids this way.
+
+powerlib takes a grid for one of these if all lines are 1 km long, and there are at least three of them or the grid has `transformerModel: "pi"`. What would be unlikely for a real cable is normal then, so it only mentions such values if there is no solution.
 
 ## Where powerlib differs from pandapower
 
@@ -152,6 +209,11 @@ The results match those of pandapower 3.5.6, apart from these cases:
 - **Static generators.** With reactive limits on, pandapower limits these too. In powerlib their reactive power is always the given one.
 - **Generators at the bus of an external grid.** pandapower lets them supply all of the reactive power there, unless limits are on. powerlib always stops them at their limits.
 - **A transformer next to a bus that is out of service.** pandapower finds no solution for some grids where this cuts off supply. powerlib solves them.
+- **Loads with a constant impedance.** pandapower takes the average share of all loads at a bus, and applies it to everything there, even to generation. In grids from files, powerlib applies the share of each load to that load only.
+- **Transformers with a common table of tap positions.** pandapower uses the values of one position for all of them, even if their positions differ. powerlib takes the right ones for each.
+- **Files from MATPOWER.** pandapower's converter puts the tap changer on the wrong side if the "from" end of a transformer has the lower voltage. powerlib follows MATPOWER's own equations.
+- **Grids with a second solution.** pandapower can end at one that no real grid reaches, see [above](#grids-with-a-second-solution).
+- **A grid in which only one bus is left.** pandapower gives it the angle 0, whatever `va_degree` the external grid has. powerlib gives it that angle.
 - **Three windings with the high-voltage bus out of service.** pandapower leaves out the iron losses then, although the other two windings still have voltage. powerlib keeps them, as both do if a switch opens that winding.
 
 Two of pandapower's own test cases differ from the original data: 16 tap changers in case300 and all 17 in case57 are on the wrong side. powerlib gives the same results as pandapower for these files, but neither matches the published solution of the IEEE grid.

@@ -51,7 +51,7 @@ Quit the app completely and open it again. In a terminal app, start a new sessio
 
 > Use powerlib. A 20 kV grid at its nominal voltage supplies a village over 10 km of NA2XS2Y 1x150 RM/25 12/20 kV cable. The village draws 6 MW and 2 Mvar. How high is the voltage there, how loaded is the cable, and how much power is lost?
 
-The right answer is 0.962 pu or 19.25 kV, 59.5%, and 0.22 MW. The app may first ask whether it can use `run_power_flow`. That tool only calculates.
+The right answer is 0.962 pu or 19.25 kV, 59.5%, and 0.22 MW. The app may first ask whether it can use `run_power_flow`. That tool calculates and can open grid files, but it never changes anything.
 
 ### If it does not work
 
@@ -85,7 +85,7 @@ If your grid is in a file, give the path of the file in your question:
 
 > Take the grid in ~/Documents/oberrhein.json. Which lines are overloaded if one of the two transformers fails?
 
-It can open:
+To try it with this one, download [oberrhein.json](evals/files/oberrhein.json) first. powerlib can open:
 
 - grids that [pandapower](https://www.pandapower.org) 2.0 or newer has saved with `pandapower.to_json(net, "grid.json")`
 - case files of [MATPOWER](https://matpower.org), which end with `.m`
@@ -108,11 +108,13 @@ The answers are short on purpose. They start with warnings about values that are
 
 Grids can have switches, so an AI can open or close one and see what changes. Generators stop at `minQMvar` and `maxQMvar` if a grid gives them, and the answer names those that can no longer hold their voltage. The library itself only does that with the option `enforceReactiveLimits`.
 
-Taking out every line and transformer takes about 0.1 seconds in a grid with 118 buses, and 9 seconds with 1,354 buses. What carries the most power comes first. In much larger grids it stops after about 30 seconds, and the answer says how many are missing.
+Taking out every line and transformer takes about 0.1 seconds in a grid with 118 buses, and 8 seconds with 1,354 buses. What carries the most power comes first. In much larger grids it stops after about 30 seconds, and the answer says how many are missing.
 
 ## Tested with AI models
 
 [evals](evals/README.md) asks AI models questions about grids and counts the right answers, compared with the same models writing pandapower code. In the [final round](evals/results/final.md), Haiku, Sonnet and Opus answered 10 questions three times each. They got 90 of 90 right with powerlib, and 87 of 90 with pandapower.
+
+They also answered eight questions about grid files. In a [first round](evals/results/files.md), 21 of 22 answers were right. powerlib was improved with what went wrong there, and in the [second round](evals/results/files-2.md) it was 24 of 24.
 
 ## Licence
 
