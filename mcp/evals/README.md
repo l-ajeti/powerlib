@@ -32,6 +32,7 @@ The questions worst-line and line-maintenance are about `case39.m` and `case1354
 - [Final round, 25 December 2026](results/final.md): 90 of 90 right with powerlib, 87 of 90 with pandapower.
 - [Questions about grid files, 29 December 2026](results/files.md): 21 of 22 right with powerlib. The test stopped at its budget, before all 48 conversations.
 - [The same questions again, 29 December 2026](results/files-2.md): 24 of 24 right, after powerlib changed because of the first round.
+- [Questions about short circuits, 29 December 2026](results/short-circuits.md): 24 of 24 right.
 
 The final questions have been used now. Measuring powerlib again after larger changes needs new ones. Two of them, island-city and phase-shifter, also name standard lines that powerlib has corrected since.
 
