@@ -3,17 +3,18 @@ import { NetworkError } from "../network/errors.ts";
 import { isObject, type ListName } from "../network/grid-json.ts";
 import { listed } from "../network/names.ts";
 import { clean, GridDraft } from "./grid-draft.ts";
+import { forShortCircuits, impedanceToEarth } from "./pandapower-short-circuits.ts";
 import { readTaps } from "./pandapower-taps.ts";
-import { contentOf, numberIn, type Row, Tables } from "./pandapower-tables.ts";
+import { camel, contentOf, numberIn, type Row, Tables } from "./pandapower-tables.ts";
 import type { GridFile } from "./read-grid-file.ts";
 
 /** Reads a grid that pandapower 2.0 or newer has saved with to_json. */
 export function readPandapower(file: Record<string, unknown>): GridFile {
   const net = contentOf(file);
-  if (Number.parseInt(String(net.version)) < 2) throw new NetworkError(TOO_OLD);
+  if (isBefore(net.version, 2)) throw new NetworkError(TOO_OLD);
   const options = isObject(net.user_pf_options) ? net.user_pf_options : {};
   const [draft, tables] = [new GridDraft(), new Tables(net)];
-  const converters = convertersFor(tables, options, draft);
+  const converters = convertersFor(net, tables, options, draft);
   for (const [table, convert] of Object.entries(converters)) {
     for (const row of tables.rows(table)) convert(row, itemOf(table, row, draft));
   }
@@ -30,6 +31,12 @@ export function readPandapower(file: Record<string, unknown>): GridFile {
     ...lists,
   };
   return { grid, notes: [...notes, ...notesOnOptions(options)] };
+}
+
+/** Whether a version such as "2.14.11" or 2 comes before another one. */
+function isBefore(version: unknown, major: number, minor = 0): boolean {
+  const [first, second = 0] = String(version).split(".").map((part) => Number.parseInt(part));
+  return first < major || (first === major && second < minor);
 }
 
 export const TOO_OLD =
@@ -49,8 +56,8 @@ const isPartOfGrid = (row: Row): boolean => row.in_service === true && BUSES.som
 interface Item {
   /** Adds it to a list, with some of its columns and then other values. */
   add(list: ListName, columns: string, values?: () => object, suffix?: string): void;
-  /** Adds a line with this impedance in ohm. */
-  addImpedance(r: number, x: number, ends: () => object): void;
+  /** Adds a line with this impedance in ohm. Without another one, it is the same for currents to earth. */
+  addImpedance(r: number, x: number, ends: () => object, toEarth?: object): void;
   note(text: string): void;
   problem(text: string): void;
 }
@@ -61,46 +68,15 @@ const DEFAULTS: Record<string, unknown> = {
   shift_lv_degree: 0, va_degree: 0, tap_at_star_point: false, slack: false,
 };
 
-type Rule = (value: number) => boolean;
-const anyNumber: Rule = Number.isFinite;
-const positive: Rule = (value) => value > 0 && value < Infinity;
-const notNegative: Rule = (value) => value >= 0 && value < Infinity;
-const powerFactor: Rule = (value) => value > 0 && value <= 1;
-
-/** Columns that only count in a short circuit, by table, with what powerlib accepts there. */
-const FOR_SHORT_CIRCUITS = {
-  ext_grid: { s_sc_max_mva: positive, s_sc_min_mva: positive, rx_max: notNegative, rx_min: notNegative },
-  line: { endtemp_degree: anyNumber },
-  trafo: { pt_percent: anyNumber },
-  sgen: { sn_mva: positive, k: notNegative },
-  asymmetric_sgen: { sn_mva: positive },
-  gen: {
-    sn_mva: positive, vn_kv: positive, xdss_pu: positive, rdss_ohm: notNegative, cos_phi: powerFactor,
-    pg_percent: anyNumber,
-  },
-  motor: {
-    cos_phi_n: powerFactor, efficiency_n_percent: positive, vn_kv: positive, lrc_pu: positive, rx: notNegative,
-  },
-} as const satisfies Record<string, Record<string, Rule>>;
-
-/** Leaves out what powerlib does not accept, such as 0 for a rated power. The power flow can do without all of this. */
-function forShortCircuits(table: keyof typeof FOR_SHORT_CIRCUITS, row: Row): object {
-  const usable = Object.entries<Rule>(FOR_SHORT_CIRCUITS[table]).filter(([column, accepts]) => accepts(numberIn(row[column])));
-  return Object.fromEntries(usable.map(([column]) => [camel(column), Number(row[column])]));
-}
-
-/** powerlib uses pandapower's names in its own spelling, such as vnHvKv for vn_hv_kv. */
-const camel = (column: string): string => column.replace(/_(\w)/g, (_, letter: string) => letter.toUpperCase());
-
 function itemOf(table: string, row: Row, draft: GridDraft): Item {
   const origin = { table, number: row.index, name: row.name };
   const item: Item = {
     add: (list, columns, values, suffix) =>
       draft.add(list, origin, () => ({ ...pick(row, columns, draft), ...values?.() }), suffix),
     // At 20 degrees Celsius it has this resistance in every short circuit.
-    addImpedance: (r, x, ends) =>
+    addImpedance: (r, x, ends, toEarth = { r0OhmPerKm: r, x0OhmPerKm: x }) =>
       item.add("lines", "", () => {
-        return { ...ends(), lengthKm: 1, rOhmPerKm: r, xOhmPerKm: x, cNfPerKm: 0, endtempDegree: 20 };
+        return { ...ends(), lengthKm: 1, rOhmPerKm: r, xOhmPerKm: x, cNfPerKm: 0, endtempDegree: 20, ...toEarth };
       }),
     note: (text) => draft.note(origin, text),
     problem: (text) => draft.problem(origin, text),
@@ -119,15 +95,23 @@ function pick(row: Row, columns: string, draft: GridDraft): object {
 type Convert = (row: Row, item: Item) => void;
 
 /** What becomes of a row in each table. For equipment that powerlib does not have, this is what pandapower does too. */
-function convertersFor(tables: Tables, options: Record<string, unknown>, draft: GridDraft): Record<string, Convert> {
+function convertersFor(
+  net: Record<string, unknown>, tables: Tables, options: Record<string, unknown>, draft: GridDraft,
+): Record<string, Convert> {
   const kvOf = new Map(tables.rows("bus").map(({ index, vn_kv }) => [index, numberIn(vn_kv)]));
   const busName = (number: unknown): string => draft.nameOf("buses", "bus", number);
 
-  const addTransformer = (list: ListName, table: string, row: Row, item: Item, columns: string, more = {}): void =>
+  /** A row for short circuits. Its standard type may say what the row itself does not, but pandapower only looks there if asked. */
+  const withType = (table: "line" | "trafo" | "trafo3w", row: Row): Row => {
+    const known = { ...tables.standardType(table, row.std_type), ...row };
+    // Before version 3.4, this was no percentage, in spite of its name.
+    return isBefore(net.version, 3, 4) ? { ...known, mag0_percent: 100 * numberIn(known.mag0_percent) } : known;
+  };
+  const addTransformer = (list: ListName, table: "trafo" | "trafo3w", row: Row, item: Item, columns: string): void =>
     item.add(list, "", () => {
       const { columns: others, fields, fixed } = readTaps(table, row, tables);
       if (fixed !== undefined) item.note(fixed);
-      return { ...pick({ ...row, ...others }, columns, draft), ...fields, ...more };
+      return { ...pick({ ...row, ...others }, columns, draft), ...fields, ...forShortCircuits(table, withType(table, row)) };
     });
 
   const addThreePhases = (list: ListName, row: Row, item: Item, more = {}): void => {
@@ -144,12 +128,11 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
     line: (row, item) => {
       const limit = numberIn(row.max_i_ka) > 0 ? " max_i_ka" : "";
       const values = "length_km r_ohm_per_km x_ohm_per_km c_nf_per_km g_us_per_km df parallel";
-      item.add("lines", `from_bus to_bus ${values}${limit}`, () => forShortCircuits("line", row));
+      item.add("lines", `from_bus to_bus ${values}${limit}`, () => forShortCircuits("line", withType("line", row)));
     },
     trafo: (row, item) => {
       const values = "sn_mva vn_hv_kv vn_lv_kv vk_percent vkr_percent pfe_kw i0_percent shift_degree df parallel";
-      const oltc = row.oltc === undefined ? {} : { oltc: Boolean(row.oltc) };
-      addTransformer("transformers", "trafo", row, item, `hv_bus lv_bus ${values}`, { ...oltc, ...forShortCircuits("trafo", row) });
+      addTransformer("transformers", "trafo", row, item, `hv_bus lv_bus ${values}`);
       const ratios = [row.leakage_resistance_ratio_hv, row.leakage_reactance_ratio_hv];
       if (options.trafo_model !== "pi" && ratios.some((ratio) => numberIn(ratio, 0.5) !== 0.5)) {
         item.note("half of the impedance is on each side here, unlike in the file. That makes a very small difference.");
@@ -269,8 +252,11 @@ function convertersFor(tables: Tables, options: Record<string, unknown>, draft: 
       const [from, to] = [kvOf.get(row.from_bus as number) ?? NaN, kvOf.get(row.to_bus as number) ?? NaN];
       if (from === to) {
         const ends = () => ({ fromBus: busName(row.from_bus), toBus: busName(row.to_bus) });
-        item.addImpedance((r * from ** 2) / base, (x * from ** 2) / base, ends);
+        const ohm = from ** 2 / base;
+        const { isLeftOut, ...toEarth } = impedanceToEarth(row, ohm, numberIn(net.f_hz, 50));
+        item.addImpedance(r * ohm, x * ohm, ends, toEarth);
         item.note("calculated as a line.");
+        if (isLeftOut) item.note("its own way to earth is left out of faults to earth (gf0_pu, bf0_pu, gt0_pu, bt0_pu).");
       } else {
         const [hv, lv] = from > to ? [row.from_bus, row.to_bus] : [row.to_bus, row.from_bus];
         const percent = (100 * NO_RATING) / base;

@@ -31,6 +31,13 @@ export class Tables {
     return this.#read(name).columns.has(column);
   }
 
+  /** What the file says about a standard type, such as one of the table "line". Nothing if it has none of that name. */
+  standardType(table: string, name: unknown): Readonly<Record<string, unknown>> {
+    const types = isObject(this.#net.std_types) ? this.#net.std_types[table] : undefined;
+    const type = isObject(types) && Object.hasOwn(types, String(name)) ? types[String(name)] : undefined;
+    return isObject(type) ? Object.fromEntries(Object.entries(type).filter(([, value]) => !isMissing(value))) : {};
+  }
+
   #read(name: string): Table {
     const known = this.#known.get(name);
     if (known) return known;
@@ -65,6 +72,9 @@ function readTable(name: string, { columns, index, data }: Record<string, unknow
 
 /** pandapower turns some missing values into text. */
 const isMissing = (value: unknown): boolean => value === null || value === undefined || value === "nan" || value === "None";
+
+/** powerlib uses pandapower's names in its own spelling, such as vnHvKv for vn_hv_kv. */
+export const camel = (column: string): string => column.replace(/_(\w)/g, (_, letter: string) => letter.toUpperCase());
 
 /** A value to calculate with. Anything that is no number becomes NaN, which powerlib refuses later. */
 export const numberIn = (value: unknown, otherwise = NaN): number => (value === undefined ? otherwise : Number(value));

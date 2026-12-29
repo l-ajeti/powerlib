@@ -167,7 +167,7 @@ export interface TransformerInput extends CommonInput {
   mag0Percent?: number | undefined;
   /** Resistance of mag0Percent divided by its reactance. Default 0. */
   mag0Rx?: number | undefined;
-  /** Share of vk0Percent on the high-voltage side, from 0 to 1. Default 0.5. */
+  /** Share of vk0Percent on the high-voltage side, from 0 to 1. Default 0.5, or 1 with a zigzag winding there. */
   si0HvPartial?: number | undefined;
   /** Resistance in ohm between the star point of the high-voltage side and earth. Default 0. */
   rnHvOhm?: number | undefined;

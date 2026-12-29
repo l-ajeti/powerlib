@@ -49,6 +49,9 @@ describe("the name of a connection", () => {
     ["YN,yn0,yn0", ["yn", "yn", "yn"], [0, 0, 0]],
     ["YNa0d11", ["yn", "yn", "d"], [0, 0, 330]],
     ["Ddy", ["d", "d", "y"], [0, undefined, undefined]],
+    // With the 0 of the first winding.
+    ["YN0yn0d5", ["yn", "yn", "d"], [0, 0, 150]],
+    ["D0d0d0", ["d", "d", "d"], [0, 0, 0]],
   ])("%s for three windings", (name, windings, shiftDegree) => {
     expect(readVectorGroup(name, 3)).toEqual({ windings, shiftDegree, hasInnerDelta: false });
   });
@@ -56,6 +59,8 @@ describe("the name of a connection", () => {
   test.each<[string, 2 | 3]>([
     ["", 2], ["Dyn13", 2], ["Dyn555", 2], ["D", 2], ["5", 2], ["star", 2], ["Da0", 2], ["Ya0", 2], ["a0yn", 2], ["YNyn0y0", 2],
     ["Dyn5", 3], ["YNyn0d5d5", 3], ["YNyn0d13", 3],
+    // Once, a 0 meant that the star point can be earthed.
+    ["Y0d11", 2], ["Y0y0d5", 3], ["YN5d0", 2],
   ])('"%s" makes no sense for %s windings', (name, count) => expect(readVectorGroup(name, count)).toBeUndefined());
 });
 

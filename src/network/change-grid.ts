@@ -140,7 +140,7 @@ function changeList(list: ListName, old: unknown, changes: unknown[], report: Re
         } else unset.push(`${field} stays unset`);
       }
       items[place] = after;
-      const text = difference(before, after, change);
+      const text = difference(list, before, after, change);
       return unset.length === 0 ? text : [...(text === NO_DIFFERENCE ? [] : [text]), ...unset].join(", ");
     };
     /** Changes the items in these places, and says so with this name for all of them. */
@@ -220,7 +220,7 @@ const TYPES_OF: { readonly [list in ListName]?: Readonly<Record<string, object>>
   lines: lineTypes, transformers: transformerTypes, threeWindingTransformers: threeWindingTransformerTypes,
 };
 
-function difference(before: Item, after: Item, change: Item): string {
+function difference(list: ListName, before: Item, after: Item, change: Item): string {
   // Everything is in service and every switch closed, unless it says otherwise.
   const isOnByDefault = (field: string): boolean => field === "inService" || field === "closed";
   const valueIn = (item: Item, field: string): unknown => item[field] ?? (isOnByDefault(field) ? true : undefined);
@@ -229,11 +229,13 @@ function difference(before: Item, after: Item, change: Item): string {
     (field) => JSON.stringify(valueIn(before, field)) !== JSON.stringify(valueIn(after, field)),
   );
   if (fields.length === 0) return NO_DIFFERENCE;
-  const isSetByType = (field: string): boolean => change.stdType !== undefined && after[field] === undefined;
-  const changed = fields.filter((field) => !isSetByType(field));
-  const list = changed
+  const isGone = (field: string): boolean => change.stdType !== undefined && after[field] === undefined;
+  const isSetByType = (field: string): boolean => isGone(field) && valueByType(list, after.stdType, field) !== undefined;
+  const text = fields
+    .filter((field) => !isGone(field))
     .map((field) => `${field} ${inWords(valueIn(before, field))} -> ${inWords(valueIn(after, field))}`)
     .join(", ");
-  const byType = fields.filter(isSetByType);
-  return byType.length === 0 ? list : `${list}, which also sets ${listed(byType)}`;
+  const [set, unset] = [fields.filter(isSetByType), fields.filter((field) => isGone(field) && !isSetByType(field))];
+  const effects = [set.length > 0 && `also sets ${listed(set)}`, unset.length > 0 && `unsets ${listed(unset)}`].filter(Boolean);
+  return effects.length === 0 ? text : `${text}, which ${effects.join(" and ")}`;
 }

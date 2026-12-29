@@ -190,6 +190,155 @@ describe("data for short circuits", () => {
   });
 });
 
+describe("data for faults to earth", () => {
+  const LINE = { from_bus: 0, to_bus: 1, length_km: 3, r_ohm_per_km: 0.2, x_ohm_per_km: 0.1, c_nf_per_km: 200 };
+  const TRAFO = {
+    hv_bus: 0, lv_bus: 1, sn_mva: 25, vn_hv_kv: 110, vn_lv_kv: 20, vk_percent: 12, vkr_percent: 0.4, pfe_kw: 0, i0_percent: 0,
+    shift_degree: 150,
+  };
+  const THREE = {
+    hv_bus: 0, mv_bus: 1, lv_bus: 1, sn_hv_mva: 40, sn_mv_mva: 40, sn_lv_mva: 10, vn_hv_kv: 110, vn_mv_kv: 20, vn_lv_kv: 10,
+    vk_hv_percent: 10, vk_mv_percent: 10, vk_lv_percent: 10, vkr_hv_percent: 0.3, vkr_mv_percent: 0.3, vkr_lv_percent: 0.3,
+    pfe_kw: 0, i0_percent: 0, shift_mv_degree: 0, shift_lv_degree: 150,
+  };
+  const FIELDS = /^(vectorGroup|vkr?0|mag0|si0|[rxc]0|[rx]n[HL]v)/;
+  /** What the file says about faults to earth for the first item of a list. */
+  function read(list: "transformers" | "threeWindingTransformers" | "lines" | "externalGrids", tables: Record<string, Row[]>, more = {}) {
+    const [item] = readGridFile(saved(tables, more)).grid[list]!;
+    return Object.fromEntries(Object.entries(item).filter(([field]) => FIELDS.test(field)));
+  }
+
+  test("comes with the grid", () => {
+    const grid = { bus: 0, vm_pu: 1, x0x_max: 1.5, r0x0_max: 0.1, x0x_min: 2, r0x0_min: 0 };
+    expect(read("externalGrids", { ext_grid: [grid] })).toEqual({ x0xMax: 1.5, r0x0Max: 0.1, x0xMin: 2, r0x0Min: 0 });
+    const line = { ...LINE, r0_ohm_per_km: 0.8, x0_ohm_per_km: 0.4, c0_nf_per_km: 0 };
+    expect(read("lines", { line: [line] })).toEqual({ r0OhmPerKm: 0.8, x0OhmPerKm: 0.4, c0NfPerKm: 0 });
+    const two = { vector_group: "Dyn5", vk0_percent: 11, vkr0_percent: 0.3, mag0_percent: 500, mag0_rx: 0, si0_hv_partial: 0.9 };
+    expect(read("transformers", { trafo: [{ ...TRAFO, ...two }] })).toEqual({
+      vectorGroup: "Dyn5", vk0Percent: 11, vkr0Percent: 0.3, mag0Percent: 500, mag0Rx: 0, si0HvPartial: 0.9,
+    });
+    const three = {
+      vector_group: "YN0yn0d5", vk0_hv_percent: 9, vk0_mv_percent: 8, vk0_lv_percent: 7, vkr0_hv_percent: 0.3, vkr0_mv_percent: 0.2,
+      vkr0_lv_percent: 0.1,
+    };
+    expect(read("threeWindingTransformers", { trafo3w: [{ ...THREE, ...three }] })).toEqual({
+      vectorGroup: "YN0yn0d5", vk0HvPercent: 9, vk0MvPercent: 8, vk0LvPercent: 7, vkr0HvPercent: 0.3, vkr0MvPercent: 0.2,
+      vkr0LvPercent: 0.1,
+    });
+  });
+
+  test("counts as missing if it cannot be right, or if it is 0 because nobody has said anything", () => {
+    expect(read("externalGrids", { ext_grid: [{ bus: 0, vm_pu: 1, x0x_max: 0, r0x0_max: -1, x0x_min: "?" }] })).toEqual({});
+    const lines: Array<[Row, object]> = [
+      [{ r0_ohm_per_km: 0, x0_ohm_per_km: 0, c0_nf_per_km: -1 }, {}],
+      [{ r0_ohm_per_km: 0, x0_ohm_per_km: 0.4 }, { r0OhmPerKm: 0, x0OhmPerKm: 0.4 }],
+    ];
+    for (const [values, known] of lines) expect(read("lines", { line: [{ ...LINE, ...values }] })).toEqual(known);
+    const transformers: Array<[Row, object]> = [
+      [{ vk0_percent: 0, vkr0_percent: 0, mag0_percent: 0, mag0_rx: 0, si0_hv_partial: 1.2 }, { mag0Rx: 0 }],
+      // More resistance than impedance.
+      [{ vk0_percent: 6, vkr0_percent: 7 }, { vk0Percent: 6 }],
+      [{ vk0_percent: null, vkr0_percent: 0.3 }, { vkr0Percent: 0.3 }],
+      [{ vector_group: "Dyn", rn_ohm: 0, xn_ohm: 0 }, { vectorGroup: "Dyn" }],
+    ];
+    for (const [values, known] of transformers) expect(read("transformers", { trafo: [{ ...TRAFO, ...values }] })).toEqual(known);
+  });
+
+  test.each([
+    ["Dyn5", 150, "Dyn5"], ["Dyn5", -210, "Dyn5"], ["Dyn", 150, "Dyn"],
+    // pandapower only looks at the letters, and calculates with the phase shift.
+    ["Dyn5", 0, "Dyn"], ["Dyn11", 150, "Dyn"],
+    ["YNynd5", 0, "YNynd5"],
+    // powerlib asks for a name that it can understand.
+    ["Dyn5 (new)", 150, undefined], ["YNyn0y0", 0, undefined], ["", 150, undefined], [7, 150, undefined],
+  ])("reads the vector group %s with a phase shift of %d degrees as %s", (vector_group, shift_degree, vectorGroup) => {
+    const { grid } = readGridFile(saved({ trafo: [{ ...TRAFO, vector_group, shift_degree }] }));
+    expect(grid.transformers![0].vectorGroup).toBe(vectorGroup);
+    expect(grid.transformers![0].shiftDegree ?? 0).toBe(shift_degree);
+    // Nothing contradicts itself.
+    expect(() => Network.fromJSON(grid)).not.toThrow();
+  });
+
+  test("reads the vector group of three windings if both phase shifts agree", () => {
+    const group = (vector_group: string) => read("threeWindingTransformers", { trafo3w: [{ ...THREE, vector_group }] }).vectorGroup;
+    expect(["YN0yn0d5", "YNynd", "YN0yn0d11", "YNd5"].map(group)).toEqual(["YN0yn0d5", "YNynd", "YNynd", undefined]);
+  });
+
+  test("does not take two vector groups from pandapower's standard types", () => {
+    const large = { ...TRAFO, shift_degree: 0, vector_group: "Yy0" };
+    expect(read("transformers", { trafo: [{ ...large, std_type: "160 MVA 380/110 kV" }] })).toEqual({});
+    expect(read("transformers", { trafo: [{ ...large, std_type: "Own type" }] })).toEqual({ vectorGroup: "Yy0" });
+    expect(read("transformers", { trafo: [large] })).toEqual({ vectorGroup: "Yy0" });
+    const three = { ...THREE, shift_lv_degree: 0, vector_group: "YN0yn0yn0" };
+    expect(read("threeWindingTransformers", { trafo3w: [{ ...three, std_type: "63/25/38 MVA 110/20/10 kV" }] })).toEqual({});
+    expect(read("threeWindingTransformers", { trafo3w: [three] })).toEqual({ vectorGroup: "YN0yn0yn0" });
+  });
+
+  test("turns the ratio for the core into percent, as pandapower does since version 3.4", () => {
+    const trafo = [{ ...TRAFO, vector_group: "Yyn0", shift_degree: 0, mag0_percent: 4 }];
+    const inPercent = (version: unknown) => read("transformers", { trafo }, { version }).mag0Percent;
+    expect(["2.0.0", "2.14.11", "3.3.2", 2, "3.4.0", "3.5.6", "3.10.0", "4.0.0"].map(inPercent)).toEqual([400, 400, 400, 400, 4, 4, 4, 4]);
+  });
+
+  test("puts the impedance to earth at the star point that pandapower means", () => {
+    const at = (vector_group: string, more: Row = {}) => {
+      const { vectorGroup: _, ...known } = read("transformers", {
+        trafo: [{ ...TRAFO, shift_degree: 0, vector_group, rn_ohm: 2, xn_ohm: 3, ...more }],
+      });
+      return known;
+    };
+    for (const group of ["Dyn", "Yyn", "Yzn"]) expect(at(group), group).toEqual({ rnLvOhm: 2, xnLvOhm: 3 });
+    for (const group of ["YNd", "YNy", "YNyn"]) expect(at(group), group).toEqual({ rnHvOhm: 2, xnHvOhm: 3 });
+    for (const group of ["Dy", "Yd"]) expect(at(group), group).toEqual({});
+    // Two transformers in parallel share one there, and each has its own here.
+    expect(at("Dyn", { parallel: 2, xn_ohm: 0 })).toEqual({ rnLvOhm: 4 });
+  });
+
+  test("comes from the standard types in the file as well, and what the equipment itself says goes first", () => {
+    const std_types = {
+      line: { Cable: { r_ohm_per_km: 9, r0_ohm_per_km: 0.8, x0_ohm_per_km: 0.4, c0_nf_per_km: null, endtemp_degree: 90 } },
+      trafo: { Small: { sn_mva: 9, vector_group: "Dyn5", vk0_percent: 11, vkr0_percent: 0.3 } },
+    };
+    const tables = {
+      line: [{ ...LINE, std_type: "Cable", r0_ohm_per_km: null, x0_ohm_per_km: 0.5 }],
+      trafo: [{ ...TRAFO, std_type: "Small", vk0_percent: 10 }],
+    };
+    expect(read("lines", tables, { std_types })).toEqual({ r0OhmPerKm: 0.8, x0OhmPerKm: 0.5 });
+    expect(read("transformers", tables, { std_types })).toEqual({ vectorGroup: "Dyn5", vk0Percent: 10, vkr0Percent: 0.3 });
+    const { grid } = readGridFile(saved(tables, { std_types }));
+    expect(grid.lines).toMatchObject([{ rOhmPerKm: 0.2, endtempDegree: 90 }]);
+    expect(grid.transformers).toMatchObject([{ snMva: 25 }]);
+    for (const other of [undefined, null, "text", { line: null }, { line: { Cable: 3 } }]) {
+      expect(read("lines", tables, { std_types: other })).toEqual({ x0OhmPerKm: 0.5 });
+    }
+  });
+
+  test("of an impedance is what a line can show, and a note says so if there is more", () => {
+    const impedance = { from_bus: 0, to_bus: 1, sn_mva: 40, rft_pu: 0.01, xft_pu: 0.05, rtf_pu: 0.01, xtf_pu: 0.05 };
+    const third = { rft0_pu: 0.02, xft0_pu: 0.1, rtf0_pu: 0.02, xtf0_pu: 0.1 };
+    const result = (more: Row) => {
+      const { grid, notes } = readGridFile(saved({ line: [], impedance: [{ ...impedance, ...more }] }));
+      const { r0OhmPerKm, x0OhmPerKm, c0NfPerKm } = grid.lines![0];
+      return [r0OhmPerKm, x0OhmPerKm, c0NfPerKm, notes.some((note) => note.includes("(gf0_pu, bf0_pu, gt0_pu, bt0_pu)"))];
+    };
+    const farad = (0.0004 * 40) / 20 ** 2 / (2 * Math.PI * 50);
+    expect(result({ ...third, bf0_pu: 0.0002, bt0_pu: 0.0002 })).toEqual([0.2, 1, expect.closeTo(farad * 1e9, 8), false]);
+    expect(result({ ...third, gf0_pu: 0, bf0_pu: 0 })).toEqual([0.2, 1, undefined, false]);
+    expect(result({ ...third, bf0_pu: 0.0002 })).toEqual([0.2, 1, undefined, true]);
+    expect(result({ ...third, gf0_pu: 0.1, gt0_pu: 0.1 })).toEqual([0.2, 1, undefined, true]);
+    for (const unknown of [{}, { rft0_pu: 0, xft0_pu: 0 }, { ...third, xtf0_pu: 0.3 }]) {
+      expect(result(unknown)).toEqual([undefined, undefined, undefined, false]);
+    }
+  });
+
+  test("of a switch with an impedance is the same for every current", () => {
+    const { grid } = readGridFile(saved({ line: [], switch: [{ bus: 0, element: 1, et: "b", closed: true, z_ohm: 0.5 }] }));
+    const { rOhmPerKm, xOhmPerKm, r0OhmPerKm, x0OhmPerKm } = grid.lines![0];
+    expect([r0OhmPerKm, x0OhmPerKm]).toEqual([rOhmPerKm, xOhmPerKm]);
+    expect(r0OhmPerKm).toBeGreaterThan(0);
+  });
+});
+
 test("a generator that covers the missing power stays a generator", () => {
   const { grid, notes } = readGridFile(
     saved({ ext_grid: [], gen: [{ bus: 0, p_mw: 0, vm_pu: 1.02, slack: true, min_q_mvar: -5, max_q_mvar: 5, name: "Diesel" }] }),

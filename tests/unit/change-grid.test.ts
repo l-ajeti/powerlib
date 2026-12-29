@@ -100,6 +100,26 @@ describe("changes to a grid", () => {
     expect(again.notes).toEqual(['Line "Street cable": stdType "NAYY 4x50 SE" -> "NAYY 4x150 SE", maxIKa unset -> 0.2.']);
   });
 
+  test("take away what belongs to the old type, but not how the windings are connected", () => {
+    const old = { vectorGroup: "YNyn0", rnLvOhm: 12, vk0Percent: 10, vkr0Percent: 0.4, mag0Percent: 500 };
+    const grid = {
+      ...GRID, lines: GRID.lines!.map((line) => ({ ...line, r0OhmPerKm: 1.6, x0OhmPerKm: 1.5, c0NfPerKm: 200, endtempDegree: 160 })),
+      transformers: [{ ...GRID.transformers![0], ...old }],
+    };
+    const [{ name }] = grid.transformers;
+    const changed = changeGrid(grid, {
+      lines: [{ name: "Street cable", stdType: "NAYY 4x50 SE" }], transformers: [{ name: name!, stdType: "63 MVA 110/20 kV" }],
+    });
+    expect(changed.notes[0]).toBe(
+      'Line "Street cable": stdType unset -> "NAYY 4x50 SE", which also sets rOhmPerKm, xOhmPerKm, cNfPerKm and maxIKa and ' +
+        "unsets r0OhmPerKm, x0OhmPerKm and c0NfPerKm.",
+    );
+    expect(changed.notes[1]).toMatch(/ and unsets vk0Percent, vkr0Percent and mag0Percent\.$/);
+    expect(item(changed.grid, "lines", "Street cable")).toMatchObject({ endtempDegree: 160 });
+    const { transformers } = Network.fromJSON(changed.grid);
+    expect(transformers.get(name!)).toMatchObject({ snMva: 63, vectorGroup: "YNyn0", rnLvOhm: 12, vk0Percent: undefined });
+  });
+
   test("take a value away with null, and say when nothing changes", () => {
     const { grid, notes } = changeGrid(GRID, { lines: [{ name: "Solar cable", maxIKa: null }], buses: [{ name: "Mill", vnKv: 0.4 }] });
     expect(item(grid, "lines", "Solar cable")).not.toHaveProperty("maxIKa");

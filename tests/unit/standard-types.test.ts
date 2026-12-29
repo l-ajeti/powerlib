@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { lineTypes, renamedLineTypes } from "../../src/network/standard-types.ts";
+import { lineTypes, renamedLineTypes, transformerTypes } from "../../src/network/standard-types.ts";
+import { readVectorGroup } from "../../src/network/vector-group.ts";
 
 /** Resistance in ohm for 1 km with 1 mm² at 20 °C. */
 const COPPER = 17.24;
@@ -38,4 +39,18 @@ test("a bundle has the data of all its conductors, and replaces pandapower's lin
     expect(lineTypes[name].rOhmPerKm * conductorsIn(name), name).toBeCloseTo(single.rOhmPerKm, 9);
     expect(lineTypes[name].maxIKa / conductorsIn(name), name).toBeCloseTo(single.maxIKa, 9);
   }
+});
+
+test("the windings of standard transformers are connected as their phase shift says", () => {
+  const known = Object.entries(transformerTypes).flatMap(([name, type]) => ("vectorGroup" in type ? [[name, type] as const] : []));
+  for (const [name, { vectorGroup, shiftDegree, vnLvKv }] of known) {
+    const group = readVectorGroup(vectorGroup, 2)!;
+    expect(group.shiftDegree, name).toEqual([0, shiftDegree]);
+    // At low voltage, the fourth conductor needs a star point.
+    if (vnLvKv < 1) expect(group.windings[1], name).toMatch(/n$/);
+  }
+  // Those are too different for one answer.
+  expect(Object.keys(transformerTypes).filter((name) => !known.some(([other]) => other === name))).toEqual([
+    "160 MVA 380/110 kV", "100 MVA 220/110 kV",
+  ]);
 });

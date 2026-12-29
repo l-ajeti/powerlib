@@ -590,12 +590,18 @@ The data of a bundle are those of all its conductors together.`,
     expect(await find({ kind: "overhead line", vnKv: 765 })).toBe("There are no standard overhead lines for 765 kV, only for 1, 10, 20, 110, 220, 380 kV.");
     const [two, three] = (await find({ kind: "transformer", vnKv: 20 })).split("\n\n");
     expect(two.match(/^[\d.]+ MVA .*20/gm)).toHaveLength(6);
+    expect(two.split("\n").slice(1, 3)).toEqual([
+      "stdType | snMva | vkPercent | vkrPercent | pfeKw | i0Percent | vectorGroup | shiftDegree | tap changer",
+      "63 MVA 110/20 kV | 63 | 18 | 0.32 | 22 | 0.04 | YNd5 | 150 | hv, -9 to 9, 1.5% per step",
+    ]);
     expect(three).toBe(
       `Standard transformers with three windings for 20 kV, for the list threeWindingTransformers:
-stdType | MVA of each winding | vkHvPercent, vkMvPercent, vkLvPercent | vkrHvPercent, vkrMvPercent, vkrLvPercent | pfeKw | i0Percent | tap changer
-63/25/38 MVA 110/20/10 kV | 63, 25, 38 | 10.4, 10.4, 10.4 | 0.28, 0.32, 0.35 | 35 | 0.89 | hv, -10 to 10, 1.2% per step`,
+stdType | MVA of each winding | vkHvPercent, vkMvPercent, vkLvPercent | vkrHvPercent, vkrMvPercent, vkrLvPercent | pfeKw | i0Percent | vectorGroup | tap changer
+63/25/38 MVA 110/20/10 kV | 63, 25, 38 | 10.4, 10.4, 10.4 | 0.28, 0.32, 0.35 | 35 | 0.89 | unknown | hv, -10 to 10, 1.2% per step`,
     );
-    expect(await find({ kind: "transformer", vnKv: 380 })).not.toContain("three windings");
+    const large = await find({ kind: "transformer", vnKv: 380 });
+    expect(large).not.toContain("three windings");
+    expect(large).toContain("| unknown | 0 | ");
     expect(await find({ kind: "cable", vnKv: "20 kV" })).toBe("vnKv must be a voltage in kV.");
     expect(await find({ kind: "transformer", vnKv: 33 })).toContain("only for 380/110, 220/110, 110/20, 110/10, 20/0.4, 10/0.4 kV.");
   });

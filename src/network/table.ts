@@ -33,7 +33,7 @@ export class EquipmentTable<T extends Named, Input extends { name?: string | und
     return item;
   }
 
-  /** Changes some fields and keeps the rest. A new stdType replaces all values that a standard type sets. */
+  /** Changes some fields and keeps the rest. A new stdType replaces all values that depend on the type. */
   update(ref: T["id"] | string, changes: Partial<Input>): void {
     const { id } = this.get(ref);
     this.#store(id, withChanges(this.#inputs[id], changes));
@@ -88,15 +88,20 @@ export class EquipmentTable<T extends Named, Input extends { name?: string | und
   }
 }
 
-const SET_BY_TYPE = new Set(
-  [lineTypes, transformerTypes, threeWindingTransformerTypes].flatMap((types) => Object.values(types).flatMap(Object.keys)),
-);
+/** Values that are different for each type. Standard types do not have those for currents to earth. */
+const BELONGS_TO_TYPE = new Set([
+  ...[lineTypes, transformerTypes, threeWindingTransformerTypes].flatMap((types) => Object.values(types).flatMap(Object.keys)),
+  "r0OhmPerKm", "x0OhmPerKm", "c0NfPerKm", "vk0Percent", "vkr0Percent", "mag0Percent", "mag0Rx", "si0HvPartial",
+  ...["Hv", "Mv", "Lv"].flatMap((side) => [`vk0${side}Percent`, `vkr0${side}Percent`]),
+]);
+// A grid needs the same star points, whatever size its transformers have.
+BELONGS_TO_TYPE.delete("vectorGroup");
 
 /** Values that are given come before those of the type, so the old ones have to go, or a new type would change nothing. */
 export function withChanges<Input extends object>(input: Input, changes: Partial<Input>): Input {
   const [before, after] = [input, changes].map((item) => (item as { stdType?: unknown }).stdType);
   const isNewType = after !== undefined && after !== before;
-  const kept = Object.entries(input).filter(([field]) => !isNewType || !SET_BY_TYPE.has(field));
+  const kept = Object.entries(input).filter(([field]) => !isNewType || !BELONGS_TO_TYPE.has(field));
   return { ...Object.fromEntries(kept), ...changes } as Input;
 }
 

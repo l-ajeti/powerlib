@@ -333,7 +333,7 @@ export const gridSchema = {
           },
           si0HvPartial: {
             type: "number",
-            description: "Share of vk0Percent on the high-voltage side, from 0 to 1. Default 0.5."
+            description: "Share of vk0Percent on the high-voltage side, from 0 to 1. Default 0.5, or 1 with a zigzag winding there."
           },
           rnHvOhm: {
             type: "number",

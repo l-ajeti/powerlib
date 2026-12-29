@@ -223,6 +223,26 @@ Substation, 20, 17.32, 42.77, 17.61, 600
 Village, 20, 4.457, 6.639, 4.465, 154.4
 ```
 
+In low voltage, the lowest current decides whether a fuse trips, and it usually flows from one phase to earth. This street gets its power through 320 m of cable:
+
+```ts
+const street = Network.fromJSON({
+  buses: [{ name: "Station", vnKv: 20 }, { name: "Busbar", vnKv: 0.4 }, { name: "End of the street", vnKv: 0.4 }],
+  externalGrids: [{ bus: "Station", sScMinMva: 200 }],
+  transformers: [{ hvBus: "Station", lvBus: "Busbar", stdType: "0.4 MVA 20/0.4 kV" }],
+  lines: [{ fromBus: "Busbar", toBus: "End of the street", lengthKm: 0.32, stdType: "NAYY 4x150 SE" }],
+});
+for (const fault of ["2ph", "1ph"]) {
+  const { bus } = runShortCircuit(street, { case: "min", fault });
+  console.log(fault, bus("End of the street").ikssKa.toFixed(3), "kA");
+}
+```
+
+```text
+2ph 1.776 kA
+1ph 1.115 kA
+```
+
 `result.bus(name)` has the current right after the fault as `ikssKa`, its first peak as `ipKa`, the steady current that heats just as much as `ithKa`, the short-circuit power `skssMva`, and the impedance of the grid as `rkOhm` and `xkOhm`. `energised` is false if nothing feeds a fault at the bus. Faults to earth also have the impedance for currents that return through the earth as `rk0Ohm` and `xk0Ohm`, and with two lines, what flows into the earth as `ikEarthKa`. `isUnearthed` is true if no star point is earthed there, or only through a coil. Then so little flows that the grid can often stay in service.
 
 `result.openEnds` has the same currents for lines that are open at one end, where the lowest one of a grid can be. `bus` is the id of the bus that they would lead to.

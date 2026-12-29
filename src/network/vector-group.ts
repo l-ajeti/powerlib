@@ -13,10 +13,11 @@ export interface VectorGroup {
 /**
  * Reads the name of a connection, such as "Dyn5" for two windings or "YNyn0d5" for three. Each number stands for 30 degrees.
  * An autotransformer such as "YNa0" lets currents to earth through like YNyn. With two windings on buses, there can be a
- * delta winding inside, as in "YNyn0d5" or "YNyn0+d". Undefined if the name makes no sense.
+ * delta winding inside, as in "YNyn0d5" or "YNyn0+d". Undefined if the name makes no sense, or if it can mean two things.
  */
 export function readVectorGroup(name: string, count: 2 | 3): VectorGroup | undefined {
-  const text = name.toLowerCase().replace(/[\s,/+()-]/g, "");
+  // Some people write the 0 of the first winding as well, as in "YN0yn0d5". "Y0" is not clear, because it was once used for YN.
+  const text = name.toLowerCase().replace(/[\s,/+()-]/g, "").replace(/^(yn|zn|d)0/, "$1");
   const next = String.raw`(yn|zn|y|z|d|a)(\d{1,2})?`.repeat(count - 1);
   const [, first, ...others] = new RegExp(`^(yn|zn|y|z|d)${next}${count === 2 ? String.raw`(d\d{0,2})?` : ""}$`).exec(text) ?? [];
   if (first === undefined) return undefined;

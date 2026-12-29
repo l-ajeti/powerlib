@@ -75,8 +75,12 @@ function checkTransformer(network: Network, item: Transformer | ThreeWindingTran
     warn(field, `${vk0}, far from ${usualField} with ${vk}.${hint}`);
   }
   const { mag0Percent: mag0 } = item;
-  if (mag0 !== undefined && mag0 < 50) {
-    warn("mag0Percent", `${mag0}. It is in percent of ${pairs[0][0]}, so ${mag0} times as much is ${converted(mag0, 100)}.`);
+  const group = item.vectorGroup === undefined ? undefined : readVectorGroup(item.vectorGroup, isPair ? 2 : 3);
+  // Next to a delta winding with a bus, the core does not count at all. One inside lets far more current through than a core.
+  const least = group === undefined || group.windings.includes("d") ? 0 : group.hasInnerDelta ? 20 : 200;
+  if (mag0 !== undefined && mag0 < least) {
+    const hint = `It is in percent of ${pairs[0][0]}, so ${mag0} times as much is ${converted(mag0, 100)}.`;
+    warn("mag0Percent", `${mag0}, less than transformers have. ${hint}`);
   }
   // The resistance of an earth electrode is often known, and does not belong there.
   const rn = isPair && isLowVoltage(item.vnLvKv) ? (item.rnLvOhm ?? 0) : 0;
@@ -149,6 +153,8 @@ function whatIsAssumed(network: Network, { field, item }: Unknown, isEarthed: bo
       if ("mvBus" in item) return `${USUAL.x0Share} times the usual reactances as vk0HvPercent, vk0MvPercent and vk0LvPercent, ${what}`;
       return isZigzag ? `a tenth of vkPercent as vk0Percent, ${what}` : `${USUAL.x0Share} times the usual reactance as vk0Percent, ${what}`;
     }
+    case "vectorGroup":
+      return `"${item.vectorGroup}" as vectorGroup, how the windings are connected, because of the stdType,`;
     case "mag0Percent":
       return `no current through its core for the unknown mag0Percent, ${HARDLY_MATTERS},`;
     case "starPoint":

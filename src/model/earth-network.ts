@@ -234,7 +234,9 @@ function findWays(
     const connected = nodes.filter((node) => node >= 0);
     if (connected.length === 0) return undefined;
     const group = item.vectorGroup === undefined ? undefined : readVectorGroup(item.vectorGroup, nodes.length as 2 | 3);
+    const { vectorGroup: given } = ("mvBus" in item ? threeWindingTransformers : transformers).inputs[item.id];
     if (group === undefined) gaps.push({ field: "vectorGroup", item, nodes: connected });
+    else if (given === undefined) assumed.push({ field: "vectorGroup", item, nodes: connected });
     return group;
   };
   const correctionOf = new Map(units.map(({ transformer, correction }) => [transformer.id, correction]));

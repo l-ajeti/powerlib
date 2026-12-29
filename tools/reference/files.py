@@ -26,6 +26,7 @@ from pandapower.shortcircuit import impedance
 from scipy.sparse.linalg import splu
 
 import generate  # corrects the sign of i0_percent in pandapower
+import earth_faults  # and faults to earth
 import short_circuits as sc  # and short circuits
 from small_grids import CABLE, OVERHEAD, buses
 
@@ -182,6 +183,83 @@ def short_circuits():
     return net
 
 
+def faults_to_earth():
+    """Everything that a file can say for faults to earth, and star points that are earthed in every way."""
+    net = pp.create_empty_network()
+    a, b = buses(net, 2, 110)
+    c, d, e, f, g, h, i = buses(net, 7, 20)
+    j, k = buses(net, 2, 10)
+    l, m, n, o = buses(net, 4, 0.4)
+    p = pp.create_bus(net, vn_kv=10)
+    q = pp.create_bus(net, vn_kv=0.4)
+    pp.create_ext_grid(net, a, **HIGH)
+    net.ext_grid[["x0x_max", "r0x0_max", "x0x_min", "r0x0_min"]] = [1.8, 0.15, 2.1, 0.25]
+    pp.create_line_from_parameters(net, a, b, length_km=12, endtemp_degree=80, r0_ohm_per_km=0.24, x0_ohm_per_km=1.25,
+                                   c0_nf_per_km=5.2, **OVERHEAD)
+
+    # Isolated at 20 kV, and with an impedance between earth and the star points at 110 kV, which two transformers share.
+    isolated = pp.create_transformer(net, b, c, std_type="40 MVA 110/20 kV", parallel=2)
+    pp.create_line_from_parameters(net, c, d, length_km=5, endtemp_degree=160, r0_ohm_per_km=0.7, x0_ohm_per_km=0.35,
+                                   c0_nf_per_km=210, **CABLE)
+    street = pp.create_transformer(net, d, l, std_type="0.4 MVA 20/0.4 kV")
+    # This cable has its values from a standard type, and the line behind it has its own.
+    pp.create_std_type(net, {**pp.load_std_type(net, "NAYY 4x150 SE", "line"), "r0_ohm_per_km": 0.79, "x0_ohm_per_km": 0.29,
+                             "c0_nf_per_km": 240, "endtemp_degree": 70}, "Street cable", "line")
+    cable = pp.create_line(net, l, m, length_km=0.2, std_type="Street cable")
+    net.line.loc[cable, "endtemp_degree"] = 70  # pandapower leaves this one out.
+    pp.create_line_from_parameters(net, m, n, length_km=0.1, r_ohm_per_km=0.3, x_ohm_per_km=0.29, c_nf_per_km=13, max_i_ka=0.3,
+                                   endtemp_degree=80, r0_ohm_per_km=0.62, x0_ohm_per_km=0.9, c0_nf_per_km=6)
+
+    rating = dict(vn_hv_kv=110, vkr_percent=0.4, pfe_kw=14, i0_percent=0.07)
+    # Through a resistor. The core matters here, because no other winding lets such a current through.
+    resistor = pp.create_transformer_from_parameters(
+        net, b, e, sn_mva=25, vn_lv_kv=20, vk_percent=11, vector_group="Yyn", vk0_percent=9.5, vkr0_percent=0.5, mag0_percent=450,
+        mag0_rx=0.2, si0_hv_partial=0.4, rn_ohm=6, **rating)
+    pp.create_impedance(net, e, f, rft_pu=0.01, xft_pu=0.05, sn_mva=30, rft0_pu=0.03, xft0_pu=0.12, gf0_pu=0, bf0_pu=0.0004)
+    pp.create_switch(net, e, g, et="b", z_ohm=0.4)
+    # All that this one says about currents to earth is in its standard type.
+    small = {**pp.load_std_type(net, "0.25 MVA 20/0.4 kV", "trafo"), "vector_group": "Dyn", "vk0_percent": 5.2, "vkr0_percent": 1.3,
+             "mag0_percent": 1000, "mag0_rx": 0, "si0_hv_partial": 0.5}
+    pp.create_std_type(net, small, "Small", "trafo")
+    typed = pp.create_transformer(net, g, o, std_type="Small")
+
+    # Directly, on both sides or with three windings.
+    pp.create_transformer_from_parameters(
+        net, b, j, sn_mva=16, vn_lv_kv=10, vk_percent=10, vector_group="YNyn", vk0_percent=8.8, vkr0_percent=0.45, mag0_percent=700,
+        mag0_rx=0.1, si0_hv_partial=0.6, **rating)
+    pp.create_transformer3w_from_parameters(
+        net, b, h, k, vn_hv_kv=110, vn_mv_kv=20, vn_lv_kv=10, sn_hv_mva=40, sn_mv_mva=25, sn_lv_mva=15, vk_hv_percent=10.5,
+        vk_mv_percent=10.9, vk_lv_percent=10.1, vkr_hv_percent=0.3, vkr_mv_percent=0.31, vkr_lv_percent=0.32, pfe_kw=30,
+        i0_percent=0.1, vector_group="YNynd", vk0_hv_percent=9.4, vk0_mv_percent=9.9, vk0_lv_percent=9.7, vkr0_hv_percent=0.33,
+        vkr0_mv_percent=0.35, vkr0_lv_percent=0.36)
+    pp.create_line_from_parameters(net, h, i, length_km=3, endtemp_degree=160, r0_ohm_per_km=0.9, x0_ohm_per_km=0.4,
+                                   c0_nf_per_km=190, **CABLE)
+
+    # Through a transformer that is there for earthing, with a resistor. It also supplies the substation itself.
+    delta = pp.create_transformer(net, b, p, std_type="25 MVA 110/10 kV")
+    pp.create_transformer_from_parameters(
+        net, p, q, sn_mva=0.16, vn_hv_kv=10, vn_lv_kv=0.4, vk_percent=5, vkr_percent=1.8, pfe_kw=0.4, i0_percent=0.4,
+        vector_group="ZNyn", vk0_percent=1.4, vkr0_percent=0.6, mag0_percent=2000, mag0_rx=0.1, si0_hv_partial=0.7, rn_ohm=8,
+        xn_ohm=1)
+
+    known = ["vk0_percent", "vkr0_percent", "mag0_percent", "mag0_rx", "si0_hv_partial"]
+    net.trafo.loc[delta, [*known, "vector_group"]] = [11.5, 0.4, 5000, 0, 0.5, "YNd"]
+    net.trafo.loc[isolated, [*known, "vector_group", "rn_ohm", "xn_ohm"]] = [11.2, 0.4, 5000, 0, 0.5, "YNd", 4, 11]
+    net.trafo.loc[street, [*known, "vector_group"]] = [3.8, 1.3, 900, 0.3, 0.45, "Dyn"]
+    for bus in (d, f, i, j, k):
+        pp.create_load(net, bus, p_mw=2, q_mvar=0.5)
+    for bus in (n, o):
+        pp.create_load(net, bus, p_mw=0.05, q_mvar=0.01)
+
+    def as_from_types(net):
+        """What pandapower writes if somebody has only used standard types. It has to be changed before it can calculate."""
+        net.trafo.loc[[isolated, street, resistor], "vector_group"] = ["YNd5", "Dyn5", "Yyn0"]
+        net.trafo.loc[typed, [*known, "vector_group"]] = None
+        net.line.loc[cable, ["r0_ohm_per_km", "x0_ohm_per_km", "c0_nf_per_km", "endtemp_degree"]] = math.nan
+
+    return net, as_from_types
+
+
 def tap_changers():
     """Every kind of tap changer that powerlib has no field for, and those that it has under another name."""
     net = pp.create_empty_network()
@@ -281,8 +359,8 @@ def pi_circuit():
     return net
 
 
-SMALL_FILES = [loads, wards, impedances, dc_lines, switches, slack_generator, short_circuits, tap_changers, shunt_steps,
-               names, not_possible_but_off, pi_circuit]
+SMALL_FILES = [loads, wards, impedances, dc_lines, switches, slack_generator, short_circuits, faults_to_earth, tap_changers,
+               shunt_steps, names, not_possible_but_off, pi_circuit]
 # Which currents go into the files, in tables such as res_bus_sc_3ph_max.
 FAULTS = [("3ph", "max"), ("2ph", "min")]
 
@@ -310,6 +388,11 @@ def with_currents(net):
     for fault, case in FAULTS:
         sc.sc.calc_sc(other, fault=fault, case=case, ip=True, ith=True, kappa_method="C")
         net[f"res_bus_sc_{fault}_{case}"] = other.res_bus_sc.copy()
+    for case in ("max", "min") if "x0x_max" in net.ext_grid else ():
+        sc.sc.calc_sc(other, fault="1ph", case=case)
+        found = other.res_bus_sc[["ikss_ka"]]
+        # earth_faults.py gives parts without a way to earth a tiny one.
+        net[f"res_bus_sc_1ph_{case}"] = found.where(found > 1e-6, 0)
     return net
 
 
@@ -318,9 +401,13 @@ def without_empty_tables(content):
     file = json.loads(content)
     tables = file["_object"]
     for name, value in list(tables.items()):
-        is_empty = isinstance(value, dict) and value.get("_class") == "DataFrame" and not json.loads(value["_object"])["data"]
-        if name == "std_types" or is_empty:
+        if isinstance(value, dict) and value.get("_class") == "DataFrame" and not json.loads(value["_object"])["data"]:
             del tables[name]
+    usual = pp.create_empty_network().std_types
+    own = {kind: {name: data for name, data in types.items() if name not in usual[kind]}
+           for kind, types in tables.pop("std_types").items()}
+    if any(own.values()):
+        tables["std_types"] = own
     return json.dumps(file, indent=1) + "\n"
 
 
@@ -385,7 +472,10 @@ def main(what):
     if what == []:
         SMALL.mkdir(parents=True, exist_ok=True)
         for build in SMALL_FILES:
-            net = with_currents(solved(build()))
+            built = build()
+            net, change = built if isinstance(built, tuple) else (built, lambda net: None)
+            with_currents(solved(net))
+            change(net)
             (SMALL / f"{build.__name__}.json").write_text(without_empty_tables(pp.to_json(net)))
         return
     MORE.mkdir(parents=True, exist_ok=True)

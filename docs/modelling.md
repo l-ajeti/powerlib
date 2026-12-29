@@ -145,7 +145,7 @@ A grid can only carry so much. Beyond that its voltage collapses, and there is n
 
 ## Short circuits
 
-`runShortCircuit` follows the standard IEC 60909-0 in its edition of 2016. It replaces everything that feeds a fault with one voltage at the fault itself, behind the impedance of the whole grid. Fixed factors stand for how the grid is loaded, so loads, shunts and the charging of lines do not count.
+`runShortCircuit` follows the standard IEC 60909-0 in its edition of 2016. It replaces everything that feeds a fault with one voltage at the fault itself, behind the impedance of the whole grid. Fixed factors stand for how the grid is loaded, so loads, shunts and the charging of lines do not count. Only for [faults to earth](#faults-to-earth), the capacitance of lines does.
 
 | Result | What it is | In the standard |
 |---|---|---|
@@ -153,21 +153,30 @@ A grid can only carry so much. Beyond that its voltage collapses, and there is n
 | `ipKa` | Its first peak | ip |
 | `ithKa` | The steady current that heats equipment just as much in `tkS` seconds | Ith |
 | `skssMva` | The short-circuit power, √3 · `vnKv` · `ikssKa`, only for `"3ph"` | Sk'' |
+| `ikEarthKa` | What flows into the earth, only for `"2ph-earth"` | IkE2E'' |
 | `rkOhm`, `xkOhm` | The impedance from the fault to all sources together | Zk |
+| `rk0Ohm`, `xk0Ohm` | The same for a current that comes back through the earth, only for faults to earth | Z(0) |
 
 Every bus has these results. So has the open end of a line, in `openEnds`, because it still has voltage. The lowest current of a grid can be there.
 
-Left out are faults to earth, the current at the moment when a breaker opens, and the currents in single lines and transformers. Without the part that fades, a breaker never has to interrupt more than `ikssKa`, so checking it with that is on the safe side.
+Left out are the current at the moment when a breaker opens, and the currents in single lines and transformers. Without the part that fades, a breaker never has to interrupt more than `ikssKa`, so checking it with that is on the safe side.
 
 ### The current
 
 ```text
-ikssKa = share · c · vnKv / (√3 · |rkOhm + j xkOhm|) + share · what inverters add
+U = c · vnKv / √3 + |Z| · what inverters add
+Z = rkOhm + j xkOhm, Z0 = rk0Ohm + j xk0Ohm
 
-share   1 for "3ph", √3 / 2 for "2ph"
-c       "max": 1.1, or 1.05 up to 1 kV with lvTolPercent 6
-        "min": 1, but up to 1 kV 0.9, or 0.95 with lvTolPercent 6
+c   "max": 1.1, or 1.05 up to 1 kV with lvTolPercent 6
+    "min": 1, but up to 1 kV 0.9, or 0.95 with lvTolPercent 6
 ```
+
+| `fault` | Between | `ikssKa` |
+|---|---|---|
+| `"3ph"` | Three phases | U / \|Z\| |
+| `"2ph"` | Two phases | √3 / 2 · U / \|Z\| |
+| `"1ph"` | One phase and earth | 3 · U / \|2 · Z + Z0\| |
+| `"2ph-earth"` | Two phases and earth | √3 · U · \|Z0 - a · Z\| / (\|Z\| · \|Z + 2 · Z0\|), the higher one for a = -1/2 ± j √3/2. `ikEarthKa` is 3 · U / \|Z + 2 · Z0\| |
 
 ### What counts as impedance
 
@@ -194,6 +203,41 @@ without oltc  K_SO = U / U_G · U_T low / U_T high · (1 - ptPercent / 100) · c
 For a fault between the two, right at the generator, each has its own factor again, and the rated voltage of the generator drives the fault.
 
 **Inverters** limit their current themselves, so they have no impedance. Each one adds `k · snMva / (√3 · vnKv)` at its own bus. At another bus it is less, by the impedance between the two buses divided by the one at the fault. The sizes of all currents are added up, whatever their angles are. Inverters do not count for `"min"`.
+
+### Faults to earth
+
+A current to earth flows in all three phases at once, and comes back through the earth or a fourth conductor. It only flows where something leads to earth:
+
+- **Star points of transformers** with an N in `vectorGroup`, such as at the low-voltage side of Dyn5. `rnLvOhm` and `xnLvOhm` are a resistor or coil between star point and earth. They count three times, because the currents of all three phases meet there. Each transformer in parallel has its own.
+- **External grids.** Their reactance to earth is `x0xMax` times the usual one, and `r0x0Max` is the resistance divided by that reactance. In place of `x0xMax`, `ik1MaxKa` can say how much current they deliver from one phase to earth. 0 means that they are not earthed.
+- **Earthing transformers,** with `r0Ohm + j x0Ohm + 3 · (rnOhm + j xnOhm)`.
+- **The capacitance of lines,** `c0NfPerKm`. It lets little current through, which only shows where nothing else does.
+
+The star points of generators count as not earthed, which `assumptions` lists. What flows through one fades within moments, so the current right after the fault would not tell whether a fuse trips.
+
+| Winding | What it does with a current to earth |
+|---|---|
+| YN | Lets it in, if it can go on inside: through another YN, a delta winding, or the core with `mag0Percent` |
+| ZN | Lets it in, whatever the other windings are |
+| D | Nothing gets in from its own bus. A current from another winding ends in it |
+| Y, Z | Nothing gets through |
+
+The impedance of transformers comes from `vk0Percent` and `vkr0Percent`, and is multiplied by the same K_T as the usual one. In YNyn0d5 with two windings, the delta winding is inside and has no bus. `mag0Percent` stands for it then.
+
+**If no star point is earthed,** or only through a coil that makes up for the capacitance of the lines, `isUnearthed` is true. So little flows then that the grid can often stay in service, so this is no short circuit.
+
+Hardly any file has all of these values. This is what powerlib takes for missing ones, and `assumptions` lists them:
+
+| Missing | What stands in for it |
+|---|---|
+| `vk0Percent` | The usual resistance and 0.95 times the usual reactance, as in the example of the standard. A tenth of `vkPercent` with a zigzag winding |
+| `r0OhmPerKm`, `x0OhmPerKm` | 4 times the usual ones, as with a fourth conductor of the same size. Lines above 1 kV have none, so powerlib also tries the usual ones as they are |
+| `c0NfPerKm` | `cNfPerKm` for cables, and half of it for overhead lines, which have less than 50 nF per km |
+| `mag0Percent` | No current through the core. powerlib tries 300 as well |
+| `r0x0Max` | 0.1 |
+| `rnHvOhm` and the like | 0, a direct connection |
+
+Where powerlib tries two values and a current changes by more than 5%, the value has to be known. There is no usual value for `vectorGroup`, for `x0xMax`, and for `mag0Percent` with a delta winding inside. Such currents are `NaN`, and `missing` says what to look up. The other buses have results nevertheless.
 
 ### Peak and heat
 
@@ -233,6 +277,8 @@ It reads what pandapower 2.0 or newer has saved with `to_json`. Open older files
 | Costs, measurements and coordinates | Left out without a note |
 
 - **Short circuits** use what the file says about its equipment. Storage, wards and DC lines feed none. A value that cannot be right, such as a rated power of 0, counts as missing.
+- **Faults to earth** also use the standard types in the file, for what the equipment itself does not say. The number of a vector group such as Dyn5 is left out if the file has another phase shift. Before version 3.4, `mag0_percent` was a ratio, so it is converted. pandapower has one star-point impedance for all transformers in parallel, and powerlib gives each its own.
+- **Two vector groups** of pandapower's standard types are left out, so powerlib asks for them: Yy0 of those for 220 and 380 kV, and YN0yn0yn0 of those with three windings. Real ones are connected in many ways, and with Yy0 no current to earth would get through at all.
 - **What powerlib cannot calculate,** such as a load with a constant current, an SVC or a DC grid, makes it refuse the file and say what it is. The results would be wrong without it. It only accepts such equipment if it is out of service.
 - **Equipment without a name** is called by its table and number in the file, such as `line 12`. If a name is used twice, the number is added to it.
 - **Options in the file:** `trafo_model`, `voltage_depend_loads` and `switch_rx_ratio` apply here too. `notes` names those that powerlib does not follow, such as `enforce_q_lims`.
@@ -303,3 +349,13 @@ The currents match those of pandapower 3.5.6 as well, apart from the cases below
 - **Impedances and extended wards.** powerlib only counts the impedance itself. pandapower also counts its shunt values, and takes an extended ward as a way for the current.
 - **Single-phase generators** count like others in powerlib. pandapower leaves them out.
 - **DC lines** feed nothing in powerlib. pandapower stops with an error.
+
+The next ones are only about faults from one phase to earth. pandapower has no peak and no heat for them, and no faults from two phases to earth.
+
+- **Parts of a grid without any way to earth.** They [make pandapower's currents wrong](https://github.com/e2nIEE/pandapower/issues/3337) in other parts too, by up to 97%.
+- **Zigzag windings.** pandapower [has a wrong factor](https://github.com/e2nIEE/pandapower/pull/3207) for Yzn. It takes Zd as earthed, and powerlib only with an N.
+- **A star point with a resistor or coil in YNyn.** pandapower [divides its impedance](https://github.com/e2nIEE/pandapower/issues/3206) between both sides of the transformer. In powerlib, each star point has its own.
+- **Generators.** pandapower gives each a way to earth that is not in its data. powerlib does not.
+- **The core of a transformer with three windings.** pandapower leaves it out. powerlib needs `mag0Percent` if there is no delta winding.
+- **An impedance with shunt values to earth** has them at both ends or not at all in powerlib. A note says so if they are left out.
+- **Missing data.** pandapower stops with an error. powerlib takes usual values where they hardly matter, and says what is missing where they do.

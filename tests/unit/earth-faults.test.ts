@@ -225,6 +225,30 @@ describe("the way through transformers", () => {
     expect(r0 / r1).toBeCloseTo(0.1 * ((0.95 * 1.1) / (1 + 0.6 * Math.sqrt(0.12 ** 2 - 0.004 ** 2))), 10);
   });
 
+  test("an earthing transformer with a zigzag winding at high voltage has all of its impedance there", () => {
+    const station = (input: Partial<TransformerInput>): Network => {
+      const network = new Network();
+      for (const [name, vnKv] of [["Busbar", 20], ["Own supply", 0.4]] as const) network.addBus({ name, vnKv });
+      network.addExternalGrid({ bus: "Busbar", ...STRONG, ik1MaxKa: 0 });
+      network.addTransformer({
+        hvBus: "Busbar", lvBus: "Own supply", snMva: 0.16, vnHvKv: 20, vnLvKv: 0.4, vkPercent: 5, vkrPercent: 1.8, vectorGroup: "ZNyn11",
+        vk0Percent: 1.4, vkr0Percent: 0.6, rnHvOhm: 8, ...input,
+      });
+      return network;
+    };
+    const correction = (0.95 * 1.1) / (1 + 0.6 * Math.sqrt(0.05 ** 2 - 0.018 ** 2));
+    const [r, x] = [0.006, Math.sqrt(0.014 ** 2 - 0.006 ** 2)].map((part) => (correction * part * 20 ** 2) / 0.16);
+    for (const [share, network] of [[1, station({})], [0.7, station({ si0HvPartial: 0.7 })]] as const) {
+      const [r0, x0] = impedance(network, "Busbar");
+      expect(r0).toBeCloseTo(share * r + 3 * 8, 10);
+      expect(x0).toBeCloseTo(share * x, 10);
+    }
+    // The other side depends on the core, and only that one.
+    const { missing, bus } = runShortCircuit(station({}), ONE);
+    expect(missing).toEqual([expect.stringContaining("mag0Percent is missing")]);
+    expect([bus("Busbar"), bus("Own supply")].map(({ ikssKa }) => Number.isNaN(ikssKa))).toEqual([false, true]);
+  });
+
   test("a part without a way to earth changes nothing in the others", () => {
     const [alone, network] = [substation(), substation()];
     for (const name of ["Second busbar", "Farm"]) network.addBus({ name, vnKv: 20 });
@@ -373,6 +397,28 @@ describe("missing data", () => {
     expect(ikssKa).toBeCloseTo(1.115, 3);
   });
 
+  test("on the windings of a standard transformer comes from its type, and is listed", () => {
+    const network = substation();
+    const types = { a: "40 MVA 110/20 kV", b: "25 MVA 110/20 kV", c: "0.4 MVA 20/0.4 kV" } as const;
+    network.addBus({ name: "House", vnKv: 0.4 });
+    network.addTransformer({ name: "a", hvBus: "High", lvBus: "Busbar", stdType: types.a });
+    network.addTransformer({ name: "b", hvBus: "High", lvBus: "Busbar", stdType: types.b, vectorGroup: "Dyn5" });
+    network.addTransformer({ name: "c", hvBus: "Busbar", lvBus: "House", stdType: types.c, shiftDegree: 330 });
+    expect(runShortCircuit(network, ONE).assumptions).toEqual(expect.arrayContaining([
+      '"YNd5" as vectorGroup, how the windings are connected, because of the stdType, for Transformer "a".',
+      '"Dyn" as vectorGroup, how the windings are connected, because of the stdType, for Transformer "c".',
+    ]));
+    expect(runShortCircuit(network, ONE).assumptions.join()).not.toMatch(/vectorGroup, how[^.]*"b"/);
+
+    // pandapower says Yy0 for this one, which would let no current to earth through.
+    const large = substation();
+    large.addBus({ name: "National grid", vnKv: 380 });
+    large.addTransformer({ name: "d", hvBus: "National grid", lvBus: "High", stdType: "160 MVA 380/110 kV" });
+    expect(missing(large)).toEqual([
+      'Transformer "d": vectorGroup is missing, how its windings are connected, such as "Dyn5". Its nameplate has it.',
+    ]);
+  });
+
   test("has other usual values for overhead lines, zigzag windings, three windings and generators", () => {
     const network = substation({ vectorGroup: "Yzn5", vk0Percent: undefined }, { cNfPerKm: 10, c0NfPerKm: undefined });
     network.addGenerator({ name: "Turbine", bus: "Mill", pMw: 1, snMva: 2, vnKv: 20, xdssPu: 0.15, rdssOhm: 2, cosPhi: 0.8 });
@@ -425,13 +471,21 @@ test.each<[string, Partial<TransformerInput>, Partial<LineInput>, Partial<Extern
   ["uF instead of nF", {}, { c0NfPerKm: 0.25 }, {}, /c0NfPerKm is 0\.25, next to nothing beside cNfPerKm with 250\. It is in nF, so 0\.25 uF is 250\./],
   ["a share instead of percent", { vk0Percent: 0.11, vkr0Percent: 0.004 }, {}, {}, /vk0Percent is 0\.11, far from vkPercent with 12\. It is in percent, so a share of 0\.11 is 11\./],
   ["far too much", { vk0Percent: 1100 }, {}, {}, /vk0Percent is 1100, far from vkPercent with 12\.$/],
-  ["a ratio for the core", { vectorGroup: "YNyn0", mag0Percent: 10 }, {}, {}, /mag0Percent is 10\. It is in percent of vk0Percent, so 10 times as much is 1000\./],
+  ["a ratio for the core", { vectorGroup: "YNyn0", mag0Percent: 100 }, {}, {}, /mag0Percent is 100, less than transformers have\. It is in percent of vk0Percent, so 100 times as much is 10000\./],
+  ["a ratio for a winding inside", { vectorGroup: "YNyn0d5", mag0Percent: 2 }, {}, {}, /mag0Percent is 2, less than transformers have\./],
 ])("warns about %s", (_case, transformer, line, grid, message) => {
   const network = substation(transformer, line, grid);
   expect(runShortCircuit(network, ONE).warnings).toEqual([expect.stringMatching(message)]);
   expect(runShortCircuit(network, { ...ONE, checks: false }).warnings).toEqual([]);
   // The other faults do without these values.
   expect(runShortCircuit(network).warnings).toEqual([]);
+});
+
+test("does not warn about the core where it makes no difference, or about usual values", () => {
+  const usual = [["Dyn5", 100], ["YNd5", 1], ["YNyn0", 300], ["YNyn0d5", 60], ["Yyn0", 1e5]] as const;
+  for (const [vectorGroup, mag0Percent] of usual) {
+    expect(runShortCircuit(substation({ vectorGroup, mag0Percent }), ONE).warnings, vectorGroup).toEqual([]);
+  }
 });
 
 test("warns about an earth electrode at low voltage", () => {

@@ -1,4 +1,6 @@
-import { type ConvergedPowerFlow, type GridFile, Network, runPowerFlow, runShortCircuit } from "../../src/index.ts";
+import {
+  type ConvergedPowerFlow, type Fault, type GridFile, Network, runPowerFlow, runShortCircuit,
+} from "../../src/index.ts";
 import { contentOf, Tables } from "../../src/files/pandapower-tables.ts";
 import { parseJson } from "../../src/files/parse-json.ts";
 import { type Deviation, worstDeviations } from "../reference/grid-file.ts";
@@ -64,20 +66,24 @@ export function compareCurrents(
   const tables = new Tables(contentOf(parseJson(saved) as Record<string, unknown>));
   const network = Network.fromJSON(grid);
   return tables.names.flatMap((table) => {
-    const [, fault, extreme] = /^res_bus_sc_(3ph|2ph)_(max|min)$/.exec(table) ?? [];
+    const [, fault, extreme] = /^res_bus_sc_(3ph|2ph|1ph)_(max|min)$/.exec(table) ?? [];
     if (fault === undefined) return [];
-    const { buses } = runShortCircuit(network, { fault: fault as "3ph", case: extreme as "max" });
+    const { buses } = runShortCircuit(network, { fault: fault as Fault, case: extreme as "max" });
     const expected = new Map(tables.rows(table).map((row) => [row.index, row]));
     const numbers = tables.rows("bus").map(({ index }) => index);
     const other = numbers.find((number, i) => buses[i].energised !== (expected.get(number)?.ikss_ka !== undefined));
     if (other !== undefined) throw new Error(`${name}: only one of the two has a current at bus ${other} in ${table}`);
-    return ([["ikssKa", "ikss_ka"], ["ipKa", "ip_ka"], ["ithKa", "ith_ka"]] as const).map(([field, column]) => {
+    // pandapower has no peak and no heat for faults to earth.
+    const columns = ([["ikssKa", "ikss_ka"], ["ipKa", "ip_ka"], ["ithKa", "ith_ka"]] as const).slice(0, fault === "1ph" ? 1 : 3);
+    return columns.map(([field, column]) => {
       const differences = numbers.flatMap((bus, i): Difference[] => {
         if (!buses[i].energised || !isWanted(bus)) return [];
         const [ours, theirs] = [buses[i][field], Number(expected.get(bus)?.[column])];
-        return [{ what: `${table} ${column}`, bus, ours, saved: theirs, relative: Math.abs(ours / theirs - 1) }];
+        const relative = ours === theirs ? 0 : Math.abs(ours / theirs - 1);
+        return [{ what: `${table} ${column}`, bus, ours, saved: theirs, relative }];
       });
-      return differences.reduce((a, b) => (b.relative > a.relative ? b : a));
+      // NaN comes first, because one of the two does not know the current then.
+      return differences.reduce((a, b) => (a.relative >= b.relative || Number.isNaN(a.relative) ? a : b));
     });
   });
 }

@@ -69,10 +69,11 @@ function transformers(kv: number | undefined): string {
   if (two.length > 0) {
     tables.push([
       `Standard transformers${forKv}:`,
-      "stdType | snMva | vkPercent | vkrPercent | pfeKw | i0Percent | shiftDegree | tap changer",
+      "stdType | snMva | vkPercent | vkrPercent | pfeKw | i0Percent | vectorGroup | shiftDegree | tap changer",
       ...two.map(([name, type]) => {
         const { snMva, vkPercent, vkrPercent, pfeKw, i0Percent, shiftDegree } = type;
-        return [name, snMva, vkPercent, vkrPercent, pfeKw, i0Percent, shiftDegree, tapsOf(type)].join(" | ");
+        const values = [snMva, vkPercent, vkrPercent, pfeKw, i0Percent, groupOf(type), shiftDegree, tapsOf(type)];
+        return [name, ...values].join(" | ");
       }),
     ]);
   }
@@ -80,17 +81,20 @@ function transformers(kv: number | undefined): string {
     tables.push([
       `Standard transformers with three windings${forKv}, for the list threeWindingTransformers:`,
       "stdType | MVA of each winding | vkHvPercent, vkMvPercent, vkLvPercent | vkrHvPercent, vkrMvPercent, vkrLvPercent | " +
-        "pfeKw | i0Percent | tap changer",
+        "pfeKw | i0Percent | vectorGroup | tap changer",
       ...three.map(([name, type]) => {
         const { snHvMva, snMvMva, snLvMva, vkHvPercent, vkMvPercent, vkLvPercent, pfeKw, i0Percent } = type;
         const { vkrHvPercent, vkrMvPercent, vkrLvPercent } = type;
         const each = [[snHvMva, snMvMva, snLvMva], [vkHvPercent, vkMvPercent, vkLvPercent], [vkrHvPercent, vkrMvPercent, vkrLvPercent]];
-        return [name, ...each.map((values) => values.join(", ")), pfeKw, i0Percent, tapsOf(type)].join(" | ");
+        return [name, ...each.map((values) => values.join(", ")), pfeKw, i0Percent, groupOf(type), tapsOf(type)].join(" | ");
       }),
     ]);
   }
   return tables.map((table) => table.join("\n")).join("\n\n");
 }
+
+/** Real ones of this size are connected in different ways. */
+const groupOf = (type: object): string => ("vectorGroup" in type ? String(type.vectorGroup) : "unknown");
 
 const tapsOf = (type: { tapSide: string; tapMin: number; tapMax: number; tapStepPercent: number }): string =>
   `${type.tapSide}, ${type.tapMin} to ${type.tapMax}, ${type.tapStepPercent}% per step`;

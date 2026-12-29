@@ -27,7 +27,7 @@ describe("the short-circuit data in files gives the currents that pandapower has
     const text = read(file);
     const isOther = (bus: number): boolean => AT_OTHER_TAPS[file]?.includes(bus) ?? false;
     const differences = compareCurrents(file, readGridFile(text), text, (bus) => !isOther(bus));
-    expect(differences.length).toBe(6);
+    expect(differences.length).toBe(file === "faults_to_earth.json" ? 8 : 6);
     expect(differences.filter(({ relative }) => !(relative < 1e-9))).toEqual([]);
     if (file in AT_OTHER_TAPS) {
       for (const { relative } of compareCurrents(file, readGridFile(text), text, isOther)) expect(relative).toBeLessThan(0.03);

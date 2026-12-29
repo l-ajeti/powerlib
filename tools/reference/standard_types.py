@@ -34,6 +34,10 @@ CORRECTED = {
 # The names say that they are bundles, so that nobody takes them for pandapower's lines.
 RENAMED = {name: name.replace(voltage, f"{bundle} {voltage}") for voltage, bundle in
            {"220.0": "2-bundle", "380.0": "4-bundle"}.items() for name in CORRECTED if name.endswith(voltage)}
+# pandapower says this about its transformers to 220 and 380 kV, and about those with three windings. The first lets no
+# current to earth through at all, and the second has no delta winding. Real ones are connected in many other ways, so a grid
+# has to say it itself.
+NOT_TO_BE_TRUSTED = ["Yy0", "YN0yn0yn0"]
 
 
 def made_for_kv(name, data):
@@ -61,7 +65,8 @@ def main():
     def transformers(kind, fields):
         for name, data in types[kind].items():
             assert data["tap_changer_type"] == "Ratio" and data.get("tap_step_degree", 0) == 0, name
-        return {name: {camel(field): data[field] for field in fields} for name, data in types[kind].items()}
+        return {name: {camel(field): data[field] for field in [*fields, "vector_group"]
+                       if data[field] not in NOT_TO_BE_TRUSTED} for name, data in types[kind].items()}
 
     OUT.write_text(f"""// Written by tools/reference/standard_types.py from pandapower {pp.__version__}. The licence is in THIRD-PARTY-NOTICES.
 // {", ".join(CORRECTED)}

@@ -51,9 +51,12 @@ export function transformerToEarth(
   const { x0Share, zigzagShare } = USUAL;
   const usualShare: Complex = kinds.includes("zn") ? [zigzagShare, zigzagShare] : [1, x0Share];
   const whole = shortCircuitVoltage(vkPercent, vkrPercent, vk0Percent, vkr0Percent, usualShare);
-  // If only one winding lets such a current in, all of the impedance is on its side.
-  const hvShare = item.si0HvPartial ?? USUAL.si0HvPartial;
-  const shares = kinds.every((kind) => kind === "yn" || kind === "d") ? [hvShare, 1 - hvShare] : [1, 1];
+  // If only one winding lets such a current in, all of the impedance is on its side. A zigzag winding at high voltage does so
+  // too, because the other one does not notice its current. pandapower divides the impedance there as well.
+  const isDecoupled = kinds[0] === "zn";
+  const hvShare = item.si0HvPartial ?? (isDecoupled ? 1 : USUAL.si0HvPartial);
+  const isShared = isDecoupled || kinds.every((kind) => kind === "yn" || kind === "d");
+  const shares = isShared ? [hvShare, 1 - hvShare] : [1, 1];
   const winding = (i: number, bus: BusId, kv: number, rn?: number, xn?: number): WindingToEarth =>
     windingToEarth(network, bus, kv, snMva, scale(whole, shares[i] * correction), kinds[i], nodes[i], rn, xn);
   const windings = [
