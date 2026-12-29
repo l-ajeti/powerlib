@@ -4,13 +4,16 @@
     files.py more     all of pandapower's example grids, and what it makes of files from older versions, for
                       `npm run bench`. They go to tools/reference/more/files/, because they are too large for git.
                       Those in more/short-circuits/ have made-up data for short circuits, and pandapower's currents.
+    files.py times    how long pandapower takes for the short circuits in these files, one after the other
 """
 import copy
 import inspect
 import json
 import math
 import random
+import statistics
 import sys
+import time
 import warnings
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -30,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 SMALL = HERE.parents[1] / "tests" / "files" / "pandapower"
 MORE = HERE / "more" / "files"
 MORE_CURRENTS = HERE / "more" / "short-circuits"
+TIMES = MORE_CURRENTS / "times.json"
 OLDER = HERE / "more" / "older"
 
 
@@ -358,7 +362,26 @@ def save_example(name):
     pp.to_json(with_currents(other), MORE_CURRENTS / f"{name}.json")
 
 
+def measure():
+    times = {}
+    for file in sorted(MORE_CURRENTS.glob("*.json"), key=lambda file: file.stat().st_size):
+        if file == TIMES:
+            continue
+        net = pp.from_json(file)
+        found = []
+        # The largest grids take minutes, so once is enough there.
+        while len(found) < 10 and sum(found) < 10:
+            start = time.perf_counter()
+            sc.sc.calc_sc(net, fault="3ph", case="max", ip=True, ith=True)
+            found.append(time.perf_counter() - start)
+        times[file.stem] = 1000 * statistics.median(found)
+        print(f"{file.stem:45} {len(net.bus):5} buses {times[file.stem]:9.1f} ms", flush=True)
+    TIMES.write_text(json.dumps(times))
+
+
 def main(what):
+    if what == ["times"]:
+        return measure()
     if what == []:
         SMALL.mkdir(parents=True, exist_ok=True)
         for build in SMALL_FILES:

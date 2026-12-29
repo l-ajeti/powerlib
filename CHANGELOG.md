@@ -1,5 +1,23 @@
 # Changes
 
+## 0.3.0
+
+New:
+
+- **Short circuits.** `runShortCircuit` calculates the highest or lowest current of a short circuit at every bus, after the standard IEC 60909. `summarizeShortCircuit` also checks whether switchgear can take it. In an AI app, just ask. If data is missing that the result depends on, powerlib names it instead of making it up.
+- **Motors:** `addMotor`. In a power flow they are loads, and in a short circuit they feed the fault.
+- **Generators with `slack`** supply whatever power is missing. A grid that has one needs no external grid.
+- **Files from pandapower** also bring what they say about short circuits.
+
+Better:
+
+- Warnings say the same thing only once, and name all equipment that it goes for.
+
+Different, if you use powerlib in code:
+
+- In grids from pandapower files, motors are in the list `motors` and no longer in `loads`. Generators with `slack` stay in `generators`, and no longer become external grids. The bus that powerlib adds inside an extended ward has "(inside)" after its name.
+- An engine of your own also gets grids with motors and with `slack`.
+
 ## 0.2.0
 
 New:

@@ -1,6 +1,6 @@
 # powerlib-mcp
 
-Lets AI apps calculate voltages, loadings and losses in electricity grids with [powerlib](../README.md), over the [Model Context Protocol](https://modelcontextprotocol.io). It runs on your computer and talks only to your AI app.
+Lets AI apps calculate voltages, loadings, losses and short-circuit currents in electricity grids with [powerlib](../README.md), over the [Model Context Protocol](https://modelcontextprotocol.io). It runs on your computer and talks only to your AI app.
 
 ## Set it up
 
@@ -97,6 +97,20 @@ The first time, macOS may ask whether the app can open files in that folder. If 
 
 The file stays on your computer, and powerlib never changes it. The AI only sees the answers. They begin with what is in the file, and name everything that was converted or left out. powerlib only opens files that end with `.json` or `.m`, and if one of them is something else, the answer does not repeat what is in it.
 
+## Ask about short circuits
+
+> Take the grid in ~/Documents/oberrhein.json. The 110 kV grid has a short-circuit power of 5,000 MVA. How high is the short-circuit current at each bus, and can 20 kV switchgear for 16 kA and a peak of 40 kA take it?
+
+powerlib calculates the highest or the lowest current after the standard IEC 60909, for faults between two or three phases. Faults to earth are not possible yet.
+
+A grid needs some more data for this, in the file or in your question:
+
+- the short-circuit power of the wider grid, which its operator knows
+- for generators, the rated power and the subtransient reactance
+- for motors, the starting current
+
+If something is missing, powerlib names it, so that the AI can ask you for it. The answer also lists the usual values that it assumed, such as the temperature of a cable at the end of the fault.
+
 ## What it offers
 
 | Tool | What it does |
@@ -116,6 +130,8 @@ Taking out every line and transformer takes about 0.1 seconds in a grid with 118
 [evals](evals/README.md) asks AI models questions about grids and counts the right answers, compared with the same models writing pandapower code. In the [final round](evals/results/final.md), Haiku, Sonnet and Opus answered 10 questions three times each. They got 90 of 90 right with powerlib, and 87 of 90 with pandapower.
 
 They also answered eight questions about grid files. In a [first round](evals/results/files.md), 21 of 22 answers were right. powerlib was improved with what went wrong there, and in the [second round](evals/results/files-2.md) it was 24 of 24.
+
+Eight questions about short circuits were [answered right](evals/results/short-circuits.md) in 24 of 24 cases. Two of them left out data that the answer depends on, and no model made it up.
 
 ## Licence
 

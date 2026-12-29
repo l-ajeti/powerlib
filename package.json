@@ -1,10 +1,12 @@
 {
   "name": "powerlib",
-  "version": "0.2.0",
-  "description": "Power flow for electricity grids: voltages, loadings and losses. For AI apps, Node and the browser.",
+  "version": "0.3.0",
+  "description": "Power flow and short circuits for electricity grids: voltages, loadings, losses and fault currents. For AI apps, Node and the browser.",
   "keywords": [
     "power-flow",
     "load-flow",
+    "short-circuit",
+    "iec-60909",
     "power-systems",
     "electricity-grid",
     "electrical-engineering",
@@ -41,7 +43,7 @@
     "reference": "cd tools/reference && for script in generate outages limits standard_types independent random_grids short_circuits independent_short_circuits files matpower; do .venv/bin/python $script.py || exit 1; done",
     "schema": "node tools/grid-schema.ts",
     "package": "node tools/package.ts",
-    "bench": "node tools/bench.ts && node tools/compare-files.ts && node tools/bench-outages.ts"
+    "bench": "node tools/bench.ts && node tools/bench-short-circuits.ts && node tools/compare-files.ts && node tools/bench-outages.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

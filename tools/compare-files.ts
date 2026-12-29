@@ -18,6 +18,8 @@ const LEFT_OUT = [
   "files/case11_iwamoto.json",
   // Buses of exactly 1 kV are low voltage in the standard, and medium voltage in pandapower.
   "short-circuits/case11_iwamoto.json", "short-circuits/case_ieee30.json",
+  // How long pandapower takes, and no grid.
+  "short-circuits/times.json",
 ];
 
 const read = (path: string): string => readFileSync(new URL(path, MORE), "utf8");

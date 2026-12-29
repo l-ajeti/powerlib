@@ -4,7 +4,7 @@ This page gives the equations behind the results, so that you can check them or 
 
 ## What is calculated
 
-powerlib calculates the steady state of a balanced three-phase grid. All three phases carry the same, so one circuit stands for all of them.
+powerlib calculates the steady state of a balanced three-phase grid. All three phases carry the same, so one circuit stands for all of them. It also calculates [short circuits](#short-circuits) between two or three phases.
 
 It leaves out short circuits to earth, unbalanced grids, loads that depend on the voltage, HVDC, and anything that changes with time. [Grids from files](#grids-from-files) can have some of that, and are converted where that is possible.
 
@@ -143,6 +143,74 @@ A grid can only carry so much. Beyond that its voltage collapses, and there is n
 
 `summarizeOutages` puts all of them into words, with the worst first. It counts voltages outside 0.9 to 1.1 pu and loadings above 100%. What is beyond a limit even without an outage only counts where it gets worse by 0.01 pu or by 5 percentage points.
 
+## Short circuits
+
+`runShortCircuit` follows the standard IEC 60909-0 in its edition of 2016. It replaces everything that feeds a fault with one voltage at the fault itself, behind the impedance of the whole grid. Fixed factors stand for how the grid is loaded, so loads, shunts and the charging of lines do not count.
+
+| Result | What it is | In the standard |
+|---|---|---|
+| `ikssKa` | The current right after the fault | Ik'' |
+| `ipKa` | Its first peak | ip |
+| `ithKa` | The steady current that heats equipment just as much in `tkS` seconds | Ith |
+| `skssMva` | The short-circuit power, √3 · `vnKv` · `ikssKa`, only for `"3ph"` | Sk'' |
+| `rkOhm`, `xkOhm` | The impedance from the fault to all sources together | Zk |
+
+Every bus has these results. So has the open end of a line, in `openEnds`, because it still has voltage. The lowest current of a grid can be there.
+
+Left out are faults to earth, the current at the moment when a breaker opens, and the currents in single lines and transformers. Without the part that fades, a breaker never has to interrupt more than `ikssKa`, so checking it with that is on the safe side.
+
+### The current
+
+```text
+ikssKa = share · c · vnKv / (√3 · |rkOhm + j xkOhm|) + share · what inverters add
+
+share   1 for "3ph", √3 / 2 for "2ph"
+c       "max": 1.1, or 1.05 up to 1 kV with lvTolPercent 6
+        "min": 1, but up to 1 kV 0.9, or 0.95 with lvTolPercent 6
+```
+
+### What counts as impedance
+
+- **Lines** have no capacitance and no leakage. For `"min"`, their resistance is that of the hot conductor, `rOhmPerKm · (1 + 0.004 · (endtempDegree - 20))`.
+- **Transformers** have no iron losses and no no-load current, and their taps are at `tapNeutral`. For `"max"`, the impedance is multiplied by K_T. With three windings, each pair has its own K_T. If the rated power is unknown, as with the 9,999 MVA of some files, K_T is 1.
+- **An external grid** has `c · vnKv² / sScMaxMva` as the size of its impedance, or the same with `sScMinMva`. `rxMax` and `rxMin` are its resistance divided by its reactance.
+- **A generator** has the reactance `xdssPu · vnKv² / snMva` and the resistance `rdssOhm`, both with its own `vnKv` and multiplied by K_G.
+- **A motor** has `vnKv² / (lrcPu · rated MVA)`, where the rated MVA are `pnMechMw / (cosPhiN · efficiencyNPercent / 100)`. It only counts for `"max"`, because it may be off.
+
+```text
+K_T = 0.95 · c / (1 + 0.6 · x)            x: reactance of the transformer in per unit
+K_G = U / U_G · c / (1 + xdssPu · sin φ)  U: vnKv of the bus, U_G: vnKv of the generator · (1 + pgPercent / 100)
+```
+
+`c` is that of `"max"` here in any case, for a transformer at its low-voltage side. φ belongs to the rated `cosPhi`.
+
+**A generator with a transformer of its own,** `powerStationTrafo`, has one factor for both instead. `U` is the `vnKv` of the bus on the high-voltage side then, `U_T` are the rated voltages of the transformer, and `x` is its reactance in per unit:
+
+```text
+with oltc     K_S  = (U / vnKv · U_T low / U_T high)² · c / (1 + |xdssPu - x| · sin φ)
+without oltc  K_SO = U / U_G · U_T low / U_T high · (1 - ptPercent / 100) · c / (1 + xdssPu · sin φ)
+```
+
+For a fault between the two, right at the generator, each has its own factor again, and the rated voltage of the generator drives the fault.
+
+**Inverters** limit their current themselves, so they have no impedance. Each one adds `k · snMva / (√3 · vnKv)` at its own bus. At another bus it is less, by the impedance between the two buses divided by the one at the fault. The sizes of all currents are added up, whatever their angles are. Inverters do not count for `"min"`.
+
+### Peak and heat
+
+```text
+kappa = 1.02 + 0.98 · e^(-3 · R / X), at most 2
+ipKa  = √2 · (kappa · current from the voltage + current from inverters)
+ithKa = ikssKa · √(1 + (e^(2 F) - 1) / F),  F = 2 · frequencyHz · tkS · ln(kappa - 1)
+```
+
+R and X are those at the fault for 0.4 times the frequency of the grid, with X converted back. The standard calls this method C. For this ratio only, generators have a resistance of 0.05 times their reactance from 100 MVA on, 0.07 below, and 0.15 up to 1 kV.
+
+The current of generators and motors gets smaller after a few periods. powerlib leaves that out, so `ithKa` is on the safe side.
+
+### Switchgear
+
+`summarizeShortCircuit` compares the currents at each bus with what the switchgear there can take: `ikssKa` with `ikKa`, `ipKa` with its `ipKa`, and `ithKa` with `ikKa` too. If the fault lasts longer than the `tkS` that the switchgear is rated for, `ikKa` is reduced by the root of the ratio of both times, because the heat stays the same then.
+
 ## Grids from files
 
 `readGridFile` turns a file into a grid with powerlib's own fields. Its `notes` say what was converted or left out.
@@ -157,7 +225,7 @@ It reads what pandapower 2.0 or newer has saved with `to_json`. Open older files
 | Storage | Load |
 | Single-phase load or generator | The same power, spread evenly over the three phases |
 | Part of a load with a constant impedance | Shunt |
-| Ward, which stands for the grid behind a bus | Load and shunt. An extended ward also has a generator behind a line |
+| Ward, which stands for the grid behind a bus | Load and shunt. An extended ward also has a generator behind a line, at a bus that is no real place |
 | DC line | Generator at each end |
 | Impedance between two buses, or closed switch with an impedance | Line. An impedance that joins two voltages is a transformer |
 | Values that differ for each tap position or shunt step | Those of the present position, which cannot be changed then |
@@ -200,7 +268,7 @@ powerlib takes a grid for one of these if all lines are 1 km long, and there are
 
 ## Where powerlib differs from pandapower
 
-The results match those of pandapower 3.5.6, apart from these cases:
+The results match those of pandapower 3.5.6, apart from these cases. [Short circuits](#in-short-circuits) have a list of their own.
 
 - **Transformers with a negative `i0_percent`.** pandapower drops the sign, which turns a capacitive branch into an inductive one. Its next version [fixes this](https://github.com/e2nIEE/pandapower/issues/3110). It affects 11 of the 38 grids in the [accuracy table](validation.md#accuracy-and-time), by up to 0.021 pu in case300.
 - **Tap changers without a type.** pandapower ignores their position. powerlib treats them as `"Ratio"`, and refuses a `tapPos` that would have no effect. pandapower's `"Symmetrical"` does the same as its `"Ratio"`, so powerlib leaves it out, and also `"Tabular"`.
@@ -218,3 +286,20 @@ The results match those of pandapower 3.5.6, apart from these cases:
 - **Three windings with the high-voltage bus out of service.** pandapower leaves out the iron losses then, although the other two windings still have voltage. powerlib keeps them, as both do if a switch opens that winding.
 
 Two of pandapower's own test cases differ from the original data: 16 tap changers in case300 and all 17 in case57 are on the wrong side. powerlib gives the same results as pandapower for these files, but neither matches the published solution of the IEEE grid.
+
+### In short circuits
+
+The currents match those of pandapower 3.5.6 as well, apart from the cases below. The percentages are the largest ones that came up in its example grids, with made-up data for their sources.
+
+- **Transformers without a real rating.** Files from MATPOWER say 9,900 or 9,999 MVA if they do not know it. pandapower works out K_T with that. Because of this, one current in the grid iceland is 76 times as high as in powerlib. powerlib takes 1 as the factor, and lists it as an assumption.
+- **The peak.** powerlib never takes a kappa above 2. pandapower does if a resistance is negative, as in some files from MATPOWER. In case9241pegase, that makes one peak 7 million times as high.
+- **The heat.** pandapower always calculates `ith_ka` with 50 Hz, and [leaves out the part that fades](https://github.com/e2nIEE/pandapower/issues/3337) if it fades slowly. That makes it up to 42% too low.
+- **Several sources at one bus.** powerlib gives each its own correction and its own ratio of resistance to reactance. pandapower [mixes them up](https://github.com/e2nIEE/pandapower/issues/3369).
+- **Inverters.** powerlib adds up the sizes of all currents. That gives the published results for the wind farm in IEC TR 60909-4. pandapower uses their angles too, which makes up to 0.7% difference. For faults between two phases, it leaves out the factor √3 / 2.
+- **Buses with exactly 1 kV** are low voltage in the standard. pandapower counts them as medium voltage, which makes 10% difference in the lowest current.
+- **A generator with a transformer of its own.** `powerStationTrafo` is enough for powerlib. pandapower also needs `power_station_unit` at the transformer, and otherwise applies both corrections.
+- **An empty `oltc` or a missing `pt_percent`.** powerlib takes "no" and 0. pandapower takes "yes", and the last tap position.
+- **Transformers whose impedance depends on the tap position.** The standard wants the one in the middle position. A file only tells powerlib the present one, which made up to 3% difference in the tests. pandapower mixes both.
+- **Impedances and extended wards.** powerlib only counts the impedance itself. pandapower also counts its shunt values, and takes an extended ward as a way for the current.
+- **Single-phase generators** count like others in powerlib. pandapower leaves them out.
+- **DC lines** feed nothing in powerlib. pandapower stops with an error.

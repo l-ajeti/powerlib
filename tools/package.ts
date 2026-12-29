@@ -34,7 +34,7 @@ function pack(folder: string, staging: string, version: string): string {
   return join(RELEASE, run(staging, "npm", "pack", "--silent", "--pack-destination", RELEASE).trim());
 }
 
-/** Installs the packages where nothing else is, runs the first example of the README, and asks the question of the setup guide. */
+/** Installs the packages where nothing else is, runs the first example of the README, and asks the server two questions. */
 async function tryOut(files: readonly string[], project: string): Promise<void> {
   mkdirSync(project);
   writeFileSync(join(project, "package.json"), '{ "private": true, "type": "module" }\n');
@@ -61,8 +61,14 @@ async function tryOut(files: readonly string[], project: string): Promise<void> 
 
   const client = await Client.start("2025-11-25", join(project, "node_modules/.bin/powerlib-mcp"), []);
   const { text } = await client.call("run_power_flow", QUESTION);
+  // With the wider grid of the README's example for short circuits, this grid has the same currents.
+  const [, gridId] = /^gridId: (\S+)/.exec(text)!;
+  const changes = { externalGrids: [{ name: "Supply", sScMaxMva: 600 }] };
+  const { text: currents } = await client.call("run_short_circuit", { gridId, changes });
   await client.stop();
   if (!GUIDE.includes(rightAnswer(text))) throw new Error(`The answer in mcp/README.md is not the one of the server:\n${text}`);
+  const [inReadme] = /from [\d.]+ kA at Village to [\d.]+ kA/.exec(readme)!;
+  if (!currents.includes(inReadme)) throw new Error(`The currents in the README are not those of the server:\n${currents}`);
 }
 
 // npm and the installed server run with the Node that runs this.

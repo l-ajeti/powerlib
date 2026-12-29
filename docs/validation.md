@@ -6,10 +6,16 @@ powerlib should give the results that people already trust from other tools, and
 
 Every run of the tests compares powerlib with four other sources:
 
-- **pandapower 3.5.6:** 40 grids with 2 to 1,354 buses and 200 random ones with every kind of equipment, in every voltage, angle, power, current and loading. A voltage may differ by 1e-6 pu and an angle by 1e-4 degrees. Everything else may differ by 1e-6 or by a millionth of its value, whichever is larger. The admittance matrix has to match too. So do 145 outages, grids whose generators can no longer hold their voltage, and 14 small files with everything that powerlib converts. One mistake in pandapower is corrected for this, see [below](#accuracy-and-time).
+- **pandapower 3.5.6:** 40 grids with 2 to 1,354 buses and 200 random ones with every kind of equipment, in every voltage, angle, power, current and loading. A voltage may differ by 1e-6 pu and an angle by 1e-4 degrees. Everything else may differ by 1e-6 or by a millionth of its value, whichever is larger. The admittance matrix has to match too. So do 145 outages, grids whose generators can no longer hold their voltage, and 15 small files with everything that powerlib converts. One mistake in pandapower is corrected for this, see [below](#accuracy-and-time).
 - **power-grid-model 1.13:** 34 of these grids, with the circuits for transformers that it supports. This is a separate program with its own equations, so it would show a mistake that powerlib shares with pandapower. No voltage differs by more than 4e-9 pu.
 - **MATPOWER's own equations:** six small case files with everything that such a file can hold, and the power at both ends of each line and transformer.
 - **The published solutions of the IEEE test cases** with 14, 30, 57 and 118 buses, built straight from the original files. They were calculated decades ago and have only three digits, so this is a coarse check. All voltages are within 0.0014 pu and 0.44 degrees, apart from [two misprints](../tests/reference/README.md#misprints-in-the-ieee-files), and the same generators reach their limits.
+
+[Short circuits](modelling.md#short-circuits) are compared with three sources, also in every run:
+
+- **The published example** of the standard, in IEC TR 60909-4. It has generators, motors, and transformers with three windings. All 48 currents come out right. So do the 14 of its wind farm.
+- **pandapower 3.5.6:** 38 grids with four kinds of fault each, and 200 random ones, with made-up data for everything that feeds a fault. No current may differ by more than a billionth of its value. Four points in pandapower are corrected for this, see [below](#short-circuits).
+- **power-grid-model 1.13:** the current right after the fault in 36 of these grids. The corrections of the standard are worked in beforehand, because it leaves them out.
 
 The tests also check what has to be true in any grid, without a reference:
 
@@ -32,6 +38,10 @@ Some checks take longer, or need data that is too large for this repository. The
 | 800,000 random systems of linear equations, 320,000 of them against exact arithmetic | No wrong answer |
 | 90 attempts of AI models at tasks with known answers | [All right](../mcp/evals/results/final.md) |
 | 24 attempts of AI models at questions about grid files | [All right](../mcp/evals/results/files-2.md), after [21 of 22](../mcp/evals/results/files.md) in the first round |
+| Short circuits in 58 of pandapower's example grids with up to 9,241 buses | All currents match, see [the table below](#short-circuits). In two more, buses with exactly 1 kV count [differently](modelling.md#in-short-circuits) |
+| Short circuits in 2,001 more random grids | All currents match pandapower's, within 5e-12 of their value |
+| 113 grid files, most of them without all data for short circuits | powerlib names exactly what is missing, compared with a separate script |
+| 24 attempts of AI models at questions about short circuits | [All right](../mcp/evals/results/short-circuits.md) |
 
 ## Accuracy and time
 
@@ -101,7 +111,47 @@ The table shows the largest difference from pandapower in each grid, and how lon
 - **Together** is the average time of an outage in `runOutages`, and **alone** that of `runPowerFlow` for the same grid.
 - Each grid had 8 seconds, which is not enough for all outages in the larger ones. One in 20 was calculated both ways.
 
-To repeat both tables and the comparison of files, run `npm run bench`. For all grids, first run `.venv/bin/python more_grids.py` in `tools/reference`. [Another page](../tests/files/README.md) says where the other files come from.
+### Short circuits
+
+This table compares `runShortCircuit` with pandapower in its example grids, with made-up data for everything that feeds a fault. The differences are shares of each current, and the largest ones of two calculations: the highest currents between three phases, and the lowest ones between two.
+
+| Grid | Buses | Ik'' | ip | Ith | First (ms) | Repeated (ms) | pandapower (ms) |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| 31 small grids | 3 to 89 | 1e-13 | 1e-13 | 1e-13 | 9.7 | 0.43 | 7.7 |
+| kerber_dorfnetz | 116 | 1e-14 | 1e-14 | 1e-14 | 3.2 | 0.13 | 4.6 |
+| case118 | 118 | 7e-15 | 8e-15 | 8e-15 | 3.6 | 0.17 | 8.2 |
+| kb_extrem_dorfnetz | 118 | 7e-15 | 7e-15 | 7e-15 | 3.2 | 0.14 | 4.6 |
+| case145 | 145 | 3e-14 | 3e-14 | 3e-14 | 13 | 0.51 | 20 |
+| mv_oberrhein | 179 | 1e-13 | 1e-13 | 1e-13 | 5.4 | 0.65 | 9.6 |
+| iceland | 189 | 4e-13 | 5e-13 | 4e-13 | 4.7 | 0.32 | 81 |
+| case_illinois200 | 200 | 5e-14 | 5e-14 | 5e-14 | 5.8 | 0.34 | 94 |
+| kb_extrem_dorfnetz_trafo | 236 | 3e-14 | 3e-14 | 3e-14 | 4.1 | 0.27 | 15 |
+| kerber_vorstadtnetz_kabel_2 | 290 | 4e-14 | 4e-14 | 4e-14 | 5.2 | 0.33 | 24 |
+| kb_extrem_vorstadtnetz_1 | 292 | 1e-13 | 1e-13 | 1e-13 | 5.0 | 0.33 | 25 |
+| kb_extrem_vorstadtnetz_2 | 292 | 3e-14 | 3e-14 | 3e-14 | 5.1 | 0.34 | 24 |
+| kerber_vorstadtnetz_kabel_1 | 294 | 3e-14 | 3e-14 | 3e-14 | 5.3 | 0.34 | 25 |
+| case300 | 300 | 8e-14 | 9e-14 | 8e-14 | 13 | 0.63 | 259 |
+| kb_extrem_vorstadtnetz_trafo_1 | 384 | 1e-13 | 1e-13 | 1e-13 | 5.0 | 0.45 | 49 |
+| kb_extrem_vorstadtnetz_trafo_2 | 386 | 3e-14 | 3e-14 | 3e-14 | 5.0 | 0.46 | 49 |
+| ieee_european_lv_asymmetric | 907 | 2e-12 | 2e-12 | 2e-12 | 20 | 6.5 | 481 |
+| case1354pegase | 1,354 | 9e-14 | 8e-14 | 1e-13 | 15 | 3.6 | 16,464 |
+| case1888rte | 1,888 | 3e-13 | 3e-13 | 3e-13 | 27 | 6.3 | 4,396 |
+| GBnetwork | 2,224 | 2e-12 | 2e-12 | 2e-12 | 21 | 6.2 | 7,328 |
+| case2848rte | 2,848 | 3e-13 | 3e-13 | 3e-13 | 40 | 17 | 11,234 |
+| case2869pegase | 2,869 | 6e-14 | 8e-14 | 6e-14 | 34 | 16 | 12,936 |
+| lv_schutterwald | 2,940 | 1e-13 | 1e-13 | 1e-13 | 17 | 4.4 | 791 |
+| case3120sp | 3,120 | 4e-13 | 4e-13 | 4e-13 | 28 | 10 | 14,340 |
+| case6470rte | 6,470 | 5e-13 | 4e-13 | 4e-13 | 103 | 72 | 60,422 |
+| case6495rte | 6,495 | 7e-13 | 6e-13 | 6e-13 | 98 | 64 | 62,020 |
+| case6515rte | 6,515 | 7e-13 | 7e-13 | 7e-13 | 99 | 60 | 63,711 |
+| case9241pegase | 9,241 | 3e-13 | 3e-13 | 3e-13 | 148 | 111 | 121,364 |
+
+- The times are for the highest currents at all buses, measured as above. In larger grids, pandapower ran fewer than ten times, and only once where it takes more than ten seconds. The first row has the longest times of its grids.
+- pandapower starts over for each generator with a transformer of its own. The made-up data has ten of them in most of the larger grids. Without them, pandapower takes about a tenth of the time: 11 s for case9241pegase in place of 121 s.
+- With its option `inverse_y=False`, which it calls an experiment, pandapower takes 77 s for case9241pegase, and 1.5 s for case1354pegase. That grid takes so long otherwise because pandapower makes no use of the zeros in its equations there.
+- The comparison uses pandapower with four points corrected: the rating of transformers that have none, the peak next to negative resistances, the heat, and currents of inverters. [The list of differences](modelling.md#in-short-circuits) explains them. With unchanged pandapower, 28 of the 58 grids match. The other 30 have at least one of these points, and some of their currents are many times too high.
+
+To repeat these tables and the comparison of files, run `npm run bench`. For all grids, first run `.venv/bin/python more_grids.py`, `files.py more` and `files.py times` in `tools/reference`. [Another page](../tests/files/README.md) says where the other files come from.
 
 ## What can still go wrong
 
@@ -109,4 +159,7 @@ To repeat both tables and the comparison of files, run `npm run bench`. For all 
 - **With very long, heavily loaded lines,** such as hundreds of kilometres at 380 kV, the equations have more than one solution. powerlib checks for signs of a wrong one and then takes a closer look. In grids made to provoke this, it overlooked 1 wrong solution in 4,709.
 - **Just above the highest load,** there can be another solution that no real grid reaches. In 2.3 million random cases, powerlib returned such a solution once: on 20 kV cables that carry 19 to 43 times the current they are made for. It warned that this load and one of the voltages are unlikely.
 - **Some things are only compared with pandapower,** because power-grid-model does not support them: transformers that turn the voltage by other angles than multiples of 30 degrees, and three windings with the T circuit or a tap changer at the star point. The same goes for generators at their reactive limits, because power-grid-model leaves some at a limit that no longer applies.
+- **Short circuits depend on data that many grids do not have.** powerlib asks for what matters most, and assumes usual values for the rest. The answer lists them, and some matter: with cables at 160 °C in place of 80 °C, the lowest current is up to 20% lower.
+- **Faults to earth are missing.** Next to a transformer or grid with an earthed neutral point, they can have the highest current. In low-voltage grids, they usually have the lowest one, so powerlib cannot tell whether a fuse there trips.
+- **Some parts of short circuits have fewer checks.** power-grid-model has no peak and no heat, and leaves out inverters. If several kinds of sources share a bus, pandapower mixes them up, so only examples worked out by hand check that.
 - **The equations leave things out,** see [how equipment is modelled](modelling.md).

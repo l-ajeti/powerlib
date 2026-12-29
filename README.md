@@ -1,11 +1,11 @@
 # powerlib
 
-powerlib calculates voltages, loadings and losses in electricity grids. It is made for people who work with AI: an AI app can use it directly, and an AI that writes code gets a small TypeScript library with clear names and helpful errors.
+powerlib calculates voltages, loadings, losses and short-circuit currents in electricity grids. It is made for people who work with AI: an AI app can use it directly, and an AI that writes code gets a small TypeScript library with clear names and helpful errors.
 
 - **Real equipment.** Cables have a type and a length, transformers a nameplate, and loads are in MW. 51 standard lines and 16 standard transformers are built in.
 - **It opens grid files** from [pandapower](https://www.pandapower.org) and [MATPOWER](https://matpower.org), and says what it converted or left out.
 - **It notices mistakes,** such as kW in place of MW, or a transformer connected the wrong way round. It names the equipment and the probable cause.
-- **It is checked.** Results match pandapower in more than 250 grids with up to 9,241 buses, and MATPOWER's equations in 76 grids with up to 13,659. In the last rounds of its tests, three AI models gave [90 of 90](mcp/evals/results/final.md) right answers to questions about grids, and [24 of 24](mcp/evals/results/files-2.md) about grid files.
+- **It is checked.** Results match pandapower in more than 250 grids with up to 9,241 buses, and MATPOWER's equations in 76 grids with up to 13,659. Short circuits also match the published example for their standard. In the last rounds of its tests, three AI models gave [90 of 90](mcp/evals/results/final.md) right answers to questions about grids, [24 of 24](mcp/evals/results/files-2.md) about grid files, and [24 of 24](mcp/evals/results/short-circuits.md) about short circuits.
 - **It is small and fast.** It has no dependencies, runs in Node and in the browser, and takes milliseconds.
 
 ## Ask an AI about a grid
@@ -21,6 +21,10 @@ This works in Claude Code, the Claude desktop app, ChatGPT, Codex, Cursor, VS Co
 Or about a grid that you have in a file:
 
 > Take the grid in ~/Documents/oberrhein.json. Which lines are overloaded if one of the two transformers fails?
+
+Or about short circuits in that grid:
+
+> The 110 kV grid has a short-circuit power of 5,000 MVA. How high is the short-circuit current at each bus, and can 20 kV switchgear for 16 kA and a peak of 40 kA take it?
 
 ## Use it in code
 
@@ -85,7 +89,7 @@ for (const pMw of [0.35, 0.4, 0.45]) {
 In a web page without a build step, import it from a CDN, inside `<script type="module">`:
 
 ```js
-import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.2/dist/index.js";
+import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.3/dist/index.js";
 ```
 
 ## Read a grid file
