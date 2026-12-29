@@ -3,6 +3,7 @@ import { NetworkError } from "../network/errors.ts";
 import { isObject, type ListName } from "../network/grid-json.ts";
 import { listed } from "../network/names.ts";
 import { clean, GridDraft } from "./grid-draft.ts";
+import { canMove, isTapControl, readTapControls } from "./pandapower-controllers.ts";
 import { forShortCircuits, impedanceToEarth } from "./pandapower-short-circuits.ts";
 import { readTaps } from "./pandapower-taps.ts";
 import { camel, contentOf, numberIn, type Row, Tables } from "./pandapower-tables.ts";
@@ -100,6 +101,8 @@ function convertersFor(
 ): Record<string, Convert> {
   const kvOf = new Map(tables.rows("bus").map(({ index, vn_kv }) => [index, numberIn(vn_kv)]));
   const busName = (number: unknown): string => draft.nameOf("buses", "bus", number);
+  const controls = readTapControls(tables);
+  const firstLevel = tables.rows("controller").find((row) => row.in_service !== false && isTapControl(row))?.level;
 
   /** A row for short circuits. Its standard type may say what the row itself does not, but pandapower only looks there if asked. */
   const withType = (table: "line" | "trafo" | "trafo3w", row: Row): Row => {
@@ -109,9 +112,17 @@ function convertersFor(
   };
   const addTransformer = (list: ListName, table: "trafo" | "trafo3w", row: Row, item: Item, columns: string): void =>
     item.add(list, "", () => {
-      const { columns: others, fields, fixed } = readTaps(table, row, tables);
-      if (fixed !== undefined) item.note(fixed);
-      return { ...pick({ ...row, ...others }, columns, draft), ...fields, ...forShortCircuits(table, withType(table, row)) };
+      const taps = readTaps(table, row, tables);
+      if (taps.fixed !== undefined) item.note(taps.fixed);
+      const control = controls.get(`${table} ${row.index}`);
+      const isMoved = control !== undefined && canMove(taps, control);
+      if (control !== undefined) item.note(isMoved ? TAPS_MOVE : TAPS_STAY);
+      return {
+        ...pick({ ...row, ...taps.columns }, columns, draft),
+        ...taps.fields,
+        ...(isMoved && control),
+        ...forShortCircuits(table, withType(table, row)),
+      };
     });
 
   const addThreePhases = (list: ListName, row: Row, item: Item, more = {}): void => {
@@ -294,17 +305,21 @@ function convertersFor(
     },
     controller: (row, item) => {
       if (row.in_service === false) return;
-      item.note(
-        options.run_control === true
-          ? "left out, although the file asks for it. Taps and set points stay as they are in the file."
-          : "left out. Taps and set points stay as they are in the file.",
-      );
+      if (!isTapControl(row)) item.note(OTHER_CONTROLLER);
+      else if (String(row.level) !== String(firstLevel)) item.note("moves taps together with the others here, not after them (level).");
     },
   };
 }
 
 /** One note can be about several items, so it has no subject. */
 const NOT_IN_SHORT_CIRCUITS = "Left out of short circuits.";
+const TAPS_MOVE =
+  "the taps move by themselves to keep the voltage in the band of their controller. pandapower only does that with " +
+  "run_control=True.";
+const TAPS_STAY = "the controller of the taps is left out, because powerlib cannot move them.";
+const OTHER_CONTROLLER =
+  "left out, because powerlib only knows controllers that move taps step by step (DiscreteTapControl). What this one " +
+  "controls stays as it is in the file.";
 
 /** Marks a transformer that has no rating. Grids from MATPOWER use the same number. */
 const NO_RATING = 9999;

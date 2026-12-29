@@ -1,13 +1,16 @@
 import { findSupply } from "../model/supply.ts";
 import { busName, describe } from "../network/describe.ts";
-import type { Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
+import type { BusId, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
+import { KIND_OF } from "../network/grid-json.ts";
 import { hasLimit } from "../network/has-limit.ts";
 import type { Network } from "../network/network.ts";
 import { switchProblem } from "../network/switch-place.ts";
+import { automaticTaps } from "../tap-changers.ts";
 import { checkLine, isImpedance, linesWithTotalOhms } from "./check-line.ts";
 import { checkPower } from "./check-power.ts";
 import { checkLoops, checkSupply } from "./check-supply.ts";
+import { checkUnusedBands } from "./check-tap-changers.ts";
 import { checkTransformer, impedanceMismatch, voltageMismatch } from "./check-transformer.ts";
 import { converted, Findings, short, shortList } from "./findings.ts";
 
@@ -113,19 +116,25 @@ export function checkGrid(network: Network): GridWarnings {
   checkLoops(network, supply, lines, transformers, threeWindings, power);
   checkPower(network, supply, lines, transformers, threeWindings, power);
   checkSupply(network, supply, harmless);
+  checkUnusedBands(network, harmless);
   return { causes: [...power.messages, ...values.messages], isConverted, others: harmless.messages };
 }
 
 function checkHeldVoltages(network: Network, wrong: Findings): void {
+  const check = (label: () => string, bus: BusId, field: string, value: number): void => {
+    if (value >= 0.5 && value <= 1.5) return;
+    const inKv = value / network.buses.get(bus).vnKv;
+    let hint = "";
+    if (inKv > 0.5 && inKv < 1.5) hint = `, so ${value} kV is ${short(inKv)}`;
+    else if (value > 50 && value < 150) hint = `, so ${value}% is ${converted(value, 0.01)}`;
+    wrong.add(field, label(), `${field} is ${value}. It is a share of the bus voltage${hint}.`);
+  };
   for (const [kind, items] of [["External grid", network.externalGrids], ["Generator", network.generators]] as const) {
-    for (const item of items) {
-      const { vmPu } = item;
-      if (!item.inService || (vmPu >= 0.5 && vmPu <= 1.5)) continue;
-      const inKv = vmPu / network.buses.get(item.bus).vnKv;
-      let hint = "";
-      if (inKv > 0.5 && inKv < 1.5) hint = `, so ${vmPu} kV is ${short(inKv)}`;
-      else if (vmPu > 50 && vmPu < 150) hint = `, so ${vmPu}% is ${converted(vmPu, 0.01)}`;
-      wrong.add("vmPu", describe(network, kind, item), `vmPu is ${vmPu}. It is a share of the bus voltage${hint}.`);
-    }
+    for (const item of items) if (item.inService) check(() => describe(network, kind, item), item.bus, "vmPu", item.vmPu);
+  }
+  for (const { list, item, bus } of automaticTaps(network)) {
+    const label = (): string => describe(network, KIND_OF[list], item);
+    check(label, bus, "vmLowerPu", item.vmLowerPu!);
+    check(label, bus, "vmUpperPu", item.vmUpperPu!);
   }
 }

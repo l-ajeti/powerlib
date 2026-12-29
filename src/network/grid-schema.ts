@@ -295,6 +295,21 @@ export const gridSchema = {
             ],
             description: "\"Ratio\" changes the voltage. \"Ideal\" only shifts the phase. Default \"Ratio\"."
           },
+          controlSide: {
+            type: "string",
+            enum: [
+              "hv",
+              "lv"
+            ],
+            description: "Makes the taps move by themselves to keep the voltage on this side between vmLowerPu and vmUpperPu. Usually \"lv\", even if the taps are on the other side."
+          },
+          vmLowerPu: {
+            type: "number"
+          },
+          vmUpperPu: {
+            type: "number",
+            description: "More than one tap step above vmLowerPu."
+          },
           df: {
             type: "number",
             description: "Derating factor applied to snMva. Default 1."
@@ -484,6 +499,22 @@ export const gridSchema = {
               "Ideal"
             ],
             description: "\"Ratio\" changes the voltage. \"Ideal\" only shifts the phase. Default \"Ratio\"."
+          },
+          controlSide: {
+            type: "string",
+            enum: [
+              "hv",
+              "mv",
+              "lv"
+            ],
+            description: "Makes the taps move by themselves to keep the voltage on this side between vmLowerPu and vmUpperPu. Usually \"lv\", even if the taps are on the other side."
+          },
+          vmLowerPu: {
+            type: "number"
+          },
+          vmUpperPu: {
+            type: "number",
+            description: "More than one tap step above vmLowerPu."
           },
           tapAtStarPoint: {
             type: "boolean",

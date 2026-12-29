@@ -1,6 +1,7 @@
 import { biggestStep } from "./checks/biggest-step.ts";
 import { checkGrid } from "./checks/check-grid.ts";
 import { checkResult } from "./checks/check-result.ts";
+import { checkTapChangers } from "./checks/check-tap-changers.ts";
 import { short, shortList } from "./checks/findings.ts";
 import { buildGridModel, type GridModel, PV } from "./model/grid-model.ts";
 import { allLoads } from "./model/motor.ts";
@@ -18,6 +19,7 @@ import {
   applyLimits, hasLimits, highestWithLimits, type LimitedSolution, settle, withoutLimited,
 } from "./solver/reactive-limits.ts";
 import { solveCarefully } from "./solver/solve-carefully.ts";
+import { automaticTaps, movedTaps, settleTaps } from "./tap-changers.ts";
 
 export interface PowerFlowOptions {
   /** Largest power error accepted at any bus. Default 1e-8. */
@@ -31,6 +33,11 @@ export interface PowerFlowOptions {
    * generators beyond their limits.
    */
   enforceReactiveLimits?: boolean | undefined;
+  /**
+   * Let the taps of transformers with a controlSide move until the voltage there is in its band. The results say where
+   * they end, and the network keeps its positions. Default true.
+   */
+  moveTaps?: boolean | undefined;
   /** Refuse impossible values such as a line from 20 kV to 0.4 kV, and warn about unlikely ones. Default true. */
   checks?: boolean | undefined;
   /** What does the calculation. Default: powerlib's own engine. */
@@ -101,30 +108,27 @@ const isClose = (a: Float64Array, b: Float64Array): boolean => a.every((value, i
 const HIGH_PU = 1.2;
 const highest = ({ vm }: Solution): number => vm.reduce((most, value) => Math.max(most, value), 0);
 
-/** An engine for many grids that differ only a little, such as by a line that fails. */
+/** An engine for many grids that differ only a little, such as by a line that fails or by one tap. */
 export interface EngineWithMemory extends PowerFlowEngine {
-  /** Starts from the voltages of the first grid that it solved. Undefined if that leads nowhere, or if there is none yet. */
+  /** Starts from the last grid that solve has solved. Undefined if that leads nowhere, or if there is none yet. */
   solveQuickly(network: Network, options: PowerFlowOptions): EngineResult | undefined;
 }
 
 /** Tries the quick way first, which is several times faster, and then searches like the built-in engine. */
 export function engineWithMemory(): EngineWithMemory {
-  let first: SolvedGrid | undefined;
-  const engine: EngineWithMemory = {
+  let last: SolvedGrid | undefined;
+  return {
     solveQuickly(network, options) {
-      const near = first && solveNear(first, network, options);
+      const near = last && solveNear(last, network, options);
       return near && buildResult(network, near.model, near.solution);
     },
     solve(network, options) {
-      const near = engine.solveQuickly(network, options);
-      if (near) return near;
-      const found = solveGrid(network, options);
+      const found = (last && solveNear(last, network, options)) ?? solveGrid(network, options);
       if ("converged" in found) return found;
-      first ??= found;
+      last = found;
       return buildResult(network, found.model, found.solution);
     },
   };
-  return engine;
 }
 
 function solveNear(known: SolvedGrid, network: Network, options: PowerFlowOptions): SolvedGrid | undefined {
@@ -152,16 +156,25 @@ function solveNear(known: SolvedGrid, network: Network, options: PowerFlowOption
  * Throws a NetworkError if the network cannot be right. Look at the warnings before trusting the numbers.
  */
 export function runPowerFlow(network: Network, options: PowerFlowOptions = {}): PowerFlowResult {
-  const { engine = builtInEngine, checks = true } = options;
+  const { checks = true, moveTaps = true } = options;
   const { causes, others, isConverted } = checks ? checkGrid(network) : { causes: [], others: [], isConverted: false };
-  const result = engine.solve(network, options);
+  const canMove = moveTaps && automaticTaps(network).length > 0;
+  const engine = options.engine ?? (canMove ? engineWithMemory() : builtInEngine);
+  const solve = (grid: Network): EngineResult => engine.solve(grid, options);
+  const { network: settled, result } = canMove ? settleTaps(network, solve) : { network, result: solve(network) };
   if (result.converged) {
     const unlikely = isConverted ? [] : causes;
-    return { ...result, warnings: [...unlikely, ...others, ...(checks ? checkResult(network, result) : [])] };
+    const outcome = checks ? [...checkResult(settled, result), ...(canMove ? checkTapChangers(settled, result) : [])] : [];
+    return { ...result, warnings: [...unlikely, ...others, ...outcome] };
   }
   const isTiny = result.carriesPercent > 0 && result.carriesPercent < 2;
   const cause = causes[0] ?? (isTiny ? "pMw and qMvar are in kW and kvar instead of MW and Mvar." : undefined);
-  const reason = cause === undefined ? result.reason : `${result.reason} Probable cause: ${cause}`;
+  const moved = movedTaps(network, settled);
+  const reason = [
+    result.reason,
+    ...(moved.length === 0 ? [] : [`Before that, taps had moved: ${shortList(moved)}.`]),
+    ...(cause === undefined ? [] : [`Probable cause: ${cause}`]),
+  ].join(" ");
   return { ...result, reason, warnings: [...causes, ...others] };
 }
 

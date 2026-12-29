@@ -3,6 +3,7 @@ import { busName } from "../network/describe.ts";
 import type { BusId } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import type { Outage, Outages } from "../outages.ts";
+import { automaticTaps } from "../tap-changers.ts";
 import type { ConvergedPowerFlow } from "./result-types.ts";
 import {
   type Loaded, loadedName, loadingsOf, number, summarize, type SummaryOptions, whyUnknown,
@@ -13,6 +14,8 @@ export interface OutageSummaryOptions extends SummaryOptions {
   /** How many outages to show in the table. Default 10. */
   most?: number | undefined;
 }
+
+const TAPS_STAY = "Automatic tap changers stay where they were before the outage, because they need a while to react.";
 
 const PROBLEMS = ["no solution", "buses without supply", "voltage outside 0.9 to 1.1 pu", "loading above 100%"] as const;
 type Problem = (typeof PROBLEMS)[number];
@@ -92,6 +95,7 @@ export function summarizeOutages(
   return [
     ...lines,
     ...(why === undefined ? [] : [`Loading: unknown${why}.`]),
+    ...(automaticTaps(network).length === 0 ? [] : [TAPS_STAY]),
     ...(count > most ? [`The table has the ${most} ${bad > 0 ? "worst, taking turns between the problems" : "closest to a limit"}.`] : []),
     "",
     summarizeVariants([{ name: "0", notes: [], network, result }, ...[...rows].slice(0, most)], options),

@@ -10,7 +10,7 @@ const read = (file: string): string => readFileSync(new URL(file, FOLDER), "utf8
 describe("files that pandapower has saved give the results that it has saved with them", () => {
   test.each(files)("%s", (file) => {
     const text = read(file);
-    const { worst } = compareWithSaved(file, readGridFile(text), text);
+    const { worst } = compareWithSaved(file, readGridFile(text), text, { moveTaps: file === "tap_controllers.json" });
     expect(worst.length).toBeGreaterThanOrEqual(6);
     expect(worst.filter(({ error, allowed }) => !(error <= allowed))).toEqual([]);
   });

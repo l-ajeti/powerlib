@@ -137,8 +137,8 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 | `addBus` | `vnKv` | |
 | `addExternalGrid`: the wider grid. Every grid needs one, or a generator with `slack` | `bus` | `vmPu` 1, `vaDegree` 0 |
 | `addLine`: an overhead line or cable | `fromBus`, `toBus`, `lengthKm`, and either `stdType` or `rOhmPerKm`, `xOhmPerKm`, `cNfPerKm` | `maxIKa`, `gUsPerKm` 0, `df` 1, `parallel` 1 |
-| `addTransformer` | `hvBus`, `lvBus`, and either `stdType` or `snMva`, `vnHvKv`, `vnLvKv`, `vkPercent`, `vkrPercent` | `pfeKw` 0, `i0Percent` 0, `shiftDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `df` 1, `parallel` 1 |
-| `addThreeWindingTransformer` | `hvBus`, `mvBus`, `lvBus`, and either `stdType` or `snHvMva`, `snMvMva`, `snLvMva`, `vnHvKv`, `vnMvKv`, `vnLvKv`, `vkHvPercent`, `vkMvPercent`, `vkLvPercent`, `vkrHvPercent`, `vkrMvPercent`, `vkrLvPercent` | `pfeKw` 0, `i0Percent` 0, `shiftMvDegree` 0, `shiftLvDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `tapAtStarPoint` false |
+| `addTransformer` | `hvBus`, `lvBus`, and either `stdType` or `snMva`, `vnHvKv`, `vnLvKv`, `vkPercent`, `vkrPercent` | `pfeKw` 0, `i0Percent` 0, `shiftDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `controlSide`, `vmLowerPu`, `vmUpperPu`, `df` 1, `parallel` 1 |
+| `addThreeWindingTransformer` | `hvBus`, `mvBus`, `lvBus`, and either `stdType` or `snHvMva`, `snMvMva`, `snLvMva`, `vnHvKv`, `vnMvKv`, `vnLvKv`, `vkHvPercent`, `vkMvPercent`, `vkLvPercent`, `vkrHvPercent`, `vkrMvPercent`, `vkrLvPercent` | `pfeKw` 0, `i0Percent` 0, `shiftMvDegree` 0, `shiftLvDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `controlSide`, `vmLowerPu`, `vmUpperPu`, `tapAtStarPoint` false |
 | `addLoad` | `bus`, `pMw` | `qMvar` 0, `scaling` 1 |
 | `addMotor`: a load that also feeds short circuits | `bus`, `pnMechMw`, `cosPhi` | `efficiencyPercent` 100, `loadingPercent` 100, `scaling` 1 |
 | `addStaticGenerator`: solar, wind, or any other fixed power | `bus`, `pMw` | `qMvar` 0, `scaling` 1 |
@@ -149,6 +149,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 
 - Everything can have a `name`, and other equipment refers to it by that name or by the id that `add…` returns.
 - `inService: false` takes a piece of equipment out, and `true` puts it back.
+- With `controlSide: "lv"`, the taps of a transformer [move by themselves](docs/modelling.md#taps-that-move-by-themselves) to keep the voltage on that side between `vmLowerPu` and `vmUpperPu`.
 - `lineTypes`, `transformerTypes` and `threeWindingTransformerTypes` list the standard types with their data.
 - Your editor shows what each field means. [How equipment is modelled](docs/modelling.md) has the equations.
 
@@ -281,8 +282,8 @@ Faults to earth depend on how the transformers are connected, and that has no de
 |---|---|
 | `result.bus(name)` | `vmPu`, `vaDegree`, `energised`, and what the bus draws: `pMw`, `qMvar` |
 | `result.line(name)` | `loadingPercent`, `iFromKa`, `iToKa`, losses `plMw`, `qlMvar`, and the power that enters at each end: `pFromMw`, `qFromMvar`, `pToMw`, `qToMvar` |
-| `result.transformer(name)` | `loadingPercent`, `iHvKa`, `iLvKa`, losses `plMw`, `qlMvar`, and the power that enters on each side: `pHvMw`, `qHvMvar`, `pLvMw`, `qLvMvar` |
-| `result.threeWindingTransformer(name)` | `loadingPercent`, which is the highest of `loadingHvPercent`, `loadingMvPercent` and `loadingLvPercent`, `iHvKa`, `iMvKa`, `iLvKa`, losses `plMw`, `qlMvar`, and the power that enters on each side: `pHvMw`, `qHvMvar`, `pMvMw`, `qMvMvar`, `pLvMw`, `qLvMvar` |
+| `result.transformer(name)` | `loadingPercent`, `iHvKa`, `iLvKa`, losses `plMw`, `qlMvar`, the power that enters on each side: `pHvMw`, `qHvMvar`, `pLvMw`, `qLvMvar`, and `tapPos`, where its taps have ended |
+| `result.threeWindingTransformer(name)` | `loadingPercent`, which is the highest of `loadingHvPercent`, `loadingMvPercent` and `loadingLvPercent`, `iHvKa`, `iMvKa`, `iLvKa`, losses `plMw`, `qlMvar`, the power that enters on each side: `pHvMw`, `qHvMvar`, `pMvMw`, `qMvMvar`, `pLvMw`, `qLvMvar`, and `tapPos` |
 | `result.externalGrid(name)` | What it supplies: `pMw`, `qMvar`. Negative means that it receives power |
 | `result.generator(name)` | What it feeds in: `pMw`, `qMvar`, and `limitedBy` if it runs at a limit |
 | `result.shunt(name)` | What it draws: `pMw`, `qMvar` |
@@ -321,6 +322,7 @@ if (!result.converged) console.log(result.reason);
 | Option | Default | |
 |---|---|---|
 | `enforceReactiveLimits` | `false` | Stops generators at `minQMvar` and `maxQMvar`. Without it, a warning names those beyond their limits |
+| `moveTaps` | `true` | `false` keeps all taps where they are, also those of transformers with a `controlSide` |
 | `transformerModel` | `"t"` | The circuit for transformers. `"pi"` is what power-grid-model uses. A grid can also hold its own choice |
 | `toleranceMva` | `1e-8` | The largest power error accepted at any bus |
 | `maxIterations` | `30` | |

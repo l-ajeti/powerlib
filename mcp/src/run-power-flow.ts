@@ -25,7 +25,7 @@ const THREE_WINDINGS = {
     "vnMvKv, vnLvKv, vkHvPercent (high to medium voltage), vkMvPercent (medium to low), vkLvPercent (high to low), each " +
     "on the smaller rating of the two, and vkrHvPercent, vkrMvPercent, vkrLvPercent. Optional: shiftMvDegree, " +
     'shiftLvDegree, tapSide "hv", "mv" or "lv", tapAtStarPoint, and as in transformers inService, pfeKw, i0Percent, ' +
-    "tapPos, tapNeutral, tapMin, tapMax, tapStepPercent, tapStepDegree, tapChangerType.",
+    "tapPos, tapNeutral, tapMin, tapMax, tapStepPercent, tapStepDegree, tapChangerType, controlSide, vmLowerPu, vmUpperPu.",
 };
 
 /** Fields that only count in a short circuit, by the list they are in. A model can also do without `slack`. */
@@ -44,7 +44,10 @@ const FOR_SHORT_CIRCUITS: Record<string, readonly string[]> = {
 
 /** Names are optional in powerlib itself. Here every item needs one, because changes refer to equipment by name. */
 function describeList(name: string, { items, ...list }: { items: ItemSchema }): object {
-  const left = Object.entries(items.properties).filter(([field]) => !FOR_SHORT_CIRCUITS[name]?.includes(field));
+  const left = Object.entries(items.properties)
+    .filter(([field]) => !FOR_SHORT_CIRCUITS[name]?.includes(field))
+    // The grid says once that these fields hold the name of a bus.
+    .map(([field, schema]) => [field, /^(\w+B|b)us$/.test(field) && name !== "switches" ? { type: "string" } : schema]);
   const properties = { ...Object.fromEntries(left), name: { type: "string" } };
   return { ...list, items: { ...items, properties, required: [...new Set(["name", ...items.required])] } };
 }
@@ -71,7 +74,8 @@ const INPUT_SCHEMA = {
       ...gridSchema,
       properties: { ...gridFields, threeWindingTransformers: THREE_WINDINGS },
       description:
-        "The whole grid. Names are unique within a list. Leave out what you do not know, except for required fields.",
+        "The whole grid. Names are unique within a list, and fields such as bus or fromBus hold the name of a bus. Leave out " +
+        "what you do not know, except for required fields.",
     },
     gridTables: {
       type: "object",

@@ -66,7 +66,8 @@ export function detailsOf(
   const lists = Object.entries(network.toJSON()).filter((entry): entry is [string, Item[]] => Array.isArray(entry[1]));
   const listsIn = (table: string): string[] => {
     if (table === "sources") return ["externalGrids", "generators"];
-    return table === "transformers" && network.threeWindingTransformers.size > 0 ? [table, "threeWindingTransformers"] : [table];
+    if (table !== "transformers" && table !== "tapChangers") return [table];
+    return ["transformers", ...(network.threeWindingTransformers.size > 0 ? ["threeWindingTransformers"] : [])];
   };
   const wanted = isSolved ? show : show.flatMap(listsIn);
   const orders = isSolved ? WITHOUT_RESULTS : WITHOUT_SOLUTION;

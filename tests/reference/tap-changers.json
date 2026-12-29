@@ -1,0 +1,3402 @@
+[
+{
+"grid": "random 2",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0037, "vmUpperPu": 1.0226},
+{"id": 2, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9561, "vmUpperPu": 1.0004},
+{"id": 3, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.988, "vmUpperPu": 1.025}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9622, "vmUpperPu": 0.9873}
+]
+},
+"expected": {
+"transformers": [0, 1, -1, -1],
+"threeWindingTransformers": [3, -2],
+"vmPu": [0.995, 0.9491554445, 0.9698637578, 0.9846715039, 0.9573993491, 0.9860076129, 0.975450464, null, null]
+}
+},
+{
+"grid": "random 4",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9998, "vmUpperPu": 1.0308},
+{"id": 1, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0359, "vmUpperPu": 1.0465},
+{"id": 3, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "hv", "vmLowerPu": 0.9375, "vmUpperPu": 1.0118}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -5, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9982, "vmUpperPu": 1.0101}
+]
+},
+"expected": {
+"transformers": [7, 0, 2, -5],
+"threeWindingTransformers": [-3],
+"vmPu": [0.985, 0.9850881745, 1.006785023, 1.005627391, 1.005502447, 1.009554786, 1.007193055, 1.013, 1.011555723, 1.011106273, 1.08378404, 1.038929299]
+}
+},
+{
+"grid": "random 5",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 0, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0096, "vmUpperPu": 1.051},
+{"id": 2, "tapPos": 13, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0262, "vmUpperPu": 1.0564},
+{"id": 3, "tapPos": 3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0217, "vmUpperPu": 1.0358},
+{"id": 4, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 0.9671, "vmUpperPu": 0.9902},
+{"id": 5, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9666, "vmUpperPu": 1.0004}
+]
+},
+"expected": {
+"transformers": [2, 0, 0, 3, 3, 3],
+"threeWindingTransformers": [],
+"vmPu": [1.027, 1.025891613, 1.022057849, 1.028072932, null, 1.032055187, null, null, 1.027222246, 1.034878421, null, null, null, null, null, null]
+}
+},
+{
+"grid": "random 6",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.012, "vmUpperPu": 1.0387},
+{"id": 1, "tapPos": 4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9691, "vmUpperPu": 0.9805},
+{"id": 2, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "hv", "vmLowerPu": 1.0136, "vmUpperPu": 1.0405},
+{"id": 3, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.014, "vmUpperPu": 1.0225},
+{"id": 4, "tapPos": -11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0382, "vmUpperPu": 1.0538},
+{"id": 5, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9847, "vmUpperPu": 1.0522}
+]
+},
+"expected": {
+"transformers": [-2, -13, -3, 9, -13, -1],
+"threeWindingTransformers": [],
+"vmPu": [1.02, 1.021860975, 1.034914058, 1.02, 1.020026879, 1.012170518, 1.002, 1.020026879, 1.002]
+}
+},
+{
+"grid": "random 7",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9897, "vmUpperPu": 1.014},
+{"id": 2, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0076, "vmUpperPu": 1.0394},
+{"id": 3, "tapPos": 4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0051, "vmUpperPu": 1.0663}
+]
+},
+"expected": {
+"transformers": [0, 8, -4, 5],
+"threeWindingTransformers": [],
+"vmPu": [0.986, 0.9862646175, null, null, 0.986059279, 1.000726003, 1.009633553, 1.000510245, 0.993, 0.993, 1.011289211, 0.9862646175, 1.000726003, null]
+}
+},
+{
+"grid": "random 10",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9935, "vmUpperPu": 1.0599},
+{"id": 2, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0247, "vmUpperPu": 1.0483},
+{"id": 3, "tapPos": -3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9591, "vmUpperPu": 0.9877},
+{"id": 5, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0028, "vmUpperPu": 1.0697}
+]
+},
+"expected": {
+"transformers": [1, -3, -2, -4, 0, 0],
+"threeWindingTransformers": [],
+"vmPu": [1.008, 1.008401371, 1.008, null, 1.008, 1.009, null, 1.009, 1.008731045, 1.008118617, 1.009, 0.9857259365, 1.008401371]
+}
+},
+{
+"grid": "random 11",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9892, "vmUpperPu": 1.0279},
+{"id": 2, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9998, "vmUpperPu": 1.0524},
+{"id": 4, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0131, "vmUpperPu": 1.048}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9737, "vmUpperPu": 0.9999}
+]
+},
+"expected": {
+"transformers": [1, 1, -2, -3, -2],
+"threeWindingTransformers": [4],
+"vmPu": [1.028, 1.028129562, null, 1.002704157, 0.9883904367, 0.9814290758, 0.9783782537, 0.9795096463, 0.9806339804, 0.9776425415, 1.017, 1.030542094, 0.9776425415, 1.017, null]
+}
+},
+{
+"grid": "random 12",
+"data": {
+
+},
+"expected": {
+"transformers": [-2],
+"threeWindingTransformers": [1, 3],
+"vmPu": [1.04, 1.032023694, 1.036992973, 1.037961798, 1.024777601, 1.023081154, 1.009, null, null, 1.020297111]
+}
+},
+{
+"grid": "random 13",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9826, "vmUpperPu": 0.9968},
+{"id": 2, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0112, "vmUpperPu": 1.0314}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0375, "vmUpperPu": 1.0538}
+]
+},
+"expected": {
+"transformers": [-3, 3, -9, 2],
+"threeWindingTransformers": [13],
+"vmPu": [1.018, 1.008198236, null, 1.004608133, 0.991, 0.99082601, 0.8332116565, 1.019690844, 1.004608133, 0.991]
+}
+},
+{
+"grid": "random 14",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9727, "vmUpperPu": 0.9961},
+{"id": 1, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0025, "vmUpperPu": 1.031},
+{"id": 2, "tapPos": -2, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9646, "vmUpperPu": 0.9826}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9992, "vmUpperPu": 1.0177}
+]
+},
+"expected": {
+"transformers": [3, -1, 0, 1],
+"threeWindingTransformers": [0],
+"vmPu": [1.024, 1.020684629, 1.024453601, 0.9838486253, 0.983848347, 0.9854143778, 0.9852690764, null, null, 1.006097083, 1.014865622, null, null, 0.9817606928]
+}
+},
+{
+"grid": "random 15",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -2, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9625, "vmUpperPu": 0.9881},
+{"id": 1, "tapPos": 3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0259, "vmUpperPu": 1.0603},
+{"id": 2, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9981, "vmUpperPu": 1.0318}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0323, "vmUpperPu": 1.0506},
+{"id": 1, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9612, "vmUpperPu": 0.9801}
+]
+},
+"expected": {
+"transformers": [-12, 3, -9],
+"threeWindingTransformers": [9, -4],
+"vmPu": [0.983, 0.9662089855, 0.9780859073, 0.9807502483, 0.9859040742, 0.9776823913, null, 0.9859040742]
+}
+},
+{
+"grid": "random 17",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0001, "vmUpperPu": 1.0125},
+{"id": 1, "tapPos": 2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0099, "vmUpperPu": 1.0766},
+{"id": 2, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "hv", "vmLowerPu": 0.9901, "vmUpperPu": 1.0584}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 2, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.035, "vmUpperPu": 1.0464}
+]
+},
+"expected": {
+"transformers": [9, 2, 6, -3, 0],
+"threeWindingTransformers": [13],
+"vmPu": [1.02, 1.019833747, 0.9947492716, 0.9886739362, 1.016714638, 1.03097328, 1.030701498, 1.011962306, 0.9501941295, 1.010928113, 1.031825229, 1.003, 1.074549245, 1.003]
+}
+},
+{
+"grid": "random 18",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9675, "vmUpperPu": 1.0075},
+{"id": 1, "tapPos": 12, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9803, "vmUpperPu": 1.0006}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.996, "vmUpperPu": 1.0503}
+]
+},
+"expected": {
+"transformers": [-2, 12],
+"threeWindingTransformers": [-5],
+"vmPu": [1.037, 1.029285742, 1.039678181, 1.025864411, 1.03058631, 1.004579198, 1.00462848, 1.000554355, 1.014775667, null, null, 1.014775667]
+}
+},
+{
+"grid": "random 20",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9504, "vmUpperPu": 0.9904},
+{"id": 1, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9874, "vmUpperPu": 1.0215}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "mv", "vmLowerPu": 0.9444, "vmUpperPu": 1.0182}
+]
+},
+"expected": {
+"transformers": [1, 1],
+"threeWindingTransformers": [11],
+"vmPu": [1.005, 1.006204975, null, 0.9878963722, 0.9940645336, 0.9941675606, null]
+}
+},
+{
+"grid": "random 24",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9718, "vmUpperPu": 1.0131},
+{"id": 1, "tapPos": -11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0102, "vmUpperPu": 1.0336},
+{"id": 2, "tapPos": -7, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9823, "vmUpperPu": 0.993}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 13, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0018, "vmUpperPu": 1.0667},
+{"id": 1, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "mv", "vmLowerPu": 0.9706, "vmUpperPu": 0.9859}
+]
+},
+"expected": {
+"transformers": [0, -11, -2],
+"threeWindingTransformers": [2, 0],
+"vmPu": [0.99, 0.99, 0.9900147735, 0.9929456482, 1.062426986, 1.062140345, 1.034776044, 1.04, 0.9900147735]
+}
+},
+{
+"grid": "random 25",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9665, "vmUpperPu": 0.9877},
+{"id": 1, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9958, "vmUpperPu": 1.037}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 0, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9823, "vmUpperPu": 1.0241}
+]
+},
+"expected": {
+"transformers": [9, -3],
+"threeWindingTransformers": [-4],
+"vmPu": [1.031, 1.031, null, 0.9631794287, 0.9630913135, 0.9631832881, 0.9630036396, 0.982, 0.9820008465, 0.9821932468, 1.031, 0.9631832881, 0.9820008465]
+}
+},
+{
+"grid": "random 26",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0083, "vmUpperPu": 1.0415},
+{"id": 3, "tapPos": -3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9713, "vmUpperPu": 0.9985}
+]
+},
+"expected": {
+"transformers": [-8, 2, 0, -13, -3],
+"threeWindingTransformers": [],
+"vmPu": [1.027, 1.019154449, 1.027452931, 1.025104359, 1.023951169, 1.026, 1.029231285, 1.024883235, 1.021, 1.027, 1.023951169]
+}
+},
+{
+"grid": "random 27",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0207, "vmUpperPu": 1.0432}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 13, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 180, "controlSide": "mv", "vmLowerPu": 1.0159, "vmUpperPu": 1.0373},
+{"id": 1, "tapPos": 7, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9687, "vmUpperPu": 0.9848}
+]
+},
+"expected": {
+"transformers": [8],
+"threeWindingTransformers": [13, 13],
+"vmPu": [0.984, 0.9932686697, 1.010373612, 1.003729433, 1.025600604, 1.029, 1.029, null, 1.043844617, 1.003729433, 1.025600604, 1.029, 1.029, 1.043844617]
+}
+},
+{
+"grid": "random 29",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.009, "vmUpperPu": 1.046},
+{"id": 1, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9779, "vmUpperPu": 1.0114}
+]
+},
+"expected": {
+"transformers": [4, 0],
+"threeWindingTransformers": [3],
+"vmPu": [1.005, 1.005, 1.00326211, 1.005, 1.002582991, 1.038, 1.002116019, null, 1.011399472, 1.007, 1.007000085, null]
+}
+},
+{
+"grid": "random 30",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9591, "vmUpperPu": 0.9861},
+{"id": 1, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0195, "vmUpperPu": 1.0465},
+{"id": 2, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9611, "vmUpperPu": 0.9916}
+]
+},
+"expected": {
+"transformers": [5, -2, 2],
+"threeWindingTransformers": [-2, -1],
+"vmPu": [0.983, null, 1.001289057, 1.001130603, 1.000444617, 1.000470822, 1.000043229, 1.003, 0.968137303, 0.985000397, 0.985]
+}
+},
+{
+"grid": "random 31",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.013, "vmUpperPu": 1.0325},
+{"id": 2, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0139, "vmUpperPu": 1.0307}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0258, "vmUpperPu": 1.0581},
+{"id": 1, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "mv", "vmLowerPu": 0.9633, "vmUpperPu": 1.0367}
+]
+},
+"expected": {
+"transformers": [9, 3, 4],
+"threeWindingTransformers": [-8, 2],
+"vmPu": [0.988, 0.988, 0.987, 0.98591968, 1.025709185, 0.9866138274, 0.9816207224, 1.038870292, 0.988, 0.9816207224, 1.038870292]
+}
+},
+{
+"grid": "random 34",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9579, "vmUpperPu": 0.9883},
+{"id": 1, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0266, "vmUpperPu": 1.0679},
+{"id": 2, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9634, "vmUpperPu": 1.0312},
+{"id": 3, "tapPos": -6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0266, "vmUpperPu": 1.0373},
+{"id": 4, "tapPos": 3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9746, "vmUpperPu": 0.9893},
+{"id": 5, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0109, "vmUpperPu": 1.0186}
+]
+},
+"expected": {
+"transformers": [6, 9, 1, -6, -6, 9],
+"threeWindingTransformers": [],
+"vmPu": [1.002, null, 1.02584301, 0.9799664315, 0.987624446, 0.9995179445, 1.013559307, 0.9862349211, 1.02584301]
+}
+},
+{
+"grid": "random 35",
+"data": {
+"transformers": [
+{"id": 2, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9689, "vmUpperPu": 1.0116}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9656, "vmUpperPu": 1.002}
+]
+},
+"expected": {
+"transformers": [1, 2, -3],
+"threeWindingTransformers": [-5],
+"vmPu": [1.038, null, 1.038, 1.037709042, 1.044847977, 1.045914789, 1.050336282, null, null, 1.004619386, 0.9732866357, 0.9704832285, 1.037310853, 1.038, 1.037709042, null, 0.9732866357]
+}
+},
+{
+"grid": "random 38",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9544, "vmUpperPu": 1.0291},
+{"id": 1, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9784, "vmUpperPu": 1.0088}
+]
+},
+"expected": {
+"transformers": [-4, -1],
+"threeWindingTransformers": [2, 2],
+"vmPu": [1.002, 1.002, null, 1.016, 0.99, 0.9894417695, 0.9966172277, 1.000751508, 1.001, 1.002, 1.016, 1.000751508]
+}
+},
+{
+"grid": "random 41",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "hv", "vmLowerPu": 0.9688, "vmUpperPu": 1.0036},
+{"id": 1, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0205, "vmUpperPu": 1.0473},
+{"id": 3, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0217, "vmUpperPu": 1.0491},
+{"id": 4, "tapPos": -7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9661, "vmUpperPu": 0.9784}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 0.9721, "vmUpperPu": 1.0074},
+{"id": 1, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9642, "vmUpperPu": 0.9805}
+]
+},
+"expected": {
+"transformers": [9, 9, -3, 5, -9],
+"threeWindingTransformers": [9, -9],
+"vmPu": [1.034, 1.023754058, 1.029197581, 0.997, 0.998102521, 0.9944718657, 1.008984044, null, 1.009622717, 0.9850003071, 1.025122203, 0.9975351889, null, null, 1.020421072, 0.998102521]
+}
+},
+{
+"grid": "random 42",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9721, "vmUpperPu": 0.9995},
+{"id": 2, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.014, "vmUpperPu": 1.0338}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "mv", "vmLowerPu": 0.9635, "vmUpperPu": 0.9843}
+]
+},
+"expected": {
+"transformers": [3, -4, -4],
+"threeWindingTransformers": [1],
+"vmPu": [1.024, 0.9040109618, 0.9088772052, 0.9059539387, 0.9694154515, 0.9702150839, 0.9697977112, 0.9553907573, 1.019553743, 0.9702150839]
+}
+},
+{
+"grid": "random 43",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 12, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9927, "vmUpperPu": 1.0236}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0329, "vmUpperPu": 1.0605}
+]
+},
+"expected": {
+"transformers": [-1, 1, -2],
+"threeWindingTransformers": [-3],
+"vmPu": [1.007, 0.9978854115, null, 1.005250129, 0.9872988443, 0.9875869748, 0.9961425489, 0.9961404361, 1.055008663, null, 0.9961425489, null]
+}
+},
+{
+"grid": "random 44",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9901, "vmUpperPu": 1.0294},
+{"id": 1, "tapPos": 5, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9714, "vmUpperPu": 1.003},
+{"id": 2, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.005, "vmUpperPu": 1.0224},
+{"id": 3, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9692, "vmUpperPu": 0.9951}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9561, "vmUpperPu": 0.9922}
+]
+},
+"expected": {
+"transformers": [5, 5, 9, -3, -2],
+"threeWindingTransformers": [-9],
+"vmPu": [0.997, 0.997, 0.993, 0.9924688064, 0.993, 1.014, 1.013758998, 1.014, 0.9559201869, 1.014, 0.9559201869]
+}
+},
+{
+"grid": "random 45",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9791, "vmUpperPu": 1.0312},
+{"id": 1, "tapPos": 2, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 1.0075, "vmUpperPu": 1.0433},
+{"id": 4, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0338, "vmUpperPu": 1.0561},
+{"id": 5, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0169, "vmUpperPu": 1.0438}
+]
+},
+"expected": {
+"transformers": [-3, 13, 0, 3, 6, -1],
+"threeWindingTransformers": [],
+"vmPu": [1.0, 1.0, 1.000078384, 1.0, 0.999633021, null, null, 0.8711325442, 0.8715740694, null, null, 1.0, null, 0.9985090676, null]
+}
+},
+{
+"grid": "random 46",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.958, "vmUpperPu": 0.9872},
+{"id": 1, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0098, "vmUpperPu": 1.0506},
+{"id": 2, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0134, "vmUpperPu": 1.0494}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 2, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0116, "vmUpperPu": 1.0408}
+]
+},
+"expected": {
+"transformers": [-1, -4, 1, -1],
+"threeWindingTransformers": [2, 0],
+"vmPu": [0.989, 0.9799932198, null, 1.014457955, 1.012, null, 1.011557676, null, 1.019664655, null, null, null, null, null, 1.014457955, null, null]
+}
+},
+{
+"grid": "random 47",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0217, "vmUpperPu": 1.0431},
+{"id": 1, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9547, "vmUpperPu": 1.0046},
+{"id": 2, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0353, "vmUpperPu": 1.0532},
+{"id": 3, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9848, "vmUpperPu": 1.0581}
+],
+"threeWindingTransformers": [
+{"id": 1, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9698, "vmUpperPu": 1.0101}
+]
+},
+"expected": {
+"transformers": [11, 9, -4, 1],
+"threeWindingTransformers": [1, -1],
+"vmPu": [1.001, 1.000246555, 0.9830529706, 1.001726828, 0.9975179787, null, 1.00980803, 1.009887509, 1.010110642, 1.011, 1.011, 1.004715692, 1.004, 1.00402044, 1.027443029, 1.014047561, 0.9848196133, 1.018077058, 0.9830529706, 1.00980803, null, 1.004]
+}
+},
+{
+"grid": "random 48",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0042, "vmUpperPu": 1.0252},
+{"id": 2, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9923, "vmUpperPu": 1.0103}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 0.983, "vmUpperPu": 1.027}
+]
+},
+"expected": {
+"transformers": [1, -2, 9],
+"threeWindingTransformers": [-2],
+"vmPu": [0.99, 0.99, 0.99, 0.99, 1.02105298, 1.038, 1.038, 1.020160425, 1.018562995, 1.038, 1.026140629, 0.986, 0.986, 0.9675467428, 0.99, null, 1.020160425]
+}
+},
+{
+"grid": "random 50",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0022, "vmUpperPu": 1.023},
+{"id": 1, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9975, "vmUpperPu": 1.0335},
+{"id": 2, "tapPos": 11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0209, "vmUpperPu": 1.0363},
+{"id": 3, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.971, "vmUpperPu": 1.0084},
+{"id": 4, "tapPos": 11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0011, "vmUpperPu": 1.0338}
+]
+},
+"expected": {
+"transformers": [-9, 4, 7, 0, 0],
+"threeWindingTransformers": [-1],
+"vmPu": [0.985, 0.9796325761, 0.985, 0.9615670956, 0.999, null, 1.016009309, 1.019712444, 1.021, 1.021, 1.033147968, 1.003159922, null, 1.021]
+}
+},
+{
+"grid": "random 51",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9925, "vmUpperPu": 1.0131},
+{"id": 2, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0071, "vmUpperPu": 1.0368},
+{"id": 3, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9608, "vmUpperPu": 1.0098}
+]
+},
+"expected": {
+"transformers": [3, -4, 3, -1],
+"threeWindingTransformers": [1],
+"vmPu": [0.995, 0.995, 0.9936439273, 1.007843931, 1.007643, 1.007652121, 1.0117286, 1.008, 1.007201299, null, null, 0.995]
+}
+},
+{
+"grid": "random 52",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9675, "vmUpperPu": 0.9983},
+{"id": 1, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9626, "vmUpperPu": 0.9828}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "mv", "vmLowerPu": 0.9582, "vmUpperPu": 0.9823}
+]
+},
+"expected": {
+"transformers": [-5, 9],
+"threeWindingTransformers": [4],
+"vmPu": [1.035, 1.035, 1.035, 1.035, 1.035, 0.9834507664, 0.9829514611, 0.9829814202, 0.99, 1.04, 1.04, 1.029777804, 1.035, 0.9834507664, 0.9762683967, 1.029777804]
+}
+},
+{
+"grid": "random 55",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0307, "vmUpperPu": 1.04},
+{"id": 1, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0036, "vmUpperPu": 1.0409},
+{"id": 3, "tapPos": -9, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0358, "vmUpperPu": 1.0433}
+]
+},
+"expected": {
+"transformers": [-8, 7, 2, -9],
+"threeWindingTransformers": [],
+"vmPu": [0.998, 0.998, 0.998, null, 1.029958163, null, 1.032576215, 1.038, 0.998, 0.998, null]
+}
+},
+{
+"grid": "random 56",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9983, "vmUpperPu": 1.0264},
+{"id": 1, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.025, "vmUpperPu": 1.0421},
+{"id": 2, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.954, "vmUpperPu": 0.991},
+{"id": 3, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9953, "vmUpperPu": 1.0237}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 7, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0221, "vmUpperPu": 1.0433}
+]
+},
+"expected": {
+"transformers": [-1, 9, 2, 9],
+"threeWindingTransformers": [4],
+"vmPu": [0.986, 1.0277562, 0.9837501903, 1.000330141, 1.022543735, 1.017, 1.020678197, null, 1.018455149, 1.017, null, null, null, 0.995, null, 1.000330141, 1.022543735, 1.017, null]
+}
+},
+{
+"grid": "random 59",
+"data": {
+"transformers": [
+{"id": 2, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9724, "vmUpperPu": 1.0044}
+]
+},
+"expected": {
+"transformers": [-1, -2, -8],
+"threeWindingTransformers": [-1],
+"vmPu": [1.023, 1.017272598, 1.015386209, null, 1.015619644, null, null, 0.9917428459, null, null, null, null]
+}
+},
+{
+"grid": "random 60",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0183, "vmUpperPu": 1.0436},
+{"id": 3, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9941, "vmUpperPu": 1.0134},
+{"id": 4, "tapPos": -6, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9935, "vmUpperPu": 1.0127}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 0.9894, "vmUpperPu": 1.019}
+]
+},
+"expected": {
+"transformers": [-2, 11, -3, -9, 9],
+"threeWindingTransformers": [9],
+"vmPu": [1.008, 1.007462968, 1.009668203, 1.0, 1.0, 1.00428151, 1.0, 1.034, 1.020951964, 1.028, 1.028, null, 1.0, 1.034]
+}
+},
+{
+"grid": "random 62",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0164, "vmUpperPu": 1.053},
+{"id": 1, "tapPos": -5, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0337, "vmUpperPu": 1.0584},
+{"id": 2, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0337, "vmUpperPu": 1.066},
+{"id": 3, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0205, "vmUpperPu": 1.0516},
+{"id": 4, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9606, "vmUpperPu": 0.9888}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 0, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 1.0, "vmUpperPu": 1.0174},
+{"id": 1, "tapPos": -7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "mv", "vmLowerPu": 1.0059, "vmUpperPu": 1.077}
+]
+},
+"expected": {
+"transformers": [2, -5, -2, -4, -3],
+"threeWindingTransformers": [2, -6],
+"vmPu": [0.99, 0.9988394701, 0.9988693621, 1.003910594, 1.003044242, 1.052825205, 1.042525231, 1.041182669, 0.940297319, 0.9416481145, 1.020981361, 1.035295308, 0.995292782, 0.9826709254]
+}
+},
+{
+"grid": "random 63",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9734, "vmUpperPu": 1.0409},
+{"id": 1, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0367, "vmUpperPu": 1.0572},
+{"id": 2, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9801, "vmUpperPu": 1.015}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9738, "vmUpperPu": 1.04}
+]
+},
+"expected": {
+"transformers": [4, -4, -1],
+"threeWindingTransformers": [0],
+"vmPu": [1.003, null, 0.9880259496, 1.003539965, 1.054623853, 1.055118229, 1.054107723, null, null, null, null]
+}
+},
+{
+"grid": "random 64",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "hv", "vmLowerPu": 1.0147, "vmUpperPu": 1.0519},
+{"id": 1, "tapPos": 12, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9599, "vmUpperPu": 0.9816},
+{"id": 2, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9859, "vmUpperPu": 1.0148},
+{"id": 3, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9622, "vmUpperPu": 0.9819}
+]
+},
+"expected": {
+"transformers": [-3, -13, -9, -9],
+"threeWindingTransformers": [],
+"vmPu": [1.039, 1.039, 1.039, 1.036282814, 1.039, 1.022, 1.022171909, 1.010401784, 1.025535481, 1.014272899, 1.013276687, 1.028, 1.039, 1.010401784, null]
+}
+},
+{
+"grid": "random 65",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9953, "vmUpperPu": 1.0327},
+{"id": 1, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9643, "vmUpperPu": 0.9979},
+{"id": 2, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9902, "vmUpperPu": 1.0543},
+{"id": 3, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9769, "vmUpperPu": 0.9971}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9771, "vmUpperPu": 0.9892}
+]
+},
+"expected": {
+"transformers": [-4, 2, -2, -4],
+"threeWindingTransformers": [9],
+"vmPu": [1.008, 1.013406639, 1.014668253, null, 1.007, 1.007087376, 1.007, 1.002468362, 1.006610502, 1.007, 1.013276596, 1.005258717, 0.98852882, 1.024508751, 1.008]
+}
+},
+{
+"grid": "random 67",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9972, "vmUpperPu": 1.0205},
+{"id": 2, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0085, "vmUpperPu": 1.0233}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9639, "vmUpperPu": 0.9998},
+{"id": 1, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 0.9761, "vmUpperPu": 0.9881}
+]
+},
+"expected": {
+"transformers": [1, -4, 2],
+"threeWindingTransformers": [-4, 9],
+"vmPu": [1.037, 1.037, 1.037, 1.071061825, 1.102939355, 1.005316163, 1.006, 1.006, 1.065156568, 1.006, 1.122565396, 1.122564864, 1.12213937, null, null, 1.006, 1.12213937]
+}
+},
+{
+"grid": "random 68",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": -5, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9779, "vmUpperPu": 0.992}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0008, "vmUpperPu": 1.0554}
+]
+},
+"expected": {
+"transformers": [-2, -5],
+"threeWindingTransformers": [-3],
+"vmPu": [1.008, 1.021588632, 1.029389527, 1.029357653, 1.029383926, 1.023, 1.021973688, 1.029311644, 1.021, null, null, null, 1.008, 1.029357653, 1.029311644, null, null, null]
+}
+},
+{
+"grid": "random 70",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9753, "vmUpperPu": 0.9837},
+{"id": 2, "tapPos": -6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9713, "vmUpperPu": 0.9932},
+{"id": 3, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9769, "vmUpperPu": 1.0037}
+]
+},
+"expected": {
+"transformers": [-9, -3, 6, 9],
+"threeWindingTransformers": [-2, -1],
+"vmPu": [1.04, 1.038587372, 1.03141891, 1.041372742, 1.036106696, 0.9899751043, 0.9893518841, 0.9939276304, 0.989, 0.9902925739, 1.022210539, null, 1.016, 1.038587372, 1.03141891, 0.989]
+}
+},
+{
+"grid": "random 74",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9915, "vmUpperPu": 1.0173},
+{"id": 2, "tapPos": 0, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.96, "vmUpperPu": 0.9855}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0008, "vmUpperPu": 1.0346}
+]
+},
+"expected": {
+"transformers": [-2, 9, -4],
+"threeWindingTransformers": [-1],
+"vmPu": [1.001, 1.001045031, null, null, 0.9775690491, 1.006, 1.03299602, 1.035]
+}
+},
+{
+"grid": "random 75",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0006, "vmUpperPu": 1.0185},
+{"id": 3, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0173, "vmUpperPu": 1.0466}
+]
+},
+"expected": {
+"transformers": [0, -2, -1, 1],
+"threeWindingTransformers": [],
+"vmPu": [1.02, null, null, 1.018854061, null, 1.015580531, 1.016525613, 1.015043974, 1.016278993, 1.0153342, null, null, null, null, 1.02, null, null, null]
+}
+},
+{
+"grid": "random 76",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9997, "vmUpperPu": 1.0404},
+{"id": 1, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9462, "vmUpperPu": 1.0033}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0248, "vmUpperPu": 1.0623},
+{"id": 1, "tapPos": 5, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "hv", "vmLowerPu": 0.9999, "vmUpperPu": 1.012}
+]
+},
+"expected": {
+"transformers": [-4, 1],
+"threeWindingTransformers": [5, 5],
+"vmPu": [1.005, 1.005, null, 1.00117367, 1.00434879, 0.994, 0.9896840581, 0.994, 1.036691822, 1.036688913, 1.00117367]
+}
+},
+{
+"grid": "random 77",
+"data": {
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -13, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9602, "vmUpperPu": 0.9941}
+]
+},
+"expected": {
+"transformers": [2],
+"threeWindingTransformers": [-8],
+"vmPu": [0.998, 0.9972557382, 0.9992534292, 0.9583207287, 0.957988892, 0.9593383171, 0.963900358, 0.9972557382, null, 0.9583207287, 0.963900358]
+}
+},
+{
+"grid": "random 78",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9879, "vmUpperPu": 1.0058},
+{"id": 1, "tapPos": 8, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0183, "vmUpperPu": 1.0361}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 1.0322, "vmUpperPu": 1.0571},
+{"id": 1, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.011, "vmUpperPu": 1.0427}
+]
+},
+"expected": {
+"transformers": [4, 8],
+"threeWindingTransformers": [-4, 3],
+"vmPu": [1.019, 1.019, 1.019, 1.038336111, 1.032807447, 1.033, null, 1.033, 1.004, 1.014842234, 1.020265525, 1.019, 1.033]
+}
+},
+{
+"grid": "random 79",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9708, "vmUpperPu": 0.9803},
+{"id": 1, "tapPos": 10, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9934, "vmUpperPu": 1.0289},
+{"id": 2, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0012, "vmUpperPu": 1.0348},
+{"id": 3, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0349, "vmUpperPu": 1.0524}
+]
+},
+"expected": {
+"transformers": [3, 4, -9, 9],
+"threeWindingTransformers": [0],
+"vmPu": [0.995, 0.9957363129, 0.995, 0.9865021177, 0.9877271817, null, 0.9901193549, 0.9949509278, null, 0.9779441439, 0.9942231965, 0.9950373305, 0.995]
+}
+},
+{
+"grid": "random 80",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0225, "vmUpperPu": 1.0471},
+{"id": 1, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.997, "vmUpperPu": 1.0409},
+{"id": 2, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0, "vmUpperPu": 1.0136}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -8, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "mv", "vmLowerPu": 1.001, "vmUpperPu": 1.0263},
+{"id": 1, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0139, "vmUpperPu": 1.0281}
+]
+},
+"expected": {
+"transformers": [9, 9, 3, -1],
+"threeWindingTransformers": [2, 1],
+"vmPu": [1.004, 0.9679401291, 0.971278609, 0.9554611731, 0.9592176879, 1.012037705, 1.008103942, 1.012159749, 1.035083473, null, 1.001721623, 1.037, 1.023404365, 1.037000293, 1.027985277, null, 0.9554611731, 1.037]
+}
+},
+{
+"grid": "random 81",
+"data": {
+"transformers": [
+{"id": 2, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0219, "vmUpperPu": 1.0632},
+{"id": 3, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0251, "vmUpperPu": 1.0514}
+]
+},
+"expected": {
+"transformers": [3, -1, -9, -4],
+"threeWindingTransformers": [],
+"vmPu": [0.989, 0.989, 0.989, 0.9889393094, 0.989, null, 1.02, null, 1.02, 1.02, 0.98, 0.989, 0.989, 1.02, 1.02, null]
+}
+},
+{
+"grid": "random 83",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9728, "vmUpperPu": 0.9941}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 0.9642, "vmUpperPu": 1.0357},
+{"id": 1, "tapPos": -9, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0114, "vmUpperPu": 1.0201}
+]
+},
+"expected": {
+"transformers": [-9],
+"threeWindingTransformers": [1, 13],
+"vmPu": [0.983, 0.9794020167, 0.9687964872, 0.9756149708, 0.9844099962, 0.990387301, 0.990396925, 0.9967417709, 0.8404605716, 0.990396925]
+}
+},
+{
+"grid": "random 84",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9587, "vmUpperPu": 0.9883},
+{"id": 1, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9923, "vmUpperPu": 1.0598},
+{"id": 3, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "hv", "vmLowerPu": 0.9741, "vmUpperPu": 1.0078}
+]
+},
+"expected": {
+"transformers": [9, -3, 1, -4],
+"threeWindingTransformers": [-2],
+"vmPu": [1.008, 1.008, 1.008, 1.008053399, 1.008, 0.9996095092, 1.090978578, 1.02331109, 1.025, 1.103084636, 1.008]
+}
+},
+{
+"grid": "random 85",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "hv", "vmLowerPu": 0.9973, "vmUpperPu": 1.016},
+{"id": 1, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0356, "vmUpperPu": 1.0452},
+{"id": 2, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 1.0336, "vmUpperPu": 1.0657},
+{"id": 3, "tapPos": 9, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0282, "vmUpperPu": 1.052}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9883, "vmUpperPu": 1.012},
+{"id": 1, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0164, "vmUpperPu": 1.0732}
+]
+},
+"expected": {
+"transformers": [-1, 9, 4, 9],
+"threeWindingTransformers": [-3, -1],
+"vmPu": [1.008, 1.01020368, 1.058844555, 1.059056637, 1.011432445, 1.053829579, 1.058020543, 1.049315285, null, 1.011432445]
+}
+},
+{
+"grid": "random 86",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 9, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0354, "vmUpperPu": 1.0466},
+{"id": 1, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9766, "vmUpperPu": 0.9898}
+]
+},
+"expected": {
+"transformers": [9, 6],
+"threeWindingTransformers": [],
+"vmPu": [1.024, 1.023616005, 1.02415812, 1.024, null, null, null, null, null, null]
+}
+},
+{
+"grid": "random 87",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 1.0142, "vmUpperPu": 1.0387},
+{"id": 2, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9805, "vmUpperPu": 0.9939},
+{"id": 3, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9515, "vmUpperPu": 0.9912},
+{"id": 4, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.007, "vmUpperPu": 1.0283}
+]
+},
+"expected": {
+"transformers": [-4, -3, 4, 1, -9, 3],
+"threeWindingTransformers": [],
+"vmPu": [1.025, 1.025225821, 1.025, 1.006911451, 1.007625132, 1.006568876, 1.006759118, 1.006906294, 1.019, null, 0.9792071191, 0.9280968202, 1.006568876]
+}
+},
+{
+"grid": "random 88",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0102, "vmUpperPu": 1.0178},
+{"id": 1, "tapPos": -3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0226, "vmUpperPu": 1.0511},
+{"id": 2, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9714, "vmUpperPu": 0.9872},
+{"id": 3, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9963, "vmUpperPu": 1.007}
+]
+},
+"expected": {
+"transformers": [3, -13, -9, -9],
+"threeWindingTransformers": [],
+"vmPu": [1.026, 1.06177656, 1.026210028, 1.026, 1.014059649, 1.022602051, 1.000051384, 1.001747729, 1.008, 1.008, 0.9943521404, 1.026]
+}
+},
+{
+"grid": "random 93",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.001, "vmUpperPu": 1.0208},
+{"id": 1, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0197, "vmUpperPu": 1.0539},
+{"id": 2, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9788, "vmUpperPu": 0.9982}
+]
+},
+"expected": {
+"transformers": [2, -2, 3, -1],
+"threeWindingTransformers": [],
+"vmPu": [0.989, 0.9785212321, 0.9897363654, 0.991175269, 1.022492408, 1.023567332, null, null, null, null]
+}
+},
+{
+"grid": "random 95",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0237, "vmUpperPu": 1.0426},
+{"id": 1, "tapPos": -7, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0218, "vmUpperPu": 1.0441},
+{"id": 2, "tapPos": 4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9808, "vmUpperPu": 1.0021},
+{"id": 3, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0125, "vmUpperPu": 1.0316},
+{"id": 4, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 0.99, "vmUpperPu": 1.0042}
+]
+},
+"expected": {
+"transformers": [-6, 3, 2, -2, 4],
+"threeWindingTransformers": [],
+"vmPu": [0.985, 0.985, null, 1.029085147, 1.029248622, 0.9879736009, 0.9830789976, null, 0.9982667415, 1.029085147]
+}
+},
+{
+"grid": "random 96",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0087, "vmUpperPu": 1.0441}
+]
+},
+"expected": {
+"transformers": [-9, -2],
+"threeWindingTransformers": [],
+"vmPu": [1.026, 1.022404667, 1.017353706, 1.013281154, 1.025688189, null, null, null, null, null, null, null, null]
+}
+},
+{
+"grid": "random 98",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0009, "vmUpperPu": 1.0259},
+{"id": 1, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9677, "vmUpperPu": 0.9844}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9765, "vmUpperPu": 1.0077}
+]
+},
+"expected": {
+"transformers": [4, 4, 1],
+"threeWindingTransformers": [-9],
+"vmPu": [1.038, 1.025568258, 1.000614214, 0.997, 0.997, 0.9989527126, 1.029, 1.029, 1.029, 1.025568258, 0.9982736351, 1.029, 1.029]
+}
+},
+{
+"grid": "random 99",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0224, "vmUpperPu": 1.0472},
+{"id": 2, "tapPos": -1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0033, "vmUpperPu": 1.0359},
+{"id": 4, "tapPos": -7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9855, "vmUpperPu": 1.018},
+{"id": 5, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.984, "vmUpperPu": 0.9922}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0149, "vmUpperPu": 1.0417}
+]
+},
+"expected": {
+"transformers": [3, -4, -1, 2, -8, 9],
+"threeWindingTransformers": [-4],
+"vmPu": [0.995, 0.9966853913, null, 1.025460442, 1.026, null, 1.023638082, 1.026, null, null, 0.9987227244, 1.026]
+}
+},
+{
+"grid": "random 100",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "hv", "vmLowerPu": 1.0328, "vmUpperPu": 1.0584},
+{"id": 1, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0073, "vmUpperPu": 1.0349},
+{"id": 2, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0016, "vmUpperPu": 1.0491},
+{"id": 3, "tapPos": 2, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9682, "vmUpperPu": 0.9918}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 0, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9971, "vmUpperPu": 1.02}
+]
+},
+"expected": {
+"transformers": [0, 1, 4, 2],
+"threeWindingTransformers": [0, 0],
+"vmPu": [1.006, null, 1.006611782, 1.006, 1.006, 1.028, null, 1.025496134, null, null, null, null, null, null, null]
+}
+},
+{
+"grid": "random 101",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9976, "vmUpperPu": 1.0059},
+{"id": 1, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9771, "vmUpperPu": 1.0127},
+{"id": 2, "tapPos": 2, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9541, "vmUpperPu": 0.9905},
+{"id": 3, "tapPos": 13, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0333, "vmUpperPu": 1.0529},
+{"id": 4, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0007, "vmUpperPu": 1.0347}
+]
+},
+"expected": {
+"transformers": [0, 1, 8, 13, -1],
+"threeWindingTransformers": [],
+"vmPu": [0.993, 0.9898109659, 0.9884890741, 0.9818923459, 0.9838254179, 0.9838967746, 0.98458273, 0.9845805798, 0.8997650269, null, 0.9582901627, null, 1.026830309, 0.9838254179, 0.983072846, 1.026830309]
+}
+},
+{
+"grid": "random 103",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0211, "vmUpperPu": 1.0482},
+{"id": 2, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 0.977, "vmUpperPu": 1.0122},
+{"id": 3, "tapPos": 6, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0069, "vmUpperPu": 1.0207},
+{"id": 4, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9572, "vmUpperPu": 0.9929}
+]
+},
+"expected": {
+"transformers": [9, -1, 0, 6, 2],
+"threeWindingTransformers": [],
+"vmPu": [1.008, 0.9888903922, 0.988054002, 1.0, 1.00004576, 0.9722698329, 0.9730526072, 0.9715146617, null, null]
+}
+},
+{
+"grid": "random 104",
+"data": {
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9821, "vmUpperPu": 0.9902},
+{"id": 1, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "mv", "vmLowerPu": 0.9635, "vmUpperPu": 0.986}
+]
+},
+"expected": {
+"transformers": [-3],
+"threeWindingTransformers": [-2, 4],
+"vmPu": [1.023, null, 1.01860369, null, 0.9884459357, 0.9882372289, 0.9803713674, 0.9790674979, 0.981, 0.9871511179, 1.023, 0.9879711457, null, 0.9882142104, 0.981]
+}
+},
+{
+"grid": "random 105",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9783, "vmUpperPu": 0.9983},
+{"id": 1, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0187, "vmUpperPu": 1.0379},
+{"id": 2, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9663, "vmUpperPu": 0.9866},
+{"id": 3, "tapPos": -3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9904, "vmUpperPu": 1.0165}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "mv", "vmLowerPu": 1.0134, "vmUpperPu": 1.0527},
+{"id": 1, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9909, "vmUpperPu": 1.0314}
+]
+},
+"expected": {
+"transformers": [4, 2, 5, -1],
+"threeWindingTransformers": [0, 1],
+"vmPu": [1.026, 1.027324001, 1.013636633, 1.016368352, 1.006955219, 1.006986671, 0.9958641329, 0.9863971075, 1.025771364, 0.9911369265]
+}
+},
+{
+"grid": "random 107",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 8, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0192, "vmUpperPu": 1.0552},
+{"id": 2, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0283, "vmUpperPu": 1.0602},
+{"id": 4, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9665, "vmUpperPu": 0.9875}
+],
+"threeWindingTransformers": [
+{"id": 1, "tapPos": -5, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0311, "vmUpperPu": 1.0536}
+]
+},
+"expected": {
+"transformers": [8, 3, -9, 0, -3],
+"threeWindingTransformers": [1, -5],
+"vmPu": [1.005, 1.000170781, null, 0.9961512284, 1.007255222, null, null, null, null, null, null, null, null, null, null, null]
+}
+},
+{
+"grid": "random 108",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9615, "vmUpperPu": 0.9929},
+{"id": 2, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0182, "vmUpperPu": 1.054},
+{"id": 3, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0062, "vmUpperPu": 1.0736}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9635, "vmUpperPu": 0.98}
+]
+},
+"expected": {
+"transformers": [1, -4, -9, 1],
+"threeWindingTransformers": [3, 0],
+"vmPu": [0.992, 0.9832685072, 0.9884282316, 0.990021616, 0.9900155553, 0.9893923468, 0.985, 0.985105684, 0.9822114882, null, 0.992, 1.009032828, 0.985, null, null, 0.992]
+}
+},
+{
+"grid": "random 109",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -6, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.011, "vmUpperPu": 1.0432}
+]
+},
+"expected": {
+"transformers": [-6],
+"threeWindingTransformers": [],
+"vmPu": [0.994, 0.9925360592, 0.9912093744, 0.994271341, 0.994, 1.011336225, 1.013515691, 1.013641375, 1.01204157, 1.01]
+}
+},
+{
+"grid": "random 113",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9705, "vmUpperPu": 0.9811}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0272, "vmUpperPu": 1.0617},
+{"id": 1, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 1.0055, "vmUpperPu": 1.021}
+]
+},
+"expected": {
+"transformers": [1, -9, 0],
+"threeWindingTransformers": [-9, 9],
+"vmPu": [1.001, 0.9988618704, 0.9958583785, 0.9985779322, 0.9620565971, 1.001113635, null, 1.013996124, 1.013896112, null, null, null, null, 0.9958583785, null]
+}
+},
+{
+"grid": "random 115",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.97, "vmUpperPu": 0.986},
+{"id": 1, "tapPos": 10, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0235, "vmUpperPu": 1.0498}
+]
+},
+"expected": {
+"transformers": [9, -1],
+"threeWindingTransformers": [],
+"vmPu": [1.025, 1.025447068, 1.014371158, 1.016997029, 1.031, 1.029044385, null, 1.014253599, null, 1.026977443, 1.025, 1.031, 1.029044385, 1.014253599, null]
+}
+},
+{
+"grid": "random 116",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 0, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9555, "vmUpperPu": 1.0004},
+{"id": 1, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9792, "vmUpperPu": 1.0027},
+{"id": 2, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.976, "vmUpperPu": 0.9918},
+{"id": 3, "tapPos": 4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9954, "vmUpperPu": 1.0268},
+{"id": 4, "tapPos": -7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9881, "vmUpperPu": 1.0007},
+{"id": 5, "tapPos": 12, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9784, "vmUpperPu": 1.0116}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9771, "vmUpperPu": 1.0136}
+]
+},
+"expected": {
+"transformers": [4, -1, 6, 2, -3, 0],
+"threeWindingTransformers": [3],
+"vmPu": [1.037, 1.037, 0.996, 0.9958109581, 1.000991391, 0.9986156107, 0.9960339727, null, 0.9931173547, 0.9989467541, 0.9948493924, 0.9986156107, 0.9960339727]
+}
+},
+{
+"grid": "random 117",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9475, "vmUpperPu": 1.0006},
+{"id": 1, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0046, "vmUpperPu": 1.0323},
+{"id": 2, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9528, "vmUpperPu": 0.9918},
+{"id": 3, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9995, "vmUpperPu": 1.0273},
+{"id": 4, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9546, "vmUpperPu": 0.9871}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 0.9776, "vmUpperPu": 1.0094}
+]
+},
+"expected": {
+"transformers": [4, 2, -1, -3, -5],
+"threeWindingTransformers": [-3],
+"vmPu": [1.014, 1.014, 1.012650656, 1.022, 1.022, 1.004846888, null, null, null, 0.9618129165, 1.022, 1.022, null, null]
+}
+},
+{
+"grid": "random 119",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0165, "vmUpperPu": 1.0769},
+{"id": 1, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9625, "vmUpperPu": 1.0046},
+{"id": 2, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0357, "vmUpperPu": 1.0511},
+{"id": 4, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0208, "vmUpperPu": 1.0555}
+]
+},
+"expected": {
+"transformers": [3, -4, 4, -3, 2],
+"threeWindingTransformers": [],
+"vmPu": [1.018, 1.012799893, 1.014626424, 1.017832628, 1.018, 1.014291131, 1.018677729, 1.036, null, 1.045851747, 1.012799893, 1.004613118, 1.045902259]
+}
+},
+{
+"grid": "random 121",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0401, "vmUpperPu": 1.051},
+{"id": 1, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 180, "controlSide": "hv", "vmLowerPu": 0.9622, "vmUpperPu": 0.9868},
+{"id": 2, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0437, "vmUpperPu": 1.0525},
+{"id": 3, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0196, "vmUpperPu": 1.0352},
+{"id": 4, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0236, "vmUpperPu": 1.0547}
+]
+},
+"expected": {
+"transformers": [2, 5, -4, -4, -8],
+"threeWindingTransformers": [-1],
+"vmPu": [0.997, 0.997, 0.9971610394, 0.9944589568, null, null, null, null, null, null, null, null]
+}
+},
+{
+"grid": "random 123",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0274, "vmUpperPu": 1.0722},
+{"id": 1, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9689, "vmUpperPu": 0.9861},
+{"id": 2, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0086, "vmUpperPu": 1.0203}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9717, "vmUpperPu": 1.0148},
+{"id": 1, "tapPos": -3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0376, "vmUpperPu": 1.0451}
+]
+},
+"expected": {
+"transformers": [-1, 9, 3],
+"threeWindingTransformers": [-9, 3],
+"vmPu": [1.03, 1.050225116, null, 1.039367227, null, 1.039566596, 1.400173605, null, null, 1.041431911, 1.039367227, null, 1.032]
+}
+},
+{
+"grid": "random 124",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9976, "vmUpperPu": 1.0342},
+{"id": 2, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9851, "vmUpperPu": 1.013},
+{"id": 3, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9929, "vmUpperPu": 1.0041}
+]
+},
+"expected": {
+"transformers": [-3, 0, 9, 7],
+"threeWindingTransformers": [],
+"vmPu": [0.997, 0.9972216794, 1.026315339, 1.025506132, 1.023066752, 1.004, 1.004, 1.004, 0.997, 1.025506132, 1.023066752, 1.004]
+}
+},
+{
+"grid": "random 127",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 8, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0229, "vmUpperPu": 1.0478},
+{"id": 1, "tapPos": -6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0383, "vmUpperPu": 1.0487},
+{"id": 2, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0094, "vmUpperPu": 1.0337},
+{"id": 3, "tapPos": 8, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9867, "vmUpperPu": 1.0164},
+{"id": 4, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9651, "vmUpperPu": 0.9962}
+]
+},
+"expected": {
+"transformers": [7, -3, 1, 2, -6],
+"threeWindingTransformers": [],
+"vmPu": [1.036, 1.03308731, 1.038893418, 1.028624332, 1.014353402, 0.9907313233, null, 1.03308731]
+}
+},
+{
+"grid": "random 131",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9671, "vmUpperPu": 0.9923},
+{"id": 1, "tapPos": -12, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9951, "vmUpperPu": 1.026}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.999, "vmUpperPu": 1.0133}
+]
+},
+"expected": {
+"transformers": [1, -6, 0],
+"threeWindingTransformers": [9],
+"vmPu": [1.003, 1.008048044, 1.01017531, 1.015172748, 1.00382019, 1.022024197, 1.003745148, 1.019136552, 1.019139177, 1.00382019, 1.022024197]
+}
+},
+{
+"grid": "random 132",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9642, "vmUpperPu": 0.9986},
+{"id": 1, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9774, "vmUpperPu": 1.0125},
+{"id": 2, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9931, "vmUpperPu": 1.025}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9909, "vmUpperPu": 1.0227}
+]
+},
+"expected": {
+"transformers": [3, 3, 2],
+"threeWindingTransformers": [7],
+"vmPu": [0.998, 0.998, 0.9965371357, 0.998, 0.9986343219, null, null, 1.00717641, 0.998]
+}
+},
+{
+"grid": "random 133",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.026, "vmUpperPu": 1.0405},
+{"id": 1, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0235, "vmUpperPu": 1.0545}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9597, "vmUpperPu": 0.9825},
+{"id": 1, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9748, "vmUpperPu": 0.9911}
+]
+},
+"expected": {
+"transformers": [9, -5, -1],
+"threeWindingTransformers": [9, 9],
+"vmPu": [1.022, 0.958932829, 1.020406701, 1.022, 1.022, 1.023965605, 1.023324749, 1.025, 1.025, 1.028704839, 1.052753592, 0.9848249874, null, 0.982, 0.9823734664, 1.022, 1.022, 1.001855542, 1.025, null, 0.9823734664]
+}
+},
+{
+"grid": "random 134",
+"data": {
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9948, "vmUpperPu": 1.0306}
+]
+},
+"expected": {
+"transformers": [1],
+"threeWindingTransformers": [3],
+"vmPu": [1.019, 1.016548742, 1.016004721, null, null, 1.032373194, null, null, null, 1.029331872, null, 1.016548742, null]
+}
+},
+{
+"grid": "random 136",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9571, "vmUpperPu": 0.9833},
+{"id": 3, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0401, "vmUpperPu": 1.0515},
+{"id": 4, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9945, "vmUpperPu": 1.0606},
+{"id": 5, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9888, "vmUpperPu": 1.006}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0189, "vmUpperPu": 1.0786}
+]
+},
+"expected": {
+"transformers": [3, -1, 3, -4, 0, 6],
+"threeWindingTransformers": [5],
+"vmPu": [1.005, 1.005, 0.988, 0.988, 0.988, 0.9881250756, 0.9655213513, 1.018626359, 1.01937482, 1.018, 0.9987306384, 0.988, 0.988]
+}
+},
+{
+"grid": "random 137",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 5, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0405, "vmUpperPu": 1.0486},
+{"id": 4, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0024, "vmUpperPu": 1.0261}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9638, "vmUpperPu": 0.9778},
+{"id": 1, "tapPos": -3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0261, "vmUpperPu": 1.0553}
+]
+},
+"expected": {
+"transformers": [0, 13, -3, -3, -9],
+"threeWindingTransformers": [-11, -3],
+"vmPu": [1.009, null, 0.9928057092, null, 0.9915059278, 0.981, 0.9779939493, 0.981, 0.981, null, null, null, null, null]
+}
+},
+{
+"grid": "random 138",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9799, "vmUpperPu": 1.0503},
+{"id": 1, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0366, "vmUpperPu": 1.0585},
+{"id": 2, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9797, "vmUpperPu": 0.9947},
+{"id": 3, "tapPos": 0, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0036, "vmUpperPu": 1.0307},
+{"id": 4, "tapPos": 2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0062, "vmUpperPu": 1.0308}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9471, "vmUpperPu": 1.0178},
+{"id": 1, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9589, "vmUpperPu": 0.9814}
+]
+},
+"expected": {
+"transformers": [-1, -3, -1, 4, 4],
+"threeWindingTransformers": [-3, -7],
+"vmPu": [1.032, 1.027198188, null, 1.047851731, 1.059759676, 0.9895171158, 0.9848904744, 0.982925639, 0.9858658282, 0.9748546468, 0.8801290545, 0.9229240407, 0.9810247885, 0.8860340152, 1.032, 1.027198188, 0.7405995746, 0.9748546468, 0.8801290545, 0.9229240407, 0.9810247885]
+}
+},
+{
+"grid": "random 140",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9774, "vmUpperPu": 0.9936},
+{"id": 2, "tapPos": -7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9877, "vmUpperPu": 1.0164},
+{"id": 3, "tapPos": 0, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9991, "vmUpperPu": 1.0358},
+{"id": 4, "tapPos": -3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0157, "vmUpperPu": 1.0482}
+]
+},
+"expected": {
+"transformers": [-2, 3, -9, 0, -3],
+"threeWindingTransformers": [],
+"vmPu": [0.981, 0.9787146794, 0.9701852751, 0.981, 0.991, 0.9814145027, 1.03, 0.9631984189]
+}
+},
+{
+"grid": "random 141",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9921, "vmUpperPu": 1.0039},
+{"id": 1, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0329, "vmUpperPu": 1.048},
+{"id": 2, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0249, "vmUpperPu": 1.0513}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "mv", "vmLowerPu": 0.9814, "vmUpperPu": 1.0078},
+{"id": 1, "tapPos": 6, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0019, "vmUpperPu": 1.0683}
+]
+},
+"expected": {
+"transformers": [9, -9, -1],
+"threeWindingTransformers": [4, 13],
+"vmPu": [1.036, 1.036, 1.036, 1.051436289, 1.050673462, 1.019, 1.023356037, 1.027620145, 0.990130984, 0.981, 0.9871645842, 1.03602326, 1.050673462, 1.019]
+}
+},
+{
+"grid": "random 144",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.013, "vmUpperPu": 1.0249},
+{"id": 2, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0001, "vmUpperPu": 1.0141},
+{"id": 3, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "hv", "vmLowerPu": 1.0182, "vmUpperPu": 1.0436}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0358, "vmUpperPu": 1.0525}
+]
+},
+"expected": {
+"transformers": [-1, 8, 3, 9],
+"threeWindingTransformers": [4],
+"vmPu": [0.985, 0.985, 0.985, 0.9828537533, 0.9832223469, 1.00156463, 1.005, null, 1.008, 1.005030804, 1.008, 0.985, 0.9832223469, null, 1.049734438, 1.005030804, 1.008]
+}
+},
+{
+"grid": "random 146",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0301, "vmUpperPu": 1.0509},
+{"id": 2, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0251, "vmUpperPu": 1.0355}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9668, "vmUpperPu": 0.9848},
+{"id": 1, "tapPos": 2, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 0.9595, "vmUpperPu": 0.9945}
+]
+},
+"expected": {
+"transformers": [-9, 1, 5],
+"threeWindingTransformers": [-4, 2],
+"vmPu": [0.997, 1.00177771, 0.997, 0.997, 0.9901872119, 0.985, 1.029, null, null, null, null, 0.997, null]
+}
+},
+{
+"grid": "random 149",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 1.0344, "vmUpperPu": 1.0641},
+{"id": 1, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0213, "vmUpperPu": 1.0561},
+{"id": 2, "tapPos": -6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9623, "vmUpperPu": 1.0056}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0236, "vmUpperPu": 1.0619},
+{"id": 1, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "mv", "vmLowerPu": 0.9815, "vmUpperPu": 1.0004}
+]
+},
+"expected": {
+"transformers": [9, 9, 0, 3],
+"threeWindingTransformers": [9, 4],
+"vmPu": [0.983, 0.9822693197, 0.9721180488, 0.9823743946, 0.9466344982, 0.9594460052, 0.9432903403, 0.9627106854, 0.9335119837, 1.018905727, null, 0.9432903403, 0.9627106854]
+}
+},
+{
+"grid": "random 150",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0416, "vmUpperPu": 1.0516}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 1.0008, "vmUpperPu": 1.0355}
+]
+},
+"expected": {
+"transformers": [-9, 1],
+"threeWindingTransformers": [3],
+"vmPu": [0.989, 0.9893907049, 0.989, 1.030362683, 1.030346769, 1.034348013, null, null, 0.998, 0.9979351726, 0.998, 0.989, null, null]
+}
+},
+{
+"grid": "random 151",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 0, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0166, "vmUpperPu": 1.0356},
+{"id": 1, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0152, "vmUpperPu": 1.035},
+{"id": 2, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.009, "vmUpperPu": 1.0312},
+{"id": 3, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0279, "vmUpperPu": 1.0616}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "mv", "vmLowerPu": 0.9603, "vmUpperPu": 0.9985},
+{"id": 1, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9975, "vmUpperPu": 1.0226}
+]
+},
+"expected": {
+"transformers": [0, -1, -2, -9],
+"threeWindingTransformers": [13, -4],
+"vmPu": [1.014, 1.014, 1.012406607, null, 1.022099736, 1.020605122, 1.008, 1.21359934, 1.117287008, 1.007, 1.007, 1.014, 1.008, 1.117287008]
+}
+},
+{
+"grid": "random 152",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0195, "vmUpperPu": 1.038}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0316, "vmUpperPu": 1.0631}
+]
+},
+"expected": {
+"transformers": [-4],
+"threeWindingTransformers": [0, 4],
+"vmPu": [1.017, 1.013870457, 1.017, 1.014308281, 1.021071031, 1.021087193, 1.034, 1.009088193, 1.033925261, 1.017, 1.017, null, null]
+}
+},
+{
+"grid": "random 155",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9866, "vmUpperPu": 1.0239},
+{"id": 1, "tapPos": -2, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0047, "vmUpperPu": 1.0321},
+{"id": 2, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9665, "vmUpperPu": 0.9889},
+{"id": 3, "tapPos": -6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.986, "vmUpperPu": 1.0215}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9881, "vmUpperPu": 1.059}
+]
+},
+"expected": {
+"transformers": [3, 2, 4, -1],
+"threeWindingTransformers": [1],
+"vmPu": [1.039, 1.039, 1.039, 1.039, 1.039212872, 1.028, 1.028, 1.028, 1.028, 1.028, 1.028, 1.019, 1.019, 1.018607156, 1.008907394, 1.032, 1.021036358, 1.010081193, 1.039, 1.039, 1.039212872, 1.028, 0.9758939088, 1.010081193]
+}
+},
+{
+"grid": "random 158",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9909, "vmUpperPu": 1.0124},
+{"id": 1, "tapPos": -8, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "hv", "vmLowerPu": 1.0207, "vmUpperPu": 1.0778},
+{"id": 2, "tapPos": -7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0072, "vmUpperPu": 1.026},
+{"id": 3, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.988, "vmUpperPu": 1.0068},
+{"id": 4, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0228, "vmUpperPu": 1.0413},
+{"id": 5, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0281, "vmUpperPu": 1.0637}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9974, "vmUpperPu": 1.0049}
+]
+},
+"expected": {
+"transformers": [5, 13, -7, 9, -4, -9],
+"threeWindingTransformers": [6],
+"vmPu": [1.018, 1.018027261, 0.8901549924, 0.9927545088, 0.9220287047, 0.9928697883, 1.002484985, 0.987, null, 1.013, 1.010107981, 1.013, 0.9835031547, 0.9220287047, null, 0.987, null, 1.013, null]
+}
+},
+{
+"grid": "random 162",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9657, "vmUpperPu": 1.0107},
+{"id": 2, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9692, "vmUpperPu": 0.9806},
+{"id": 3, "tapPos": -10, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.001, "vmUpperPu": 1.0749},
+{"id": 5, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0008, "vmUpperPu": 1.0295}
+]
+},
+"expected": {
+"transformers": [3, 0, 3, -5, 2, -4],
+"threeWindingTransformers": [3, 3],
+"vmPu": [1.01, 1.01, 1.005451661, 1.005209218, 1.004835146, 1.003129571, 1.017, 1.005627482, 1.003485243, 1.008011982, 1.048416282, 1.006939712, 1.072342347, 1.008011982]
+}
+},
+{
+"grid": "random 163",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0002, "vmUpperPu": 1.0187},
+{"id": 1, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0151, "vmUpperPu": 1.0471}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9841, "vmUpperPu": 1.0345},
+{"id": 1, "tapPos": 11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 0.9659, "vmUpperPu": 1.0004}
+]
+},
+"expected": {
+"transformers": [2, 8],
+"threeWindingTransformers": [8, 11],
+"vmPu": [1.001, 0.9962929263, 0.993468953, 1.019895471, 0.8405421195, 1.019557214, 0.8424992938, 1.018682141, 0.8395021649, 0.8388131419, null, 1.019895471, 1.018042083]
+}
+},
+{
+"grid": "random 164",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9844, "vmUpperPu": 1.0162},
+{"id": 2, "tapPos": -6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "hv", "vmLowerPu": 1.0271, "vmUpperPu": 1.0713},
+{"id": 3, "tapPos": -4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0055, "vmUpperPu": 1.0207}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9665, "vmUpperPu": 1.0252}
+]
+},
+"expected": {
+"transformers": [2, 2, -6, -3],
+"threeWindingTransformers": [3],
+"vmPu": [1.016, 1.014270184, 1.014440687, null, 1.015752295, 1.013114611, 1.011683319, 1.01032632, null, null, null, 1.011414769, 1.014963199, 0.998761434, null]
+}
+},
+{
+"grid": "random 165",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.958, "vmUpperPu": 1.0201},
+{"id": 2, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9675, "vmUpperPu": 1.0049},
+{"id": 3, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9582, "vmUpperPu": 0.9946}
+]
+},
+"expected": {
+"transformers": [-3, -5, 4, -9],
+"threeWindingTransformers": [4],
+"vmPu": [1.036, 1.037840765, 1.037212018, 1.052575226, 1.034949286, 1.017219558, 1.017304931, null, null, null, 1.034, 1.037212018, 1.026988003, 1.017304931]
+}
+},
+{
+"grid": "random 167",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0219, "vmUpperPu": 1.0421}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9837, "vmUpperPu": 1.0171},
+{"id": 1, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "hv", "vmLowerPu": 0.9728, "vmUpperPu": 0.9865}
+]
+},
+"expected": {
+"transformers": [4],
+"threeWindingTransformers": [-1, 5],
+"vmPu": [1.029, 1.029, 1.029, 1.022999348, 1.006000569, null, 1.009523458, 1.010469351, null, 1.036, 1.036178525, 1.029, 1.010469351, 1.036]
+}
+},
+{
+"grid": "random 168",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0219, "vmUpperPu": 1.051},
+{"id": 2, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0129, "vmUpperPu": 1.064},
+{"id": 3, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9592, "vmUpperPu": 0.9842}
+]
+},
+"expected": {
+"transformers": [1, -4, 4, -1],
+"threeWindingTransformers": [3],
+"vmPu": [1.012, 1.012605915, null, 1.012484453, null, null, null, 0.992, 0.992, 0.9935460421, null]
+}
+},
+{
+"grid": "random 170",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -7, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9669, "vmUpperPu": 1.0391},
+{"id": 1, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9715, "vmUpperPu": 1.0},
+{"id": 2, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9649, "vmUpperPu": 0.997},
+{"id": 3, "tapPos": 12, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.023, "vmUpperPu": 1.0484}
+]
+},
+"expected": {
+"transformers": [-13, 0, 3, 7],
+"threeWindingTransformers": [],
+"vmPu": [1.0, 0.9848357192, 0.9830243186, 0.6356935398, 0.974991879, 0.945765455, 0.9768272416, 0.9624375165, 1.045045693, null, 0.945765455, 0.9768272416, 0.9619620909]
+}
+},
+{
+"grid": "random 171",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9803, "vmUpperPu": 0.9967},
+{"id": 1, "tapPos": -5, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0213, "vmUpperPu": 1.0409},
+{"id": 2, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.997, "vmUpperPu": 1.0246},
+{"id": 3, "tapPos": -7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9921, "vmUpperPu": 1.0339}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -5, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 30, "controlSide": "mv", "vmLowerPu": 1.0196, "vmUpperPu": 1.0277}
+]
+},
+"expected": {
+"transformers": [2, -5, 8, -2],
+"threeWindingTransformers": [13],
+"vmPu": [1.003, 0.9826318512, 0.9936487392, 0.9931607679, 0.9943607289, 0.999, null, 0.999, null, null, null, 1.028444684, 0.9826318512, null, 0.999, null]
+}
+},
+{
+"grid": "random 173",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0174, "vmUpperPu": 1.0259},
+{"id": 1, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9897, "vmUpperPu": 1.0117}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "mv", "vmLowerPu": 1.0171, "vmUpperPu": 1.0462}
+]
+},
+"expected": {
+"transformers": [13, 5],
+"threeWindingTransformers": [-8],
+"vmPu": [1.001, 1.014996303, 1.016258601, 1.000357549, 1.006779102, 1.010659126, 1.010374377, 1.023013791, 1.01933274, 1.022686285, 1.010659126]
+}
+},
+{
+"grid": "random 174",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0136, "vmUpperPu": 1.0507},
+{"id": 1, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0375, "vmUpperPu": 1.0487}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9645, "vmUpperPu": 1.0011}
+]
+},
+"expected": {
+"transformers": [2, -9],
+"threeWindingTransformers": [-1, 1],
+"vmPu": [0.994, 0.994, 0.9961892042, 0.995, 0.995, 0.995479389, 1.004267458, 1.034, 1.027683655, 0.995]
+}
+},
+{
+"grid": "random 175",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 5, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9401, "vmUpperPu": 1.0033},
+{"id": 1, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0214, "vmUpperPu": 1.063},
+{"id": 2, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0114, "vmUpperPu": 1.0563},
+{"id": 3, "tapPos": -6, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0205, "vmUpperPu": 1.0447},
+{"id": 4, "tapPos": 11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0017, "vmUpperPu": 1.0669}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 1.0003, "vmUpperPu": 1.036}
+]
+},
+"expected": {
+"transformers": [5, 3, -4, 3, 3],
+"threeWindingTransformers": [3],
+"vmPu": [1.016, 1.007510704, 0.984, 0.9829449066, 0.9824331992, 0.9821201031, 0.998247958, 1.026833936, 1.005597317, 1.052406443, 1.029170617]
+}
+},
+{
+"grid": "random 176",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0013, "vmUpperPu": 1.0241},
+{"id": 1, "tapPos": 8, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0365, "vmUpperPu": 1.0539}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 0.9787, "vmUpperPu": 1.0181}
+]
+},
+"expected": {
+"transformers": [-4, 8, 0],
+"threeWindingTransformers": [6],
+"vmPu": [1.018, 1.019046979, 1.0193063, 0.9818971614, null, 0.9847057072, 0.986, null, null, 1.038, null, 1.038]
+}
+},
+{
+"grid": "random 177",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -13, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9822, "vmUpperPu": 1.0116},
+{"id": 1, "tapPos": 5, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9896, "vmUpperPu": 1.0229},
+{"id": 2, "tapPos": 4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9946, "vmUpperPu": 1.0302},
+{"id": 3, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9931, "vmUpperPu": 1.0337}
+],
+"threeWindingTransformers": [
+{"id": 1, "tapPos": -9, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0305, "vmUpperPu": 1.0447}
+]
+},
+"expected": {
+"transformers": [13, 5, 4, -1],
+"threeWindingTransformers": [1, -9],
+"vmPu": [0.983, 0.9973782879, 0.9997205461, 1.000946, 0.983, 1.001962961, 1.021892973, 1.007795117, 1.03, 1.006767734, 1.028380221, 1.03, 0.9973128838, 1.016, 0.982370944, 1.021892973, null]
+}
+},
+{
+"grid": "random 178",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0026, "vmUpperPu": 1.0663},
+{"id": 1, "tapPos": -7, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0103, "vmUpperPu": 1.029},
+{"id": 3, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0027, "vmUpperPu": 1.0506},
+{"id": 5, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0068, "vmUpperPu": 1.0363}
+]
+},
+"expected": {
+"transformers": [3, 1, 0, 1, 2, -1],
+"threeWindingTransformers": [2],
+"vmPu": [1.039, 1.039, 1.039549907, 1.039, 1.037544675, 1.02833224, 1.027900706, 1.028366632, null, null, 1.031, 1.022667743, 1.031, null, 1.031]
+}
+},
+{
+"grid": "random 180",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9733, "vmUpperPu": 0.9862},
+{"id": 1, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0243, "vmUpperPu": 1.0407},
+{"id": 2, "tapPos": -6, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9737, "vmUpperPu": 1.0085}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9739, "vmUpperPu": 0.9912}
+]
+},
+"expected": {
+"transformers": [-9, 4, -6],
+"threeWindingTransformers": [-11, -2],
+"vmPu": [1.016, 1.029728567, 0.9924565828, 0.9909191127, 1.007, 1.007, 1.007, 1.004154022, 1.057568589, 1.058586057, 1.007, 1.007, 1.007014802]
+}
+},
+{
+"grid": "random 181",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 10, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9684, "vmUpperPu": 0.9991},
+{"id": 1, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0183, "vmUpperPu": 1.0368},
+{"id": 2, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0135, "vmUpperPu": 1.0422},
+{"id": 3, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9821, "vmUpperPu": 1.0237},
+{"id": 4, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0039, "vmUpperPu": 1.0244}
+],
+"threeWindingTransformers": [
+{"id": 1, "tapPos": 7, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9637, "vmUpperPu": 0.998}
+]
+},
+"expected": {
+"transformers": [-9, 9, 1, 9, -4],
+"threeWindingTransformers": [-2, 7],
+"vmPu": [1.025, 1.026193084, null, 1.025809476, 0.9974305575, 0.9987246775, 0.9969657153, 1.00752572, 1.002266207, 0.9964825507, 0.9958415488, null, 0.9969657153, 1.002266207]
+}
+},
+{
+"grid": "random 182",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9582, "vmUpperPu": 0.9991},
+{"id": 1, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9843, "vmUpperPu": 1.0128}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 9, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0151, "vmUpperPu": 1.0301},
+{"id": 1, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "mv", "vmLowerPu": 0.969, "vmUpperPu": 1.0054}
+]
+},
+"expected": {
+"transformers": [4, 9],
+"threeWindingTransformers": [13, -3],
+"vmPu": [1.034, 1.023546844, 1.034058525, 0.985, 0.9870346866, 0.979176137, 0.9934842653, 0.9920355573, 0.982, 0.982, 0.9870346866]
+}
+},
+{
+"grid": "random 183",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9916, "vmUpperPu": 1.0243},
+{"id": 1, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0329, "vmUpperPu": 1.0626},
+{"id": 2, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9821, "vmUpperPu": 0.99}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "mv", "vmLowerPu": 0.9654, "vmUpperPu": 0.998}
+]
+},
+"expected": {
+"transformers": [3, 7, 2],
+"threeWindingTransformers": [-4],
+"vmPu": [1.036, 1.036, 0.9954546255, 0.9950821982, 0.99582887, 0.9959240051, null, 1.007499651, 0.9822203511, null]
+}
+},
+{
+"grid": "random 184",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9593, "vmUpperPu": 1.0246},
+{"id": 2, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9887, "vmUpperPu": 1.0636}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 0.9707, "vmUpperPu": 1.0047}
+]
+},
+"expected": {
+"transformers": [2, -9, -1],
+"threeWindingTransformers": [-4],
+"vmPu": [1.029, 1.029, 1.034441186, 1.031495868, 1.031413535, 1.033090554, 1.034, null, null, 1.007482763, 1.000522686, 1.034]
+}
+},
+{
+"grid": "random 185",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.951, "vmUpperPu": 1.0213},
+{"id": 1, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9827, "vmUpperPu": 1.0012}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 13, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9639, "vmUpperPu": 0.999}
+]
+},
+"expected": {
+"transformers": [-3, 7],
+"threeWindingTransformers": [13, 4],
+"vmPu": [1.025, 0.6916142518, 0.7046856708, 0.99, 0.9900131838, 0.7808469578, 0.7816692386, 0.8824253801, 0.8080432333, 0.830138962, 0.9374061003, 0.9398321394, 0.9464022453, 0.6916142518, 0.99]
+}
+},
+{
+"grid": "random 186",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.976, "vmUpperPu": 0.9926},
+{"id": 1, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9565, "vmUpperPu": 0.9854},
+{"id": 2, "tapPos": 5, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9873, "vmUpperPu": 1.0154}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -10, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0063, "vmUpperPu": 1.0337}
+]
+},
+"expected": {
+"transformers": [-2, 3, -13],
+"threeWindingTransformers": [13],
+"vmPu": [1.008, 0.9976171552, 0.985723973, 0.9685137558, 0.9744931013, 0.9566071038, 0.9701758692, 0.987, 0.9872933376, 0.987, 0.987, 0.98, 0.9800204356, 0.98, 0.9685137558, 0.9744931013, 0.9566071038, null, 0.98, 0.9800204356]
+}
+},
+{
+"grid": "random 187",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9793, "vmUpperPu": 1.0058}
+]
+},
+"expected": {
+"transformers": [2, 3],
+"threeWindingTransformers": [],
+"vmPu": [1.013, 1.013, 1.00945472, null, 0.992550757, null, 0.9939075929, null, null, null, null, null, null, 1.013, null, null, null, null]
+}
+},
+{
+"grid": "random 189",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0309, "vmUpperPu": 1.0691},
+{"id": 2, "tapPos": -12, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.971, "vmUpperPu": 0.9917},
+{"id": 3, "tapPos": -6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9796, "vmUpperPu": 0.9889}
+]
+},
+"expected": {
+"transformers": [3, -2, -12, -6],
+"threeWindingTransformers": [],
+"vmPu": [1.024, 1.024, 1.022725225, 1.024699075, null, null, null, null, null, null, null]
+}
+},
+{
+"grid": "random 191",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9773, "vmUpperPu": 0.9989},
+{"id": 1, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0206, "vmUpperPu": 1.0427}
+]
+},
+"expected": {
+"transformers": [-4, -2],
+"threeWindingTransformers": [],
+"vmPu": [1.004, 0.9963974018, 1.004, null, 0.9964784306, null, null, null]
+}
+},
+{
+"grid": "random 192",
+"data": {
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0318, "vmUpperPu": 1.0603},
+{"id": 1, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 0.986, "vmUpperPu": 1.0308}
+]
+},
+"expected": {
+"transformers": [3, 2],
+"threeWindingTransformers": [4, -1],
+"vmPu": [1.0, 0.9958440852, 1.000853271, 1.006, 1.000047255, 0.9937274053, 0.9938442791, 1.021, 1.026302701, null, null, null, 1.026302701]
+}
+},
+{
+"grid": "random 193",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0023, "vmUpperPu": 1.037},
+{"id": 1, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0151, "vmUpperPu": 1.0362}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -6, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9838, "vmUpperPu": 1.0187}
+]
+},
+"expected": {
+"transformers": [-1, 9],
+"threeWindingTransformers": [-6],
+"vmPu": [1.034, 1.028170646, 1.001656591, 1.002041321, null, 1.032774375, 1.032767325, 1.045305892, null, 1.044026477, 0.9981010428, 0.989, 1.007, 1.007, 1.007000112, null, null, 0.9981010428]
+}
+},
+{
+"grid": "random 194",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "hv", "vmLowerPu": 0.9708, "vmUpperPu": 1.0121},
+{"id": 1, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0102, "vmUpperPu": 1.0423}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -10, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0166, "vmUpperPu": 1.0531},
+{"id": 1, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0144, "vmUpperPu": 1.0452}
+]
+},
+"expected": {
+"transformers": [9, -9, 1],
+"threeWindingTransformers": [-2, -1],
+"vmPu": [1.024, 1.024, 1.020952575, 1.051340627, 1.053048501, 1.04658893, 1.056578427, 1.019070548, 1.019053287, null, null, null, null, 1.019053287, null]
+}
+},
+{
+"grid": "random 195",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0046, "vmUpperPu": 1.0172}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0394, "vmUpperPu": 1.0488}
+]
+},
+"expected": {
+"transformers": [-1, 3],
+"threeWindingTransformers": [-4],
+"vmPu": [1.018, 0.9737643844, 1.009385853, 1.006678351, 1.012296778, 1.007442604, null, null, null]
+}
+},
+{
+"grid": "random 196",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0092, "vmUpperPu": 1.042},
+{"id": 1, "tapPos": -12, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9734, "vmUpperPu": 1.009},
+{"id": 2, "tapPos": 2, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0294, "vmUpperPu": 1.0555}
+]
+},
+"expected": {
+"transformers": [5, -12, -6],
+"threeWindingTransformers": [],
+"vmPu": [1.023, 1.023, 1.012961942, 1.020301916, 1.021609544, 0.989, 0.9890011291, 0.9998431589, 1.010304508, 0.8740911715, 1.035218888, 1.021609544, 0.989, 0.9890205981]
+}
+},
+{
+"grid": "random 198",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.956, "vmUpperPu": 0.9929},
+{"id": 1, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9877, "vmUpperPu": 1.0209}
+],
+"threeWindingTransformers": [
+{"id": 1, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0273, "vmUpperPu": 1.0482}
+]
+},
+"expected": {
+"transformers": [9, -9],
+"threeWindingTransformers": [0, -9],
+"vmPu": [0.983, 0.9694556121, 0.9669406223, null, null, null, 0.8436661012, null, null, null, null, null, null, null, 0.9490715143, null]
+}
+},
+{
+"grid": "random 199",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -10, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9672, "vmUpperPu": 1.0024},
+{"id": 1, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0107, "vmUpperPu": 1.0226}
+]
+},
+"expected": {
+"transformers": [-10, 1],
+"threeWindingTransformers": [-1],
+"vmPu": [1.009, 1.010926099, null, 1.0116718, 1.011056779, null, null, null, null, null, null, null, null, null]
+}
+},
+{
+"grid": "random 202",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9551, "vmUpperPu": 1.0117}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 13, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0386, "vmUpperPu": 1.0517}
+]
+},
+"expected": {
+"transformers": [1, 1],
+"threeWindingTransformers": [13, 4],
+"vmPu": [1.021, 1.021, 1.000169728, 0.979693523, null, 0.9917932585, 0.9927042536, 0.9922416649, null, 1.038, 1.006, 0.9679747586, 0.979693523, 0.9922416649, 1.038]
+}
+},
+{
+"grid": "random 203",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0197, "vmUpperPu": 1.056}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0109, "vmUpperPu": 1.0853}
+]
+},
+"expected": {
+"transformers": [-5],
+"threeWindingTransformers": [2],
+"vmPu": [1.027, 1.020167147, 1.021235081, 1.015063307, 1.025900942, null, null, null, null, 1.016200536, 1.016, 1.036664665, 1.027, 1.015063307]
+}
+},
+{
+"grid": "random 205",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9986, "vmUpperPu": 1.0067},
+{"id": 1, "tapPos": -4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0349, "vmUpperPu": 1.047},
+{"id": 4, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9871, "vmUpperPu": 1.0261},
+{"id": 5, "tapPos": -4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9872, "vmUpperPu": 1.0309}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9584, "vmUpperPu": 0.9902}
+]
+},
+"expected": {
+"transformers": [-1, 13, -1, -3, 6, -4],
+"threeWindingTransformers": [-2],
+"vmPu": [1.03, 1.0239866, 1.007625417, 1.004206585, 1.007808281, 0.994, null, 0.9751396608, null, null, null, 1.013399169, 1.022719296, 0.9926489689, 1.03, 1.007625417, null, null, 1.011]
+}
+},
+{
+"grid": "random 206",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0301, "vmUpperPu": 1.0675}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9724, "vmUpperPu": 0.9894}
+]
+},
+"expected": {
+"transformers": [4, 2],
+"threeWindingTransformers": [4],
+"vmPu": [1.038, 1.038040157, 1.038, 1.038, null, 0.9889524803, 0.991, 0.996, null, 1.038, null]
+}
+},
+{
+"grid": "random 209",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9652, "vmUpperPu": 0.9988}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0105, "vmUpperPu": 1.0274}
+]
+},
+"expected": {
+"transformers": [2],
+"threeWindingTransformers": [1],
+"vmPu": [1.002, 1.002, 1.002317444, 1.000858625, 0.9726473679, 0.9730982908, null, 1.002]
+}
+},
+{
+"grid": "random 210",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9703, "vmUpperPu": 0.9938},
+{"id": 1, "tapPos": -6, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0017, "vmUpperPu": 1.029},
+{"id": 2, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.962, "vmUpperPu": 1.0029}
+]
+},
+"expected": {
+"transformers": [-9, -6, 9],
+"threeWindingTransformers": [],
+"vmPu": [0.994, 0.994, null, null, null, 1.012442534, 1.013780894, 1.018, 1.021, 1.021, 1.018, 1.021]
+}
+},
+{
+"grid": "random 211",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.006, "vmUpperPu": 1.0401},
+{"id": 1, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0036, "vmUpperPu": 1.0251},
+{"id": 3, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9936, "vmUpperPu": 1.0245},
+{"id": 4, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0099, "vmUpperPu": 1.0355},
+{"id": 5, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9929, "vmUpperPu": 1.0626}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9481, "vmUpperPu": 1.0024},
+{"id": 1, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0118, "vmUpperPu": 1.0503}
+]
+},
+"expected": {
+"transformers": [-1, -1, -3, 0, -1, 0],
+"threeWindingTransformers": [-1, 1],
+"vmPu": [1.019, 1.019, 1.019292296, 1.024629641, 1.026755617, 0.9918786273, 1.012137643, 1.02424636, 1.025284693, 1.028, 1.025285108, 1.019, 1.019, 1.025284693, 1.028]
+}
+},
+{
+"grid": "random 213",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 7, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.986, "vmUpperPu": 1.0163},
+{"id": 1, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0196, "vmUpperPu": 1.0436},
+{"id": 2, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9962, "vmUpperPu": 1.0302},
+{"id": 3, "tapPos": -4, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9846, "vmUpperPu": 1.0116},
+{"id": 4, "tapPos": -6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.974, "vmUpperPu": 0.9824}
+]
+},
+"expected": {
+"transformers": [7, 6, 7, -4, -9, -1],
+"threeWindingTransformers": [],
+"vmPu": [1.005, 1.001843528, 1.023363611, 1.011, 1.011, 0.99384316, 0.9864177671, 1.001, 0.9853879747, null]
+}
+},
+{
+"grid": "random 214",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9907, "vmUpperPu": 1.0158}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0154, "vmUpperPu": 1.0346},
+{"id": 1, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0019, "vmUpperPu": 1.0179}
+]
+},
+"expected": {
+"transformers": [1, 6, -3],
+"threeWindingTransformers": [3, 5],
+"vmPu": [1.005, 1.00590579, null, 1.005, 0.9943936333, 0.9940156468, 1.003701262, 1.003031641, 0.9934005869, 0.9935166007, null, 1.017112322, null, null, 0.955792723]
+}
+},
+{
+"grid": "random 215",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9894, "vmUpperPu": 1.0317},
+{"id": 3, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0072, "vmUpperPu": 1.0236}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "hv", "vmLowerPu": 0.9808, "vmUpperPu": 1.0057}
+]
+},
+"expected": {
+"transformers": [0, 9, -1, -9],
+"threeWindingTransformers": [-13],
+"vmPu": [0.985, 0.9836059555, 0.985, 0.97828391, 0.8874744533, 0.8787631993, null, null, 1.004795258, null, 0.8667707987, null, 1.010459519]
+}
+},
+{
+"grid": "random 216",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0041, "vmUpperPu": 1.0275},
+{"id": 2, "tapPos": -10, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0042, "vmUpperPu": 1.0196}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0196, "vmUpperPu": 1.047}
+]
+},
+"expected": {
+"transformers": [-2, -3, -10],
+"threeWindingTransformers": [9],
+"vmPu": [1.003, 1.003, 0.9870874979, 1.027360301, 1.020159849, 1.01501295, 1.020341604, 1.015, 0.9133921641, 0.9120762083, 0.9116206117, 0.9870874979, 1.020159849, 1.01501295, 0.9120762083]
+}
+},
+{
+"grid": "random 217",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9729, "vmUpperPu": 0.9911},
+{"id": 1, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9614, "vmUpperPu": 0.9934}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0055, "vmUpperPu": 1.0774}
+]
+},
+"expected": {
+"transformers": [-4, 4],
+"threeWindingTransformers": [-9, 0],
+"vmPu": [1.0, 0.9919697635, 0.9608774793, 0.996, 1.004182921, 1.003017683, 1.004941834, 0.9637513414]
+}
+},
+{
+"grid": "random 218",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.997, "vmUpperPu": 1.0281},
+{"id": 1, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9875, "vmUpperPu": 1.0503},
+{"id": 2, "tapPos": 3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9739, "vmUpperPu": 1.0011},
+{"id": 3, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.978, "vmUpperPu": 1.0235}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9944, "vmUpperPu": 1.0291}
+]
+},
+"expected": {
+"transformers": [9, 5, 13, -1],
+"threeWindingTransformers": [9, 0],
+"vmPu": [0.992, 0.992, null, 1.033082608, 1.035, 1.035, 1.024812865, null, 1.049273652, 1.045891483, null, null, 0.992, 1.033082608, 1.035]
+}
+},
+{
+"grid": "random 222",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 1.0349, "vmUpperPu": 1.0593},
+{"id": 1, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0085, "vmUpperPu": 1.0208}
+]
+},
+"expected": {
+"transformers": [6, 9],
+"threeWindingTransformers": [],
+"vmPu": [1.009, 1.009, 1.003292091, 1.009, null, null, 1.001598954, 1.007, 1.007]
+}
+},
+{
+"grid": "random 225",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9925, "vmUpperPu": 1.0495},
+{"id": 2, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9873, "vmUpperPu": 1.017},
+{"id": 3, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0137, "vmUpperPu": 1.0343},
+{"id": 4, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.002, "vmUpperPu": 1.0294},
+{"id": 5, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9561, "vmUpperPu": 0.9843}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -2, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0267, "vmUpperPu": 1.0488},
+{"id": 1, "tapPos": 2, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9854, "vmUpperPu": 1.0195}
+]
+},
+"expected": {
+"transformers": [3, -1, 0, -2, -8, 1],
+"threeWindingTransformers": [-2, 2],
+"vmPu": [1.039, 1.044169108, 1.036351385, 1.002564429, 1.019352037, 1.007051449, null, null, 1.019972534]
+}
+},
+{
+"grid": "random 226",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9874, "vmUpperPu": 1.0134},
+{"id": 1, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9697, "vmUpperPu": 1.0036},
+{"id": 2, "tapPos": -6, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.979, "vmUpperPu": 1.0042},
+{"id": 4, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 0.9627, "vmUpperPu": 0.9993}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9988, "vmUpperPu": 1.0331}
+]
+},
+"expected": {
+"transformers": [2, -1, -6, -1, 4],
+"threeWindingTransformers": [13],
+"vmPu": [1.037, 1.037, 0.9969372448, 1.003, 1.003026727, 1.038, 1.037051646, 1.029, 1.033304785, 1.003, 1.033304785]
+}
+},
+{
+"grid": "random 227",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9949, "vmUpperPu": 1.013},
+{"id": 2, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0211, "vmUpperPu": 1.0315},
+{"id": 3, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0144, "vmUpperPu": 1.0407}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9719, "vmUpperPu": 1.0053}
+]
+},
+"expected": {
+"transformers": [2, 2, 4, -9],
+"threeWindingTransformers": [0],
+"vmPu": [1.025, 1.024622945, 1.035960137, 1.024352027, 1.010822949, 1.018072227, null, null, 0.9901552296, 0.9529656759, 0.8824875365, null]
+}
+},
+{
+"grid": "random 228",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -3, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9912, "vmUpperPu": 1.0144},
+{"id": 1, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0271, "vmUpperPu": 1.0573}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.987, "vmUpperPu": 1.0162},
+{"id": 1, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9591, "vmUpperPu": 0.9828}
+]
+},
+"expected": {
+"transformers": [13, -4, -1],
+"threeWindingTransformers": [-4, -2],
+"vmPu": [1.036, 1.025389977, 1.036, 1.018242483, 1.022, 1.022, 1.007, 1.006012436, 1.005446504, 1.013056141, 1.012375182, 1.010006127, 1.012375201, 1.022, 1.022, 0.9781795321]
+}
+},
+{
+"grid": "random 229",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.976, "vmUpperPu": 1.0141},
+{"id": 2, "tapPos": -6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0127, "vmUpperPu": 1.0377},
+{"id": 3, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9718, "vmUpperPu": 0.995}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -8, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9861, "vmUpperPu": 1.0267}
+]
+},
+"expected": {
+"transformers": [0, -3, 1, 2],
+"threeWindingTransformers": [-8],
+"vmPu": [0.99, 0.99, 0.99, 0.9812614861, 0.99, 0.989062451, 1.011515272, 1.013, 0.9900408346, 1.003618762, 0.9903615853, 1.018218179, 1.02131082, 0.977626654, 0.989062451, 0.9903615853]
+}
+},
+{
+"grid": "random 230",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0005, "vmUpperPu": 1.0102},
+{"id": 1, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9897, "vmUpperPu": 1.0263},
+{"id": 3, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0004, "vmUpperPu": 1.023},
+{"id": 4, "tapPos": 11, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 0.9877, "vmUpperPu": 1.0241}
+]
+},
+"expected": {
+"transformers": [1, 0, 2, 5, 11],
+"threeWindingTransformers": [],
+"vmPu": [1.018, 1.018, 1.014612797, 1.013157143, 1.012459382, 1.010364528, 1.015924009, 0.9978584955, 1.003164618, 0.9889606907, 1.018, null]
+}
+},
+{
+"grid": "random 232",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 0, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0264, "vmUpperPu": 1.0569},
+{"id": 3, "tapPos": 3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0198, "vmUpperPu": 1.0553}
+]
+},
+"expected": {
+"transformers": [3, 0, 1, 0],
+"threeWindingTransformers": [],
+"vmPu": [1.029, 1.025381905, 1.026430007, 1.046345332, 1.046946532, 1.04491194, 1.033996396, null, 1.046946532]
+}
+},
+{
+"grid": "random 233",
+"data": {
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 1.0314, "vmUpperPu": 1.0401},
+{"id": 1, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9798, "vmUpperPu": 1.0113}
+]
+},
+"expected": {
+"transformers": [1],
+"threeWindingTransformers": [13, 7],
+"vmPu": [1.03, 1.031982536, 1.03, 1.001453748, 1.014767249, 0.9969971339, 0.996, 0.996, 0.9599734529, null, 1.03, 0.9969971339, 0.9599734529]
+}
+},
+{
+"grid": "random 234",
+"data": {
+"transformers": [
+{"id": 2, "tapPos": 2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0019, "vmUpperPu": 1.0174}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 13, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0067, "vmUpperPu": 1.02}
+]
+},
+"expected": {
+"transformers": [-1, 1, 1],
+"threeWindingTransformers": [13],
+"vmPu": [1.023, 1.027246627, 1.03161395, 1.028751125, 1.032, null, null, 1.032, 1.029993544, 1.034667301, 1.027, 1.013286155, 0.9945027175, 0.994, 1.009512986, null, 1.029993544, 1.034667301]
+}
+},
+{
+"grid": "random 236",
+"data": {
+"transformers": [
+{"id": 2, "tapPos": -2, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9787, "vmUpperPu": 1.012},
+{"id": 3, "tapPos": 2, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0026, "vmUpperPu": 1.0235}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0042, "vmUpperPu": 1.0186},
+{"id": 1, "tapPos": 0, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "mv", "vmLowerPu": 1.0261, "vmUpperPu": 1.0565}
+]
+},
+"expected": {
+"transformers": [-2, 0, -2, 2, 1],
+"threeWindingTransformers": [-9, 13],
+"vmPu": [1.025, 1.008677121, 0.9846385139, null, 0.9813203164, 0.998, 0.9160618164, 0.9090151394, 0.8937854701, 1.022, 1.018082681]
+}
+},
+{
+"grid": "random 240",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0131, "vmUpperPu": 1.0351},
+{"id": 1, "tapPos": 0, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9834, "vmUpperPu": 1.0097}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 0.9902, "vmUpperPu": 1.0334}
+]
+},
+"expected": {
+"transformers": [9, -3],
+"threeWindingTransformers": [3],
+"vmPu": [1.002, 1.002, 1.00142708, 0.8881482149, 0.9941338229, 0.9931009905, 0.9940469903, null, null]
+}
+},
+{
+"grid": "random 241",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 7, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9682, "vmUpperPu": 0.9979},
+{"id": 1, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0024, "vmUpperPu": 1.024},
+{"id": 2, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9583, "vmUpperPu": 0.99},
+{"id": 3, "tapPos": -6, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0357, "vmUpperPu": 1.0546}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9743, "vmUpperPu": 1.0092}
+]
+},
+"expected": {
+"transformers": [13, 9, 6, -13],
+"threeWindingTransformers": [8],
+"vmPu": [1.03, 1.02714428, 1.027660063, 1.027582426, 1.024, 0.9191098378, 0.9659680042, 1.034643694, 1.193173082, null]
+}
+},
+{
+"grid": "random 243",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0214, "vmUpperPu": 1.0591},
+{"id": 2, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.01, "vmUpperPu": 1.0314}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9621, "vmUpperPu": 1.0059}
+]
+},
+"expected": {
+"transformers": [0, -9, -3],
+"threeWindingTransformers": [-7, -1],
+"vmPu": [0.996, 0.9879841191, 0.9754790196, 0.9749148635, 0.9752951875, 0.9751223139, 0.9753149981, 1.003177527, 1.002, 1.010061513, 0.9752695049, null, null, 0.999]
+}
+},
+{
+"grid": "random 244",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 1.0121, "vmUpperPu": 1.0473},
+{"id": 2, "tapPos": -3, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 0.9704, "vmUpperPu": 0.9878}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.015, "vmUpperPu": 1.0364},
+{"id": 1, "tapPos": -5, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9713, "vmUpperPu": 0.9982}
+]
+},
+"expected": {
+"transformers": [-2, 2, -3],
+"threeWindingTransformers": [2, 13],
+"vmPu": [1.039, 1.039, 1.03586528, 1.033808787, 1.030410725, 0.989, 0.9822011693, 0.9992690387, 1.0, 1.039, 0.9822116865, 0.9822011693, 1.0]
+}
+},
+{
+"grid": "random 245",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0308, "vmUpperPu": 1.0604},
+{"id": 2, "tapPos": -9, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9412, "vmUpperPu": 0.999},
+{"id": 3, "tapPos": -9, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0153, "vmUpperPu": 1.0314}
+]
+},
+"expected": {
+"transformers": [1, 6, -9, -9],
+"threeWindingTransformers": [-1],
+"vmPu": [1.029, null, null, null, 1.029, 1.028950148, null, null, null, null, null, null, 1.029, 1.028950148, null, null]
+}
+},
+{
+"grid": "random 246",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9835, "vmUpperPu": 1.0338},
+{"id": 1, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0101, "vmUpperPu": 1.0254},
+{"id": 3, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9882, "vmUpperPu": 1.0148}
+]
+},
+"expected": {
+"transformers": [-1, 4, 2, -9],
+"threeWindingTransformers": [],
+"vmPu": [0.991, 0.991, 0.9872811871, 0.9850871446, 0.9791683606, 0.9629568699, 0.9960277798, 0.991, 0.9913555443, 0.9883514651, 1.031, 0.9944200878, 0.9850871446, 0.9960277798]
+}
+},
+{
+"grid": "random 247",
+"data": {
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0361, "vmUpperPu": 1.0544}
+]
+},
+"expected": {
+"transformers": [1],
+"threeWindingTransformers": [9],
+"vmPu": [1.017, 1.017, null, 0.9847030074, 0.988, 0.9867142051, 0.8645123772, 0.862357622, null, 1.017, null, 0.8645123772]
+}
+},
+{
+"grid": "random 249",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "hv", "vmLowerPu": 1.0118, "vmUpperPu": 1.0431},
+{"id": 1, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9665, "vmUpperPu": 0.9803}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0014, "vmUpperPu": 1.0256},
+{"id": 1, "tapPos": 5, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "mv", "vmLowerPu": 1.0123, "vmUpperPu": 1.0455}
+]
+},
+"expected": {
+"transformers": [-3, -5],
+"threeWindingTransformers": [-9, 5],
+"vmPu": [0.989, 0.989, 0.989, null, 1.074846511, null, 1.075233037, 1.074668056, 1.075298989, 1.075252964, 1.01, null, null, null, null, null, null, 0.989, null, 1.074668056, null]
+}
+},
+{
+"grid": "random 251",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -6, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0316, "vmUpperPu": 1.0537},
+{"id": 2, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0121, "vmUpperPu": 1.0234},
+{"id": 3, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9717, "vmUpperPu": 0.9963},
+{"id": 4, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9636, "vmUpperPu": 0.9863}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0208, "vmUpperPu": 1.0351}
+]
+},
+"expected": {
+"transformers": [7, -2, 4, -9, -2, 3],
+"threeWindingTransformers": [4],
+"vmPu": [1.005, 1.002716914, 1.005079562, null, 1.005, 1.009, 1.031849391, 1.021711188, 1.012206043, null, 1.009, 0.9961244647, 0.996, 0.9982147789, 0.981366696, 1.005079562, 1.005, 1.009, 1.012206043, 1.009, 0.981366696]
+}
+},
+{
+"grid": "random 253",
+"data": {
+"transformers": [
+{"id": 2, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.993, "vmUpperPu": 1.0279},
+{"id": 3, "tapPos": -13, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9853, "vmUpperPu": 1.0025},
+{"id": 4, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9868, "vmUpperPu": 1.0065}
+]
+},
+"expected": {
+"transformers": [1, -2, 2, -2, 1],
+"threeWindingTransformers": [],
+"vmPu": [0.984, 0.984506583, 0.981461302, 1.003465472, 1.00257172, 1.00511571, 1.013, 1.023197896, 1.000994388, 1.00257172, null]
+}
+},
+{
+"grid": "random 255",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "hv", "vmLowerPu": 1.0208, "vmUpperPu": 1.0536},
+{"id": 2, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9924, "vmUpperPu": 1.0211},
+{"id": 3, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0008, "vmUpperPu": 1.0285},
+{"id": 4, "tapPos": -11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9763, "vmUpperPu": 0.9929},
+{"id": 5, "tapPos": 10, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9813, "vmUpperPu": 1.0121}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0172, "vmUpperPu": 1.0416},
+{"id": 1, "tapPos": -10, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "mv", "vmLowerPu": 1.0102, "vmUpperPu": 1.0437}
+]
+},
+"expected": {
+"transformers": [1, 11, -9, 4, -11, 10],
+"threeWindingTransformers": [4, -9],
+"vmPu": [1.021, 1.021, 1.030304358, 1.021106528, 1.000493082, 1.014, 0.9113345804, 0.998, 0.9577357909, 0.9786931401, 0.9523264211, 1.021]
+}
+},
+{
+"grid": "random 257",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9815, "vmUpperPu": 1.0167}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0001, "vmUpperPu": 1.0316},
+{"id": 1, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.035, "vmUpperPu": 1.044}
+]
+},
+"expected": {
+"transformers": [-2],
+"threeWindingTransformers": [1, 4],
+"vmPu": [1.017, 1.008650017, null, null, 1.008981977, 1.009389243, 1.016312218, 1.017, 1.013940058, null, 1.008981977, 1.009389243]
+}
+},
+{
+"grid": "random 258",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0166, "vmUpperPu": 1.0265},
+{"id": 1, "tapPos": -1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0128, "vmUpperPu": 1.0306}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 10, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0355, "vmUpperPu": 1.0608},
+{"id": 1, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0073, "vmUpperPu": 1.0155}
+]
+},
+"expected": {
+"transformers": [2, -1],
+"threeWindingTransformers": [10, 4],
+"vmPu": [1.032, 1.034318886, 1.032530492, null, 1.039973894, null, null, 1.018532269, null, null, null]
+}
+},
+{
+"grid": "random 261",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0264, "vmUpperPu": 1.0441},
+{"id": 1, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.008, "vmUpperPu": 1.0251}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "mv", "vmLowerPu": 0.9577, "vmUpperPu": 0.994}
+]
+},
+"expected": {
+"transformers": [-9, 0, 1],
+"threeWindingTransformers": [-4],
+"vmPu": [1.026, null, 1.023211263, 0.996, 0.993714614, 1.024787801, 1.008, 1.001793327, 0.993714614, 1.024787801, 1.001793327]
+}
+},
+{
+"grid": "random 262",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0122, "vmUpperPu": 1.0473},
+{"id": 1, "tapPos": 7, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9925, "vmUpperPu": 1.0222},
+{"id": 3, "tapPos": 0, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0118, "vmUpperPu": 1.0262}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 0, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 1.0143, "vmUpperPu": 1.0632}
+]
+},
+"expected": {
+"transformers": [4, 7, 2, 0],
+"threeWindingTransformers": [0],
+"vmPu": [1.031, 1.021976329, 1.014644727, 1.015888578, 1.014723153, 1.029778406, 1.030921902, 1.03, 1.03, 1.017561075, 1.027, 1.02718831, 1.022, 1.022000012, null, 1.021976329, 1.015888578, null]
+}
+},
+{
+"grid": "random 263",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9594, "vmUpperPu": 1.0319},
+{"id": 2, "tapPos": 5, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0184, "vmUpperPu": 1.0275},
+{"id": 3, "tapPos": 2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9907, "vmUpperPu": 1.0089},
+{"id": 4, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.946, "vmUpperPu": 1.0162},
+{"id": 5, "tapPos": -4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9854, "vmUpperPu": 1.0208}
+]
+},
+"expected": {
+"transformers": [3, 2, -7, 2, 3, -4],
+"threeWindingTransformers": [4],
+"vmPu": [1.007, 1.007, 1.006742487, 1.049572361, 0.9990265549, 1.022413081, 1.024, 1.018586876, 1.024, 0.98, 0.9955386804, 0.9676329676, null, 1.006742487]
+}
+},
+{
+"grid": "random 264",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9721, "vmUpperPu": 0.9881},
+{"id": 1, "tapPos": -13, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9468, "vmUpperPu": 1.0181},
+{"id": 2, "tapPos": 8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.962, "vmUpperPu": 0.996}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0236, "vmUpperPu": 1.0587}
+]
+},
+"expected": {
+"transformers": [4, -1, 1, -3],
+"threeWindingTransformers": [5, 4],
+"vmPu": [0.993, 0.9948576773, null, 0.9872763975, 0.9872872145, 0.9866081426, 0.986801206, 0.9873479029, 0.986558256, 0.9856903237, 0.999705153, 0.9822072277, 0.9948576773, 0.993, 0.9866081426, 0.986801206, 0.999705153]
+}
+},
+{
+"grid": "random 265",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": -1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9696, "vmUpperPu": 0.9933},
+{"id": 1, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9905, "vmUpperPu": 1.0103},
+{"id": 2, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0204, "vmUpperPu": 1.0545}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9918, "vmUpperPu": 1.0222}
+]
+},
+"expected": {
+"transformers": [-13, 3, -1],
+"threeWindingTransformers": [9, 1],
+"vmPu": [1.022, 1.022, 1.027463755, 1.022, 1.039699405, 1.04, 1.04, 1.04, 1.04, 0.9955907391, 0.997, 1.023938211, null, 1.039699405, 1.04]
+}
+},
+{
+"grid": "random 267",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9919, "vmUpperPu": 1.0065},
+{"id": 1, "tapPos": -2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.988, "vmUpperPu": 1.0029}
+]
+},
+"expected": {
+"transformers": [-4, 2],
+"threeWindingTransformers": [],
+"vmPu": [1.013, 1.013265765, 1.01865429, null, 1.02049798, 0.9986177296, 0.9937741501, 0.991864207, 0.993788647]
+}
+},
+{
+"grid": "random 270",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9908, "vmUpperPu": 1.0068}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0147, "vmUpperPu": 1.0385},
+{"id": 1, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9791, "vmUpperPu": 1.0155}
+]
+},
+"expected": {
+"transformers": [11],
+"threeWindingTransformers": [9, 1],
+"vmPu": [1.015, 1.015433743, 1.010513456, 1.010259806, 1.012501034, 1.010247837, 1.010741185, 1.014420458, 1.014352595, 1.0143755, 1.012501034, null]
+}
+},
+{
+"grid": "random 271",
+"data": {
+"transformers": [
+{"id": 3, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9858, "vmUpperPu": 1.0189}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9607, "vmUpperPu": 0.9887}
+]
+},
+"expected": {
+"transformers": [-3, 2, -3, 2],
+"threeWindingTransformers": [-1],
+"vmPu": [1.012, 1.012134606, 1.012296104, 1.012, 0.9929098117, 0.9929561559, 0.9929710336, 0.9991586291, 0.9648485405, 1.011764925, 0.9924285094, 1.012, 0.9648485405, 1.011764925]
+}
+},
+{
+"grid": "random 272",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0039, "vmUpperPu": 1.0212},
+{"id": 1, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.037, "vmUpperPu": 1.0613},
+{"id": 2, "tapPos": -1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0402, "vmUpperPu": 1.0597},
+{"id": 3, "tapPos": -7, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9699, "vmUpperPu": 1.0288}
+],
+"threeWindingTransformers": [
+{"id": 1, "tapPos": 4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "mv", "vmLowerPu": 0.9995, "vmUpperPu": 1.0159}
+]
+},
+"expected": {
+"transformers": [4, 1, 5, -2],
+"threeWindingTransformers": [-1, -3],
+"vmPu": [1.039, 1.041170098, 1.020888643, 1.01932168, 1.018998834, null, 1.004545135, 1.051721831, 1.048928096, 1.043746561, 0.9781127693, 1.039, 1.004545135, 1.043746561]
+}
+},
+{
+"grid": "random 275",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9473, "vmUpperPu": 0.9992},
+{"id": 2, "tapPos": -7, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9788, "vmUpperPu": 1.0445}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.031, "vmUpperPu": 1.0614},
+{"id": 1, "tapPos": -13, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9632, "vmUpperPu": 1.0023}
+]
+},
+"expected": {
+"transformers": [3, 9, -5],
+"threeWindingTransformers": [4, -13],
+"vmPu": [0.991, 0.9896977614, 0.9921118426, 0.991, null, 1.032052443, 1.0, 1.0, 1.03225013, 0.993174547, 0.641823564, 1.053657101, 0.9798096039, 1.032, 0.991, null, 0.641823564]
+}
+},
+{
+"grid": "random 276",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0353, "vmUpperPu": 1.0618},
+{"id": 1, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0153, "vmUpperPu": 1.0313},
+{"id": 2, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9503, "vmUpperPu": 1.0053},
+{"id": 3, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9959, "vmUpperPu": 1.0158},
+{"id": 4, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0014, "vmUpperPu": 1.0332}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 1.0367, "vmUpperPu": 1.0556}
+]
+},
+"expected": {
+"transformers": [4, -4, -1, 4, 1],
+"threeWindingTransformers": [3],
+"vmPu": [0.98, 0.98, 0.9805382481, 1.003, 1.003, 1.00301108, 1.003, null, null, 1.000538429, 1.013195542, 0.98, null, 1.028972903, 1.003]
+}
+},
+{
+"grid": "random 277",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9968, "vmUpperPu": 1.0056},
+{"id": 1, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9562, "vmUpperPu": 0.9896},
+{"id": 2, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9771, "vmUpperPu": 1.0066},
+{"id": 3, "tapPos": 0, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "hv", "vmLowerPu": 0.9946, "vmUpperPu": 1.0279},
+{"id": 4, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9878, "vmUpperPu": 1.0112},
+{"id": 5, "tapPos": -5, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0001, "vmUpperPu": 1.02}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9976, "vmUpperPu": 1.0234}
+]
+},
+"expected": {
+"transformers": [7, 4, -5, 0, 1, 0],
+"threeWindingTransformers": [1],
+"vmPu": [1.026, null, 1.026070081, 1.003166617, 1.003173773, 0.9963503661, 1.002938488, 1.002489826, 1.00232113, 1.026, 1.002938488]
+}
+},
+{
+"grid": "random 278",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 7, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.959, "vmUpperPu": 1.0212},
+{"id": 1, "tapPos": -6, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.0116, "vmUpperPu": 1.0361},
+{"id": 2, "tapPos": 8, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.997, "vmUpperPu": 1.0399},
+{"id": 3, "tapPos": 1, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9858, "vmUpperPu": 1.0212},
+{"id": 4, "tapPos": -3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9952, "vmUpperPu": 1.0266},
+{"id": 5, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "hv", "vmLowerPu": 0.9652, "vmUpperPu": 1.0195}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9757, "vmUpperPu": 1.0476}
+]
+},
+"expected": {
+"transformers": [4, -13, 8, 13, -3, -9],
+"threeWindingTransformers": [-11, 3],
+"vmPu": [1.002, null, 1.001177845, 0.8955371628, 0.9630055891, null, 0.9213771236, 0.9190988523, null, 0.9171952894, 0.911766545, 0.9263225519, 1.001177845, 0.9630055891, 0.9213771236]
+}
+},
+{
+"grid": "random 279",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9522, "vmUpperPu": 0.9878},
+{"id": 2, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.98, "vmUpperPu": 0.9946}
+],
+"threeWindingTransformers": [
+{"id": 1, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0029, "vmUpperPu": 1.0235}
+]
+},
+"expected": {
+"transformers": [2, 8, -2],
+"threeWindingTransformers": [2, 7],
+"vmPu": [1.0, 1.0, 0.9667686104, 0.9871279785, 0.9875932441, 0.9703961182, 0.9797935756, 1.007143045, 0.9814554097, 0.9875932441, 0.9877071449]
+}
+},
+{
+"grid": "random 2",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9939, "vmUpperPu": 1.0078},
+{"id": 1, "tapPos": -7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9852, "vmUpperPu": 1.0146},
+{"id": 2, "tapPos": 5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9936, "vmUpperPu": 1.0646},
+{"id": 3, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0154, "vmUpperPu": 1.0468}
+]
+},
+"expected": {
+"transformers": [5, -7, 5, 3],
+"threeWindingTransformers": [3, -2],
+"vmPu": [0.995, 1.006244434, 0.9946616939, 1.007957661, 0.9834446283, 1.009268237, 1.03346025, null, null]
+}
+},
+{
+"grid": "random 4",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 1.0107, "vmUpperPu": 1.025},
+{"id": 1, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0145, "vmUpperPu": 1.0377}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -7, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "mv", "vmLowerPu": 1.0234, "vmUpperPu": 1.0511}
+]
+},
+"expected": {
+"transformers": [-4, -1, 2, -1],
+"threeWindingTransformers": [-8],
+"vmPu": [0.985, 0.9850881745, 1.021504128, 1.020369745, 1.020298176, 1.024358243, 1.022344571, 1.013, 1.011555723, 1.013234832, 1.014758272, 1.022947595]
+}
+},
+{
+"grid": "random 5",
+"data": {
+"transformers": [
+{"id": 1, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9824, "vmUpperPu": 0.9996},
+{"id": 2, "tapPos": 1, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0301, "vmUpperPu": 1.0539},
+{"id": 4, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9842, "vmUpperPu": 1.0068},
+{"id": 5, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 1.01, "vmUpperPu": 1.0296}
+]
+},
+"expected": {
+"transformers": [2, -9, -1, 2, 6, 3],
+"threeWindingTransformers": [],
+"vmPu": [1.027, 1.025891613, 1.018941176, 1.030156081, null, 0.999820481, null, null, 1.042356963, 1.002720236, null, null, null, null, null, null]
+}
+},
+{
+"grid": "random 7",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9767, "vmUpperPu": 0.9939},
+{"id": 1, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9722, "vmUpperPu": 0.9908}
+]
+},
+"expected": {
+"transformers": [1, -4, -3, 0],
+"threeWindingTransformers": [],
+"vmPu": [0.986, 0.9862646175, null, null, 0.9856031416, 0.9858460067, 0.9929400969, 0.9931480947, 0.993, 0.993, 0.9852376217, 0.9862646175, 0.9858460067, null]
+}
+},
+{
+"grid": "random 10",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -8, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9738, "vmUpperPu": 1.0034},
+{"id": 1, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9846, "vmUpperPu": 1.0161},
+{"id": 2, "tapPos": -4, "tapMin": -13, "tapMax": 13, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9787, "vmUpperPu": 1.0095},
+{"id": 3, "tapPos": -12, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.988, "vmUpperPu": 0.9972},
+{"id": 4, "tapPos": 5, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.957, "vmUpperPu": 0.9917},
+{"id": 5, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0023, "vmUpperPu": 1.018}
+]
+},
+"expected": {
+"transformers": [9, -3, -1, -9, -1, -9],
+"threeWindingTransformers": [],
+"vmPu": [1.008, 1.008401223, 1.008, null, 1.008, 1.009, null, 1.009, 1.008731045, 1.008392617, 1.009, 0.9897271223, 1.008401223]
+}
+},
+{
+"grid": "random 11",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 0, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.966, "vmUpperPu": 0.9955},
+{"id": 3, "tapPos": 10, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0098, "vmUpperPu": 1.0325}
+]
+},
+"expected": {
+"transformers": [-2, 1, -2, 10, -3],
+"threeWindingTransformers": [-1],
+"vmPu": [1.028, 1.028129562, null, 1.001341343, 0.9891882429, 0.990489695, 0.9874682629, 0.9885885976, 0.989579952, 0.9867385762, 1.017, 1.026633241, 0.9867385762, 1.017, null]
+}
+},
+{
+"grid": "random 12",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 12, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0021, "vmUpperPu": 1.0222}
+],
+"threeWindingTransformers": [
+{"id": 1, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9751, "vmUpperPu": 1.0173}
+]
+},
+"expected": {
+"transformers": [8],
+"threeWindingTransformers": [1, -1],
+"vmPu": [1.04, 1.050117455, 1.044567393, 1.043760564, 1.002209366, 1.000444392, 1.009, null, null, 0.9909770892]
+}
+},
+{
+"grid": "random 13",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0171, "vmUpperPu": 1.0496},
+{"id": 1, "tapPos": -2, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9833, "vmUpperPu": 1.0021},
+{"id": 2, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 0.9962, "vmUpperPu": 1.051},
+{"id": 3, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0086, "vmUpperPu": 1.0261}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 6, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 60, "controlSide": "hv", "vmLowerPu": 1.015, "vmUpperPu": 1.0444}
+]
+},
+"expected": {
+"transformers": [-1, -2, 3, -4],
+"threeWindingTransformers": [3],
+"vmPu": [1.018, 1.015302513, null, 0.9948829378, 0.991, 0.990908709, 0.9725261562, 1.028795872, 0.9948829378, 0.991]
+}
+},
+{
+"grid": "random 14",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9761, "vmUpperPu": 1.0004},
+{"id": 1, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "hv", "vmLowerPu": 0.9843, "vmUpperPu": 1.0059},
+{"id": 2, "tapPos": -1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0339, "vmUpperPu": 1.0525},
+{"id": 3, "tapPos": 0, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0264, "vmUpperPu": 1.0603}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9658, "vmUpperPu": 1.0295}
+]
+},
+"expected": {
+"transformers": [3, -1, -5, 0],
+"threeWindingTransformers": [3],
+"vmPu": [1.024, 1.020684629, 1.02445295, 0.9838384341, 0.9838376151, 0.985404326, 0.9852591127, null, null, 0.979080794, 0.9880869524, null, null, 1.047199983]
+}
+},
+{
+"grid": "random 15",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 10, "tapMin": -13, "tapMax": 13, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9954, "vmUpperPu": 1.0056}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 2, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9729, "vmUpperPu": 1.0026},
+{"id": 1, "tapPos": -1, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0196, "vmUpperPu": 1.0398}
+]
+},
+"expected": {
+"transformers": [-13, 1, 1],
+"threeWindingTransformers": [-1, 4],
+"vmPu": [0.983, 0.9875538336, 0.9970701036, 0.996351951, 0.9945492781, 1.000627258, null, 0.9945492781]
+}
+},
+{
+"grid": "random 17",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0002, "vmUpperPu": 1.0537},
+{"id": 1, "tapPos": 0, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9944, "vmUpperPu": 1.0346},
+{"id": 2, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 60, "controlSide": "lv", "vmLowerPu": 0.9409, "vmUpperPu": 1.0009},
+{"id": 3, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0254, "vmUpperPu": 1.0507},
+{"id": 4, "tapPos": 0, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0289, "vmUpperPu": 1.0514}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0235, "vmUpperPu": 1.0512}
+]
+},
+"expected": {
+"transformers": [1, 0, -2, 1, -1],
+"threeWindingTransformers": [-3],
+"vmPu": [1.02, 1.019833747, 1.00065623, 0.9976826213, 1.024320095, 1.030160485, 1.029888484, 1.02254331, 0.9761608345, 1.038018059, 1.015637392, 1.003, 0.9942461706, 1.003]
+}
+},
+{
+"grid": "random 18",
+"data": {
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9998, "vmUpperPu": 1.022}
+]
+},
+"expected": {
+"transformers": [3, 1],
+"threeWindingTransformers": [3],
+"vmPu": [1.037, 1.029613315, 1.039678181, 1.026431725, 1.030931977, 1.011130959, 1.011180562, 1.009058881, 1.018, null, null, 1.018]
+}
+},
+{
+"grid": "random 20",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 9, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9909, "vmUpperPu": 1.0248},
+{"id": 1, "tapPos": -3, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0287, "vmUpperPu": 1.0688}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 0.9932, "vmUpperPu": 1.0085}
+]
+},
+"expected": {
+"transformers": [1, -2],
+"threeWindingTransformers": [2],
+"vmPu": [1.005, 1.006204975, null, 0.9968263854, 1.059463516, 1.059573321, null]
+}
+},
+{
+"grid": "random 24",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -12, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9566, "vmUpperPu": 0.9859},
+{"id": 2, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0381, "vmUpperPu": 1.0577}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 2.5, "tapStepDegree": 30, "controlSide": "mv", "vmLowerPu": 0.9895, "vmUpperPu": 1.0199}
+]
+},
+"expected": {
+"transformers": [-3, -3, -4],
+"threeWindingTransformers": [1, 0],
+"vmPu": [0.99, 0.99, 0.9888631585, 0.9568399855, 0.9990948947, 0.9987888771, 0.9980573956, 1.04, 0.9888631585]
+}
+},
+{
+"grid": "random 25",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9729, "vmUpperPu": 0.9992},
+{"id": 1, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0115, "vmUpperPu": 1.0359}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 2, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9648, "vmUpperPu": 1.0015}
+]
+},
+"expected": {
+"transformers": [-2, 4],
+"threeWindingTransformers": [2],
+"vmPu": [1.031, 1.031, null, 0.9984731815, 0.9983865657, 0.9984771823, 0.9983044607, 0.982, 0.9820008465, 0.9821932468, 1.031, 0.9984771823, 0.9820008465]
+}
+},
+{
+"grid": "random 26",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 0, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0227, "vmUpperPu": 1.0388},
+{"id": 3, "tapPos": 11, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0129, "vmUpperPu": 1.0425},
+{"id": 4, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.5, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 1.0063, "vmUpperPu": 1.0291}
+]
+},
+"expected": {
+"transformers": [0, 2, 0, 11, 3],
+"threeWindingTransformers": [],
+"vmPu": [1.027, 1.019154449, 1.027452931, 1.026040941, 1.02589065, 1.026, 1.029806778, 1.02581988, 1.021, 1.027, 1.02589065]
+}
+},
+{
+"grid": "random 27",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -4, "tapMin": -4, "tapMax": 4, "tapStepPercent": 2.5, "tapStepDegree": 180, "controlSide": "lv", "vmLowerPu": 1.0099, "vmUpperPu": 1.0596}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": -4, "tapMin": -9, "tapMax": 9, "tapStepPercent": 0.625, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0185, "vmUpperPu": 1.037},
+{"id": 1, "tapPos": 7, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9742, "vmUpperPu": 1.0012}
+]
+},
+"expected": {
+"transformers": [-4],
+"threeWindingTransformers": [-4, 13],
+"vmPu": [0.984, 0.9969403135, 0.982128167, 1.011664701, 1.031284162, 1.029, 1.029, null, 1.050025696, 1.011664701, 1.031284162, 1.029, 1.029, 1.050025696]
+}
+},
+{
+"grid": "random 29",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 1.0225, "vmUpperPu": 1.0461},
+{"id": 1, "tapPos": 0, "tapMin": -13, "tapMax": 13, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9624, "vmUpperPu": 0.9919}
+],
+"threeWindingTransformers": [
+{"id": 0, "tapPos": 3, "tapMin": -4, "tapMax": 4, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9526, "vmUpperPu": 0.9885}
+]
+},
+"expected": {
+"transformers": [3, -6],
+"threeWindingTransformers": [3],
+"vmPu": [1.005, 1.005, 1.005216835, 1.005, 0.9803326564, 1.038, 0.9798616621, null, 0.9909878725, 1.007, 1.007000085, null]
+}
+},
+{
+"grid": "random 30",
+"data": {
+"transformers": [
+{"id": 0, "tapPos": -5, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 30, "controlSide": "lv", "vmLowerPu": 0.9751, "vmUpperPu": 0.9947},
+{"id": 2, "tapPos": 1, "tapMin": -9, "tapMax": 9, "tapStepPercent": 1.25, "tapStepDegree": 0, "controlSide": "lv", "vmLowerPu": 0.9682, "vmUpperPu": 0.9963}
+],
+"threeWindingTransformers": [
+{"id": 1, "tapPos": 4, "tapMin": -4, "tapMax": 4, "tapStepPercent": -1.25, "tapStepDegree": 0, "controlSide": "mv", "vmLowerPu": 1.0294, "vmUpperPu": 1.0539}
+]
+},
+"expected": {
+"transformers": [-5, 1, 1],
+"threeWindingTransformers": [-2, 4],
+"vmPu": [0.983, null, 1.001353623, 1.001156621, 1.00049121, 1.000522668, 1.000082692, 1.003, 0.9682019493, 0.985000397, 0.985]
+}
+}
+]

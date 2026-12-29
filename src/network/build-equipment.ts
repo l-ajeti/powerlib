@@ -6,7 +6,7 @@ import type {
   StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
   ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId, TransformerInput,
 } from "./equipment.ts";
-import { quoted } from "./names.ts";
+import { listed, quoted } from "./names.ts";
 import type { Network } from "./network.ts";
 import { lineTypes, threeWindingTransformerTypes, transformerTypes } from "./standard-types.ts";
 import { notAtBus } from "./switch-place.ts";
@@ -209,10 +209,12 @@ function checkStarPoints(
 }
 
 type TapField =
-  | "tapPos" | "tapNeutral" | "tapMin" | "tapMax" | "tapStepPercent" | "tapStepDegree" | "tapChangerType";
+  | "tapPos" | "tapNeutral" | "tapMin" | "tapMax" | "tapStepPercent" | "tapStepDegree" | "tapChangerType" | "vmLowerPu"
+  | "vmUpperPu";
 
 function tapChanger<Side extends string>(
-  input: Pick<TransformerInput, TapField> & { tapSide?: Side | undefined }, sides: readonly Side[], check: Checker,
+  input: Pick<TransformerInput, TapField> & { tapSide?: Side | undefined; controlSide?: Side | undefined },
+  sides: readonly Side[], check: Checker,
 ) {
   const optional = (field: "tapMin" | "tapMax"): number | undefined =>
     input[field] === undefined ? undefined : check.number(field, input[field]);
@@ -226,6 +228,8 @@ function tapChanger<Side extends string>(
     tapStepPercent: check.number("tapStepPercent", input.tapStepPercent ?? 0),
     tapStepDegree: check.number("tapStepDegree", input.tapStepDegree ?? 0),
     tapChangerType: check.oneOf("tapChangerType", input.tapChangerType ?? "Ratio", ["Ratio", "Ideal"]),
+    controlSide: input.controlSide === undefined ? undefined : check.oneOf("controlSide", input.controlSide, sides),
+    ...ifGiven(check.positive, input, "vmLowerPu", "vmUpperPu"),
   };
   const { tapPos, tapMin, tapMax } = tap;
   if (tapMin !== undefined && tapPos < tapMin) check.fail(`tapPos (${tapPos}) is below tapMin (${tapMin}).`);
@@ -239,7 +243,31 @@ function tapChanger<Side extends string>(
   if (tapPos !== tapNeutral && (tap.tapSide === undefined || tap[step] === 0)) {
     check.fail(`tapPos (${tapPos}) has no effect without tapSide and ${step}.`);
   }
+  checkControl(tap, check);
   return tap;
+}
+
+/** Taps that move by themselves need a band for the voltage, a range to move in, and steps that change the voltage. */
+function checkControl(
+  tap: Pick<Transformer, "tapMin" | "tapMax" | "tapStepPercent" | "tapStepDegree" | "tapChangerType" | "vmLowerPu" | "vmUpperPu"> &
+    { tapSide: string | undefined; controlSide: string | undefined },
+  check: Checker,
+): void {
+  const { controlSide, vmLowerPu, vmUpperPu, tapStepPercent, tapStepDegree } = tap;
+  if (vmLowerPu !== undefined && vmUpperPu !== undefined && vmLowerPu >= vmUpperPu) {
+    check.fail(`vmLowerPu (${vmLowerPu}) has to be below vmUpperPu (${vmUpperPu}).`);
+  }
+  if (controlSide === undefined) return;
+  if (tap.tapChangerType === "Ideal") {
+    check.fail('controlSide needs taps that change the voltage. With tapChangerType "Ideal", they only shift the phase.');
+    return;
+  }
+  const missing: string[] = (["vmLowerPu", "vmUpperPu", "tapSide", "tapMin", "tapMax"] as const).filter((field) => tap[field] === undefined);
+  if (tapStepPercent === 0) missing.push("tapStepPercent");
+  if (missing.length > 0) check.fail(`controlSide also needs ${listed(missing)}.`);
+  if (Math.abs(Math.cos((tapStepDegree * Math.PI) / 180)) < 0.1) {
+    check.fail(`controlSide needs taps that change the voltage. With tapStepDegree ${tapStepDegree}, they mostly turn it.`);
+  }
 }
 
 const fixedPower = (input: LoadInput | StaticGeneratorInput, check: Checker): FixedPower => ({

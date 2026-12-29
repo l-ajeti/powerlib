@@ -6,7 +6,7 @@ This page gives the equations behind the results, so that you can check them or 
 
 powerlib calculates the steady state of a balanced three-phase grid. All three phases carry the same, so one circuit stands for all of them. It also calculates [short circuits](#short-circuits) between phases and to earth.
 
-It leaves out short circuits to earth, unbalanced grids, loads that depend on the voltage, HVDC, and anything that changes with time. [Grids from files](#grids-from-files) can have some of that, and are converted where that is possible.
+It leaves out unbalanced grids, loads that depend on the voltage, HVDC, and anything that changes with time. [Grids from files](#grids-from-files) can have some of that, and are converted where that is possible.
 
 ## Units and signs
 
@@ -61,6 +61,22 @@ A tap changer changes the rated voltage of its side, `tapSide`. It is `tapPos - 
 ```
 
 The impedance applies to the rated voltages at the present tap position. A turn on the high-voltage side adds to `shiftDegree`, and one on the low-voltage side reduces it.
+
+### Taps that move by themselves
+
+With a `controlSide`, the taps move like those of a real transformer with an automatic tap changer. They keep the voltage on that side between `vmLowerPu` and `vmUpperPu`:
+
+1. powerlib calculates the grid with all taps at their `tapPos`.
+2. Every tap changer with a voltage outside of its band moves by one step, all at the same time.
+3. This goes on until every voltage is in its band, or the tap changer is at `tapMin` or `tapMax`.
+
+The results say in `tapPos` where the taps have ended. The network itself keeps its positions.
+
+- **The band has to be wider than one step.** Otherwise the taps can go back and forth forever. They stop at the position with the voltage closest to the band then, and a warning says so.
+- **Several positions can be right.** The taps stop at the first one in the band, so it can depend on `tapPos` which one that is.
+- **Taps stay where they are** if their transformer is open at one end, or if an external grid or a generator with `slack` holds the voltage at that side.
+- **After an outage,** they stay where they were before it. Real ones need a while to react, so this shows the grid right after the failure.
+- **Short circuits** do not depend on the present position, because the standard takes the impedance at the middle one.
 
 ### Three windings
 
@@ -273,7 +289,8 @@ It reads what pandapower 2.0 or newer has saved with `to_json`. Open older files
 | DC line | Generator at each end |
 | Impedance between two buses, or closed switch with an impedance | Line. An impedance that joins two voltages is a transformer |
 | Values that differ for each tap position or shunt step | Those of the present position, which cannot be changed then |
-| Controllers | Left out. Taps and set points stay as they are in the file |
+| Controllers of tap changers (`DiscreteTapControl`) | The taps of their transformers [move by themselves](#taps-that-move-by-themselves), which pandapower only does with `run_control=True` |
+| Other controllers | Left out. What they control stays as it is in the file |
 | Costs, measurements and coordinates | Left out without a note |
 
 - **Short circuits** use what the file says about its equipment. Storage, wards and DC lines feed none. A value that cannot be right, such as a rated power of 0, counts as missing.
@@ -318,6 +335,12 @@ The results match those of pandapower 3.5.6, apart from these cases. [Short circ
 
 - **Transformers with a negative `i0_percent`.** pandapower drops the sign, which turns a capacitive branch into an inductive one. Its next version [fixes this](https://github.com/e2nIEE/pandapower/issues/3110). It affects 11 of the 38 grids in the [accuracy table](validation.md#accuracy-and-time), by up to 0.021 pu in case300.
 - **Tap changers without a type.** pandapower ignores their position. powerlib treats them as `"Ratio"`, and refuses a `tapPos` that would have no effect. pandapower's `"Symmetrical"` does the same as its `"Ratio"`, so powerlib leaves it out, and also `"Tabular"`.
+- **Taps that move by themselves.** They end at the same positions as with a `DiscreteTapControl` for each transformer, apart from these cases:
+  - pandapower also moves the taps of a transformer that is open at one end, although that changes nothing.
+  - It does the same if an external grid holds the voltage from another bus that a closed switch joins, or if a generator with `slack` holds it.
+  - With three windings, and the taps at one of the two lower voltages, it moves them the wrong way to hold the other one.
+  - It moves the taps of one `level` after the other. In powerlib, all of them move together.
+  - If the band is narrower than one step, it can end with an error. powerlib ends with a warning.
 - **The cable NAYY 4x120 SE.** pandapower's resistance is 11% too low. powerlib has 0.253 ohm per km, as in cable catalogues.
 - **Standard overhead lines for 220 and 380 kV.** pandapower mixes the reactance of a bundle with the resistance and current limit of a single conductor. powerlib has the data of the whole bundle, under names such as `490-AL1/64-ST1A 4-bundle 380.0`.
 - **Reactive limits.** Once pandapower has stopped a generator at a limit, it never lets it hold its voltage again. That can leave generators at a limit that contradicts their voltage, or end without a solution where there is one.

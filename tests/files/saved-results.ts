@@ -1,5 +1,5 @@
 import {
-  type ConvergedPowerFlow, type Fault, type GridFile, Network, runPowerFlow, runShortCircuit,
+  type ConvergedPowerFlow, type Fault, type GridFile, Network, type PowerFlowOptions, runPowerFlow, runShortCircuit,
 } from "../../src/index.ts";
 import { contentOf, Tables } from "../../src/files/pandapower-tables.ts";
 import { parseJson } from "../../src/files/parse-json.ts";
@@ -9,12 +9,13 @@ const camel = (column: string): string => column.replace(/_(\w)/g, (_, letter: s
 
 /**
  * Compares powerlib's results for a pandapower file with those that pandapower has saved, in the same file or in another.
- * Only the buses, lines and so on that are in the file count, and not what else its equipment turns into.
+ * Only the buses, lines and so on that are in the file count, and not what else its equipment turns into. Without other
+ * options, taps stay where they are, because pandapower only moves them if it is asked to.
  */
 export function compareWithSaved(
-  name: string, { grid }: GridFile, saved: string,
+  name: string, { grid }: GridFile, saved: string, options: PowerFlowOptions = { moveTaps: false },
 ): { result: ConvergedPowerFlow; worst: Deviation[] } {
-  const result = runPowerFlow(Network.fromJSON(grid));
+  const result = runPowerFlow(Network.fromJSON(grid), options);
   if (!result.converged) throw new Error(`${name}: ${result.reason}`);
   const tables = new Tables(contentOf(parseJson(saved) as Record<string, unknown>));
 

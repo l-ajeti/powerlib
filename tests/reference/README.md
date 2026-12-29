@@ -8,6 +8,7 @@ What other tools calculate, so that the tests need no Python. `npm run reference
 | `outages.json` | pandapower's results with one line or transformer out, for each of them in turn | `outages.py` |
 | `limits.json` | pandapower's voltages and reactive power in five grids whose generators stop at their limits | `limits.py` |
 | `random.json` | Input and pandapower's results of 200 random grids | `random_grids.py` |
+| `tap-changers.json` | Tap changers that move by themselves for 200 of these random grids, and where they stop in pandapower | `tap_changers.py` |
 | `power-grid-model.json` | What power-grid-model 1.13.264 calculates for 34 of the grids in `grids/` | `independent.py` |
 | `short-circuits.json`, `random-short-circuits.json` | What these grids need for a short circuit, with motors and power stations, and pandapower's currents | `short_circuits.py` |
 | `power-grid-model-short-circuits.json` | The current right after the fault from power-grid-model, for 36 of the grids in `grids/` | `independent_short_circuits.py` |

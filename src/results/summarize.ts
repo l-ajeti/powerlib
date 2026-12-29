@@ -7,13 +7,14 @@ import { KIND_OF } from "../network/grid-json.ts";
 import { hasLimit } from "../network/has-limit.ts";
 import { closestNames, listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
+import { automaticTaps } from "../tap-changers.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
 
 export interface SummaryOptions {
   /**
-   * Tables to add ("buses", "lines", "transformers" or "sources"), or names of single items in them. Transformers with
-   * three windings have a table of their own, which comes with "transformers". Sources are the external grids and
-   * generators.
+   * Tables to add ("buses", "lines", "transformers", "sources" or "tapChangers"), or names of single items in them.
+   * Transformers with three windings have a table of their own, which comes with "transformers". Sources are the external
+   * grids and generators. Tap changers are those that move by themselves.
    */
   show?: readonly string[] | undefined;
 }
@@ -22,7 +23,10 @@ export interface SummaryOptions {
 export const SHORT_TABLE = 12;
 /** Longer tables stop here, after the rows that matter most. */
 const LONGEST_TABLE = 100;
-const MOST_SOURCES = 5;
+/** Up to this many sources or automatic tap changers get a line of text. */
+const MOST_IN_WORDS = 5;
+/** These have lines of text, so they only become a table on request. */
+const IN_WORDS = ["sources", "tapChangers"];
 
 /** The answer in a few lines of text, for an AI model or a log: what stands out, and the tables of a small grid. */
 export function summarize(network: Network, result: PowerFlowResult, options: SummaryOptions = {}): string {
@@ -35,7 +39,7 @@ export function summarize(network: Network, result: PowerFlowResult, options: Su
   const wanted = options.show ?? [];
   const shown = Object.entries(tables).filter(
     ([name, { rows }]) => {
-      const isShort = rows.length > 0 && rows.length <= SHORT_TABLE && name !== "sources";
+      const isShort = rows.length > 0 && rows.length <= SHORT_TABLE && !IN_WORDS.includes(name);
       return isShort || isWanted(name, wanted, rows.length);
     },
   );
@@ -51,6 +55,7 @@ export function summarize(network: Network, result: PowerFlowResult, options: Su
     lossLine(result),
     ...sourceLines(network, result),
     ...limitLine(network, result),
+    ...tapLine(network, result),
     ...shown.flatMap(([, table]) => ["", ...write(table)]),
     ...lookUp(Object.values(tables), names),
   ].join("\n");
@@ -121,7 +126,7 @@ function sourceLines(network: Network, result: ConvergedPowerFlow): string[] {
     return `${verb(pMw)} ${short(Math.abs(pMw))} MW and ${second}${short(Math.abs(qMvar))} Mvar`;
   };
   const list = (kind: string, sources: ReadonlyArray<{ pMw: number; qMvar: number; label: string }>): string[] => {
-    const inFull = sources.length > MOST_SOURCES ? [] : sources;
+    const inFull = sources.length > MOST_IN_WORDS ? [] : sources;
     if (sources.length === inFull.length) return inFull.map(({ label, pMw, qMvar }) => `${label} ${inWords(pMw, qMvar)}.`);
     const sum = (field: "pMw" | "qMvar"): number => sources.reduce((total, source) => total + source[field], 0);
     return [`All ${sources.length} ${kind} together: ${inWords(sum("pMw"), sum("qMvar"))}.`];
@@ -139,6 +144,22 @@ function limitLine(network: Network, result: ConvergedPowerFlow): string[] {
     return [`${describe(network, "Generator", generator)} is at ${limitedBy} with ${voltage}`];
   });
   return limited.length === 0 ? [] : [`Reactive limits: ${shortList(limited)}.`];
+}
+
+/** Says where the taps that move by themselves have ended, and which voltage that gives. */
+function tapLine(network: Network, result: ConvergedPowerFlow): string[] {
+  const all = automaticTaps(network).map(({ list, item, bus }) => {
+    const { tapPos } = result[list][item.id];
+    const { energised, vmPu } = result.buses[bus];
+    const voltage = energised ? `${vmPu.toFixed(4)} pu` : "no voltage";
+    const hasMoved = tapPos !== item.tapPos;
+    const moved = hasMoved ? `moved from tap ${item.tapPos} to ${tapPos}` : `stays at tap ${tapPos}`;
+    return { hasMoved, text: `${describe(network, KIND_OF[list], item)} ${moved}, with ${voltage} at ${busName(network, bus)}` };
+  });
+  if (all.length === 0) return [];
+  if (all.length <= MOST_IN_WORDS) return [`Automatic tap changers: ${all.map(({ text }) => text).join("; ")}.`];
+  const count = all.filter(({ hasMoved }) => hasMoved).length;
+  return [`Automatic tap changers: ${count} of ${all.length} moved. Put "tapChangers" in show to see them.`];
 }
 
 interface Source {
@@ -179,24 +200,30 @@ interface Table {
 /** A calculated number with four digits. */
 export const number = (value: number): string => String(Number(value.toPrecision(4)));
 
-type TableName = "buses" | "lines" | "transformers" | "threeWindingTransformers" | "sources";
+type TableName = "buses" | "lines" | "transformers" | "threeWindingTransformers" | "sources" | "tapChangers";
 
-/** The second cell of each row is what matters most: the voltage of a bus, or the loading of a line or transformer. */
+/**
+ * The second cell of each row is what matters most: the voltage of a bus, the loading of a line or transformer, or the
+ * position of a tap changer.
+ */
 export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<TableName, Table> {
   const { from, to } = findSupply(network);
   const byLoading = "with the highest loading";
+  const nameOf = (item: Line | Transformer | ThreeWindingTransformer, buses: readonly BusId[]): string => {
+    const [first, ...others] = buses.map((bus) => busName(network, bus));
+    return item.name ?? `${first} to ${listed(others)}`;
+  };
   /** The row of a line or transformer. The node at each of its ends says whether it is open there. */
   const branch = (
     item: Line | Transformer | ThreeWindingTransformer, ends: ReadonlyArray<readonly [bus: BusId, node: number]>,
     loading: number | undefined, values: ReadonlyArray<number | string>,
   ) => {
-    const [first, ...others] = ends.map(([bus]) => busName(network, bus));
     const open = ends.filter(([, node]) => node < 0).map(([bus]) => busName(network, bus));
     let cells = [loading?.toFixed(1) ?? "unknown", ...values.map((value) => (typeof value === "string" ? value : number(value)))];
     if (!item.inService) cells = ["out of service"];
     else if (open.length === ends.length) cells = ["no voltage"];
     else if (open.length > 0) cells.push(`open at ${listed(open)}`);
-    return { cells: [item.name ?? `${first} to ${listed(others)}`, ...cells], weight: loading ?? 0 };
+    return { cells: [nameOf(item, ends.map(([bus]) => bus)), ...cells], weight: loading ?? 0 };
   };
   return {
     buses: {
@@ -250,6 +277,16 @@ export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<T
       rows: Object.values(sourcesOf(network, result)).flat().map(({ name, pMw, qMvar, limitedBy }) => {
         const limit = limitedBy === undefined ? [] : [`at ${limitedBy}`];
         return { cells: [name, number(pMw), number(qMvar), ...limit], weight: Math.hypot(pMw, qMvar) };
+      }),
+    },
+    tapChangers: {
+      title: "automatic tap changer, tap position, position before, voltage pu, bus with this voltage",
+      order: "that moved furthest",
+      rows: automaticTaps(network).map(({ list, item, bus }) => {
+        const { tapPos } = result[list][item.id];
+        const name = nameOf(item, "mvBus" in item ? [item.hvBus, item.mvBus, item.lvBus] : [item.hvBus, item.lvBus]);
+        const voltage = result.buses[bus].vmPu.toFixed(4);
+        return { cells: [name, String(tapPos), String(item.tapPos), voltage, busName(network, bus)], weight: Math.abs(tapPos - item.tapPos) };
       }),
     },
   };

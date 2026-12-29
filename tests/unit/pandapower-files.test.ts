@@ -351,18 +351,99 @@ test("a generator that covers the missing power stays a generator", () => {
   expect(result.generator("Diesel").pMw).toBeGreaterThan(1);
 });
 
+describe("controllers of tap changers", () => {
+  const trafo = {
+    hv_bus: 0, lv_bus: 2, sn_mva: 0.4, vn_hv_kv: 20, vn_lv_kv: 0.4, vk_percent: 6, vkr_percent: 1.4, pfe_kw: 1.35, i0_percent: 0.3,
+    tap_side: "hv", tap_neutral: 0, tap_min: -2, tap_max: 2, tap_step_percent: 2.5, tap_pos: 0, tap_changer_type: "Ratio",
+  };
+  const controller = (values: Row, more: Row = {}, _class = "DiscreteTapControl") => ({
+    object: { _module: "pandapower.control.controller.trafo", _class, _object: JSON.stringify(values) }, in_service: true, level: 0, ...more,
+  });
+  const read = (controllers: Row[], trafos: Row[] = [trafo]) =>
+    readGridFile(saved({ bus: [{ vn_kv: 20 }, { vn_kv: 20 }, { vn_kv: 0.4 }], trafo: trafos, controller: controllers }));
+  // Without steps, the voltage is 1.02 pu.
+  const BAND = { controlSide: "lv", vmLowerPu: 0.98, vmUpperPu: 1 };
+  const values = { side: "lv", vm_lower_pu: 0.98, vm_upper_pu: 1 };
+  const numpy = (_class: string, _object: unknown) => ({ _module: "numpy", _class, _object });
+  const MOVE =
+    "the taps move by themselves to keep the voltage in the band of their controller. pandapower only does that with run_control=True.";
+  const LEFT_OUT = "the controller of the taps is left out, because powerlib cannot move them.";
+
+  test.each<[string, Row]>([
+    ["the newest version", controller({ ...values, element: "trafo", element_index: 0 })],
+    ["numbers of numpy", controller({ side: "lv", element: "trafo", element_index: numpy("int64", 0), vm_lower_pu: numpy("float64", 0.98), vm_upper_pu: numpy("float64", "1.0") })],
+    ["version 2.14", controller({ ...values, tid: 0, trafotable: "trafo", trafotype: "2W" })],
+    ["version 2.6", controller({ ...values, transformer_index: 0, trafotype: "2W" })],
+    ["version 2.1", (({ object, ...row }) => ({ ...row, controller: object }))(controller({ _init: {}, _state: { side: "lv", tid: 0, trafotable: "trafo", u_lower: 0.98, u_upper: 1 } }))],
+  ])("are read from %s", (_, row) => {
+    const { grid, notes } = read([row]);
+    expect(grid.transformers).toMatchObject([BAND]);
+    expect(notes[0]).toBe(`trafo 0: ${MOVE}`);
+    const result = runPowerFlow(Network.fromJSON(grid));
+    expect(result.converged && result.transformers[0].tapPos).toBe(1);
+  });
+
+  test("one controller can have several transformers", () => {
+    const list = controller({
+      side: "lv", element: "trafo", element_index: numpy("array", [numpy("int64", 7), numpy("int64", 3)]),
+      vm_lower_pu: numpy("array", [0.99, 0.95]), vm_upper_pu: 1.02,
+    });
+    const { grid, notes } = read([list], [{ ...trafo, index: 3 }, { ...trafo, index: 5 }, { ...trafo, index: 7 }]);
+    expect(grid.transformers?.map(({ vmLowerPu, vmUpperPu }) => [vmLowerPu, vmUpperPu])).toEqual([[0.95, 1.02], [undefined, undefined], [0.99, 1.02]]);
+    expect(notes[0]).toBe(`trafo 3 and trafo 7: ${MOVE}`);
+  });
+
+  test("those that are off do nothing, and neither do those of transformers that are not in the file", () => {
+    const { grid, notes } = read([
+      controller({ ...values, element: "trafo", element_index: 0 }, { in_service: false }),
+      controller({ ...values, element: "trafo", element_index: 4 }),
+      controller({ ...values, element: "trafo3w", element_index: 0 }),
+    ]);
+    expect(grid.transformers?.[0]).not.toHaveProperty("controlSide");
+    expect(notes).toHaveLength(1);
+  });
+
+  test("say so if they work one after the other in pandapower", () => {
+    const at = (element_index: number, level: unknown) => controller({ ...values, element: "trafo", element_index }, { level });
+    const { notes } = read([at(0, 0), at(1, 1), at(2, 0)], [trafo, trafo, trafo]);
+    expect(notes[0]).toBe("controller 1: moves taps together with the others here, not after them (level).");
+  });
+
+  test.each<[string, Row, Row?]>([
+    ["taps with other values at each position", { tap_dependency_table: true, id_characteristic_table: 0 }],
+    ["taps without a range", { tap_max: null }],
+    ["taps that only shift the phase", { tap_changer_type: "Ideal", tap_step_percent: null, tap_step_degree: 2 }],
+    ["taps that turn the voltage", { tap_changer_type: "Symmetrical", tap_step_degree: 90 }],
+    ["taps without steps", { tap_changer_type: null }],
+    ["a band without a width", {}, { vm_lower_pu: 1 }],
+    ["a band without limits", {}, { vm_lower_pu: null }],
+  ])("are left out with %s", (_, other, more = {}) => {
+    const text = saved({
+      bus: [{ vn_kv: 20 }, { vn_kv: 20 }, { vn_kv: 0.4 }],
+      trafo: [{ ...trafo, name: "Station", ...other }],
+      trafo_characteristic_table: [{ id_characteristic: 0, step: 0, voltage_ratio: 1, angle_deg: 0, vk_percent: 6, vkr_percent: 1.4 }],
+      controller: [controller({ ...values, element: "trafo", element_index: 0, ...more })],
+    });
+    const { grid, notes } = readGridFile(text);
+    expect(grid.transformers?.[0]).not.toHaveProperty("controlSide");
+    expect(notes).toContain(`trafo "Station": ${LEFT_OUT}`);
+    expect(runPowerFlow(Network.fromJSON(grid)).converged).toBe(true);
+  });
+});
+
 describe("notes", () => {
   test("say what became of equipment that powerlib does not have", () => {
     const { notes } = readGridFile(
       saved({
         storage: [{ bus: 1, p_mw: 1, q_mvar: 0, name: "Battery" }, { bus: 1, p_mw: 1, q_mvar: 0 }],
-        controller: [{ object: {}, in_service: true }, { object: {}, in_service: false }],
+        controller: [{ object: { _class: "ConstControl" }, in_service: true }, { object: {}, in_service: false }],
         measurement: [{ measurement_type: "v", element: 0, value: 1 }],
       }),
     );
     expect(notes.slice(0, 2)).toEqual([
       'storage "Battery" and storage 1: calculated as a load, which is negative while it feeds in. Left out of short circuits.',
-      "controller 0: left out. Taps and set points stay as they are in the file.",
+      "controller 0: left out, because powerlib only knows controllers that move taps step by step (DiscreteTapControl). What " +
+        "this one controls stays as it is in the file.",
     ]);
   });
 

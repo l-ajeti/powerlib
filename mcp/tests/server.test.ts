@@ -323,6 +323,27 @@ describe("a conversation", () => {
     expect(await run({ gridId: idIn(text), show: ["generators", "externalGrids"] })).toBe(sources);
   });
 
+  test("lets taps move by themselves", async () => {
+    const taps = { name: "Main transformer", controlSide: "lv", vmLowerPu: 1.02, vmUpperPu: 1.04 };
+    const off = { generators: [{ name: "Power plant", inService: false }] };
+    const text = await run({ grid: TOWN, changes: { ...off, transformers: [{ ...taps, tapPos: 4 }] } });
+    const [id, main] = [idIn(text), '\nAutomatic tap changers: Transformer "Main transformer"'];
+    expect(text).toMatch(new RegExp(`${main} moved from tap 4 to -1, with 1\\.03\\d\\d pu at Substation\\.\n`));
+    expect(await run({ gridId: id, show: ["tapChangers"] })).toMatch(/, bus with this voltage\nMain transformer, -1, 4, 1\.03\d\d, Substation$/);
+
+    const more = { name: "More load", loads: [{ name: "Town load", pMw: "+400%", qMvar: "+400%" }] };
+    const compared = await run({ gridId: id, variants: [more] });
+    expect(compared).toMatch(/\n\ntap position \| Main transformer\n0 \| -1\nMore load \| -[23]$/);
+    expect(await run({ gridId: id, outages: ["lines"] })).toContain("\nAutomatic tap changers stay where they were before the outage");
+
+    const stopped = await run({ gridId: id, changes: { transformers: [{ name: "Main transformer", controlSide: null }] } });
+    expect(stopped).toContain('- Transformer "Main transformer": controlSide "lv" -> unset.');
+    expect(stopped).toContain("the taps stay at 4, because vmLowerPu and vmUpperPu do nothing without controlSide.");
+    expect(stopped).not.toContain("Automatic tap changers");
+    const failed = await run({ gridId: id, changes: { loads: [{ name: "Town load", pMw: 4000 }] }, show: ["tapChangers"] });
+    expect(failed).toContain("\ntransformers in the grid, largest first:\n");
+  });
+
   test("gets details on request", async () => {
     const id = idIn(await run({ grid: TOWN }));
     const text = await run({ gridId: id, changes: { transformers: [{ name: "Local transformer", tapPos: 1 }] }, show: ["grid"] });

@@ -143,6 +143,14 @@ export interface TransformerInput extends CommonInput {
   tapStepDegree?: number | undefined;
   /** "Ratio" changes the voltage. "Ideal" only shifts the phase. Default "Ratio". */
   tapChangerType?: "Ratio" | "Ideal" | undefined;
+  /**
+   * Makes the taps move by themselves to keep the voltage on this side between vmLowerPu and vmUpperPu. Usually "lv", even
+   * if the taps are on the other side.
+   */
+  controlSide?: "hv" | "lv" | undefined;
+  vmLowerPu?: number | undefined;
+  /** More than one tap step above vmLowerPu. */
+  vmUpperPu?: number | undefined;
   /** Derating factor applied to snMva. Default 1. */
   df?: number | undefined;
   /** Number of identical units in parallel. Default 1. */
@@ -228,6 +236,14 @@ export interface ThreeWindingTransformerInput extends CommonInput {
   tapStepDegree?: number | undefined;
   /** "Ratio" changes the voltage. "Ideal" only shifts the phase. Default "Ratio". */
   tapChangerType?: "Ratio" | "Ideal" | undefined;
+  /**
+   * Makes the taps move by themselves to keep the voltage on this side between vmLowerPu and vmUpperPu. Usually "lv", even
+   * if the taps are on the other side.
+   */
+  controlSide?: "hv" | "mv" | "lv" | undefined;
+  vmLowerPu?: number | undefined;
+  /** More than one tap step above vmLowerPu. */
+  vmUpperPu?: number | undefined;
   /** Whether the taps are behind the impedance of their winding, at the point where all three meet. Default false. */
   tapAtStarPoint?: boolean | undefined;
   /**
@@ -474,6 +490,9 @@ export type Transformer = Common & {
   readonly tapStepPercent: number;
   readonly tapStepDegree: number;
   readonly tapChangerType: "Ratio" | "Ideal";
+  readonly controlSide: "hv" | "lv" | undefined;
+  readonly vmLowerPu: number | undefined;
+  readonly vmUpperPu: number | undefined;
   readonly df: number;
   readonly parallel: number;
   readonly oltc: boolean | undefined;
@@ -519,6 +538,9 @@ export type ThreeWindingTransformer = Common & {
   readonly tapStepPercent: number;
   readonly tapStepDegree: number;
   readonly tapChangerType: "Ratio" | "Ideal";
+  readonly controlSide: "hv" | "mv" | "lv" | undefined;
+  readonly vmLowerPu: number | undefined;
+  readonly vmUpperPu: number | undefined;
   readonly tapAtStarPoint: boolean;
   readonly vectorGroup: string | undefined;
   readonly vk0HvPercent: number | undefined;

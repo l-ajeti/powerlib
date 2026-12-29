@@ -39,7 +39,10 @@ export function summarizeVariants(variants: readonly Variant[], options: Summary
     }
     const names = [...weights.keys()];
     for (const name of [kind, ...names]) known.add(name);
-    const isShort = names.length <= SHORT_TABLE && names.length * solved.length <= MOST_UNASKED;
+    // Taps are only worth a table if some of them end at different positions.
+    const positionsOf = (name: string) => new Set(solved.flatMap(({ values }) => values[kind].cells.get(name)?.text ?? []));
+    const isNews = kind !== "tapChangers" || names.some((name) => positionsOf(name).size > 1);
+    const isShort = isNews && names.length <= SHORT_TABLE && names.length * solved.length <= MOST_UNASKED;
     const asked = names.filter((name) => wanted.includes(name));
     const most = Math.max(FEWEST_COLUMNS, Math.floor(MOST_NUMBERS / solved.length));
     const note = [""];
@@ -71,6 +74,7 @@ const TITLES = {
   transformers: "transformer loading %",
   threeWindingTransformers: "three-winding transformer loading %",
   sources: "supplies MW / Mvar",
+  tapChangers: "tap position",
 };
 
 /** The one value of a table that gets compared, for each name in it. */
@@ -91,6 +95,7 @@ function valuesOf(network: Network, result: ConvergedPowerFlow): Record<keyof ty
     transformers: second(others.transformers),
     threeWindingTransformers: second(others.threeWindingTransformers),
     sources: values(sources, ([, p, q, limit]) => `${p} / ${q}${limit ? ` ${limit}` : ""}`),
+    tapChangers: second(others.tapChangers),
   };
 }
 

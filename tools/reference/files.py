@@ -22,6 +22,7 @@ import numpy as np
 import pandapower as pp
 import pandapower.networks as pn
 import pandas as pd
+from pandapower.control import DiscreteTapControl
 from pandapower.shortcircuit import impedance
 from scipy.sparse.linalg import splu
 
@@ -312,6 +313,47 @@ def tap_changers():
     return net
 
 
+def tap_controllers():
+    """Taps that move by themselves, with every way to say so. Saved from before they move, with the results afterwards."""
+    net = pp.create_empty_network()
+    source = pp.create_bus(net, vn_kv=110)
+    pp.create_ext_grid(net, source, vm_pu=1.01, **HIGH)
+    settings = [
+        dict(tap_side="hv", tap_step_percent=1.5, tap_pos=6), dict(tap_side="hv", tap_step_percent=1.5, tap_pos=-5),
+        dict(tap_side="lv", tap_step_percent=1.2, tap_pos=0), dict(tap_side="hv", tap_step_percent=-1.5, tap_pos=0),
+        dict(tap_side="hv", tap_step_percent=1.5, tap_pos=3), dict(tap_side="hv", tap_step_percent=1.5, tap_pos=2),
+    ]
+    for number, setting in enumerate(settings):
+        bus = pp.create_bus(net, vn_kv=20)
+        pp.create_transformer_from_parameters(
+            net, source, bus, sn_mva=25, vn_hv_kv=110, vn_lv_kv=20, vk_percent=12, vkr_percent=0.4, pfe_kw=14, i0_percent=0.07,
+            shift_degree=150, tap_changer_type="Ratio", tap_neutral=0, tap_min=-9, tap_max=9, index=20 - number, **setting)
+        pp.create_load(net, bus, p_mw=8 + 3 * number, q_mvar=4)
+    DiscreteTapControl(net, 20, 1.0, 1.02)
+    DiscreteTapControl(net, [19, 18], [1.02, 0.99], [1.04, 1.01])
+    DiscreteTapControl.from_tap_step_percent(net, 17, 1.03, name="Set point")
+    # This one cannot reach its band, and the last one is off.
+    DiscreteTapControl(net, 16, 1.2, 1.25)
+    DiscreteTapControl(net, 15, 1.1, 1.12, in_service=False)
+    for side in ("mv", "lv"):
+        mv, lv = pp.create_bus(net, vn_kv=20), pp.create_bus(net, vn_kv=10)
+        three = pp.create_transformer3w_from_parameters(
+            net, source, mv, lv, vn_hv_kv=110, vn_mv_kv=20, vn_lv_kv=10, sn_hv_mva=40, sn_mv_mva=25, sn_lv_mva=15,
+            vk_hv_percent=10.5, vk_mv_percent=10.9, vk_lv_percent=10.1, vkr_hv_percent=0.3, vkr_mv_percent=0.31,
+            vkr_lv_percent=0.32, pfe_kw=30, i0_percent=0.1, tap_side="hv", tap_neutral=0, tap_min=-9, tap_max=9, tap_pos=0,
+            tap_step_percent=1.25, tap_changer_type="Ratio")
+        pp.create_load(net, mv, p_mw=16, q_mvar=6)
+        pp.create_load(net, lv, p_mw=4, q_mvar=1)
+        DiscreteTapControl(net, three, 1.01, 1.03, side=side, element="trafo3w")
+    start = {table: net[table].tap_pos.copy() for table in ("trafo", "trafo3w")}
+
+    def before(net):
+        for table, positions in start.items():
+            net[table]["tap_pos"] = positions
+
+    return net, before
+
+
 def shunt_steps():
     net, (_, b, c, _) = feeder()
     net.shunt_characteristic_table = pd.DataFrame(
@@ -360,13 +402,13 @@ def pi_circuit():
 
 
 SMALL_FILES = [loads, wards, impedances, dc_lines, switches, slack_generator, short_circuits, faults_to_earth, tap_changers,
-               shunt_steps, names, not_possible_but_off, pi_circuit]
+               tap_controllers, shunt_steps, names, not_possible_but_off, pi_circuit]
 # Which currents go into the files, in tables such as res_bus_sc_3ph_max.
 FAULTS = [("3ph", "max"), ("2ph", "min")]
 
 
-def solved(net):
-    pp.runpp(net, calculate_voltage_angles=True, init="dc", tolerance_mva=1e-9, max_iteration=50, numba=False)
+def solved(net, **options):
+    pp.runpp(net, calculate_voltage_angles=True, init="dc", tolerance_mva=1e-9, max_iteration=50, numba=False, **options)
     return net
 
 
@@ -474,7 +516,7 @@ def main(what):
         for build in SMALL_FILES:
             built = build()
             net, change = built if isinstance(built, tuple) else (built, lambda net: None)
-            with_currents(solved(net))
+            with_currents(solved(net, run_control=build is tap_controllers))
             change(net)
             (SMALL / f"{build.__name__}.json").write_text(without_empty_tables(pp.to_json(net)))
         return

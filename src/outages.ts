@@ -5,6 +5,7 @@ import { KIND_OF, tableOf } from "./network/grid-json.ts";
 import type { Network } from "./network/network.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./results/result-types.ts";
 import type { Variant } from "./results/summarize-variants.ts";
+import { withTapsOf } from "./tap-changers.ts";
 
 /** The lists that each kind of outage goes through. */
 const LISTS = {
@@ -38,7 +39,8 @@ export interface OutageOptions extends PowerFlowOptions {
 
 /**
  * Takes everything of these kinds out of service, one at a time, and calculates the grid without it. Of several circuits
- * in parallel, only one fails. Checks run once, on the whole grid, so outages have no warnings.
+ * in parallel, only one fails. Checks run once, on the whole grid, so outages have no warnings. Taps that move by
+ * themselves stay where they were before the outage, because real ones take a while to react.
  *
  * Every outage starts from the voltages of the whole grid. That gives the same results as calculating each one on its
  * own, but is several times faster in large grids. What carries the most power comes first. Where the quick way leads
@@ -65,21 +67,21 @@ export function runOutages(network: Network, kinds: readonly OutageKind[], optio
       const start = Date.now();
       const isOver = (): boolean => Date.now() - start > longestMs;
       const memory = engineWithMemory();
-      const engine = others.engine ?? memory;
-      const result = runPowerFlow(whole, { ...others, engine });
+      const result = runPowerFlow(whole, { ...others, engine: others.engine ?? memory });
+      const settled = withTapsOf(whole, result);
       const power = new Map(all.map((item) => [item, result.converged ? powerThrough(whole, result, item) : 0]));
-      const solve = (network: Network): PowerFlowResult => runPowerFlow(network, { ...others, engine, checks: false });
+      const solve = (network: Network): PowerFlowResult => runPowerFlow(network, { ...others, moveTaps: false, checks: false });
 
       const hard = (unfinished = []) as typeof all;
       for (const item of [...all].sort((a, b) => power.get(b)! - power.get(a)!)) {
         if (isOver()) return;
-        const outage = takeOut(whole, item);
+        const outage = takeOut(settled, item);
         const quick = others.engine ? solve(outage.network) : memory.solveQuickly(outage.network, others);
         if (quick) yield { ...outage, result: { warnings: [], ...quick } };
         else hard.push(item);
       }
       while (hard.length > 0 && !isOver()) {
-        const outage = takeOut(whole, hard.shift()!);
+        const outage = takeOut(settled, hard.shift()!);
         yield { ...outage, result: solve(outage.network) };
       }
     },

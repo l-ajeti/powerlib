@@ -40,7 +40,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --dir tests",
-    "reference": "cd tools/reference && for script in generate outages limits standard_types independent random_grids short_circuits independent_short_circuits earth_faults independent_earth_faults files matpower; do .venv/bin/python $script.py || exit 1; done",
+    "reference": "cd tools/reference && for script in generate outages limits standard_types independent random_grids tap_changers short_circuits independent_short_circuits earth_faults independent_earth_faults files matpower; do .venv/bin/python $script.py || exit 1; done",
     "schema": "node tools/grid-schema.ts",
     "package": "node tools/package.ts",
     "bench": "node tools/bench.ts && node tools/bench-short-circuits.ts && node tools/compare-files.ts && node tools/bench-outages.ts"

@@ -232,6 +232,6 @@ describe("the JSON Schema", () => {
     expect(lines.items.required).toEqual(["fromBus", "toBus", "lengthKm"]);
     expect(lines.items.properties.fromBus).toEqual({ type: "string", description: "Name of a bus." });
     expect(transformers.items.properties.tapSide).toEqual({ type: "string", enum: ["hv", "lv"], description: "Which side has the tap changer." });
-    expect(Object.keys(transformers.items.properties)).toHaveLength(35);
+    expect(Object.keys(transformers.items.properties)).toHaveLength(38);
   });
 });

@@ -46,6 +46,8 @@ export interface TransformerResult extends Identity<TransformerId> {
   readonly iLvKa: number;
   /** Highest current as a share of the rated current. */
   readonly loadingPercent: number;
+  /** Tap position that all of this is for. Only one with a controlSide can have moved. */
+  readonly tapPos: number;
 }
 
 export interface ThreeWindingTransformerResult extends Identity<ThreeWindingTransformerId> {
@@ -68,6 +70,8 @@ export interface ThreeWindingTransformerResult extends Identity<ThreeWindingTran
   readonly loadingLvPercent: number;
   /** The highest of the three. */
   readonly loadingPercent: number;
+  /** Tap position that all of this is for. Only one with a controlSide can have moved. */
+  readonly tapPos: number;
 }
 
 /** Power supplied by the wider grid. Negative means export. */

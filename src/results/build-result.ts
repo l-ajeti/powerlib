@@ -222,6 +222,7 @@ function transformerResult(
     iHvKa,
     iLvKa,
     loadingPercent: (throughputMva / (snMva * df * parallel)) * 100,
+    tapPos: transformer.tapPos,
   };
 }
 
@@ -262,6 +263,7 @@ function threeWindingResult(
     loadingMvPercent: loading[1],
     loadingLvPercent: loading[2],
     loadingPercent: Math.max(...loading),
+    tapPos: transformer.tapPos,
   };
 }
 
