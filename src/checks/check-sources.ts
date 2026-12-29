@@ -52,7 +52,7 @@ function checkExternalGrid(
     problems.add(field, label, text);
   }
   if (grid.rxMax === undefined && (extreme === "max" || grid.rxMin === undefined)) {
-    assume(`${USUAL.rx} as rxMax, the resistance divided by the reactance,`, label);
+    assume(`${USUAL.rx} as rxMax, the resistance divided by the reactance, ${FOR_PEAK}`, label);
   }
   const { sScMaxMva = Infinity, sScMinMva = 0 } = grid;
   if (sScMinMva > sScMaxMva) problems.add("range", label, `sScMinMva is ${sScMinMva}, above sScMaxMva with ${sScMaxMva}.`);
@@ -70,6 +70,8 @@ function checkExternalGrid(
 }
 
 const RATED_VOLTAGE = "the nominal voltage of its bus as vnKv, the rated voltage,";
+/** Otherwise models calculate again with other ratios, to see whether that changes the answer. */
+const FOR_PEAK = "which mostly matters for the peak,";
 
 function checkGenerator(network: Network, generator: Generator, notes: ShortCircuitNotes): void {
   const { problems, unlikely, assume } = notes;
@@ -127,7 +129,7 @@ function checkUnit(
   if (oltc === true && !hasLimit(transformer)) {
     problems.add("snMva", label, `snMva is ${snMva}, which only says that its rated power is unknown. With oltc it has to be known.`);
   }
-  if (oltc === undefined) assume("false as oltc, whether its taps change under load,", label);
+  if (oltc === undefined) assume("false as oltc, which means no on-load tap changer,", label);
   if (oltc !== true && ptPercent === undefined && tapStepPercent !== 0) {
     assume("0 as ptPercent, how far its taps are off tapNeutral for good,", label);
   }
@@ -160,7 +162,7 @@ function checkMotor(network: Network, motor: Motor, { problems, unlikely, assume
     problems.add("lrcPu", label, `lrcPu is missing, ${which}. Its data sheet has it.`);
   }
   if (vnKv === undefined) assume(RATED_VOLTAGE, label);
-  if (rx === undefined) assume(`${usualMotorRx(kv)} as rx, the resistance divided by the reactance,`, label);
+  if (rx === undefined) assume(`${usualMotorRx(kv)} as rx, the resistance divided by the reactance, ${FOR_PEAK}`, label);
   if (efficiencyNPercent === undefined && efficiencyPercent === 100) {
     assume("100 as efficiencyNPercent, the rated efficiency,", label);
   }

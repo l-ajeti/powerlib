@@ -168,12 +168,15 @@ function changeList(list: ListName, old: unknown, changes: unknown[], report: Re
       return;
     }
     placeOf.set(name, items.push(change) - 1);
-    const similar = probablyMeant(name, names);
+    const similar = probablyMeant(name, names.filter((other) => !differsInNumber(name, other)));
     const values = Object.entries(change).filter(([field]) => field !== "name").map(([field, value]) => `${field} ${quoted(value)}`);
-    notes.push(`${label} added (${values.join(", ")})${similar === undefined ? "" : `, although there is a "${similar}" already`}.`);
+    notes.push(`${label} added (${values.join(", ")})${similar === undefined ? "" : `, although there is "${similar}" already`}.`);
   });
   return items;
 }
+
+/** "Bus 12" is another bus than "Bus 11", and not a slip. */
+const differsInNumber = (name: string, other: string): boolean => name.replace(/\d+/g, "#") === other.replace(/\d+/g, "#");
 
 /** A field that was given under a wrong name goes away when the change gives the right one. */
 const withoutCorrected = (item: Item, change: Item, fields: readonly string[]): Item =>

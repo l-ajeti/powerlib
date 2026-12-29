@@ -3,19 +3,20 @@ import { eliminationOrder } from "../linalg/elimination-order.ts";
 import {
   type ComplexList, factoriseSymmetric, type Factors, inverseColumn, inverseDiagonal,
 } from "../linalg/factorise-symmetric.ts";
-import type { Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
+import type { BusId, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import { hasLimit } from "../network/has-limit.ts";
 import type { Network } from "../network/network.ts";
 import { buildAdmittance } from "./admittance.ts";
 import { type BranchEquipment, buildBranches } from "./grid-model.ts";
 import { highestVoltageFactor, type ShortCircuitCase, USUAL } from "./short-circuit-case.ts";
 import { findSources, findUnits, inverterCurrents, type PowerStationUnit, type Source } from "./short-circuit-sources.ts";
-import { findSupply, isMachine } from "./supply.ts";
+import { findSupply, isMachine, type Supply } from "./supply.ts";
 
 /** What a fault at each node meets on its way to all sources together. */
 export interface ShortCircuitModel {
   /** Node of each bus, or -1 for a bus that no source reaches. Buses that closed switches join share a node. */
   readonly nodeOfBus: Int32Array;
+  readonly openEnds: readonly OpenEnd[];
   /** Impedance in per unit of the voltage of the node. */
   readonly impedance: ComplexList;
   /** The impedance whose resistance and reactance tell how high the first peak is. */
@@ -24,6 +25,14 @@ export interface ShortCircuitModel {
   readonly inverterMva: Float64Array;
   /** The generators with a transformer of their own, by node. Their rated voltage drives a fault right at them. */
   readonly unitAt: ReadonlyMap<number, PowerStationUnit>;
+}
+
+/** The far end of a line that is open only there. It still has voltage, so a fault can happen at it too. */
+export interface OpenEnd {
+  readonly line: Line;
+  /** The bus that the line would lead to. */
+  readonly bus: BusId;
+  readonly node: number;
 }
 
 /**
@@ -36,7 +45,8 @@ export function buildShortCircuitModel(network: Network, which: ShortCircuitCase
   const { baseMva, buses, lines } = network;
   const supply = findSupply(network, isMachine);
   const { nodeOfBus, from } = supply;
-  const size = supply.vaUnloaded.length;
+  const openEnds = connectOpenEnds(network, supply);
+  const size = supply.vaUnloaded.length + openEnds.length;
   const units = findUnits(network, supply, which);
   const sources = findSources(network, supply, which, units);
   let order: Int32Array | undefined;
@@ -81,7 +91,20 @@ export function buildShortCircuitModel(network: Network, which: ShortCircuitCase
     for (let i = 0; i < size; i++) inverterMva[i] /= sizeOf(impedance, i);
   }
   const unitAt = new Map(units.map((unit) => [nodeOfBus[unit.generator.bus], unit]));
-  return { nodeOfBus, impedance, peakImpedance, inverterMva, unitAt };
+  return { nodeOfBus, openEnds, impedance, peakImpedance, inverterMva, unitAt };
+}
+
+/** Gives each open end a node of its own, after those of the buses. */
+function connectOpenEnds(network: Network, { vaUnloaded, from, to }: Supply): OpenEnd[] {
+  const openEnds: OpenEnd[] = [];
+  for (const line of network.lines) {
+    const { id, fromBus, toBus } = line;
+    if (from[id] < 0 === to[id] < 0) continue;
+    const [ends, bus] = from[id] < 0 ? [from, fromBus] : [to, toBus];
+    ends[id] = vaUnloaded.length + openEnds.length;
+    openEnds.push({ line, bus, node: ends[id] });
+  }
+  return openEnds;
 }
 
 const at = ({ re, im }: ComplexList, i: number): Complex => [re[i], im[i]];

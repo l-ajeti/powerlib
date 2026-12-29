@@ -208,10 +208,10 @@ Faults to earth are not included. Next to a transformer or grid with an earthed 
 20 kV, 2 buses: from 4.457 kA at Village to 17.32 kA at Substation, with a peak of up to 42.77 kA at Substation.
 
 Switchgear:
-- 20 kV, 16 kA for 1 s and a peak of 40 kA: NOT enough at 1 of 2 buses: Substation (Ik'' 17.32, Ith 17.61, ip 42.77 kA). The others reach at most 27.9% of what it can take.
+- 20 kV, 16 kA for 1 s and a peak of 40 kA: NOT enough at 1 of 2 buses: Substation (Ik'' 17.32, Ith 17.61, ip 42.77 kA). The other one reaches 27.9% of what it can take.
 
 Assumed, because the grid does not say it:
-- 0.1 as rxMax, the resistance divided by the reactance, for External grid 0 (at Substation).
+- 0.1 as rxMax, the resistance divided by the reactance, which mostly matters for the peak, for External grid 0 (at Substation).
 
 bus, voltage kV, Ik'' kA, peak ip kA, Ith for 1 s kA, Sk'' MVA
 Substation, 20, 17.32, 42.77, 17.61, 600
@@ -219,6 +219,8 @@ Village, 20, 4.457, 6.639, 4.465, 154.4
 ```
 
 `result.bus(name)` has the current right after the fault as `ikssKa`, its first peak as `ipKa`, the steady current that heats just as much as `ithKa`, the short-circuit power `skssMva`, and the impedance of the grid as `rkOhm` and `xkOhm`. `energised` is false if nothing feeds a fault at the bus.
+
+`result.openEnds` has the same currents for lines that are open at one end, where the lowest one of a grid can be. `bus` is the id of the bus that they would lead to.
 
 | For short circuits | Default | |
 |---|---|---|

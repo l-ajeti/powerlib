@@ -20,8 +20,8 @@ export type { EquipmentTable } from "./network/table.ts";
 export { type Outage, type OutageKind, type OutageOptions, type Outages, runOutages } from "./outages.ts";
 export type {
   BusResult, ConvergedPowerFlow, EngineResult, ExternalGridResult, FailedPowerFlow, GeneratorResult, LineResult,
-  PowerFlowResult, ShortCircuitBusResult, ShortCircuitResult, ShuntResult, ThreeWindingTransformerResult, Totals,
-  TransformerResult,
+  PowerFlowResult, ShortCircuitBusResult, ShortCircuitOpenEndResult, ShortCircuitResult, ShuntResult,
+  ThreeWindingTransformerResult, Totals, TransformerResult,
 } from "./results/result-types.ts";
 export { summarize, type SummaryOptions } from "./results/summarize.ts";
 export { type OutageSummaryOptions, summarizeOutages } from "./results/summarize-outages.ts";

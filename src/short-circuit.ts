@@ -4,7 +4,7 @@ import { buildShortCircuitModel } from "./model/short-circuit-model.ts";
 import { checker } from "./network/checker.ts";
 import { lookupIn } from "./network/names.ts";
 import type { Network } from "./network/network.ts";
-import type { ShortCircuitBusResult, ShortCircuitResult } from "./results/result-types.ts";
+import type { ShortCircuitBusResult, ShortCircuitOpenEndResult, ShortCircuitResult } from "./results/result-types.ts";
 
 export interface ShortCircuitOptions {
   /** The highest current, which switchgear has to survive, or the lowest, which protection has to notice. Default "max". */
@@ -23,9 +23,9 @@ export interface ShortCircuitOptions {
 }
 
 /**
- * Calculates the current of a short circuit at every bus, after the standard IEC 60909. External grids, generators, motors
- * and inverters feed the fault. The lowest current does not count on the last two, because they may be off. Loads never
- * count.
+ * Calculates the current of a short circuit at every bus and at the open ends of lines, after the standard IEC 60909.
+ * External grids, generators, motors and inverters feed the fault. The lowest current does not count on the last two,
+ * because they may be off. Loads never count.
  *
  * Throws a NetworkError if the network cannot be right, or if it does not say how strong its sources are. Look at the
  * warnings and assumptions before trusting the numbers.
@@ -43,12 +43,11 @@ export function runShortCircuit(network: Network, options: ShortCircuitOptions =
 
   const which: ShortCircuitCase = { extreme, lvTolPercent };
   const { assumptions, warnings } = checkShortCircuit(network, which, checks);
-  const { nodeOfBus, impedance, peakImpedance, inverterMva, unitAt } = buildShortCircuitModel(network, which);
+  const model = buildShortCircuitModel(network, which);
+  const { nodeOfBus, impedance, peakImpedance, inverterMva, unitAt } = model;
   // The voltage between two phases is higher by the root of 3, but its current goes through the impedance twice.
   const share = fault === "3ph" ? 1 : Math.sqrt(3) / 2;
-  const buses = Array.from(network.buses, ({ id, name, vnKv }): ShortCircuitBusResult => {
-    const node = nodeOfBus[id];
-    if (node < 0) return { id, name, ...WITHOUT_SUPPLY };
+  const currentsAt = (node: number, vnKv: number) => {
     const toOhm = vnKv ** 2 / network.baseMva;
     const [rkOhm, xkOhm] = [impedance.re[node] * toOhm, impedance.im[node] * toOhm];
     const drivingKv = voltageFactor(vnKv, which) * (unitAt.get(node)?.generator.vnKv ?? vnKv);
@@ -57,9 +56,6 @@ export function runShortCircuit(network: Network, options: ShortCircuitOptions =
     const ikssKa = fromVoltage + fromInverters;
     const kappa = peakFactor(peakImpedance.re[node], peakImpedance.im[node]);
     return {
-      id,
-      name,
-      energised: true,
       ikssKa,
       // An inverter limits its current from the start.
       ipKa: Math.SQRT2 * (kappa * fromVoltage + fromInverters),
@@ -68,8 +64,17 @@ export function runShortCircuit(network: Network, options: ShortCircuitOptions =
       rkOhm,
       xkOhm,
     };
+  };
+  const buses = Array.from(network.buses, ({ id, name, vnKv }): ShortCircuitBusResult => {
+    const node = nodeOfBus[id];
+    return node < 0 ? { id, name, ...WITHOUT_SUPPLY } : { id, name, energised: true, ...currentsAt(node, vnKv) };
   });
-  return { fault, case: extreme, tkS, lvTolPercent, buses, bus: lookupIn("bus", buses), assumptions, warnings };
+  const openEnds = model.openEnds.map(({ line: { id, name }, bus, node }): ShortCircuitOpenEndResult => {
+    return { id, name, bus, ...currentsAt(node, network.buses.get(bus).vnKv) };
+  });
+  return {
+    fault, case: extreme, tkS, lvTolPercent, buses, bus: lookupIn("bus", buses), openEnds, assumptions, warnings,
+  };
 }
 
 const WITHOUT_SUPPLY = {

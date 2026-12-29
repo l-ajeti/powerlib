@@ -100,6 +100,31 @@ describe("currents", () => {
     }
   });
 
+  test("are also known at the open end of a line, where they can be the lowest", () => {
+    const network = village(STRONG, { endtempDegree: 80 });
+    const back = { ...CABLE, lengthKm: 12, endtempDegree: 160, parallel: 2 };
+    network.addLine({ name: "Way back", fromBus: "Village", toBus: "Station", ...back });
+    expect(runShortCircuit(network).openEnds).toEqual([]);
+    network.addSwitch({ name: "Tie", bus: "Station", line: "Way back", closed: false });
+
+    const { openEnds, bus } = runShortCircuit(network, { case: "min" });
+    expect(openEnds).toHaveLength(1);
+    const [end] = openEnds;
+    expect(end).toMatchObject({ name: "Way back", bus: bus("Station").id });
+    // Behind the cable to the village, two hot ones in parallel.
+    expect(end.rkOhm).toBeCloseTo(bus("Village").rkOhm + (12 * 0.16 * (1 + 0.004 * 140)) / 2, 12);
+    expect(end.xkOhm).toBeCloseTo(bus("Village").xkOhm + (12 * 0.12) / 2, 12);
+    expect(end.ikssKa).toBeCloseTo(20 / 2 / Math.hypot(end.rkOhm, end.xkOhm), 12);
+
+    // A bus out of service is like an open switch, but a line without any voltage has no such end.
+    network.switches.update("Tie", { closed: true });
+    network.buses.update("Village", { inService: false });
+    expect(runShortCircuit(network).openEnds.map(({ name }) => name)).toEqual(["Cable", "Way back"]);
+    network.switches.update("Tie", { closed: false });
+    network.lines.update("Cable", { inService: false });
+    expect(runShortCircuit(network).openEnds).toEqual([]);
+  });
+
   test("are 0 where nothing feeds a fault", () => {
     const network = village();
     network.addBus({ name: "Island", vnKv: 20 });
@@ -411,7 +436,7 @@ describe("missing data", () => {
 
   test("with a usual value is assumed, and listed", () => {
     const network = village({ sScMaxMva: 500, sScMinMva: 300 });
-    const rx = '0.1 as rxMax, the resistance divided by the reactance, for External grid "Grid".';
+    const rx = '0.1 as rxMax, the resistance divided by the reactance, which mostly matters for the peak, for External grid "Grid".';
     expect(runShortCircuit(network).assumptions).toEqual([rx]);
     expect(runShortCircuit(network, { case: "min" }).assumptions).toEqual([
       rx, '80 as endtempDegree, the temperature of the conductor at the end of the fault, for Line "Cable".',
@@ -465,14 +490,14 @@ describe("missing data", () => {
       'the nominal voltage of its bus as vnKv, the rated voltage, for Generator "G".',
       '0.8 as cosPhi, the rated power factor, for Generator "G".',
       'the usual share of its reactance as rdssOhm, the resistance, for Generator "G".',
-      'false as oltc, whether its taps change under load, for Transformer "T".',
+      'false as oltc, which means no on-load tap changer, for Transformer "T".',
     ];
     expect(runShortCircuit(assumed, { case: "min" }).assumptions).toEqual([...forGenerator, own]);
     expect(runShortCircuit(assumed).assumptions).toEqual([
       'the nominal voltage of its bus as vnKv, the rated voltage, for Generator "G" and Motor "M".',
       ...forGenerator.slice(1),
       own,
-      '0.1 as rx, the resistance divided by the reactance, for Motor "M".',
+      '0.1 as rx, the resistance divided by the reactance, which mostly matters for the peak, for Motor "M".',
       '100 as efficiencyNPercent, the rated efficiency, for Motor "M".',
       'the power it feeds in as snMva, the rated power, for Static generator "Sun".',
       '1.2 as k, the short-circuit current divided by the rated one, for Static generator "Sun".',
@@ -499,7 +524,7 @@ describe("missing data", () => {
     expect(rkOhm / xkOhm).toBeCloseTo(ofGenerator, 12);
     network.addMotor({ bus: "A", pnMechMw: 0.1, cosPhi: 0.9, lrcPu: 5 });
     expect(runShortCircuit(network).assumptions).toContain(
-      `${ofMotor} as rx, the resistance divided by the reactance, for Motor 0 (at A).`,
+      `${ofMotor} as rx, the resistance divided by the reactance, which mostly matters for the peak, for Motor 0 (at A).`,
     );
   });
 });

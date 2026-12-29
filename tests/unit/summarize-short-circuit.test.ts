@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  type LineInput, Network, NetworkError, runShortCircuit, type ShortCircuitOptions, type ShortCircuitSummaryOptions,
+  type LineId, type LineInput, Network, NetworkError, runShortCircuit, type ShortCircuitOptions, type ShortCircuitSummaryOptions,
   summarizeShortCircuit, type Switchgear,
 } from "../../src/index.ts";
 
@@ -57,6 +57,24 @@ Assumed, because the grid does not say it:
 
 bus, voltage kV, Ik'' kA, peak ip kA, Ith for 0.5 s kA
 Mill, 20, `);
+  });
+
+  test("counts the open ends of lines for the lowest current, but not for the highest one", () => {
+    const network = village();
+    const line = { fromBus: "Mill", toBus: "Station", lengthKm: 9, rOhmPerKm: 0.16, xOhmPerKm: 0.12, cNfPerKm: 250 };
+    network.addLine({ name: "Way back", ...line });
+    network.addLine(line);
+    network.addSwitch({ bus: "Station", line: "Way back", closed: false });
+    const before = summaryOf({}, {}, network);
+    network.addSwitch({ bus: "Station", line: network.lines.get(2 as LineId).id, closed: false });
+
+    const text = summaryOf({ show: ["Way back"] }, { case: "min" }, network);
+    expect(text).toMatch(/\n20 kV, 2 buses and 2 open line ends: from (\S+) kA at the open end of Line "Way back" at Station to 7\.5 kA at Station\.\n/);
+    expect(text).toMatch(/\nopen end of Line "Way back" at Station, 20, .*\nopen end of Line 2 \(Mill to Station\) at Station, 20, /);
+    expect(text).not.toContain("There is no bus");
+    expect(summaryOf({ show: ["Cable"] }, { case: "min" }, network)).toMatch(/There is no bus named "Cable"\.(?!.*Way back)/);
+    expect(before).toContain("\n20 kV, 2 buses: ");
+    expect(before).not.toContain("open");
   });
 
   test("says so if the current is the same at all buses with a voltage", () => {
@@ -116,11 +134,11 @@ describe("switchgear", () => {
   test("has to take the current, its heat and its first peak", () => {
     // The highest share: 14.68 of 16 kA is 91.7%, and 35.64 of 40 kA is 89.1%.
     expect(checked([{ vnKv: 20, ikKa: 16, tkS: 1, ipKa: 40 }])).toEqual([
-      "20 kV, 16 kA for 1 s and a peak of 40 kA: enough at all 2 buses. The highest is Station (Ik'' 14.43, Ith 14.68, ip 35.64 kA), 91.7% of what it can take.",
+      "20 kV, 16 kA for 1 s and a peak of 40 kA: enough at both buses. The highest is Station (Ik'' 14.43, Ith 14.68, ip 35.64 kA), 91.7% of what it can take.",
     ]);
     // 14.43 kA is below 14.5, but it heats as much as 14.68 kA.
     expect(checked([{ vnKv: 20, ikKa: 14.5, tkS: 1, ipKa: 40 }])).toEqual([
-      "20 kV, 14.5 kA for 1 s and a peak of 40 kA: NOT enough at 1 of 2 buses: Station (Ik'' 14.43, Ith 14.68, ip 35.64 kA). The others reach at most 51% of what it can take.",
+      "20 kV, 14.5 kA for 1 s and a peak of 40 kA: NOT enough at 1 of 2 buses: Station (Ik'' 14.43, Ith 14.68, ip 35.64 kA). The other one reaches 51% of what it can take.",
     ]);
     expect(checked([{ bus: "Station", ikKa: 16, tkS: 1, ipKa: 31.5 }])).toEqual([
       "Station, 16 kA for 1 s and a peak of 31.5 kA: NOT enough for Station (Ik'' 14.43, Ith 14.68, ip 35.64 kA).",
@@ -152,7 +170,7 @@ describe("switchgear", () => {
   test("with a missing rating is not checked for that, and says so", () => {
     expect(checked([{ vnKv: 0.4, ikKa: 15 }, { vnKv: 20, ipKa: 40 }])).toEqual([
       "0.4 kV, 15 kA for 1 s (assumed): enough for Village (Ik'' 10.21, Ith 10.28 kA), 68.5% of what it can take. Not checked, because it is not given: the peak that it can take (ipKa).",
-      "20 kV, a peak of 40 kA: enough at all 2 buses. The highest is Station (ip 35.64 kA), 89.1% of what it can take. Not checked, because it is not given: the current that it can carry and switch off (ikKa).",
+      "20 kV, a peak of 40 kA: enough at both buses. The highest is Station (ip 35.64 kA), 89.1% of what it can take. Not checked, because it is not given: the current that it can carry and switch off (ikKa).",
     ]);
   });
 

@@ -6,7 +6,7 @@ import type { Tool } from "./tool.ts";
 
 const DESCRIPTION = `Calculates the short-circuit current at every bus after IEC 60909, like pandapower: right after the fault (Ik''), the first peak (ip) and the steady current that heats as much (Ith). Use it for every question about short circuits, such as whether switchgear can take them. Faults to earth are not possible yet.
 
-It takes a grid in the same ways as run_power_flow, and a gridId works in both. If data is missing, the answer names all of it. Ask the user for it and do not make it up, because the currents depend on it. Tell the user what was assumed.`;
+It takes a grid in the same ways as run_power_flow, and a gridId works in both. If data is missing, the answer names all of it. Ask the user for it and never make it up. Tell the user what was assumed.`;
 
 /** Names the fields that run_power_flow leaves out. */
 const GRID =
@@ -15,7 +15,7 @@ const GRID =
   "generator alone), or k for an inverter. staticGenerators: snMva, k (short-circuit over rated current), generatorType " +
   '"current_source", "async" or "async_doubly_fed". A list motors: name, bus, pnMechMw, cosPhi, lrcPu (starting over ' +
   "rated current), optional vnKv, rx, efficiencyPercent, loadingPercent, cosPhiN, efficiencyNPercent. lines: " +
-  "endtempDegree, for case min. transformers of generators: oltc, ptPercent.";
+  "endtempDegree, for case min. transformers of generators: oltc (has an on-load tap changer), ptPercent.";
 
 const INPUT_SCHEMA = {
   type: "object",
@@ -24,7 +24,7 @@ const INPUT_SCHEMA = {
     gridTables: { type: "object", description: "In place of grid, as in run_power_flow." },
     gridFile: { type: "string", description: "Path of a grid file, as in run_power_flow." },
     gridId: { type: "string", description: "From an earlier answer of either tool." },
-    changes: { type: "object", description: "As in run_power_flow. Also adds missing data." },
+    changes: { type: "object", description: "As in run_power_flow, for a gridId or gridFile." },
     case: {
       type: "string",
       enum: ["max", "min"],

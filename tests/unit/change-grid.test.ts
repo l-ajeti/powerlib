@@ -55,7 +55,10 @@ describe("changes to a grid", () => {
 
   test("mention a similar name, because the new item may have been meant to change the old one", () => {
     const { notes } = changeGrid(GRID, { loads: [{ name: "Mill Load 1", bus: "Mill", pMw: 0.2 }] });
-    expect(notes).toEqual(['Load "Mill Load 1" added (bus "Mill", pMw 0.2), although there is a "Mill load" already.']);
+    expect(notes).toEqual(['Load "Mill Load 1" added (bus "Mill", pMw 0.2), although there is "Mill load" already.']);
+    // Another number is another item.
+    const more = changeGrid(GRID, { buses: [{ name: "Bus 7", vnKv: 20 }, { name: "Bus 8", vnKv: 20 }] });
+    expect(more.notes).toEqual(['Bus "Bus 7" added (vnKv 20).', 'Bus "Bus 8" added (vnKv 20).']);
   });
 
   test("find generators and transformers in the other list for them", () => {

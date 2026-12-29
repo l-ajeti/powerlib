@@ -93,10 +93,11 @@ function verdict(
   if (sorted.length === 0) answer = "enough, because nothing feeds a fault there";
   else if (tooHigh.length > 0) {
     const where = sorted.length === 1 ? "for" : `at ${tooHigh.length} of ${sorted.length} buses:`;
-    const others = closest === undefined ? "" : `. The others reach at most ${share}`;
+    const reach = sorted.length - tooHigh.length === 1 ? "The other one reaches" : "The others reach at most";
+    const others = closest === undefined ? "" : `. ${reach} ${share}`;
     answer = `NOT enough ${where} ${shortList(tooHigh.map(inWords), MOST_NAMES)}${others}`;
   } else if (sorted.length === 1) answer = `enough for ${inWords(closest)}, ${share}`;
-  else answer = `enough at all ${sorted.length} buses. The highest is ${inWords(closest)}, ${share}`;
+  else answer = `enough at ${sorted.length === 2 ? "both" : `all ${sorted.length}`} buses. The highest is ${inWords(closest)}, ${share}`;
   const missing = ikKa === undefined ? "the current that it can carry and switch off (ikKa)" : "the peak that it can take (ipKa)";
   const unchecked = ikKa === undefined || ipKa === undefined ? ` Not checked, because it is not given: ${missing}.` : "";
   return `${listed(ratings)}: ${answer}.${unchecked}`;

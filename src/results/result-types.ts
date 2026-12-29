@@ -140,10 +140,8 @@ export interface FailedPowerFlow extends Checked {
 
 export type PowerFlowResult = ConvergedPowerFlow | FailedPowerFlow;
 
-/** The currents of a short circuit at one bus. */
-export interface ShortCircuitBusResult extends Identity<BusId> {
-  /** False when no source can feed a fault at this bus. All currents are then 0, and the impedance is infinite. */
-  readonly energised: boolean;
+/** The currents of a short circuit at one place. */
+export interface ShortCircuitCurrents {
   /** Current right after the fault, without the part that fades (Ik''). */
   readonly ikssKa: number;
   /** Highest value at any moment, which the current reaches in its first peak (ip). */
@@ -157,6 +155,17 @@ export interface ShortCircuitBusResult extends Identity<BusId> {
   readonly xkOhm: number;
 }
 
+export interface ShortCircuitBusResult extends Identity<BusId>, ShortCircuitCurrents {
+  /** False when no source can feed a fault at this bus. All currents are then 0, and the impedance is infinite. */
+  readonly energised: boolean;
+}
+
+/** A fault at the far end of a line that is open only there, so that it still has voltage. */
+export interface ShortCircuitOpenEndResult extends Identity<LineId>, ShortCircuitCurrents {
+  /** The bus that the line would lead to. */
+  readonly bus: BusId;
+}
+
 export interface ShortCircuitResult extends Checked {
   readonly fault: "3ph" | "2ph";
   readonly case: "max" | "min";
@@ -165,6 +174,8 @@ export interface ShortCircuitResult extends Checked {
   readonly buses: readonly ShortCircuitBusResult[];
   /** Result of one bus, by id or by name. */
   bus(ref: BusId | string): ShortCircuitBusResult;
+  /** Lines with one open end. The lowest current of a grid can be there. The highest is at a bus, as lines lower it. */
+  readonly openEnds: readonly ShortCircuitOpenEndResult[];
   /** Usual values that stand in for what the grid does not say, and the equipment that they are for. */
   readonly assumptions: readonly string[];
 }

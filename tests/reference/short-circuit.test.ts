@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { type MotorInput, type Network, runShortCircuit, type ShortCircuitBusResult } from "../../src/index.ts";
+import {
+  type MotorInput, type Network, runShortCircuit, type ShortCircuitBusResult, type ShortCircuitOptions,
+} from "../../src/index.ts";
 import { buildNetwork, type GridFile, readGrid } from "./grid-file.ts";
 
 /** What tools/reference/short_circuits.py adds to a grid, and what pandapower calculates for it. */
@@ -42,9 +44,12 @@ function withData(file: GridFile, { motors = [], ...data }: ShortCircuits["data"
   return network;
 }
 
+const optionsOf = ({ fault, case: extreme, tk_s: tkS, lv_tol_percent: lvTolPercent }: Run): ShortCircuitOptions =>
+  ({ fault, case: extreme, tkS, lvTolPercent });
+
 /** The largest relative differences between powerlib and the expected results. */
-function differences(network: Network, { fault, case: extreme, tk_s: tkS, lv_tol_percent: lvTolPercent, ...expected }: Run) {
-  const { buses } = runShortCircuit(network, { fault, case: extreme, tkS, lvTolPercent });
+function differences(network: Network, expected: Run) {
+  const { buses } = runShortCircuit(network, optionsOf(expected));
   expect(buses.map(({ energised }) => energised)).toEqual(expected.ikss_ka.map((value) => value !== null));
   const largest = (field: keyof ShortCircuitBusResult, values: Array<number | null>, sizes = values): number =>
     Math.max(0, ...buses.map((bus, i) => (values[i] === null ? 0 : Math.abs((bus[field] as number) - values[i]) / sizes[i]!)));
@@ -70,6 +75,34 @@ test.each(known)("%s: short circuits match pandapower", (name, { data, runs }) =
 test.each(random)("%s: short circuits match pandapower", (name, { data, runs }) => {
   const network = withData(randomGrids.get(name)!, data);
   for (const run of runs) expect(tooLarge(differences(network, run))).toEqual([]);
+});
+
+test("a fault at the open end of a line is like one at a bus there", () => {
+  let compared = 0;
+  for (const [name, { data, runs }] of random) {
+    const network = withData(randomGrids.get(name)!, data);
+    const before = runs.map((run) => runShortCircuit(network, optionsOf(run)));
+    const ends = before[0].openEnds.map(({ id, bus }) => {
+      const end = network.addBus({ vnKv: network.buses.get(bus).vnKv });
+      network.lines.update(id, network.lines.get(id).fromBus === bus ? { fromBus: end } : { toBus: end });
+      for (const item of network.switches) {
+        if (item.line === id && item.bus === bus) network.switches.update(item.id, { bus: end, closed: true });
+      }
+      return end;
+    });
+    runs.forEach((run, i) => {
+      const after = runShortCircuit(network, optionsOf(run));
+      expect(after.openEnds).toEqual([]);
+      before[i].openEnds.forEach((openEnd, k) => {
+        const bus = after.bus(ends[k]);
+        for (const field of ["ikssKa", "ipKa", "ithKa", "rkOhm", "xkOhm"] as const) {
+          expect(Math.abs(openEnd[field] / bus[field] - 1), `${name}, line ${openEnd.id}, ${field}`).toBeLessThan(1e-9);
+        }
+        compared++;
+      });
+    });
+  }
+  expect(compared).toBeGreaterThan(300);
 });
 
 test.each(independent)("%s: short circuits match power-grid-model", (name, expected) => {
