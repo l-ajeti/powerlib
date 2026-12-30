@@ -5,7 +5,7 @@ powerlib calculates voltages, loadings, losses and short-circuit currents in ele
 - **Real equipment.** Cables have a type and a length, transformers a nameplate, and loads are in MW. 51 standard lines and 16 standard transformers are built in.
 - **It opens grid files** from [pandapower](https://www.pandapower.org) and [MATPOWER](https://matpower.org), and says what it converted or left out.
 - **It notices mistakes,** such as kW in place of MW, or a transformer connected the wrong way round. It names the equipment and the probable cause.
-- **It is checked.** Results match pandapower in more than 250 grids with up to 9,241 buses, and MATPOWER's equations in 76 grids with up to 13,659. Short circuits also match the published example for their standard. In the last rounds of its tests, three AI models gave [90 of 90](mcp/evals/results/final.md) right answers to questions about grids, [24 of 24](mcp/evals/results/files-2.md) about grid files, and [24 of 24](mcp/evals/results/short-circuits.md) about short circuits.
+- **It is checked.** Results match pandapower in more than 250 grids with up to 9,241 buses, and MATPOWER's equations in 76 grids with up to 13,659. Short circuits, also to earth, match the published examples for their standard. In the last rounds of its tests, three AI models gave [90 of 90](mcp/evals/results/final.md) right answers to questions about grids, [24 of 24](mcp/evals/results/files-2.md) about grid files, [24 of 24](mcp/evals/results/short-circuits.md) about short circuits, and [23 of 24](mcp/evals/results/version-0.4.md) about faults to earth, tap changers and other new things in version 0.4.
 - **It is small and fast.** It has no dependencies, runs in Node and in the browser, and takes milliseconds.
 
 ## Ask an AI about a grid
@@ -89,7 +89,7 @@ for (const pMw of [0.35, 0.4, 0.45]) {
 In a web page without a build step, import it from a CDN, inside `<script type="module">`:
 
 ```js
-import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.3/dist/index.js";
+import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.4/dist/index.js";
 ```
 
 ## Read a grid file
@@ -234,15 +234,15 @@ const street = Network.fromJSON({
   transformers: [{ hvBus: "Station", lvBus: "Busbar", stdType: "0.4 MVA 20/0.4 kV" }],
   lines: [{ fromBus: "Busbar", toBus: "End of the street", lengthKm: 0.32, stdType: "NAYY 4x150 SE" }],
 });
-for (const fault of ["2ph", "1ph"]) {
-  const { bus } = runShortCircuit(street, { case: "min", fault });
-  console.log(fault, bus("End of the street").ikssKa.toFixed(3), "kA");
-}
+const twoPhases = runShortCircuit(street, { case: "min", fault: "2ph" });
+const toEarth = runShortCircuit(street, { case: "min", fault: "1ph" });
+console.log("Between two phases:", twoPhases.bus("End of the street").ikssKa.toFixed(3), "kA");
+console.log("From one to earth:", toEarth.bus("End of the street").ikssKa.toFixed(3), "kA");
 ```
 
 ```text
-2ph 1.776 kA
-1ph 1.115 kA
+Between two phases: 1.776 kA
+From one to earth: 1.115 kA
 ```
 
 `result.bus(name)` has the current right after the fault as `ikssKa`, its first peak as `ipKa`, the steady current that heats just as much as `ithKa`, the short-circuit power `skssMva`, and the impedance of the grid as `rkOhm` and `xkOhm`. `energised` is false if nothing feeds a fault at the bus. Faults to earth also have the impedance for currents that return through the earth as `rk0Ohm` and `xk0Ohm`, and with two lines, what flows into the earth as `ikEarthKa`. `isUnearthed` is true if no star point is earthed there, or only through a coil. Then so little flows that the grid can often stay in service.

@@ -16,10 +16,10 @@ const MORE = new URL("reference/more/", import.meta.url);
 const LEFT_OUT = [
   // pandapower finds no solution for this one.
   "files/case11_iwamoto.json",
-  // Buses of exactly 1 kV are low voltage in the standard, and medium voltage in pandapower.
-  "short-circuits/case11_iwamoto.json", "short-circuits/case_ieee30.json",
-  // How long pandapower takes, and no grid.
-  "short-circuits/times.json",
+  // Buses of exactly 1 kV are low voltage in the standard, and medium voltage in pandapower. "times.json" is no grid, and
+  // says how long pandapower takes.
+  ...["short-circuits/", "earth-faults/"].flatMap((folder) =>
+    ["case11_iwamoto.json", "case_ieee30.json", "times.json"].map((name) => folder + name)),
 ];
 
 const read = (path: string): string => readFileSync(new URL(path, MORE), "utf8");
@@ -42,7 +42,7 @@ function deviationsOf(path: string): Deviation[] {
  * beyond the accuracy that powerlib promises.
  */
 function compare(path: string): number {
-  if (path.startsWith("short-circuits/")) {
+  if (/^(short-circuits|earth-faults)\//.test(path)) {
     const text = read(path);
     const [largest] = compareCurrents(path, readGridFile(text), text).sort((a, b) => b.relative - a.relative);
     if (!(largest.relative < 1e-9)) throw new Error(`${path}: ${largest.what} is off by ${largest.relative} at bus ${largest.bus}`);
@@ -59,7 +59,8 @@ async function compareAll(): Promise<void> {
   const groups = [
     { paths: list("files/", ".json"), what: "pandapower files give pandapower's results", unit: " pu" },
     { paths: list("matpower/", ".m"), what: "MATPOWER files give the results of its equations", unit: " pu" },
-    { paths: list("short-circuits/", ".json"), what: "pandapower files give its short-circuit currents", unit: "" },
+    { paths: list("short-circuits/", ".json"), what: "pandapower files give its currents between phases", unit: "" },
+    { paths: list("earth-faults/", ".json"), what: "pandapower files give its currents to earth", unit: "" },
   ];
   const size = (path: string): number => statSync(new URL(path, MORE)).size;
   const paths = groups.flatMap((group) => group.paths).sort((a, b) => size(b) - size(a));

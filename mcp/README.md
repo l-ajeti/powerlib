@@ -126,7 +126,7 @@ If something is missing, powerlib names it, so that the AI can ask you for it. I
 
 The answers are short on purpose. They start with warnings about values that are probably wrong. If there is no solution, they say how much of the load the grid can carry, and the probable cause.
 
-Grids can have switches, so an AI can open or close one and see what changes. Generators stop at `minQMvar` and `maxQMvar` if a grid gives them, and the answer names those that can no longer hold their voltage. The library itself only does that with the option `enforceReactiveLimits`.
+Grids can have switches, so an AI can open or close one and see what changes. Transformers can have taps that move by themselves to keep the voltage in a band, and the answer says where they end. Generators stop at `minQMvar` and `maxQMvar` if a grid gives them, and the answer names those that can no longer hold their voltage. The library itself only does that with the option `enforceReactiveLimits`.
 
 Taking out every line and transformer takes about 0.1 seconds in a grid with 118 buses, and 8 seconds with 1,354 buses. What carries the most power comes first. In much larger grids it stops after about 30 seconds, and the answer says how many are missing.
 
@@ -137,6 +137,8 @@ Taking out every line and transformer takes about 0.1 seconds in a grid with 118
 They also answered eight questions about grid files. In a [first round](evals/results/files.md), 21 of 22 answers were right. powerlib was improved with what went wrong there, and in the [second round](evals/results/files-2.md) it was 24 of 24.
 
 Eight questions about short circuits were [answered right](evals/results/short-circuits.md) in 24 of 24 cases. Two of them left out data that the answer depends on, and no model made it up.
+
+Eight questions about version 0.4, such as faults to earth and tap changers, got [23 of 24](evals/results/version-0.4.md) right answers. In the other one, the question was not clear, and a model left a part of the answer open.
 
 ## Licence
 

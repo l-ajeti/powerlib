@@ -11,6 +11,6 @@ Files the way other tools save them, so that the tests cover what people will re
 `npm run bench` compares many more files, which are too large for git or not ours to share:
 
 - all of pandapower's example grids, saved by `files.py more` into `tools/reference/more/files/`
-- the same grids with made-up data for short circuits, in `tools/reference/more/short-circuits/`. `files.py times` measures how long pandapower takes for them
+- the same grids with made-up data for short circuits, in `tools/reference/more/short-circuits/` for faults between phases and in `earth-faults/` for those to earth. `files.py times` measures how long pandapower takes for them
 - the other files from the folder with older versions, if they are in `tools/reference/more/older/` when `files.py more` runs
 - the case files that [come with MATPOWER](https://github.com/MATPOWER/matpower/tree/master/data), if they are in `tools/reference/more/matpower/` when `matpower.py more` runs

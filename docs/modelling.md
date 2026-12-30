@@ -42,7 +42,7 @@ b = -√((i0Percent / 100)² - g²)
 - `z` is the impedance between the two sides, and `g + jb` the magnetising branch to earth.
 - `transformerModel: "t"`, the default, puts the magnetising branch in the middle, with half of `z` on each side. `"pi"` puts half of the magnetising branch at each end. The two differ by less than 0.0004 pu in all grids of the tests.
 - If the iron losses alone explain the no-load current, `b` is 0. With a negative `i0Percent`, `b` is positive.
-- A negative `vkPercent` gives a negative reactance.
+- A negative `vkPercent` gives a negative reactance. Files can have such transformers as stand-ins for others.
 - `parallel` identical units carry `parallel` times the power.
 
 ```text
@@ -260,7 +260,7 @@ The star points of generators count as not earthed, which `assumptions` lists. W
 | D | Nothing gets in from its own bus. A current from another winding ends in it |
 | Y, Z | Nothing gets through |
 
-The impedance of transformers comes from `vk0Percent` and `vkr0Percent`, and is multiplied by the same K_T as the usual one. In YNyn0d5 with two windings, the delta winding is inside and has no bus. `mag0Percent` stands for it then.
+The impedance of transformers comes from `vk0Percent` and `vkr0Percent`, and is multiplied by the same K_T as the usual one. Like `vkPercent`, `vk0Percent` can be negative. In YNyn0d5 with two windings, the delta winding is inside and has no bus. `mag0Percent` stands for it then.
 
 **If no star point is earthed,** or only through a coil that makes up for the capacitance of the lines, `isUnearthed` is true. So little flows then that the grid can often stay in service, so this is no short circuit.
 

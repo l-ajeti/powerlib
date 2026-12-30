@@ -3,7 +3,8 @@
     files.py          one small grid for each kind of equipment, into tests/files/pandapower/
     files.py more     all of pandapower's example grids, and what it makes of files from older versions, for
                       `npm run bench`. They go to tools/reference/more/files/, because they are too large for git.
-                      Those in more/short-circuits/ have made-up data for short circuits, and pandapower's currents.
+                      Those in more/short-circuits/ and more/earth-faults/ have made-up data for short circuits, and
+                      pandapower's currents.
     files.py times    how long pandapower takes for the short circuits in these files, one after the other
 """
 import copy
@@ -35,7 +36,8 @@ HERE = Path(__file__).resolve().parent
 SMALL = HERE.parents[1] / "tests" / "files" / "pandapower"
 MORE = HERE / "more" / "files"
 MORE_CURRENTS = HERE / "more" / "short-circuits"
-TIMES = MORE_CURRENTS / "times.json"
+MORE_EARTH_FAULTS = HERE / "more" / "earth-faults"
+TIMES = "times.json"
 OLDER = HERE / "more" / "older"
 
 
@@ -429,15 +431,13 @@ def solved(net, **options):
     return net
 
 
-def with_currents(net):
-    """Adds pandapower's short-circuit currents, with what powerlib says about some kinds of equipment.
+def for_currents(net):
+    """A copy for short circuits, with what powerlib says about some kinds of equipment.
 
     DC lines, wards, and equipment that holds a voltage feed no short circuits. pandapower 3.5.6 fails with DC lines, and
     counts the impedance of wards as another way for the current, just like what an impedance has to earth. Static
-    generators with other powers in each phase count like all others, but pandapower leaves them out. Asynchronous
-    generators only count for the highest current, like motors, and pandapower also has them in the lowest one.
+    generators with other powers in each phase count like all others, but pandapower leaves them out.
     """
-    net.pop("res_bus_sc", None)
     other = copy.deepcopy(net)
     for table in ("dcline", "ward", "xward", "svc", "ssc", "tcsc", "vsc", "bus_dc"):
         other[table] = other[table][:0]
@@ -445,17 +445,26 @@ def with_currents(net):
     for item in net.asymmetric_sgen.itertuples():
         p, q = item.p_a_mw + item.p_b_mw + item.p_c_mw, item.q_a_mvar + item.q_b_mvar + item.q_c_mvar
         pp.create_sgen(other, item.bus, p_mw=p, q_mvar=q, sn_mva=math.hypot(p, q), k=1.2, in_service=item.in_service)
+    return other
+
+
+def with_currents(net, faults=FAULTS):
+    """Adds pandapower's short-circuit currents.
+
+    Asynchronous generators only count for the highest current, like motors. pandapower also has them in the lowest one.
+    """
+    net.pop("res_bus_sc", None)
+    other = for_currents(net)
     is_asynchronous = other.sgen.get("generator_type", pd.Series(index=other.sgen.index)).isin(["async", "async_doubly_fed"])
     in_service = other.sgen.in_service.copy()
-    for fault, case in FAULTS:
+    for fault, case in faults:
         other.sgen["in_service"] = in_service & ((case == "max") | ~is_asynchronous)
         sc.sc.calc_sc(other, fault=fault, case=case, ip=True, ith=True, kappa_method="C")
         net[f"res_bus_sc_{fault}_{case}"] = other.res_bus_sc.copy()
     for case in ("max", "min") if "x0x_max" in net.ext_grid else ():
         sc.sc.calc_sc(other, fault="1ph", case=case)
-        found = other.res_bus_sc[["ikss_ka"]]
-        # earth_faults.py gives parts without a way to earth a tiny one.
-        net[f"res_bus_sc_1ph_{case}"] = found.where(found > 1e-6, 0)
+        found = other.res_bus_sc
+        net[f"res_bus_sc_1ph_{case}"] = found[["ikss_ka"]].where(earth_faults.with_way(found) | found.ikss_ka.isna(), 0)
     return net
 
 
@@ -500,7 +509,7 @@ def save_example(name):
     nets = [net for net in (built if isinstance(built, (list, tuple)) else [built]) if isinstance(net, pp.pandapowerNet)]
     if not nets:
         return
-    net, other = nets[0], copy.deepcopy(nets[0])
+    net, other, to_earth = nets[0], copy.deepcopy(nets[0]), copy.deepcopy(nets[0])
     try:
         solved(net)
     except pp.LoadflowNotConverged:
@@ -510,28 +519,38 @@ def save_example(name):
     # pandapower starts from the beginning for each generator with a transformer of its own.
     sc.add_data(other, random.Random(name), most_stations=10)
     pp.to_json(with_currents(other), MORE_CURRENTS / f"{name}.json")
+    save_earth_faults(name, to_earth)
 
 
-def measure():
+def save_earth_faults(name, net):
+    """Without what pandapower cannot combine with them: generators with a transformer of their own, and inverters."""
+    sc.add_data(net, random.Random(name), most_stations=0)
+    earth_faults.add_earth_data(net, random.Random(f"earth {name}"))
+    net.sgen["in_service"] = False
+    pp.to_json(with_currents(net, faults=[]), MORE_EARTH_FAULTS / f"{name}.json")
+
+
+def measure(folder, **fault):
     times = {}
-    for file in sorted(MORE_CURRENTS.glob("*.json"), key=lambda file: file.stat().st_size):
-        if file == TIMES:
+    for file in sorted(folder.glob("*.json"), key=lambda file: file.stat().st_size):
+        if file.name == TIMES:
             continue
-        net = pp.from_json(file)
+        net = for_currents(pp.from_json(file))
         found = []
         # The largest grids take minutes, so once is enough there.
         while len(found) < 10 and sum(found) < 10:
             start = time.perf_counter()
-            sc.sc.calc_sc(net, fault="3ph", case="max", ip=True, ith=True)
+            sc.sc.calc_sc(net, case="max", **fault)
             found.append(time.perf_counter() - start)
         times[file.stem] = 1000 * statistics.median(found)
         print(f"{file.stem:45} {len(net.bus):5} buses {times[file.stem]:9.1f} ms", flush=True)
-    TIMES.write_text(json.dumps(times))
+    (folder / TIMES).write_text(json.dumps(times))
 
 
 def main(what):
     if what == ["times"]:
-        return measure()
+        measure(MORE_CURRENTS, fault="3ph", ip=True, ith=True)
+        return measure(MORE_EARTH_FAULTS, fault="1ph")
     if what == []:
         SMALL.mkdir(parents=True, exist_ok=True)
         for build in SMALL_FILES:
@@ -541,8 +560,8 @@ def main(what):
             change(net)
             (SMALL / f"{build.__name__}.json").write_text(without_empty_tables(pp.to_json(net)))
         return
-    MORE.mkdir(parents=True, exist_ok=True)
-    MORE_CURRENTS.mkdir(exist_ok=True)
+    for folder in (MORE, MORE_CURRENTS, MORE_EARTH_FAULTS):
+        folder.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(6) as pool:
         list(pool.map(save_example, examples()))
     for file in sorted(OLDER.glob("*.json")):

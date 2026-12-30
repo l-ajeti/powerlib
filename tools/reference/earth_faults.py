@@ -129,6 +129,18 @@ def add_earth_data(net, pick):
             trafo3w[f"vk0_{side}_percent"] = [vk * between(0.8, 1.05) for vk in trafo3w[f"vk_{side}_percent"]]
             trafo3w[f"vkr0_{side}_percent"] = [vkr * between(0.8, 1.2) for vkr in trafo3w[f"vkr_{side}_percent"]]
 
+    if len(net.impedance):
+        for column in ("rft", "xft"):
+            net.impedance[f"{column}0_pu"] = [value * between(1, 4) for value in net.impedance[f"{column}_pu"]]
+        for column in ("rtf", "xtf"):
+            net.impedance[f"{column}0_pu"] = net.impedance[f"{column[0]}ft0_pu"]
+        net.impedance[["gf0_pu", "bf0_pu", "gt0_pu", "bt0_pu"]] = 0.0
+
+
+def with_way(found):
+    """Where more than the tiny way from with_way_to_earth leads to earth. That one is nothing but a resistance."""
+    return found.rk0_ohm < 1e4 * found.xk0_ohm.abs()
+
 
 def at_power_stations(net):
     """The positions of all buses that a generator with its own transformer is joined to.
@@ -148,8 +160,7 @@ def reference(net, name, runs):
     for run in runs:
         sc.calc_sc(net, fault="1ph", ip=False, ith=False, **run)
         found = net.res_bus_sc.reindex(net.bus.index)
-        # Only the tiny way from above is nothing but a resistance.
-        has_way = found.rk0_ohm < 1e4 * found.xk0_ohm.abs()
+        has_way = with_way(found)
         ikss = short_circuits.rounded(found.ikss_ka.where(has_way | found.ikss_ka.isna(), 0))
         impedances = {column: short_circuits.rounded(found[column].where(has_way)) for column in ("rk0_ohm", "xk0_ohm")}
         results.append({**run, "ikss_ka": ikss, **impedances})
