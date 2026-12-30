@@ -6,12 +6,13 @@ import { camel, numberIn, type Row } from "./pandapower-tables.ts";
 /** Whether powerlib accepts a value. That can depend on the rest of its row. */
 type Rule = (value: number, row: Row) => boolean;
 const anyNumber: Rule = (value) => Number.isFinite(value);
+const notZero: Rule = (value) => Number.isFinite(value) && value !== 0;
 const positive: Rule = (value) => value > 0 && value < Infinity;
 const notNegative: Rule = (value) => value >= 0 && value < Infinity;
 const share: Rule = (value) => value >= 0 && value <= 1;
 const powerFactor: Rule = (value) => value > 0 && value <= 1;
 /** A resistive part is smaller than the whole. pandapower writes 0 if it is not known. */
-const partOf = (whole: string): Rule => (value, row) => value > 0 && !(value > numberIn(row[whole]));
+const partOf = (whole: string): Rule => (value, row) => value > 0 && !(value > Math.abs(numberIn(row[whole])));
 /** One of the two can be 0, but not both. */
 const notBothZero = (other: string): Rule => (value, row) => Number.isFinite(value) && (value !== 0 || row[other] !== 0);
 
@@ -31,10 +32,10 @@ const COLUMNS = {
   },
   line: {
     endtemp_degree: anyNumber, r0_ohm_per_km: notBothZero("x0_ohm_per_km"), x0_ohm_per_km: notBothZero("r0_ohm_per_km"),
-    c0_nf_per_km: notNegative,
+    c0_nf_per_km: anyNumber,
   },
   trafo: {
-    pt_percent: anyNumber, vk0_percent: positive, vkr0_percent: partOf("vk0_percent"), mag0_percent: positive,
+    pt_percent: anyNumber, vk0_percent: notZero, vkr0_percent: partOf("vk0_percent"), mag0_percent: positive,
     mag0_rx: notNegative, si0_hv_partial: share,
   },
   trafo3w: {
@@ -120,10 +121,10 @@ export function impedanceToEarth(row: Row, ohm: number, frequencyHz: number): To
   // One that depends on the direction counts as unknown. So does 0, which nothing real has.
   const isKnown = numberIn(row.rtf0_pu, r0) === r0 && numberIn(row.xtf0_pu, x0) === x0 && (r0 !== 0 || x0 !== 0);
   const [bFrom, bTo] = [numberIn(row.bf0_pu, 0), numberIn(row.bt0_pu, 0)];
-  const isLikeLine = numberIn(row.gf0_pu, 0) === 0 && numberIn(row.gt0_pu, 0) === 0 && bFrom === bTo && bFrom >= 0;
+  const isLikeLine = numberIn(row.gf0_pu, 0) === 0 && numberIn(row.gt0_pu, 0) === 0 && bFrom === bTo;
   return {
     ...(isKnown && { r0OhmPerKm: r0 * ohm, x0OhmPerKm: x0 * ohm }),
-    ...(isLikeLine && bFrom > 0 && { c0NfPerKm: ((bFrom + bTo) / ohm / (2 * Math.PI * frequencyHz)) * 1e9 }),
+    ...(isLikeLine && bFrom !== 0 && { c0NfPerKm: ((bFrom + bTo) / ohm / (2 * Math.PI * frequencyHz)) * 1e9 }),
     isLeftOut: !isLikeLine,
   };
 }

@@ -66,8 +66,7 @@ export function buildLine(id: number, given: LineInput, check: Checker): Line {
     ...ifGiven(check.positive, input, "maxIKa"),
     df: check.positive("df", input.df ?? 1),
     parallel: check.positive("parallel", input.parallel ?? 1),
-    ...ifGiven(check.number, input, "endtempDegree", "r0OhmPerKm", "x0OhmPerKm"),
-    ...ifGiven(check.notNegative, input, "c0NfPerKm"),
+    ...ifGiven(check.number, input, "endtempDegree", "r0OhmPerKm", "x0OhmPerKm", "c0NfPerKm"),
   };
   if (line.fromBus === line.toBus) check.fail("fromBus and toBus are the same bus.");
   if (line.rOhmPerKm === 0 && line.xOhmPerKm === 0) check.fail("rOhmPerKm and xOhmPerKm cannot both be 0.");
@@ -96,9 +95,9 @@ export function buildTransformer(id: number, given: TransformerInput, check: Che
     df: check.positive("df", input.df ?? 1),
     parallel: check.positive("parallel", input.parallel ?? 1),
     oltc: input.oltc === undefined ? undefined : check.flag("oltc", input.oltc),
-    ...ifGiven(check.number, input, "ptPercent"),
+    ...ifGiven(check.number, input, "ptPercent", "vk0Percent"),
     vectorGroup: group?.name,
-    ...ifGiven(check.positive, input, "vk0Percent", "mag0Percent"),
+    ...ifGiven(check.positive, input, "mag0Percent"),
     ...ifGiven(check.notNegative, input, "vkr0Percent", "mag0Rx", "rnHvOhm", "xnHvOhm", "rnLvOhm", "xnLvOhm"),
     ...ifGiven(check.share, input, "si0HvPartial"),
   };
@@ -107,6 +106,7 @@ export function buildTransformer(id: number, given: TransformerInput, check: Che
   checkStarPoints(transformer, group, ["Hv", "Lv"], check);
   if (hvBus === lvBus) check.fail("hvBus and lvBus are the same bus.");
   if (vkPercent === 0) check.fail("vkPercent cannot be 0.");
+  if (transformer.vk0Percent === 0) check.fail("vk0Percent cannot be 0.");
   if (Math.abs(vkrPercent) > Math.abs(vkPercent)) {
     check.fail(`vkrPercent (${vkrPercent}) cannot be larger than vkPercent (${vkPercent}).`);
   }
@@ -189,7 +189,8 @@ function checkResistivePart<Field extends string>(
   item: { readonly [field in Field]: number | undefined }, vkField: Field, vkrField: Field, check: Checker,
 ): void {
   const { [vkField]: vk, [vkrField]: vkr } = item;
-  if (vk !== undefined && vkr !== undefined && vkr > vk) check.fail(`${vkrField} (${vkr}) cannot be larger than ${vkField} (${vk}).`);
+  if (vk === undefined || vkr === undefined || vkr <= Math.abs(vk)) return;
+  check.fail(`${vkrField} (${vkr}) cannot be larger than ${vkField} (${vk}).`);
 }
 
 /** Refuses an impedance at a star point that does not exist, because it would be ignored. */

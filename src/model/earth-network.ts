@@ -172,7 +172,7 @@ function findWays(
     const warmer = { ...values, cNfPerKm, rOhmPerKm: values.rOhmPerKm * heatFactor(line, which) };
     writeLine(branches.y, 8 * id, warmer, kvOf(fromBus), kvOf(toBus), frequencyHz, baseMva);
     [branches.from[id], branches.to[id]] = nodes;
-    if (cNfPerKm > 0) leadsToEarth[nodes[0]] = 1;
+    if (cNfPerKm !== 0) leadsToEarth[nodes[0]] = 1;
   }
 
   /**

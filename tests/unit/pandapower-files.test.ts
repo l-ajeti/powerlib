@@ -214,8 +214,11 @@ describe("data for faults to earth", () => {
   test("comes with the grid", () => {
     const grid = { bus: 0, vm_pu: 1, x0x_max: 1.5, r0x0_max: 0.1, x0x_min: 2, r0x0_min: 0 };
     expect(read("externalGrids", { ext_grid: [grid] })).toEqual({ x0xMax: 1.5, r0x0Max: 0.1, x0xMin: 2, r0x0Min: 0 });
-    const line = { ...LINE, r0_ohm_per_km: 0.8, x0_ohm_per_km: 0.4, c0_nf_per_km: 0 };
-    expect(read("lines", { line: [line] })).toEqual({ r0OhmPerKm: 0.8, x0OhmPerKm: 0.4, c0NfPerKm: 0 });
+    // Lines that stand for something else can have a negative capacitance, both of the usual kind and to earth.
+    for (const c0NfPerKm of [0, 5, -5]) {
+      const line = { ...LINE, r0_ohm_per_km: 0.8, x0_ohm_per_km: 0.4, c0_nf_per_km: c0NfPerKm };
+      expect(read("lines", { line: [line] })).toEqual({ r0OhmPerKm: 0.8, x0OhmPerKm: 0.4, c0NfPerKm });
+    }
     const two = { vector_group: "Dyn5", vk0_percent: 11, vkr0_percent: 0.3, mag0_percent: 500, mag0_rx: 0, si0_hv_partial: 0.9 };
     expect(read("transformers", { trafo: [{ ...TRAFO, ...two }] })).toEqual({
       vectorGroup: "Dyn5", vk0Percent: 11, vkr0Percent: 0.3, mag0Percent: 500, mag0Rx: 0, si0HvPartial: 0.9,
@@ -233,7 +236,7 @@ describe("data for faults to earth", () => {
   test("counts as missing if it cannot be right, or if it is 0 because nobody has said anything", () => {
     expect(read("externalGrids", { ext_grid: [{ bus: 0, vm_pu: 1, x0x_max: 0, r0x0_max: -1, x0x_min: "?" }] })).toEqual({});
     const lines: Array<[Row, object]> = [
-      [{ r0_ohm_per_km: 0, x0_ohm_per_km: 0, c0_nf_per_km: -1 }, {}],
+      [{ r0_ohm_per_km: 0, x0_ohm_per_km: 0, c0_nf_per_km: "?" }, {}],
       [{ r0_ohm_per_km: 0, x0_ohm_per_km: 0.4 }, { r0OhmPerKm: 0, x0OhmPerKm: 0.4 }],
     ];
     for (const [values, known] of lines) expect(read("lines", { line: [{ ...LINE, ...values }] })).toEqual(known);
@@ -241,6 +244,7 @@ describe("data for faults to earth", () => {
       [{ vk0_percent: 0, vkr0_percent: 0, mag0_percent: 0, mag0_rx: 0, si0_hv_partial: 1.2 }, { mag0Rx: 0 }],
       // More resistance than impedance.
       [{ vk0_percent: 6, vkr0_percent: 7 }, { vk0Percent: 6 }],
+      [{ vk0_percent: -6, vkr0_percent: 0.3 }, { vk0Percent: -6, vkr0Percent: 0.3 }],
       [{ vk0_percent: null, vkr0_percent: 0.3 }, { vkr0Percent: 0.3 }],
       [{ vector_group: "Dyn", rn_ohm: 0, xn_ohm: 0 }, { vectorGroup: "Dyn" }],
     ];
@@ -326,6 +330,7 @@ describe("data for faults to earth", () => {
     };
     const farad = (0.0004 * 40) / 20 ** 2 / (2 * Math.PI * 50);
     expect(result({ ...third, bf0_pu: 0.0002, bt0_pu: 0.0002 })).toEqual([0.2, 1, expect.closeTo(farad * 1e9, 8), false]);
+    expect(result({ ...third, bf0_pu: -0.0002, bt0_pu: -0.0002 })).toEqual([0.2, 1, expect.closeTo(-farad * 1e9, 8), false]);
     expect(result({ ...third, gf0_pu: 0, bf0_pu: 0 })).toEqual([0.2, 1, undefined, false]);
     expect(result({ ...third, bf0_pu: 0.0002 })).toEqual([0.2, 1, undefined, true]);
     expect(result({ ...third, gf0_pu: 0.1, gt0_pu: 0.1 })).toEqual([0.2, 1, undefined, true]);

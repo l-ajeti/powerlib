@@ -51,7 +51,9 @@ function checkLine(network: Network, line: Line, unlikely: Findings): void {
     unlikely.add("r0OhmPerKm", label, text);
   }
   if (c0 === undefined || c <= 0) return;
-  if (c0 > 1.1 * c) {
+  if (c0 < 0) {
+    unlikely.add("c0NfPerKm", label, `c0NfPerKm is ${c0}, negative unlike cNfPerKm with ${c}.`);
+  } else if (c0 > 1.1 * c) {
     const text = `c0NfPerKm is ${c0}, above cNfPerKm with ${c}. It is only the part of the capacitance that leads to earth.`;
     unlikely.add("c0NfPerKm", label, text);
   } else if (c0 > 0 && c0 < c / 20) {
@@ -65,13 +67,16 @@ function checkTransformer(network: Network, item: Transformer | ThreeWindingTran
   const label = describe(network, isPair ? "Transformer" : "Three-winding transformer", item);
   const warn = (field: string, text: string): void => unlikely.add(`${isPair} ${field}`, label, `${field} is ${text}`);
   const pairs = isPair
-    ? ([["vk0Percent", item.vk0Percent, "vkPercent", Math.abs(item.vkPercent)]] as const)
+    ? ([["vk0Percent", item.vk0Percent, "vkPercent", item.vkPercent]] as const)
     : (["Hv", "Mv", "Lv"] as const).map((side) => {
         return [`vk0${side}Percent`, item[`vk0${side}Percent`], `vk${side}Percent`, item[`vk${side}Percent`]] as const;
       });
   for (const [field, vk0, usualField, vk] of pairs) {
-    if (vk0 === undefined || (vk0 > 0.02 * vk && vk0 < 5 * vk)) continue;
-    const isShare = vk0 * 100 > 0.02 * vk && vk0 * 100 < 5 * vk;
+    if (vk0 === undefined) continue;
+    const isLikely = (percent: number): boolean => Math.abs(percent / vk) > 0.02 && Math.abs(percent / vk) < 5;
+    if (vk0 < 0 && vk > 0) warn(field, `${vk0}, negative unlike ${usualField} with ${vk}.`);
+    if (isLikely(vk0)) continue;
+    const isShare = isLikely(vk0 * 100);
     const hint = isShare ? ` It is in percent, so a share of ${vk0} is ${converted(vk0, 100)}.` : "";
     warn(field, `${vk0}, far from ${usualField} with ${vk}.${hint}`);
   }

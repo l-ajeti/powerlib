@@ -50,6 +50,19 @@ describe("currents to earth", () => {
     expect([rkOhm, xkOhm]).toEqual([at(network, "Village", {}).rkOhm, at(network, "Village", {}).xkOhm]);
   });
 
+  test("can meet a negative reactance in the transformer, as some equivalents of others have", () => {
+    const reactance = (transformer: Partial<TransformerInput>): number =>
+      at(substation(transformer, NO_CAPACITANCE), "Village").xk0Ohm! - 10 * 0.3;
+    const usual = reactance({});
+    expect(usual).toBeGreaterThan(0);
+    expect(reactance({ vk0Percent: -11 })).toBeCloseTo(-usual, 10);
+    // Each of the two has its own sign. Without a value, it is that of the usual one.
+    expect(reactance({ vk0Percent: 11, vkPercent: -12 })).toBeGreaterThan(0);
+    expect(reactance({ vk0Percent: undefined, vkPercent: -12 })).toBeLessThan(0);
+    const [plus, minus] = [11, -11].map((vk0Percent) => at(substation({ vk0Percent, vkr0Percent: undefined }), "Village").rk0Ohm);
+    expect(minus).toBeCloseTo(plus!, 1);
+  });
+
   test.each(["max", "min"] as const)("are those of the real voltages of all three lines (%s)", (which) => {
     const network = substation({ rnLvOhm: 0.5 }, { ...NO_CAPACITANCE, endtempDegree: 160 });
     const [one, two] = [ONE, TWO].map((options) => at(network, "Village", { ...options, case: which }));
@@ -475,6 +488,8 @@ test.each<[string, Partial<TransformerInput>, Partial<LineInput>, Partial<Extern
   ["uF instead of nF", {}, { c0NfPerKm: 0.25 }, {}, /c0NfPerKm is 0\.25, next to nothing beside cNfPerKm with 250\. It is in nF, so 0\.25 uF is 250\./],
   ["a share instead of percent", { vk0Percent: 0.11, vkr0Percent: 0.004 }, {}, {}, /vk0Percent is 0\.11, far from vkPercent with 12\. It is in percent, so a share of 0\.11 is 11\./],
   ["far too much", { vk0Percent: 1100 }, {}, {}, /vk0Percent is 1100, far from vkPercent with 12\.$/],
+  ["a sign that nothing else has", { vk0Percent: -11 }, {}, {}, /vk0Percent is -11, negative unlike vkPercent with 12\.$/],
+  ["a negative capacitance", {}, { c0NfPerKm: -250 }, {}, /c0NfPerKm is -250, negative unlike cNfPerKm with 250\./],
   ["a ratio for the core", { vectorGroup: "YNyn0", mag0Percent: 100 }, {}, {}, /mag0Percent is 100, less than transformers have\. It is in percent of vk0Percent, so 100 times as much is 10000\./],
   ["a ratio for a winding inside", { vectorGroup: "YNyn0d5", mag0Percent: 2 }, {}, {}, /mag0Percent is 2, less than transformers have\./],
 ])("warns about %s", (_case, transformer, line, grid, message) => {
@@ -517,6 +532,7 @@ test("refuses a current to earth that no grid can have", () => {
 
 test.each<[string, (network: Network) => unknown, string]>([
   ["a resistive part above the whole", (network) => network.transformers.update("T", { vkr0Percent: 12 }), 'Transformer "T": vkr0Percent (12) cannot be larger than vk0Percent (11).'],
+  ["no impedance at all", (network) => network.transformers.update("T", { vk0Percent: 0, vkr0Percent: 0 }), 'Transformer "T": vk0Percent cannot be 0.'],
   [
     "an impedance at a star point that does not exist", (network) => network.transformers.update("T", { rnHvOhm: 5 }),
     'Transformer "T": rnHvOhm has no effect, because vectorGroup "Dyn5" has no earthed star point at high voltage. That takes an N.',

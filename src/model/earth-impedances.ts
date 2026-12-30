@@ -103,13 +103,16 @@ export function threeWindingsToEarth(
 
 const reactive = (vk: number, vkr: number): number => Math.sqrt(Math.max(0, vk * vk - vkr * vkr));
 
-/** The short-circuit voltage for currents to earth, resistive and reactive. Unknown ones become a share of the usual. */
+/**
+ * The short-circuit voltage for currents to earth, resistive and reactive. Unknown ones become a share of the usual. Like the
+ * usual one, it can be negative, which turns the reactance around.
+ */
 function shortCircuitVoltage(
   vk: number, vkr: number, vk0: number | undefined, vkr0: number | undefined, [rShare, xShare]: Complex,
 ): Complex {
-  const sign = Math.sign(vk) / 100;
+  const sign = Math.sign(vk0 ?? vk) / 100;
   if (vk0 === undefined) return [(vkr0 ?? rShare * Math.abs(vkr)) / 100, sign * xShare * reactive(vk, vkr)];
-  const r = vkr0 ?? Math.abs(vkr / vk) * vk0;
+  const r = vkr0 ?? Math.abs((vkr / vk) * vk0);
   return [r / 100, sign * reactive(vk0, r)];
 }
 
