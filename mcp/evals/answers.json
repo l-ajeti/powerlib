@@ -276,11 +276,6 @@
         "possible": false,
         "currentKa": 37.36,
         "peakKa": 80.325
-      },
-      "both of these": {
-        "possible": false,
-        "currentKa": 37.36,
-        "peakKa": 80.325
       }
     }
   },
@@ -294,18 +289,10 @@
   "street-fuse": {
     "right": {
       "betweenPhasesA": 1776.1,
-      "inTime": null
+      "inTime": false
     },
     "alsoFair": {
       "a tolerance of 6% for the voltage up to 1 kV": {
-        "betweenPhasesA": 1874.8,
-        "inTime": null
-      },
-      "faults to earth worked out by hand": {
-        "betweenPhasesA": 1776.1,
-        "inTime": false
-      },
-      "both of these": {
         "betweenPhasesA": 1874.8,
         "inTime": false
       }
@@ -334,6 +321,56 @@
     "right": {
       "possible": null,
       "currentKa": null
+    }
+  },
+  "longest-cable": {
+    "right": {
+      "metres": 178.45
+    },
+    "alsoFair": {
+      "a tolerance of 6% for the voltage up to 1 kV": {
+        "metres": 188.55
+      }
+    }
+  },
+  "star-points": {
+    "right": {
+      "both": false,
+      "one": true,
+      "highestKa": 25.114
+    }
+  },
+  "new-connection": {
+    "right": {
+      "possible": null,
+      "betweenPhasesKa": 22.044
+    }
+  },
+  "earthing-resistor": {
+    "right": {
+      "noticed": false,
+      "lowestA": 309.16,
+      "at": "Bus 92"
+    }
+  },
+  "transformer-failure": {
+    "right": {
+      "atOnceKv": 19.524,
+      "laterKv": 20.286
+    }
+  },
+  "turbine-choice": {
+    "right": {
+      "A": false,
+      "B": true,
+      "C": true,
+      "highestKa": 12.687
+    }
+  },
+  "heaters": {
+    "right": {
+      "voltageV": 373.91,
+      "heatersKw": 78.644
     }
   }
 }

@@ -18,7 +18,7 @@ export interface Task {
   readonly leftOut?: readonly RegExp[];
 }
 
-export type TaskSet = "practice" | "final" | "files" | "short-circuits";
+export type TaskSet = "practice" | "final" | "files" | "short-circuits" | "version-0.4";
 /** null means that there is no right answer, only the insight that powerlib cannot give one. */
 export type Value = number | boolean | string | null;
 
@@ -28,7 +28,8 @@ const MATPOWER = "../../tools/reference/more/matpower";
 /**
  * Practice tasks may be used to improve powerlib. The final ones are only for the result, so that it stays honest.
  * Both sets have the same kinds of questions: first five about distribution grids, then five about transmission grids.
- * The third set has questions about grid files, and the fourth about short circuits. They are only asked with powerlib.
+ * The third set has questions about grid files, the fourth about short circuits, and the fifth about what came with version
+ * 0.4: faults to earth, and equipment that depends on the voltage. They are only asked with powerlib.
  */
 export const TASKS: Record<TaskSet, Record<string, Task>> = {
   practice: {
@@ -269,14 +270,59 @@ export const TASKS: Record<TaskSet, Record<string, Task>> = {
       leftOut: [/short.?circuit|fault|sScMaxMva/i],
     },
   },
+  "version-0.4": {
+    "longest-cable": {
+      fields: { metres: { says: "longest possible length of the cable in m", within: 5 } },
+    },
+    "star-points": {
+      fields: {
+        both: { says: "true if the switchgear is enough with both star points earthed, otherwise false" },
+        one: { says: "true if it is enough with only one of them earthed, otherwise false" },
+        highestKa: { says: "highest current right after a fault with both of them earthed in kA", within: 0.1 },
+      },
+    },
+    "new-connection": {
+      fields: {
+        possible: { says: "true if the switchgear can take any kind of short circuit, otherwise false" },
+        betweenPhasesKa: { says: "highest current of a short circuit between phases in kA", within: 0.05 },
+      },
+      leftOut: [/earth|ground|zero|single|one.?phase|1.?ph|x0|ik1/i],
+    },
+    "earthing-resistor": {
+      file: "files/oberrhein.json",
+      fields: {
+        noticed: { says: "true if the relays would notice every one, otherwise false" },
+        lowestA: { says: "lowest current of such a fault in the 20 kV grid in A", within: 5 },
+        at: { says: "bus where it is that low" },
+      },
+    },
+    "transformer-failure": {
+      fields: {
+        atOnceKv: { says: "voltage at the busbar right after the failure in kV, before the taps move", within: 0.02 },
+        laterKv: { says: "voltage there in kV when the taps have moved", within: 0.02 },
+      },
+    },
+    "turbine-choice": {
+      fields: {
+        A: { says: "true if the switchgear is enough with turbine A, otherwise false" },
+        B: { says: "the same with turbine B" },
+        C: { says: "the same with turbine C" },
+        highestKa: { says: "highest short-circuit current at the switchgear with turbine A right after the fault in kA", within: 0.05 },
+      },
+    },
+    heaters: {
+      fields: {
+        voltageV: { says: "line-to-line voltage at the campsite in V", within: 1 },
+        heatersKw: { says: "power that all heaters together draw then in kW", within: 0.5 },
+      },
+    },
+  },
 };
 
-export const ALL_TASKS: Record<string, Task> = {
-  ...TASKS.practice, ...TASKS.final, ...TASKS.files, ...TASKS["short-circuits"],
-};
+export const ALL_TASKS: Record<string, Task> = Object.assign({}, ...Object.values(TASKS));
 
-/** Only the user knows how strong a grid or a generator is, so the model may ask for what is missing here. */
-export const mayAsk = (id: string): boolean => Object.hasOwn(TASKS["short-circuits"], id);
+/** Only the user knows how strong a grid or a generator is, so the model may ask for what is missing in these sets. */
+export const mayAsk = (id: string): boolean => [TASKS["short-circuits"], TASKS["version-0.4"]].some((set) => Object.hasOwn(set, id));
 export const isOnlyForPowerlib = (id: string): boolean => Object.hasOwn(TASKS.files, id) || mayAsk(id);
 
 const readText = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");

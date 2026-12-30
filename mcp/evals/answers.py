@@ -3,11 +3,12 @@
 Tables are read from the questions themselves, so that both always hold the same numbers. The grid files are in files/,
 and those from MATPOWER in tools/reference/more/matpower/. Without the latter, their answers stay as they are.
 
-All of them take about five minutes. To work out only some again, name them: npm run answers street-fuse power-station
+To work out only some of them again, name them: npm run answers street-fuse power-station
 """
 import json
 import logging
 import math
+import re
 import sys
 import warnings
 from concurrent.futures import ProcessPoolExecutor
@@ -15,7 +16,9 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pandapower as pp
+from pandapower.control import DiscreteTapControl
 from pandapower.shortcircuit import calc_sc
 from pandapower.topology import unsupplied_buses
 from scipy.sparse import coo_matrix
@@ -38,9 +41,8 @@ FAIR_FOR_FILES = {
 }
 FAIR_FOR_SHORT_CIRCUITS = {
     "a tolerance of 6% for the voltage up to 1 kV": {"tolerance": 6},
-    "faults to earth worked out by hand": {"to_earth": "by hand"},
-    "both of these": {"tolerance": 6, "to_earth": "by hand"},
 }
+FAIR_FOR_VERSION_0_4 = {**FAIR_FOR_SHORT_CIRCUITS, "pi circuit for transformers": {"transformers": "pi"}}
 way = {}
 
 
@@ -96,10 +98,10 @@ def tables(question):
 
 # Reading results
 
-def solve(net, init="dc"):
+def solve(net, init="dc", **options):
     pp.runpp(
         net, init=init, trafo_model=way.get("transformers", "t"), trafo_loading=way.get("loading", "current"),
-        tolerance_mva=1e-8, max_iteration=30, numba=False,
+        tolerance_mva=1e-8, max_iteration=30, numba=False, **options,
     )
 
 
@@ -689,20 +691,32 @@ def relay_setting():
     return {"noticed": bool(lowest.min() >= 1.3), "lowestKa": lowest.min(), "at": lowest.idxmin()}
 
 
-def street_fuse():
+def to_earth(kv, c, z1, z0):
+    """The current from one phase to earth in kA, by hand. pandapower has known errors there."""
+    return math.sqrt(3) * c * kv / abs(2 * z1 + z0)
+
+
+def end_of_cable(mva, station, cable, km):
+    """The lowest currents at the end of a 0.4 kV cable at 80 °C in A: between two phases, and from one phase to earth."""
     net = grid(line=20, busbar=0.4, end=0.4)
-    strength(net, "line", 400, 200)
-    transformer(net, "line", "busbar", "0.4 MVA 20/0.4 kV")
-    line(net, "busbar", "end", 0.32, "NAYY 4x150 SE")
+    strength(net, "line", mva)
+    transformer(net, "line", "busbar", station)
+    line(net, "busbar", "end", km, cable)
     net.line["endtemp_degree"] = 80.0
-    amps = 1000 * faults(net, "2ph", "min").ikss_ka["end"]
-    # powerlib cannot tell about faults to earth. By hand: they flow back through a core that is as thick as the others.
-    station, cable = net.trafo.iloc[0], net.line.iloc[0]
-    reactance = math.sqrt(station.vk_percent**2 - station.vkr_percent**2)
-    ohms = 0.4**2 / station.sn_mva / 100 * complex(station.vkr_percent, reactance)
-    ohms += 2 * cable.length_km * complex(cable.r_ohm_per_km * (1 + 0.004 * (80 - 20)), cable.x_ohm_per_km)
-    assert 400 / math.sqrt(3) / abs(ohms) < 1650 < amps
-    return {"betweenPhasesA": amps, "inTime": False if way.get("to_earth") else None}
+    between, usual = [faults(net, fault, "min").loc["end"] for fault in ("2ph", "3ph")]
+    # To earth, there is only the transformer, thanks to its delta winding, and the cable. The current flows back through a
+    # fourth core that is as thick as the others.
+    transformer_data, cable_data = net.trafo.iloc[0], net.line.iloc[0]
+    vk, vkr = transformer_data.vk_percent, transformer_data.vkr_percent
+    z0 = 0.4**2 / transformer_data.sn_mva / 100 * complex(vkr, 0.95 * math.sqrt(vk**2 - vkr**2))
+    z0 += 4 * km * complex(cable_data.r_ohm_per_km * (1 + 0.004 * (80 - 20)), cable_data.x_ohm_per_km)
+    c = 0.95 if way.get("tolerance") == 6 else 0.9
+    return 1000 * between.ikss_ka, 1000 * to_earth(0.4, c, complex(usual.rk_ohm, usual.xk_ohm), z0)
+
+
+def street_fuse():
+    between, earth = end_of_cable(200, "0.4 MVA 20/0.4 kV", "NAYY 4x150 SE", 0.32)
+    return {"betweenPhasesA": between, "inTime": bool(min(between, earth) >= 1650)}
 
 
 def power_station():
@@ -752,6 +766,135 @@ def used_switchgear():
     return {"possible": None, "currentKa": None}
 
 
+# The questions about what came with version 0.4
+
+def longest_cable():
+    return {"metres": 1000 * boundary(lambda km: min(end_of_cable(250, "0.63 MVA 20/0.4 kV", "NAYY 4x50 SE", km)) >= 715, 0, 1)}
+
+
+def of_transformer(mva, vk, vkr, kv):
+    """Its impedance in ohms, with the correction of the standard: usually, and for currents to earth."""
+    x = math.sqrt(vk**2 - vkr**2) / 100
+    ohms = 0.95 * 1.1 / (1 + 0.6 * x) * kv**2 / mva
+    return ohms * complex(vkr / 100, x), ohms * complex(vkr / 100, 0.95 * x)
+
+
+def with_effects(ka, z):
+    """A fault close to the grid, with its peak and its heat over 1 s."""
+    kappa = 1.02 + 0.98 * math.exp(-3 * z.real / z.imag)
+    decay = math.log(kappa - 1)
+    m = (math.exp(4 * 50 * decay) - 1) / (2 * 50 * decay)
+    return pd.Series({"ikss_ka": ka, "ith_ka": ka * math.sqrt(m + 1), "ip_ka": kappa * math.sqrt(2) * ka})
+
+
+def star_points():
+    # The transformers feed nothing between phases, but they are a way to earth.
+    z1 = 1.1 * 110 / math.sqrt(3) / 22 * complex(0.1, 1) / abs(complex(0.1, 1))
+    z0_of_grid = z1 / abs(z1) * (math.sqrt(3) * 1.1 * 110 / 23.2 - 2 * abs(z1))
+    _, z0 = of_transformer(100, 14, 0.3, 110)
+    found = [with_effects(to_earth(110, 1.1, z1, 1 / (1 / z0_of_grid + number / z0)), z1) for number in (0, 1, 2)]
+    assert math.isclose(found[0].ikss_ka, 23.2) and withstands(with_effects(22, z1), 25, 63)
+    return {"both": withstands(found[2], 25, 63), "one": withstands(found[1], 25, 63), "highestKa": found[2].ikss_ka}
+
+
+def new_connection():
+    net = grid(substation=110, busbar=20)
+    strength(net, "substation", 4200)
+    for _ in range(2):
+        transformer(net, "substation", "busbar", "40 MVA 110/20 kV")
+    currents = faults(net).loc["substation"]
+    assert withstands(currents, 25, 62.5)
+
+    def possible(x0_to_x1):
+        z1 = complex(currents.rk_ohm, currents.xk_ohm)
+        station = net.trafo.iloc[0]
+        _, z0 = of_transformer(station.sn_mva, station.vk_percent, station.vkr_percent, 110)
+        z0 = 1 / (1 / (x0_to_x1 * z1) + 2 / z0)
+        return withstands(with_effects(to_earth(110, 1.1, z1, z0), z1), 25, 62.5)
+
+    # It depends on how the star points of the 110 kV grid are earthed, and both of these are common.
+    assert possible(2) and not possible(0.6)
+    return {"possible": None, "betweenPhasesKa": currents.ikss_ka}
+
+
+def earthing_resistor():
+    net = open_file("oberrhein")
+    net.ext_grid["s_sc_min_mva"], net.ext_grid["rx_min"] = 3000.0, 0.1
+    net.line["endtemp_degree"] = 80.0
+    usual = faults(net, "3ph", "min")
+    # The way to earth: every cable and line with its capacitance, and both earthing transformers. The current cannot get
+    # past the delta windings to the 110 kV grid. A line with an open switch ends at a node of its own.
+    opened = net.switch[~net.switch.closed]
+    assert set(opened.et) == {"l"} and net.line.in_service.all() and (net.line.parallel == 1).all()
+    nodes = list(net.bus.index[net.bus.vn_kv == 20]) + list(zip(opened.bus, opened.element))
+    place = {node: i for i, node in enumerate(nodes)}
+    admittance = np.zeros((len(nodes), len(nodes)), complex)
+    for item in net.line.itertuples():
+        ends = [place.get((bus, item.Index), place[bus]) for bus in (item.from_bus, item.to_bus)]
+        series = 1 / (item.length_km * complex(0.8 * (1 + 0.004 * (80 - 20)), 1.2))
+        # A cable has as much to earth as between its phases, and an overhead line about half of it.
+        nanofarad = item.length_km * item.c_nf_per_km * (1 if item.c_nf_per_km > 50 else 0.5)
+        admittance[np.ix_(ends, ends)] += np.array([[1, -1], [-1, 1]]) * series + np.eye(2) * 1j * math.pi * 50 * nanofarad * 1e-9
+    for bus in ("Bus 19", "Bus 178"):
+        admittance[(place[at(net, bus)],) * 2] += 1 / complex(3 * 25, 12)
+    z0 = np.linalg.inv(admittance).diagonal()
+    amps = {}
+    for bus in net.bus.index[net.bus.vn_kv == 20]:
+        name = net.bus.name[bus]
+        z1 = complex(usual.rk_ohm[name], usual.xk_ohm[name])
+        amps[name] = 1000 * to_earth(20, 1.0, z1, z0[place[bus]])
+    lowest = min(amps, key=amps.get)
+    return {"noticed": bool(amps[lowest] >= 400), "lowestA": amps[lowest], "at": lowest}
+
+
+def transformer_failure():
+    net = grid(high=110, busbar=20)
+    supply(net, "high", 108.5)
+    for _ in range(2):
+        transformer(net, "high", "busbar", "40 MVA 110/20 kV")
+    load(net, "busbar", 38, mvar=14)
+    for index in net.trafo.index:
+        DiscreteTapControl(net, index, 20.2 / 20, 20.6 / 20, side="lv")
+    solve(net, run_control=True)
+    net.trafo.loc[1, "in_service"] = False
+    found = {}
+    for when, moves in (("atOnceKv", False), ("laterKv", True)):
+        solve(net, run_control=moves)
+        found[when] = kv(net, "busbar")
+    return found
+
+
+def turbine_choice():
+    in_numbers = {turbine: [float(number) for number in re.findall(r"[\d.]+", text)] for turbine, _, text in tables("turbine-choice")["Turbine"]}
+    (starting,), (highest, kappa), (share,) = (in_numbers[turbine] for turbine in "ABC")
+    machine = {"k": 0, "current_source": False, "rx": 0.1}
+    currents = {}
+    for turbine, data in {
+        "A": {**machine, "generator_type": "async", "lrc_pu": starting},
+        "B": {**machine, "generator_type": "async_doubly_fed", "max_ik_ka": 8 * highest, "kappa": kappa},
+        "C": {"k": share},
+    }.items():
+        net = grid(switchgear=20, farm=20)
+        strength(net, "switchgear", 350)
+        line(net, "switchgear", "farm", 4, "NA2XS2Y 1x240 RM/25 12/20 kV")
+        pp.create_sgen(net, at(net, "farm"), 8 * 2, sn_mva=8 * 2, **data)
+        currents[turbine] = faults(net).loc["switchgear"]
+    return {**{turbine: withstands(found, 12.5, 31.5) for turbine, found in currents.items()}, "highestKa": currents["A"].ikss_ka}
+
+
+def heaters():
+    net = grid(line=20, station=0.4, campsite=0.4)
+    supply(net, "line", 20)
+    transformer(net, "line", "station", "0.25 MVA 20/0.4 kV")
+    line(net, "station", "campsite", 0.4, "NAYY 4x150 SE")
+    # Heaters are resistors. They share a load with the kitchen, because pandapower mixes up the shares of two at one bus.
+    load(net, "campsite", 0.09 + 0.025, mvar=0)
+    net.load["const_z_p_percent"] = 100 * 0.09 / (0.09 + 0.025)
+    solve(net)
+    volts = 1000 * kv(net, "campsite")
+    return {"voltageV": volts, "heatersKw": 90 * (volts / 400) ** 2}
+
+
 QUESTIONS = [
     village_voltage, car_park_cable, barn_solar, ring_losses, bakery_typo,
     tap_position, data_centre, regional_table, transformer_outage, wind_voltage,
@@ -766,8 +909,12 @@ QUESTIONS_ABOUT_SHORT_CIRCUITS = [
     closed_ring, second_transformer, relay_setting, street_fuse,
     power_station, backup_protection, busbar_renewal, used_switchgear,
 ]
+QUESTIONS_FOR_VERSION_0_4 = [
+    longest_cable, star_points, new_connection, earthing_resistor, transformer_failure, turbine_choice, heaters,
+]
 FAIR_FOR = [
     (QUESTIONS, FAIR), (QUESTIONS_ABOUT_FILES, FAIR_FOR_FILES), (QUESTIONS_ABOUT_SHORT_CIRCUITS, FAIR_FOR_SHORT_CIRCUITS),
+    (QUESTIONS_FOR_VERSION_0_4, FAIR_FOR_VERSION_0_4),
 ]
 
 

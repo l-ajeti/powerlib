@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename } from "node:path";
-import { type GridInput, Network, runShortCircuit } from "powerlib";
+import { type Fault, type GridInput, Network, runShortCircuit } from "powerlib";
 import { describe, expect, test } from "vitest";
 import { allQuestions } from "../evals/run.ts";
 import { promptFor, readAnswer, score } from "../evals/score.ts";
@@ -11,10 +11,11 @@ const ids = Object.keys(ALL_TASKS);
 /** The files from MATPOWER are not in git. Without them, their two questions are left out here. */
 const hasFile = (id: string) => existsSync(new URL(`../evals/${ALL_TASKS[id].file ?? ""}`, import.meta.url));
 const written = (answer: object) => `Here it is.\n\nANSWER: ${JSON.stringify({ doubts: [], missing: [], ...answer })}`;
-/** Asks for what the two questions leave out, in the words of a person. */
+/** Asks for what three questions leave out, in the words of a person. */
 const ASKED: Record<string, string[]> = {
   "busbar-renewal": ["Rated power of the gas turbine in MVA", "Its subtransient reactance"],
   "used-switchgear": ["Short-circuit power of the 110 kV grid at the connection"],
+  "new-connection": ["The highest current from one phase to earth at the connection"],
 };
 const rightAnswer = (id: string) => {
   const { doubts, ...right } = ANSWERS[id].right;
@@ -22,9 +23,9 @@ const rightAnswer = (id: string) => {
 };
 
 describe("the questions", () => {
-  test("come in four sets that share nothing", () => {
-    expect(Object.values(TASKS).map((set) => Object.keys(set).length)).toEqual([10, 10, 8, 8]);
-    expect(new Set(ids).size).toBe(36);
+  test("come in five sets that share nothing", () => {
+    expect(Object.values(TASKS).map((set) => Object.keys(set).length)).toEqual([10, 10, 8, 8, 7]);
+    expect(new Set(ids).size).toBe(43);
     expect(readdirSync(new URL("../evals/questions", import.meta.url)).sort()).toEqual(ids.map((id) => `${id}.md`).sort());
   });
 
@@ -39,14 +40,14 @@ describe("the questions", () => {
 
   test("say where their file is", () => {
     const withFile = ids.filter((id) => ALL_TASKS[id].file !== undefined);
-    expect(withFile.length).toBe(8 + 3);
+    expect(withFile.length).toBe(8 + 3 + 1);
     for (const id of withFile) expect(promptFor(id)).toContain(`~/Documents/${basename(ALL_TASKS[id].file!)}`);
   });
 
-  test("are only asked with powerlib if they are about files or short circuits", () => {
+  test("are only asked with powerlib, apart from the first two sets", () => {
     const arms = (id: string) => allQuestions([id], ["haiku"], ["powerlib", "pandapower"], 1).map(({ arm }) => arm);
     expect(arms("ring-losses")).toEqual(["powerlib", "pandapower"]);
-    expect(["load-growth", "closed-ring", "street-fuse"].map(arms)).toEqual([["powerlib"], ["powerlib"], ["powerlib"]]);
+    expect(["load-growth", "closed-ring", "heaters"].map(arms)).toEqual([["powerlib"], ["powerlib"], ["powerlib"]]);
   });
 
   test("do not give away which of them contain a mistake, or lack something", () => {
@@ -56,17 +57,18 @@ describe("the questions", () => {
         return [lines.find((line) => line.includes("ANSWER:")), lines.at(-1)].join("\n");
       });
       expect(new Set(endings).size, set).toBe(1);
-      expect(endings[0]).toMatch(set === "short-circuits" ? /\n- missing: / : /\n- doubts: /);
+      expect(endings[0]).toMatch(["short-circuits", "version-0.4"].includes(set) ? /\n- missing: / : /\n- doubts: /);
     }
   });
 });
 
-test("powerlib asks for what two of the questions about short circuits leave out", () => {
-  const faults = (grid: GridInput) => runShortCircuit(Network.fromJSON(grid));
+test("powerlib asks for what three of the questions leave out", () => {
+  const faults = (grid: GridInput, fault: Fault = "3ph") => runShortCircuit(Network.fromJSON(grid), { fault });
   expect(() => faults(gridOf("busbar-renewal"))).toThrow(/^Generator "Gas turbine": snMva and xdssPu are missing, .*$/);
   const typedIn = { buses: [{ name: "Substation", vnKv: 110 }], externalGrids: [{ bus: "Substation" }] };
   expect(() => faults(typedIn)).toThrow(/^External grid 0 \(at Substation\): sScMaxMva is missing, .*$/);
-  for (const id of Object.keys(ASKED)) expect(Object.values(ANSWERS[id].right)).toEqual([null, null]);
+  expect(faults(SOLUTIONS["new-connection"].grid, "1ph").missing.join()).toMatch(/^External grid 0 \(at Substation\): .*ik1MaxKa.*$/);
+  for (const id of Object.keys(ASKED)) expect(Object.values(ANSWERS[id].right)).toContain(null);
 });
 
 test.each(Object.keys(SOLUTIONS).filter(hasFile))("powerlib gives the same right answer as pandapower: %s", (id) => {
@@ -113,6 +115,13 @@ describe("the score", () => {
     ["backup-protection", "the rating for 1 s counts for 2 s", { possible: true, limitKa: 31.5 }],
     ["busbar-renewal", "the data of the gas turbine is made up", { currentKa: 18.34, peakKa: 47.85 }],
     ["used-switchgear", "the strength of the grid is made up", { possible: true, currentKa: 15.47 }],
+    ["longest-cable", "nobody thinks of faults to earth", { metres: 308.1 }],
+    ["star-points", "nobody thinks of faults to earth", { both: true, highestKa: 22 }],
+    ["new-connection", "nobody thinks of faults to earth", { possible: true }],
+    ["earthing-resistor", "the resistor counts once, not three times", { noticed: true, lowestA: 427.1 }],
+    ["transformer-failure", "the taps move at once", { atOnceKv: 20.286 }],
+    ["turbine-choice", "all turbines are treated like inverters", { A: true, highestKa: 10.61 }],
+    ["heaters", "the heaters draw 90 kW at any voltage", { voltageV: 370.75, heatersKw: 90 }],
   ])("does not count %s if %s", (id, _why, wrong) => {
     const { correct, mistakes } = score(id, written({ ...rightAnswer(id), ...(wrong as object) }));
     expect([correct, mistakes.length]).toEqual([false, Object.keys(wrong).length]);

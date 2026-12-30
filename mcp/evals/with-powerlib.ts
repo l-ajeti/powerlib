@@ -49,6 +49,21 @@ function faults(grid: GridInput, options: ShortCircuitOptions = {}, switchgear: 
   return { result, possible: tooWeak === 0 };
 }
 
+/** Whether switchgear can take every kind of fault, also to earth. null if the data for those is missing. */
+function everyFault(grid: GridInput, switchgear: Switchgear): { currentKa: number; possible: boolean | null } {
+  const network = Network.fromJSON(grid);
+  const results = (["3ph", "1ph", "2ph-earth"] as const).map((fault) => runShortCircuit(network, { fault }));
+  const answer = summarizeShortCircuit(network, results, { switchgear: [switchgear] });
+  const known = results.map(({ bus }) => bus(switchgear.bus!).ikssKa).filter((ka) => !Number.isNaN(ka));
+  return { currentKa: Math.max(...known), possible: answer.includes("are not checked") ? null : !answer.includes(": NOT enough ") };
+}
+
+/** The lowest current at the end of a cable that gets 80 °C hot, for each kind of fault in A. */
+function atTheEnd(grid: GridInput): number[] {
+  const network = Network.fromJSON(grid);
+  return (["2ph", "1ph", "2ph-earth"] as const).map((fault) => 1000 * runShortCircuit(network, { case: "min", fault }).bus("End").ikssKa);
+}
+
 // Numbers from the text of a question
 
 /** The rows of a table, found by the first cell of its header. */
@@ -572,8 +587,10 @@ export const SOLUTIONS: Record<string, Solution> = {
       transformers: [{ hvBus: "Grid", lvBus: "Start", stdType: "0.4 MVA 20/0.4 kV" }],
       lines: [line("Start", "End", 0.32, STREET)],
     },
-    // powerlib cannot calculate faults to earth yet, and they have less current than this.
-    answer: (_run, grid) => ({ betweenPhasesA: 1000 * faults(grid, { case: "min" }).result.bus("End").ikssKa, inTime: null }),
+    answer: (_run, grid) => {
+      const amps = atTheEnd(grid);
+      return { betweenPhasesA: amps[0], inTime: Math.min(...amps) >= 1650 };
+    },
   },
 
   "power-station": {
@@ -603,6 +620,118 @@ export const SOLUTIONS: Record<string, Solution> = {
     answer: (_run, grid) => {
       const { result, possible } = faults(grid, { tkS: 2 }, [{ bus: "Substation", ikKa: 31.5, tkS: 1, ipKa: 80 }]);
       return { possible, currentKa: result.bus("Substation").ikssKa, limitKa: 31.5 * Math.SQRT1_2 };
+    },
+  },
+
+  "longest-cable": {
+    grid: {
+      buses: [...buses(20, "Grid"), ...buses(0.4, "Start", "End")],
+      externalGrids: [{ bus: "Grid", sScMinMva: 250 }],
+      transformers: [{ hvBus: "Grid", lvBus: "Start", stdType: "0.63 MVA 20/0.4 kV" }],
+      lines: [{ ...line("Start", "End", 1, "NAYY 4x50 SE"), endtempDegree: 80 }],
+    },
+    answer: (_run, grid) => {
+      const trips = (lengthKm: number) =>
+        lengthKm === 0 || Math.min(...atTheEnd(changeGrid(grid, { lines: [{ name: "Start - End", lengthKm }] }).grid)) >= 715;
+      return { metres: 1000 * largest(1, trips) };
+    },
+  },
+
+  "star-points": {
+    grid: {
+      buses: [...buses(110, "Substation"), ...buses(20, "Busbar")],
+      externalGrids: [{ bus: "Substation", sScMaxMva: Math.sqrt(3) * 110 * 22, ik1MaxKa: 23.2 }],
+      transformers: ["T1", "T2"].map((name) => ({
+        name, hvBus: "Substation", lvBus: "Busbar", snMva: 100, vnHvKv: 110, vnLvKv: 20, vkPercent: 14, vkrPercent: 0.3, vectorGroup: "YNd5",
+      })),
+    },
+    answer: (_run, grid) => {
+      const switchgear = { bus: "Substation", ikKa: 25, tkS: 1, ipKa: 63 };
+      const { possible: both, currentKa: highestKa } = everyFault(grid, switchgear);
+      const oneLess = changeGrid(grid, { transformers: [{ name: "T2", vectorGroup: "Yd5" }] }).grid;
+      return { both, one: everyFault(oneLess, switchgear).possible, highestKa };
+    },
+  },
+
+  "new-connection": {
+    grid: {
+      buses: [...buses(110, "Substation"), ...buses(20, "Busbar")],
+      externalGrids: [{ bus: "Substation", sScMaxMva: 4200 }],
+      transformers: ["T1", "T2"].map((name) => ({ name, hvBus: "Substation", lvBus: "Busbar", stdType: "40 MVA 110/20 kV" })),
+    },
+    answer: (_run, grid) => {
+      const { possible, currentKa } = everyFault(grid, { bus: "Substation", ikKa: 25, tkS: 1, ipKa: 62.5 });
+      return { possible, betweenPhasesKa: currentKa };
+    },
+  },
+
+  "earthing-resistor": {
+    get grid() { return gridOf("earthing-resistor"); },
+    answer: (_run, grid) => {
+      const { result } = faults(changeGrid(grid, {
+        externalGrids: [{ name: "*", sScMinMva: 3000, ik1MinKa: 6 }],
+        lines: [{ name: "*", endtempDegree: 80, r0OhmPerKm: 0.8, x0OhmPerKm: 1.2 }],
+        earthingTransformers: ["Bus 19", "Bus 178"].map((bus) => ({ name: `Earthing ${bus}`, bus, x0Ohm: 12, rnOhm: 25 })),
+      }).grid, { case: "min", fault: "1ph" });
+      const medium = new Set(grid.buses.filter(({ vnKv }) => vnKv === 20).map(({ name }) => name));
+      const lowest = smallest(result.buses.filter(({ name }) => medium.has(name)), ({ ikssKa }) => ikssKa);
+      const amps = 1000 * lowest.ikssKa;
+      return { noticed: Math.min(amps, ...result.openEnds.map(({ ikssKa }) => 1000 * ikssKa)) >= 400, lowestA: amps, at: lowest.name! };
+    },
+  },
+
+  "transformer-failure": {
+    grid: {
+      buses: [...buses(110, "Grid"), ...buses(20, "Busbar")],
+      externalGrids: [supply("Grid", 108.5, 110)],
+      transformers: ["T1", "T2"].map((name) => ({
+        name, hvBus: "Grid", lvBus: "Busbar", stdType: "40 MVA 110/20 kV", controlSide: "lv", vmLowerPu: 20.2 / 20, vmUpperPu: 20.6 / 20,
+      })),
+      loads: [load("Busbar", 38, 14)],
+    },
+    answer: (run, grid) => {
+      const [{ result: atOnce }] = runOutages(Network.fromJSON(grid), ["transformers"], OPTIONS);
+      if (!atOnce.converged) throw new Error(atOnce.reason);
+      return { atOnceKv: 20 * atOnce.bus("Busbar").vmPu, laterKv: 20 * run({ transformers: [off("T1")] }).bus("Busbar").vmPu };
+    },
+  },
+
+  "turbine-choice": {
+    grid: {
+      buses: buses(20, "Switchgear", "Farm"),
+      externalGrids: [{ bus: "Switchgear", sScMaxMva: 350, ik1MaxKa: 0 }],
+      lines: [line("Switchgear", "Farm", 4, "NA2XS2Y 1x240 RM/25 12/20 kV")],
+      staticGenerators: from(1, 8).map((i) => ({ name: `Turbine ${i}`, bus: "Farm", pMw: 2, snMva: 2 })),
+    },
+    answer: (_run, grid) => {
+      const kinds = {
+        A: { generatorType: "async", lrcPu: 5.7 },
+        B: { generatorType: "async_doubly_fed", maxIkKa: 0.41, kappa: 1.7 },
+        C: { k: 1.1 },
+      } as const;
+      const [A, B, C] = Object.values(kinds).map((data) => {
+        const { grid: chosen } = changeGrid(grid, { staticGenerators: [{ name: "*", ...data }] });
+        return everyFault(chosen, { bus: "Switchgear", ikKa: 12.5, tkS: 1, ipKa: 31.5 });
+      });
+      return { A: A.possible, B: B.possible, C: C.possible, highestKa: A.currentKa };
+    },
+  },
+
+  heaters: {
+    grid: {
+      buses: [...buses(20, "Grid"), ...buses(0.4, "Station", "Campsite")],
+      externalGrids: [supply("Grid", 20, 20)],
+      transformers: [{ hvBus: "Grid", lvBus: "Station", stdType: "0.25 MVA 20/0.4 kV" }],
+      lines: [line("Station", "Campsite", 0.4, STREET)],
+      loads: [
+        ...from(1, 30).map((i) => ({ name: `Heater ${i}`, bus: "Campsite", pMw: 0.003, constZPPercent: 100 })),
+        { name: "Kitchen", bus: "Campsite", pMw: 0.025 },
+      ],
+    },
+    answer: (run) => {
+      const { bus, loads } = run();
+      const drawn = loads.filter(({ name }) => name !== "Kitchen").reduce((sum, { pMw }) => sum + pMw, 0);
+      return { voltageV: 400 * bus("Campsite").vmPu, heatersKw: 1000 * drawn };
     },
   },
 };

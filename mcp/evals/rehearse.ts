@@ -32,8 +32,10 @@ interface Request {
 
 const tasks = Object.keys(ALL_TASKS);
 const planFor = (task: string, arm: Arm): Plan => PLANS[(tasks.indexOf(task) + (arm === "powerlib" ? 0 : 1)) % PLANS.length];
-/** powerlib needs more data for these. That counts as an error of the tool. */
-const REFUSED = ["relay-setting", "busbar-renewal", "used-switchgear"];
+/** powerlib needs more data for the highest currents in these. That counts as an error of the tool. */
+const REFUSED = ["relay-setting", "busbar-renewal", "used-switchgear", "longest-cable", "earthing-resistor"];
+/** All other questions that may ask back are about short circuits. */
+const ABOUT_VOLTAGES = ["transformer-failure", "heaters"];
 
 /** What each request costs in the rehearsal, to check the sums. */
 const USAGE = { input_tokens: 1000, cache_creation_input_tokens: 2000, cache_read_input_tokens: 30_000 };
@@ -71,7 +73,7 @@ function callTool(arm: Arm, task: string, withSlip: boolean): Block {
     return { type: "tool_use", name: "mcp__python__run_python", input: { code: withSlip ? "import pandapowr" : pythonFor(task) } };
   }
   const { file } = ALL_TASKS[task];
-  const name = `mcp__powerlib__${mayAsk(task) ? "run_short_circuit" : "run_power_flow"}`;
+  const name = `mcp__powerlib__${mayAsk(task) && !ABOUT_VOLTAGES.includes(task) ? "run_short_circuit" : "run_power_flow"}`;
   if (file !== undefined) {
     const input = { gridFile: withSlip ? "~/Documents/nothing.json" : `~/Documents/${basename(file)}` };
     return { type: "tool_use", name, input };
@@ -169,7 +171,7 @@ const service: Service = {
 };
 
 try {
-  console.log("1. All questions with both sets of tools, and those about files and short circuits with powerlib");
+  console.log("1. All questions with both sets of tools, and those after the first twenty only with powerlib");
   const questions = allQuestions(tasks, ["sonnet"], Object.keys(ARMS) as Arm[], 1);
   const folder = join(place, "all");
   assert.equal(await askAll(questions, folder, { budget: 100, parallel: 6 }, service), undefined);

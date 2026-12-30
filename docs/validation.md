@@ -39,7 +39,8 @@ Some checks take longer, or need data that is too large for this repository. The
 | 90 attempts of AI models at tasks with known answers | [All right](../mcp/evals/results/final.md) |
 | 24 attempts of AI models at questions about grid files | [All right](../mcp/evals/results/files-2.md), after [21 of 22](../mcp/evals/results/files.md) in the first round |
 | Short circuits in 58 of pandapower's example grids with up to 9,241 buses | All currents match, see [the table below](#short-circuits). In two more, buses with exactly 1 kV count [differently](modelling.md#in-short-circuits) |
-| Short circuits in 2,001 more random grids | All currents match pandapower's, within 5e-12 of their value |
+| 2,000 more random grids with taps that move, with loads that depend on the voltage, and with SVCs or STATCOMs | Same results as in pandapower, apart from three grids. In two, pandapower ends at a solution that a real grid would not reach. In the third, a voltage is exactly at the edge of its band, and rounding decides whether the taps move |
+| Short circuits in these grids, between phases, to earth and with wind turbines | All currents match pandapower's, within 1.1e-9 of their value. In six of the grids, pandapower finds none |
 | 113 grid files, most of them without all data for short circuits | powerlib names exactly what is missing, compared with a separate script |
 | 24 attempts of AI models at questions about short circuits | [All right](../mcp/evals/results/short-circuits.md) |
 
