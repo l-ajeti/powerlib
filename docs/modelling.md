@@ -293,6 +293,8 @@ The current of generators and motors gets smaller after a few periods. powerlib 
 
 `summarizeShortCircuit` compares the currents at each bus with what the switchgear there can take: `ikssKa` with `ikKa`, `ipKa` with its `ipKa`, and `ithKa` with `ikKa` too. If the fault lasts longer than the `tkS` that the switchgear is rated for, `ikKa` is reduced by the root of the ratio of both times, because the heat stays the same then.
 
+If an external grid has no `rxMax`, 0.1 stands in for it. The real ratio can be lower, and then the first peak is up to 15% higher. Where that can be too much for the switchgear, the answer says so.
+
 ## Grids from files
 
 `readGridFile` turns a file into a grid with powerlib's own fields. Its `notes` say what was converted or left out.

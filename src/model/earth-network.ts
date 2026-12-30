@@ -6,7 +6,7 @@ import type { Network } from "../network/network.ts";
 import { isEarthed, readVectorGroup, type VectorGroup } from "../network/vector-group.ts";
 import { type AdmittanceMatrix, type Branches, buildAdmittance } from "./admittance.ts";
 import {
-  gridToEarth, lineToEarth, threeWindingsToEarth, transformerToEarth, type TransformerToEarth, type WindingToEarth,
+  gridToEarth, lineToEarth, type Side, threeWindingsToEarth, transformerToEarth, type TransformerToEarth, type WindingToEarth,
 } from "./earth-impedances.ts";
 import { writeLine } from "./line.ts";
 import { isLowVoltage, type ShortCircuitCase, USUAL } from "./short-circuit-case.ts";
@@ -37,10 +37,8 @@ export interface EarthNetwork {
 /** A value that the grid does not give, and the nodes around it. */
 export type Unknown = { readonly nodes: readonly number[] } & (
   | { readonly field: "r0OhmPerKm" | "c0NfPerKm"; readonly item: Line }
-  | {
-      readonly field: "vectorGroup" | "vk0Percent" | "mag0Percent" | "starPoint";
-      readonly item: Transformer | ThreeWindingTransformer;
-    }
+  | { readonly field: "vectorGroup" | "vk0Percent" | "mag0Percent"; readonly item: Transformer | ThreeWindingTransformer }
+  | { readonly field: "starPoint"; readonly item: Transformer | ThreeWindingTransformer; readonly sides: readonly Side[] }
   | { readonly field: "x0x" | "r0x0"; readonly item: ExternalGrid }
 );
 
@@ -218,7 +216,7 @@ function findWays(
     const earthed = windings.filter(({ kind, node }) => isEarthed(kind) && node >= 0);
     const unknown = earthed.filter(({ isStarPointUnknown }) => isStarPointUnknown);
     if (!isWholeKnown) assumed.push({ field: "vk0Percent", item, nodes: nodesOf(earthed) });
-    if (unknown.length > 0) assumed.push({ field: "starPoint", item, nodes: nodesOf(unknown) });
+    if (unknown.length > 0) assumed.push({ field: "starPoint", item, sides: unknown.map(({ side }) => side), nodes: nodesOf(unknown) });
 
     // Next to a delta winding, the short-circuit voltage already covers the core. A zigzag winding does without it.
     const nodes = nodesOf(earthed.filter(({ kind }) => kind === "yn"));

@@ -167,6 +167,31 @@ Switchgear:
     expect(text).toContain(", for faults between three phases. No warnings.\nFaults to earth are not included, because data is missing.");
   });
 
+  test("gets only the buses it asks for, and the data of other equipment", async () => {
+    const grid: GridInput = { ...STREET, loads: [{ name: "End", bus: "End", pMw: 0.05 }], switches: [{ name: "S", bus: "End", line: "Cable", closed: true }] };
+    const gridId = idIn(await ask({ grid }));
+    const answer = async (args: object): Promise<string> => (await ask({ gridId, ...args })).split("\n").slice(1).join("\n");
+    const faults: Fault[] = ["3ph", "1ph"];
+    // A load has the same name as its bus, but this is about the current.
+    expect(await answer({ show: ["End"] })).toBe(answerOf(grid, faults, {}, { show: ["End"] }));
+    expect(await answer({ show: ["End"] })).toMatch(/\nbus, voltage kV, .*\nEnd, 0\.4, [^\n]*$/);
+    const cable = `{"lines":[${JSON.stringify(Network.fromJSON(grid).toJSON().lines![0])}],"switches":[${JSON.stringify(grid.switches![0])}]}`;
+    expect(await answer({ show: ["Cable", "Busbar"] })).toBe(
+      `${answerOf(grid, faults, {}, { show: ["Busbar"] })}\n\nIn the grid:\n${cable}`,
+    );
+    const lists = await answer({ show: ["generators", "loads", "Endd"] });
+    expect(lists).toContain('\n\nThere is no bus named "Endd". Closest names: "End", ');
+    expect(lists).toMatch(/\n\nexternalGrids in the grid, in the given order:\nname, bus, .*\nGrid, Station, .*\n\nThe grid has no generators\.\n\nloads in the grid, /);
+
+    // For the lowest currents, the open end of a line has a row of its own.
+    const changes = { switches: [{ name: "S", closed: false }] };
+    const open: GridInput = { ...grid, switches: [{ ...grid.switches![0], closed: false }] };
+    const lowest = (await answer({ changes, case: "min", show: ["Cable"] })).split("closed true -> false.\n")[1];
+    expect(lowest).toBe(answerOf(open, ["2ph", "1ph"], { case: "min" }, { show: ["Cable"] }));
+    expect(lowest).toMatch(/\nopen end of Line "Cable" at End, 0\.4, [^\n]*$/);
+    expect(await answer({ changes, show: ["Cable"] })).toMatch(/\n\nIn the grid:\n\{"lines":\[/);
+  });
+
   test("goes on with the same grid in the other tool", async () => {
     const powerFlow = await ask({ gridFile: "town.json" }, false, "run_power_flow");
     const text = await ask({ gridId: idIn(powerFlow), changes: { externalGrids: [{ name: "*", sScMaxMva: 6000 }] } });

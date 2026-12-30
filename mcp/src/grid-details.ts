@@ -30,6 +30,7 @@ const WITHOUT_SOLUTION: Readonly<Record<string, Order>> = {
   externalGrids: { order: "in the given order", weight: () => 0 },
   generators: { order: "largest first", weight: power },
 };
+const { buses: _buses, ...WITHOUT_CURRENTS } = WITHOUT_SOLUTION;
 const LONGEST_TABLE = 100;
 /** With more switches than this, only the open ones get a row. */
 const MOST_SWITCHES = 20;
@@ -47,8 +48,8 @@ export interface Details {
 }
 
 export interface DetailOptions {
-  /** Without a solution, there is data about everything. */
-  readonly isSolved: boolean;
+  /** What has results that say more than the data: most lists in a power flow, but only buses in a short circuit. */
+  readonly results: "most" | "buses" | "none";
   /** Which grid it is, if there are several. */
   readonly where?: string;
   /** Leaves out what is connected to the names. Comparisons are long enough. */
@@ -60,7 +61,7 @@ export interface DetailOptions {
  * file is, which loads there are at a bus, or which switches are open.
  */
 export function detailsOf(
-  network: Network, show: readonly string[], { isSolved, where = "in the grid", isBrief = false }: DetailOptions,
+  network: Network, show: readonly string[], { results, where = "in the grid", isBrief = false }: DetailOptions,
 ): Details {
   if (show.length === 0) return { data: [], others: [] };
   const lists = Object.entries(network.toJSON()).filter((entry): entry is [string, Item[]] => Array.isArray(entry[1]));
@@ -69,8 +70,8 @@ export function detailsOf(
     if (table !== "transformers" && table !== "tapChangers") return [table];
     return ["transformers", ...(network.threeWindingTransformers.size > 0 ? ["threeWindingTransformers"] : [])];
   };
-  const wanted = isSolved ? show : show.flatMap(listsIn);
-  const orders = isSolved ? WITHOUT_RESULTS : WITHOUT_SOLUTION;
+  const wanted = results === "most" ? show : show.flatMap(listsIn);
+  const orders = { most: WITHOUT_RESULTS, buses: WITHOUT_CURRENTS, none: WITHOUT_SOLUTION }[results];
   const tables = wanted.filter((name) => Object.hasOwn(orders, name));
   const names = wanted.filter((name) => !tables.includes(name));
 
@@ -85,7 +86,7 @@ export function detailsOf(
   };
   const others = names.filter((name) => !hasOnlyData(name));
   const data = tables.map((list) => write(list, new Map(lists).get(list) ?? [], orders[list], where));
-  if (!isSolved && others.length > 0) data.push(others.map((name) => `The grid has nothing named "${name}".`).join("\n"));
+  if (results === "none" && others.length > 0) data.push(others.map((name) => `The grid has nothing named "${name}".`).join("\n"));
 
   const shown = isBrief ? found.filter(({ list, item }) => Object.hasOwn(orders, list) && names.includes(String(item.name))) : found;
   if (shown.length > 0) {
@@ -100,7 +101,7 @@ export function detailsOf(
 
 /** The results, and what the grid itself says about the names in show, with everything that is connected to them. */
 export function summarizeWithData(network: Network, result: PowerFlowResult, show: readonly string[]): string {
-  const { data, others } = detailsOf(network, show, { isSolved: result.converged });
+  const { data, others } = detailsOf(network, show, { results: result.converged ? "most" : "none" });
   return [summarize(network, result, { show: others }), ...data].join("\n\n");
 }
 

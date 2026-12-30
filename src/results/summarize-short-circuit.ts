@@ -9,7 +9,7 @@ import { number } from "./summarize.ts";
 import { checkSwitchgear, type Switchgear } from "./switchgear.ts";
 
 export interface ShortCircuitSummaryOptions {
-  /** Names of buses to add to the table, or of lines with an open end, or "buses" for a longer table. */
+  /** Names of buses, or of lines with an open end, for a table with only those. Or "buses" for a longer table. */
   show?: readonly string[] | undefined;
   /** What the switchgear can take, by voltage or by bus. The answer says where that is not enough. */
   switchgear?: readonly Switchgear[] | undefined;
@@ -59,6 +59,9 @@ export function summarizeShortCircuit(
 
   const all = (texts: (result: ShortCircuitResult) => readonly string[]): string[] => [...new Set(results.flatMap(texts))];
   const [warnings, assumptions] = [all((item) => item.warnings), all((item) => item.assumptions)];
+  // Whoever only asks about other places does without this data. It is the same for every kind of fault to earth.
+  const partlyMissing = all((item) => item.missing);
+  const unknownAt = fed.filter(({ currents }) => !currents.every(isKnown)).map(({ label }) => label);
   const faults = listed(results.map(({ fault }) => FAULT_IN_WORDS[fault]));
   const title = `The ${isMax ? "highest" : "lowest"} short-circuit currents after IEC 60909, for faults ${faults}.`;
   const hasEarthFault = results.some(({ fault }) => fault.includes("earth") || fault === "1ph");
@@ -69,6 +72,7 @@ export function summarizeShortCircuit(
     ...results.flatMap((item, i) => ["", ...describeFault(item, i, fed, results.length > 1)]),
     ...(unfed.length === 0 ? [] : [...(results.length > 1 ? [""] : []), `Nothing feeds a fault at ${shortList(unfed)}.`]),
     ...(missing.length === 0 ? [] : ["", ...list("Missing data for faults to earth:", missing)]),
+    ...(partlyMissing.length === 0 ? [] : ["", ...list(`Missing data for faults to earth at ${shortList(unknownAt)}:`, partlyMissing)]),
     ...(switchgear.length === 0 ? [] : ["", ...list("Switchgear:", checkSwitchgear(network, results, switchgear))]),
     ...(assumptions.length === 0 ? [] : ["", ...list("Assumed, because the grid does not say it:", assumptions)]),
     "",
@@ -127,9 +131,9 @@ function count(places: readonly Place[]): string {
   return parts.join(" and ");
 }
 
-/** The currents of one kind of fault, voltage by voltage, and what is missing for it. */
+/** The currents of one kind of fault, voltage by voltage. */
 function describeFault(
-  { fault, case: extreme, missing }: ShortCircuitResult, index: number, fed: readonly Place[], isOneOfMany: boolean,
+  { fault, case: extreme }: ShortCircuitResult, index: number, fed: readonly Place[], isOneOfMany: boolean,
 ): string[] {
   const at = (ka: number, { label, isBus }: Place): string => `${number(ka)} kA at ${isBus ? "" : "the "}${label}`;
   const range = (places: readonly Place[], field: "ikssKa" | "ipKa" = "ikssKa"): { low: string; high: string; isSame: boolean } => {
@@ -172,19 +176,16 @@ function describeFault(
   if (left > 0) lines.push(left === 1 ? "The lowest voltage is left out here." : `The ${left} lowest voltages are left out here.`);
 
   const hasWeak = fed.some(({ currents }) => isKnown(currents[index]) && isNoShortCircuit(fault, currents[index]));
-  const unknown = fed.filter(({ currents }) => !isKnown(currents[index])).map(({ label }) => label);
   const words = FAULT_IN_WORDS[fault];
   return [
     ...(isOneOfMany ? list(`${words[0].toUpperCase()}${words.slice(1)}:`, lines) : lines),
     ...(hasWeak ? ["Where it is no short circuit, the grid can often stay in service for a while."] : []),
-    // Whoever only asks about other places does without it.
-    ...(missing.length === 0 ? [] : list(`Missing data for faults to earth at ${shortList(unknown)}:`, missing)),
   ];
 }
 
 const NOT_EARTHED = "no star point is earthed there, or only through a coil";
 
-/** The first places, and those that were asked for by name. */
+/** The places that were asked for by name, or else the first ones. */
 function writeTable(
   network: Network, results: readonly ShortCircuitResult[], fed: readonly Place[], show: readonly string[],
 ): string[] {
@@ -194,24 +195,26 @@ function writeTable(
     const cells = [ikssKa, ipKa, ithKa, skssMva, ikEarthKa, ...others.map((item) => item.ikssKa)].filter((value) => value !== undefined);
     return [label, vnKv, ...cells.map((value) => (Number.isNaN(value) ? "unknown" : number(value)))].join(", ");
   };
-  const shown = fed.slice(0, show.includes("buses") ? LONGEST_TABLE : SHORT_TABLE);
+  const isLong = show.includes("buses");
   const names = [...new Set(show)].filter((name) => name !== "buses");
-  const others = fed.slice(shown.length).filter(({ name }) => names.includes(name));
+  const asked = fed.filter(({ name }) => names.includes(name));
+  const first = !isLong && asked.length > 0 ? [] : fed.slice(0, isLong ? LONGEST_TABLE : SHORT_TABLE);
+  const shown = [...first, ...asked.filter((place) => !first.includes(place))];
   const all = buses.map(({ id }) => busName(network, id));
   const unknown = names.filter((name) => !all.includes(name) && !fed.some((place) => place.name === name)).map((name) => {
     return `There is no bus named "${name}".${closestNames(name, all)}`;
   });
 
   const note: string[] = [];
-  if (shown.length < fed.length) {
-    const more = shown.length < LONGEST_TABLE ? ', or for "buses" to get more of them' : "";
+  if (first.length > 0 && first.length < fed.length) {
+    const more = isLong ? "" : ', or for "buses" to get more of them';
     const which = extreme === "max" ? "highest" : "lowest";
-    note.push(`The ${shown.length} of ${count(fed)} with the ${which} currents. Ask for others by name${more}.`);
+    note.push(`The ${first.length} of ${count(fed)} with the ${which} currents. Ask for others by name${more}.`);
   }
   const columns = [
     "bus", "voltage kV", "Ik'' kA", "peak ip kA", `Ith for ${tkS} s kA`,
     ...(fault === "3ph" ? ["Sk'' MVA"] : fault === "2ph-earth" ? ["into the earth kA"] : []),
     ...further.map((item) => `Ik'' ${FAULT_IN_WORDS[item.fault]} kA`),
   ];
-  return [...note, columns.join(", "), ...[...shown, ...others].map(row), ...(unknown.length === 0 ? [] : ["", ...unknown])];
+  return [...note, columns.join(", "), ...shown.map(row), ...(unknown.length === 0 ? [] : ["", ...unknown])];
 }

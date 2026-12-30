@@ -1,9 +1,10 @@
 import {
   type Fault, type Network, NetworkError, runShortCircuit, type ShortCircuitOptions, type ShortCircuitResult, summarizeShortCircuit,
 } from "powerlib";
+import { detailsOf } from "./grid-details.ts";
 import type { GridStore } from "./grid-store.ts";
 import { calculate, CORRECT_IT, keepGrid, type Refusal } from "./kept-grid.ts";
-import { readNames, readSwitchgear, withoutNulls } from "./read-arguments.ts";
+import { readShow, readSwitchgear, withoutNulls } from "./read-arguments.ts";
 import type { Tool } from "./tool.ts";
 
 const DESCRIPTION = `Calculates the short-circuit current at every bus after IEC 60909, like pandapower: right after the fault (Ik''), the first peak (ip) and the steady current that heats as much (Ith). Every answer has faults between phases and from one phase to earth. Use it for every question about short circuits, such as whether switchgear can take them or a fuse trips.
@@ -52,7 +53,7 @@ const INPUT_SCHEMA = {
         'To check, by voltage or bus, or neither for all others: [{"vnKv": 20, "ikKa": 16, "tkS": 1, "ipKa": 40}, ' +
         '{"bus": "Main", "ikKa": 25}]. ikKa is what it can carry for tkS seconds and switch off, ipKa the peak.',
     },
-    show: { type: "array", items: { type: "string" }, description: 'Buses to add by name, or "buses" for a longer table.' },
+    show: { type: "array", items: { type: "string" }, description: 'Names of buses or equipment, or "buses" for a longer table.' },
   },
   additionalProperties: false,
 } as const;
@@ -65,19 +66,28 @@ export const runShortCircuitTool = (store: GridStore): Tool => ({
   run: ({ case: extreme, fault, tkS, lvTolPercent, switchgear, show, ...given }) => {
     // powerlib checks them, because its messages say what is wrong.
     const options = withoutNulls({ case: extreme, fault, tkS, lvTolPercent }) as ShortCircuitOptions;
-    const details = { switchgear: readSwitchgear(switchgear), show: readNames(show, "show") };
+    const [ratings, names] = [readSwitchgear(switchgear), readShow(show)];
     const kept = keepGrid(store, given);
     const { result: answer } = calculate(
       kept,
       (network) => {
         const { results, missing } = calculateFaults(network, options);
-        return summarizeShortCircuit(network, results, { ...details, missing });
+        const hasCurrent = findPlaces(results[0]);
+        const { data, others } = detailsOf(network, names.filter((name) => !hasCurrent(name)), { results: "buses" });
+        const details = { switchgear: ratings, missing, show: [...names.filter(hasCurrent), ...others] };
+        return [summarizeShortCircuit(network, results, details), ...data].join("\n\n");
       },
       refuse,
     );
     return [`gridId: ${kept.id}`, ...kept.done, answer].join("\n");
   },
 });
+
+/** Buses have a row in the table, and in the lowest case also the open ends of lines. Of everything else, there is only data. */
+function findPlaces({ case: extreme, buses, openEnds }: ShortCircuitResult): (name: string) => boolean {
+  const names = new Set([...buses, ...(extreme === "min" ? openEnds : [])].map(({ name }) => name));
+  return (name) => name === "buses" || names.has(name);
+}
 
 /** By how much a fault from two phases to earth has to be above the others to get a place in the answer. */
 const NOTABLE = 1.005;

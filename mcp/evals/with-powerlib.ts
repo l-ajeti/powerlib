@@ -640,7 +640,7 @@ export const SOLUTIONS: Record<string, Solution> = {
   "star-points": {
     grid: {
       buses: [...buses(110, "Substation"), ...buses(20, "Busbar")],
-      externalGrids: [{ bus: "Substation", sScMaxMva: Math.sqrt(3) * 110 * 22, ik1MaxKa: 23.2 }],
+      externalGrids: [{ bus: "Substation", sScMaxMva: Math.sqrt(3) * 110 * 22, rxMax: 0.1, ik1MaxKa: 23.2, r0x0Max: 0.1 }],
       transformers: ["T1", "T2"].map((name) => ({
         name, hvBus: "Substation", lvBus: "Busbar", snMva: 100, vnHvKv: 110, vnLvKv: 20, vkPercent: 14, vkrPercent: 0.3, vectorGroup: "YNd5",
       })),

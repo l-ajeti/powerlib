@@ -1,5 +1,29 @@
 # Changes
 
+## 0.4.0
+
+New:
+
+- **Faults to earth.** `runShortCircuit` also takes `fault: "1ph"` and `"2ph-earth"`, whether star points are earthed directly, through a resistor or coil, or not at all. In an AI app, every answer about short circuits shows them next to the others. In low voltage, they usually decide whether a fuse trips.
+- **Taps that move by themselves.** With `controlSide`, `vmLowerPu` and `vmUpperPu`, a transformer keeps the voltage on one side in a band. The results say where the taps end.
+- **Loads that depend on the voltage,** such as heaters, with `constZPPercent` and three more fields.
+- **Wind turbines without a full inverter** feed short circuits, with `generatorType` "async" or "async_doubly_fed".
+- **Earthing transformers:** `addEarthingTransformer`.
+- **Files from pandapower** also bring their tap changers, SVCs, STATCOMs, and what they say about faults to earth.
+
+Better:
+
+- With reactive limits, `carriesPercent` was sometimes far too low. Now it goes on where generators stop at their limits.
+- If the resistance of an external grid is not known, the check of switchgear says so where it can decide the result.
+- With names of buses in `show`, `summarizeShortCircuit` only lists those. In an AI app, names of other equipment bring its data.
+- powerlib takes a closer look at every solution with a voltage below 0.7 pu, because the equations can have others that no real grid reaches. Before, it did so below 0.5 pu.
+
+Different, if you use powerlib in code:
+
+- In grids from pandapower files, taps with a `DiscreteTapControl` move now. `moveTaps: false` keeps all taps where they are.
+- In such grids, the part of a load with a constant impedance stays in `loads`, and is no longer a shunt.
+- An engine of your own also has to return `loads`, and `tapPos` for each transformer.
+
 ## 0.3.0
 
 New:

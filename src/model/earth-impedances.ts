@@ -32,7 +32,11 @@ export interface TransformerToEarth {
   readonly windings: readonly WindingToEarth[];
 }
 
+/** Which voltage a winding is for. */
+export type Side = "high" | "medium" | "low";
+
 export interface WindingToEarth {
+  readonly side: Side;
   readonly kind: Winding;
   /** -1 if it is not connected. */
   readonly node: number;
@@ -57,11 +61,11 @@ export function transformerToEarth(
   const hvShare = item.si0HvPartial ?? (isDecoupled ? 1 : USUAL.si0HvPartial);
   const isShared = isDecoupled || kinds.every((kind) => kind === "yn" || kind === "d");
   const shares = isShared ? [hvShare, 1 - hvShare] : [1, 1];
-  const winding = (i: number, bus: BusId, kv: number, rn?: number, xn?: number): WindingToEarth =>
-    windingToEarth(network, bus, kv, snMva, scale(whole, shares[i] * correction), kinds[i], nodes[i], rn, xn);
+  const winding = (i: number, side: Side, bus: BusId, kv: number, rn?: number, xn?: number): WindingToEarth =>
+    windingToEarth(network, side, bus, kv, snMva, scale(whole, shares[i] * correction), kinds[i], nodes[i], rn, xn);
   const windings = [
-    winding(0, hvBus, vnHvKv, item.rnHvOhm, item.xnHvOhm),
-    winding(1, lvBus, vnLvKv, item.rnLvOhm, item.xnLvOhm),
+    winding(0, "high", hvBus, vnHvKv, item.rnHvOhm, item.xnHvOhm),
+    winding(1, "low", lvBus, vnLvKv, item.rnLvOhm, item.xnLvOhm),
   ];
   return { whole, isWholeKnown: vk0Percent !== undefined, windings };
 }
@@ -84,15 +88,15 @@ export function threeWindingsToEarth(
     vkMvPercent: mvLv.vk0, vkrMvPercent: mvLv.vkr0,
     vkLvPercent: hvLv.vk0, vkrLvPercent: hvLv.vkr0,
   });
-  const winding = (i: number, bus: BusId, kv: number, rn?: number, xn?: number): WindingToEarth =>
-    windingToEarth(network, bus, kv, snHvMva, impedances[i], kinds[i], nodes[i], rn, xn);
+  const winding = (i: number, side: Side, bus: BusId, kv: number, rn?: number, xn?: number): WindingToEarth =>
+    windingToEarth(network, side, bus, kv, snHvMva, impedances[i], kinds[i], nodes[i], rn, xn);
   return {
     whole: scale(hvMv.z, snHvMva / Math.min(snHvMva, snMvMva)),
     isWholeKnown: ![item.vk0HvPercent, item.vk0MvPercent, item.vk0LvPercent].includes(undefined),
     windings: [
-      winding(0, hvBus, vnHvKv, item.rnHvOhm, item.xnHvOhm),
-      winding(1, mvBus, vnMvKv, item.rnMvOhm, item.xnMvOhm),
-      winding(2, lvBus, vnLvKv, item.rnLvOhm, item.xnLvOhm),
+      winding(0, "high", hvBus, vnHvKv, item.rnHvOhm, item.xnHvOhm),
+      winding(1, "medium", mvBus, vnMvKv, item.rnMvOhm, item.xnMvOhm),
+      winding(2, "low", lvBus, vnLvKv, item.rnLvOhm, item.xnLvOhm),
     ],
   };
 }
@@ -110,11 +114,13 @@ function shortCircuitVoltage(
 }
 
 function windingToEarth(
-  { buses }: Network, bus: BusId, kv: number, mva: number, z: Complex, kind: Winding, node: number, rn?: number, xn?: number,
+  { buses }: Network, side: Side, bus: BusId, kv: number, mva: number, z: Complex, kind: Winding, node: number, rn?: number,
+  xn?: number,
 ): WindingToEarth {
   // What is between star point and earth counts three times, because it carries the currents of all three conductors.
   const whole = add(z, scale([rn ?? 0, xn ?? 0], (3 * mva) / (kv * kv)));
   return {
+    side,
     kind,
     node,
     // Impedances can cancel out, or a share of 0 leaves nothing. This is too small to change any result noticeably.

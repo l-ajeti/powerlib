@@ -370,7 +370,7 @@ describe("missing data", () => {
     expect(runShortCircuit(between, ONE)).toMatchObject({
       missing: [],
       assumptions: [
-        'a direct connection between star point and earth, because of the N in vectorGroup, for Transformer "T".',
+        'a direct connection between star point and earth on the high-voltage and low-voltage side, because of the N in vectorGroup, for Transformer "T".',
         'no current through its core for the unknown mag0Percent, which changes the given currents by less than 5%, for Transformer "T".',
       ],
     });
@@ -425,7 +425,7 @@ describe("missing data", () => {
     const { assumptions } = runShortCircuit(network, ONE);
     expect(assumptions).toEqual([
       'a tenth of vkPercent as vk0Percent, the short-circuit voltage for currents to earth, for Transformer "T".',
-      'a direct connection between star point and earth, because of the N in vectorGroup, for Transformer "T".',
+      'a direct connection between star point and earth on the low-voltage side, because of the N in vectorGroup, for Transformer "T".',
       'a star point without a connection to earth for Generator "Turbine".',
     ]);
     network.transformers.update("T", { vectorGroup: "Yd5" });
@@ -433,7 +433,11 @@ describe("missing data", () => {
       'half of cNfPerKm as c0NfPerKm, the capacitance to earth, for Line "To the village" and Line "To the mill".',
       'a star point without a connection to earth for Generator "Turbine".',
     ]);
-    const three = threeWindings({ vectorGroup: "YNyn0d5", rnHvOhm: 0, rnMvOhm: 0 });
+    const three = threeWindings({ vectorGroup: "YNyn0d5", rnHvOhm: 0 });
+    expect(runShortCircuit(three, ONE).assumptions).toContain(
+      'a direct connection between star point and earth on the medium-voltage side, because of the N in vectorGroup, for Three-winding transformer "T".',
+    );
+    three.threeWindingTransformers.update("T", { rnMvOhm: 0 });
     expect(runShortCircuit(three, ONE).assumptions).toEqual([
       "0.95 times the usual reactances as vk0HvPercent, vk0MvPercent and vk0LvPercent, the short-circuit voltage for currents " +
         'to earth, for Three-winding transformer "T".',

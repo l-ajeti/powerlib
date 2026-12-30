@@ -24,9 +24,9 @@ export function compareVariants({ grid, ...base }: Base, given: readonly GridCha
   const { calculated, mistakes } = calculateAll(grid, options);
   if (calculated.length === 0) throw new ToolError(["Every variant has a mistake:", ...mistakes].join("\n"));
   const variants = [{ ...base, name: "0", notes: [] }, ...calculated];
-  const isSolved = variants.some(({ result }) => result.converged);
+  const results = variants.some(({ result }) => result.converged) ? "most" : "none";
   const where = "in the grid that all variants start from";
-  const { data, others } = detailsOf(base.network, show, { isSolved, where, isBrief: true });
+  const { data, others } = detailsOf(base.network, show, { results, where, isBrief: true });
   return [
     "Every variant is made to the same grid on its own, so they do not add up. To go on with one, send its changes again.",
     "",
@@ -39,7 +39,7 @@ export function compareVariants({ grid, ...base }: Base, given: readonly GridCha
 export function compareOutages({ network, result }: Base, kinds: readonly OutageKind[], show: string[]): string {
   const outages = runOutages(network, kinds, { ...OPTIONS, longestMs: LONGEST_MS });
   if (outages.size === 0) throw new ToolError(`Nothing to take out: this grid has no ${kinds.join(" or ")} in service.`);
-  const { data, others } = detailsOf(network, show, { isSolved: result.converged, isBrief: true });
+  const { data, others } = detailsOf(network, show, { results: result.converged ? "most" : "none", isBrief: true });
   return [summarizeOutages(outages, { network, result }, { show: others }), ...data].join("\n\n");
 }
 

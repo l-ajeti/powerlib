@@ -5,6 +5,7 @@ import { isMachine } from "../model/supply.ts";
 import { describe } from "../network/describe.ts";
 import type { ExternalGrid, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
+import { listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { readVectorGroup } from "../network/vector-group.ts";
 import { Assumptions, converted, Findings, short } from "./findings.ts";
@@ -136,7 +137,8 @@ function whatIsMissing({ field, item }: Unknown): string {
 
 const HARDLY_MATTERS = `which changes the given currents by less than ${100 * MATTERS}%`;
 
-function whatIsAssumed(network: Network, { field, item }: Unknown, isEarthed: boolean): string {
+function whatIsAssumed(network: Network, value: Unknown, isEarthed: boolean): string {
+  const { field, item } = value;
   switch (field) {
     case "r0OhmPerKm": {
       const [r, x] = [item.r0OhmPerKm === undefined, item.x0OhmPerKm === undefined];
@@ -157,8 +159,10 @@ function whatIsAssumed(network: Network, { field, item }: Unknown, isEarthed: bo
       return `"${item.vectorGroup}" as vectorGroup, how the windings are connected, because of the stdType,`;
     case "mag0Percent":
       return `no current through its core for the unknown mag0Percent, ${HARDLY_MATTERS},`;
-    case "starPoint":
-      return "a direct connection between star point and earth, because of the N in vectorGroup,";
+    case "starPoint": {
+      const where = listed(value.sides.map((side) => `${side}-voltage`));
+      return `a direct connection between star point and earth on the ${where} side, because of the N in vectorGroup,`;
+    }
     default:
       return `${USUAL.r0x0} as r0x0Max, the resistance divided by the reactance for currents to earth,`;
   }

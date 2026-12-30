@@ -1,4 +1,6 @@
 import { short, shortList } from "../checks/findings.ts";
+import { USUAL } from "../model/short-circuit-case.ts";
+import { gridImpedance } from "../model/short-circuit-sources.ts";
 import { checker } from "../network/checker.ts";
 import { busName } from "../network/describe.ts";
 import type { BusId } from "../network/equipment.ts";
@@ -26,7 +28,12 @@ const FIELDS = ["vnKv", "bus", "ikKa", "tkS", "ipKa"];
 const MOST_NAMES = 10;
 
 /** The currents of one kind of fault at a bus. */
-type AtBus = ShortCircuitCurrents & { readonly id: BusId; readonly fault: Fault };
+type AtBus = ShortCircuitCurrents & {
+  readonly id: BusId;
+  readonly fault: Fault;
+  /** The first peak if external grids have no resistance, where that is only assumed. */
+  readonly highestPeakKa: number;
+};
 
 /**
  * Says for each switchgear whether it can take the currents at its buses. Each voltage gets a line of its own. With several
@@ -35,7 +42,7 @@ type AtBus = ShortCircuitCurrents & { readonly id: BusId; readonly fault: Fault 
 export function checkSwitchgear(
   network: Network, results: readonly ShortCircuitResult[], switchgear: readonly Switchgear[],
 ): string[] {
-  const [{ case: extreme, tkS, buses: all }] = results;
+  const [{ case: extreme, tkS, lvTolPercent, buses: all }] = results;
   if (extreme !== "max" || !results.some(({ fault }) => fault === "3ph")) {
     throw new NetworkError('switchgear has to take the highest currents, so it only goes with case "max" and fault "3ph".');
   }
@@ -62,8 +69,18 @@ export function checkSwitchgear(
   const best = new Map(all.map(({ id }) => {
     return [id, Math.max(...switchgear.map((item) => (fits(item, id) ? precision(item) : -1)))];
   }));
-  const faultsAt = (ids: readonly BusId[]): AtBus[][] =>
-    ids.filter((id) => all[id].energised).map((id) => results.map(({ fault, buses }) => ({ ...buses[id], fault })));
+  /** The largest resistance that was only assumed for an external grid, in ohm at 1 kV. */
+  const assumedOhm = Math.max(0, ...[...network.externalGrids].map((grid) => {
+    const { inService, vnKv } = network.buses.get(grid.bus);
+    const isAssumed = grid.inService && inService && grid.rxMax === undefined;
+    return isAssumed ? gridImpedance(network, grid, { extreme, lvTolPercent }).r / vnKv ** 2 : 0;
+  }));
+  const faultsAt = (ids: readonly BusId[]): AtBus[][] => {
+    return ids.filter((id) => all[id].energised).map((id) => {
+      const rOhm = assumedOhm * network.buses.get(id).vnKv ** 2;
+      return results.map(({ fault, buses }) => ({ ...buses[id], fault, highestPeakKa: peakWithout(rOhm, buses[id]) }));
+    });
+  };
   return switchgear.flatMap((item) => {
     const ids = all.map(({ id }) => id).filter((id) => fits(item, id) && best.get(id) === precision(item));
     if (item.bus !== undefined) return [`${item.bus}, ${verdict(network, tkS, item, faultsAt(ids))}`];
@@ -104,6 +121,9 @@ function verdict(
   const known = buses.map((faults) => faults.filter(({ ikssKa }) => !Number.isNaN(ikssKa)));
   const sorted = known.map((faults) => faults.reduce((most, at) => (use(at) > use(most) ? at : most))).sort((a, b) => use(b) - use(a));
   const tooHigh = sorted.filter((at) => use(at) > 1);
+  const isDoubtful = known.some((faults) => {
+    return faults.every((at) => use(at) <= 1) && faults.some(({ highestPeakKa }) => highestPeakKa > (ipKa ?? Infinity));
+  });
   const closest = sorted[tooHigh.length];
   const share = closest === undefined ? "" : `${short(use(closest) * 100)}% of what it can take`;
   let answer: string;
@@ -120,5 +140,20 @@ function verdict(
   const unknown = known.filter((faults, i) => faults.length < buses[i].length).length;
   const where = unknown === buses.length ? "" : ` at ${unknown} of them`;
   const withoutEarth = unknown === 0 ? "" : ` Faults to earth are not checked${where}, because data is missing.`;
-  return `${listed(ratings)}: ${answer}.${unchecked}${withoutEarth}`;
+  const doubt = isDoubtful ? ` With a lower rxMax than the assumed ${USUAL.rx}, the peak can be too high.` : "";
+  return `${listed(ratings)}: ${answer}.${doubt}${unchecked}${withoutEarth}`;
+}
+
+/**
+ * About how high the first peak would be with less resistance on the way. The part of the peak that fades goes with
+ * exp(-3 R/X), and the current before it with the impedance. An external grid without resistance has a little more reactance,
+ * because its short-circuit power stays the same.
+ */
+function peakWithout(rOhm: number, { ikssKa, ipKa, rkOhm, xkOhm }: ShortCircuitCurrents): number {
+  if (rOhm === 0) return ipKa;
+  const r = Math.max(0, rkOhm - rOhm);
+  const x = xkOhm + ((rkOhm - r) * (Math.hypot(1, USUAL.rx) - 1)) / USUAL.rx;
+  const steadyKa = Math.SQRT2 * ikssKa;
+  const peakKa = 1.02 * steadyKa + (ipKa - 1.02 * steadyKa) * Math.exp(3 * (rkOhm / xkOhm - r / x));
+  return (Math.min(2 * steadyKa, peakKa) * Math.hypot(rkOhm, xkOhm)) / Math.hypot(r, x);
 }

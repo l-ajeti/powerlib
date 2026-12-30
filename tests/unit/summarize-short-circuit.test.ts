@@ -68,10 +68,12 @@ Mill, 20, `);
     const before = summaryOf({}, {}, network);
     network.addSwitch({ bus: "Station", line: network.lines.get(2 as LineId).id, closed: false });
 
-    const text = summaryOf({ show: ["Way back"] }, { case: "min" }, network);
+    const text = summaryOf({}, { case: "min" }, network);
     expect(text).toMatch(/\n20 kV, 2 buses and 2 open line ends: from (\S+) kA at the open end of Line "Way back" at Station to 7\.5 kA at Station\.\n/);
     expect(text).toMatch(/\nopen end of Line "Way back" at Station, 20, .*\nopen end of Line 2 \(Mill to Station\) at Station, 20, /);
-    expect(text).not.toContain("There is no bus");
+    expect(summaryOf({ show: ["Way back"] }, { case: "min" }, network)).toMatch(
+      /\nbus, voltage kV, .*\nopen end of Line "Way back" at Station, 20, [^\n]*$/,
+    );
     expect(summaryOf({ show: ["Cable"] }, { case: "min" }, network)).toMatch(/There is no bus named "Cable"\.(?!.*Way back)/);
     expect(before).toContain("\n20 kV, 2 buses: ");
     expect(before).not.toContain("open");
@@ -111,22 +113,30 @@ Mill, 20, `);
     expect(summaryOf({}, {}, network)).toContain("35.64 kA at Station.\n0.4 kV: 10.21 kA at Village, with a peak of 21.43 kA.\nNothing feeds a fault at Island.\n");
   });
 
-  test("stops after 30 or 100 buses, but adds those that were asked for", () => {
+  test("stops after 30 or 100 buses, or only lists those that were asked for", () => {
     const network = village();
     for (let i = 0; i < 150; i++) {
       network.addBus({ name: `Farm ${i}`, vnKv: 20 });
       network.addLine({ fromBus: "Station", toBus: `Farm ${i}`, lengthKm: 1 + i / 10, rOhmPerKm: 0.16, xOhmPerKm: 0.12, cNfPerKm: 250 });
     }
     const rows = (text: string): string[] => text.slice(text.indexOf("\nbus, ") + 1).split("\n").slice(1);
-    const short = summaryOf({ show: ["Farm 149", "Farm 0", "Farn 3"] }, {}, network);
+    const short = summaryOf({}, {}, network);
     expect(short).toContain('The 30 of 153 buses with the highest currents. Ask for others by name, or for "buses" to get more of them.\n');
+    expect(rows(short)).toHaveLength(30);
     expect(rows(short).slice(0, 3).map((row) => row.split(",")[0])).toEqual(["Station", "Farm 0", "Farm 1"]);
-    expect(rows(short).slice(30)).toEqual([
-      expect.stringMatching(/^Farm 149, 20, /), "", 'There is no bus named "Farn 3". Closest names: "Farm 3", "Farm 0", "Farm 1".',
-    ]);
     const long = summaryOf({ show: ["buses"] }, {}, network);
     expect(long).toContain("The 100 of 153 buses with the highest currents. Ask for others by name.\n");
     expect(rows(long)).toHaveLength(100);
+
+    const missing = 'There is no bus named "Farn 3". Closest names: "Farm 3", "Farm 0", "Farm 1".';
+    const asked = summaryOf({ show: ["Farm 149", "Farm 0", "Farn 3"] }, {}, network);
+    expect(rows(asked)).toEqual([expect.stringMatching(/^Farm 0, 20, /), expect.stringMatching(/^Farm 149, 20, /), "", missing]);
+    expect(asked).not.toContain("Ask for others");
+    // The lines above the table are still about the whole grid.
+    expect(asked).toContain("\n20 kV, 152 buses: from 3.316 kA at Farm 149 to 14.43 kA at Station, ");
+    expect(rows(summaryOf({ show: ["Farn 3"] }, {}, network))).toEqual([...rows(short), "", missing]);
+    const both = rows(summaryOf({ show: ["Farm 149", "buses", "Farm 0"] }, {}, network));
+    expect(both).toEqual([...rows(long), expect.stringMatching(/^Farm 149, /)]);
   });
 });
 
@@ -192,10 +202,15 @@ Mill, 20, 7.376, 12.32, 7.398, 255.5, 0.01498`,
     expect(toEarth.split("\n\n")[0]).toBe(
       `- 20 kV: 4.28 kA at Farm, with a peak of 10.73 kA.
 - 20 kV, 2 buses (Station and Mill): not known, because data is missing.
-- 0.4 kV: 10.3 kA at Village, with a peak of 21.62 kA.
-Missing data for faults to earth at Station and Mill:
-- External grid "Grid": x0xMax is missing, the reactance of that grid for currents to earth divided by the usual one. Its operator knows it. The highest current from one line to earth there, ik1MaxKa, does as well.`,
+- 0.4 kV: 10.3 kA at Village, with a peak of 21.62 kA.`,
     );
+    const missing = `
+Missing data for faults to earth at Station and Mill:
+- External grid "Grid": x0xMax is missing, the reactance of that grid for currents to earth divided by the usual one. Its operator knows it. The highest current from one line to earth there, ik1MaxKa, does as well.
+`;
+    expect(text).toContain(`\n${missing}\n`);
+    // Two kinds of fault to earth lack the same data, so it is only there once.
+    expect(sideBySide(network, ["2ph-earth", "3ph", "1ph"]).split(missing)).toHaveLength(2);
     expect(text).toMatch(/\n- 20 kV, .* 91\.7% of what it can take\. Faults to earth are not checked at 2 of them, because data is missing\.\n/);
     expect(text).toMatch(/\n- 0\.4 kV, .* 64\.8% of what it can take\.\n/);
     expect(text).toMatch(/\nMill, 20, 7\.376, 12\.32, 7\.398, 255\.5, unknown\nFarm, 20, 3\.848, 9\.646, 3\.922, 133\.3, 4\.28$/);
@@ -268,6 +283,38 @@ describe("switchgear", () => {
       "0.4 kV, 15 kA for 1 s (assumed): enough for Village (Ik'' 10.21, Ith 10.28 kA), 68.5% of what it can take. Not checked, because it is not given: the peak that it can take (ipKa).",
       "20 kV, a peak of 40 kA: enough at both buses. The highest is Station (ip 35.64 kA), 89.1% of what it can take. Not checked, because it is not given: the current that it can carry and switch off (ikKa).",
     ]);
+  });
+
+  test("that is close to its limit may depend on the assumed ratio of an external grid", () => {
+    const peaks = (rxMax: number | undefined): number[] => {
+      const network = village();
+      network.externalGrids.update("Grid", { rxMax });
+      return runShortCircuit(network).buses.map(({ ipKa }) => ipKa);
+    };
+    const [usual, highest] = [peaks(undefined), peaks(0)];
+    // By hand: at the station, kappa is 2 at most, so the peak is 2 * root of 2 * 14.43 kA.
+    expect(highest[0]).toBeCloseTo(2 * Math.SQRT2 * (500 / (Math.sqrt(3) * 20)), 9);
+    const check = (bus: string, ipKa: number, rxMax?: number): string => {
+      const network = village();
+      network.externalGrids.update("Grid", { rxMax });
+      return /^- .*ip .*$/m.exec(summaryOf({ switchgear: [{ bus, ikKa: 25, ipKa }] }, {}, network))![0];
+    };
+    const HINT = "of what it can take. With a lower rxMax than the assumed 0.1, the peak can be too high.";
+    for (const [i, bus] of ["Station", "Mill", "Village"].entries()) {
+      expect(usual[i]).toBeLessThan(highest[i]);
+      const [between, nearly] = [0.5, 0.9].map((share) => usual[i] + share * (highest[i] - usual[i]));
+      expect(check(bus, between)).toContain(HINT);
+      expect(check(bus, nearly)).toContain(HINT);
+      expect(check(bus, 1.05 * highest[i])).toMatch(/of what it can take\.$/);
+      // A given ratio leaves no doubt, and neither does a peak that is too high anyway.
+      expect(check(bus, between, 0.1)).toMatch(/: enough .* of what it can take\.$/);
+      expect(check(bus, 0.999 * usual[i])).toMatch(/: NOT enough [^.]*\([^)]*\)\.$/);
+    }
+    const network = village();
+    network.externalGrids.update("Grid", { rxMax: undefined });
+    expect(summaryOf({ switchgear: [{ vnKv: 20, ikKa: 16, tkS: 1, ipKa: 40 }] }, {}, network)).toContain(
+      ` enough at both buses. The highest is Station (Ik'' 14.43, Ith 14.68, ip 35.64 kA), 91.7% ${HINT}\n`,
+    );
   });
 
   test("names the worst ten buses", () => {

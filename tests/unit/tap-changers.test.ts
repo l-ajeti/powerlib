@@ -306,6 +306,19 @@ High to Other, -3, -3, 1.0471, Other`);
     expect(summarizeVariants([variant("a", 1), variant("b", 1.1)])).not.toContain("tap position");
     expect(summarizeVariants([variant("a", 1), variant("b", 1.1)], { show: ["tapChangers"] })).toContain("\ntap position | T1\na | -3\nb | -3");
   });
+
+  test("compares them with taps that somebody has set", () => {
+    const variant = (name: string, options: Partial<TransformerInput>) => {
+      const network = substation(options, { loads: [{ bus: "Low", pMw: 1 }] });
+      return { name, notes: [], network, result: runPowerFlow(network) };
+    };
+    const variants = [
+      variant("moves", {}), variant("held", { controlSide: undefined, tapPos: 2 }), variant("out", { inService: false }),
+    ];
+    expect(summarizeVariants(variants)).toMatch(/\n\ntap position \| T1\nmoves \| -2\nheld \| 2\nout \| -$/);
+    // Nobody asked about taps that nothing moves.
+    expect(summarizeVariants(variants.slice(1))).not.toContain("tap position");
+  });
 });
 
 describe("input errors", () => {

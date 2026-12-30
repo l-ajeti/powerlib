@@ -27,7 +27,7 @@ const MOST_NOTES = 3;
 /** Compares variants of a grid in a few tables, for an AI model or a log. */
 export function summarizeVariants(variants: readonly Variant[], options: SummaryOptions = {}): string {
   const solved = variants.flatMap(({ name, network, result }) => {
-    return result.converged ? [{ name, values: valuesOf(network, result) }] : [];
+    return result.converged ? [{ name, network, values: valuesOf(network, result) }] : [];
   });
   const wanted = options.show ?? [];
   const known = new Set<string>();
@@ -39,8 +39,10 @@ export function summarizeVariants(variants: readonly Variant[], options: Summary
     }
     const names = [...weights.keys()];
     for (const name of [kind, ...names]) known.add(name);
+    const textOf = ({ network, values }: (typeof solved)[number], name: string): string | undefined =>
+      values[kind].cells.get(name)?.text ?? (kind === "tapChangers" ? fixedTap(network, name) : undefined);
     // Taps are only worth a table if some of them end at different positions.
-    const positionsOf = (name: string) => new Set(solved.flatMap(({ values }) => values[kind].cells.get(name)?.text ?? []));
+    const positionsOf = (name: string) => new Set(solved.flatMap((variant) => textOf(variant, name) ?? []));
     const isNews = kind !== "tapChangers" || names.some((name) => positionsOf(name).size > 1);
     const isShort = isNews && names.length <= SHORT_TABLE && names.length * solved.length <= MOST_UNASKED;
     const asked = names.filter((name) => wanted.includes(name));
@@ -55,7 +57,7 @@ export function summarizeVariants(variants: readonly Variant[], options: Summary
       note.push(`The ${most} of ${names.length} ${what} ${solved[0].values[kind].order} in any variant. Ask for others by name.`);
     }
     if (columns.length === 0) return [];
-    const rows = solved.map(({ name, values }) => [name, ...columns.map((column) => values[kind].cells.get(column)?.text ?? "-")]);
+    const rows = solved.map((variant) => [variant.name, ...columns.map((column) => textOf(variant, column) ?? "-")]);
     return [...note, ...[[TITLES[kind], ...columns], ...rows].map((cells) => cells.join(" | "))];
   });
   const unknown = solved.length === 0 ? [] : wanted.filter((name) => !known.has(name));
@@ -97,6 +99,13 @@ function valuesOf(network: Network, result: ConvergedPowerFlow): Record<keyof ty
     sources: values(sources, ([, p, q, limit]) => `${p} / ${q}${limit ? ` ${limit}` : ""}`),
     tapChangers: second(others.tapChangers),
   };
+}
+
+/** Where the taps stay if they do not move by themselves in this variant. */
+function fixedTap(network: Network, name: string): string | undefined {
+  const items = [...network.transformers, ...network.threeWindingTransformers];
+  const tapPos = items.find((item) => item.name === name && item.inService)?.tapPos;
+  return tapPos === undefined ? undefined : String(tapPos);
 }
 
 function overview({ name, notes, network, result }: Variant): string {
