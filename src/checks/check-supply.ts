@@ -1,4 +1,4 @@
-import { allLoads } from "../model/motor.ts";
+import { allLoads } from "../model/loads.ts";
 import { isConnected, type Supply } from "../model/supply.ts";
 import { firstPairOf, PAIRS, windingLags } from "../model/three-windings.ts";
 import { ratedVoltages } from "../model/transformer.ts";

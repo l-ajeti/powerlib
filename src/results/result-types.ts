@@ -1,5 +1,5 @@
 import type {
-  BusId, ExternalGridId, GeneratorId, LineId, ShuntId, ThreeWindingTransformerId, TransformerId,
+  BusId, ExternalGridId, GeneratorId, LineId, LoadId, ShuntId, ThreeWindingTransformerId, TransformerId,
 } from "../network/equipment.ts";
 
 interface Identity<Id> {
@@ -88,6 +88,12 @@ export interface GeneratorResult extends Identity<GeneratorId> {
   readonly limitedBy: "minQMvar" | "maxQMvar" | undefined;
 }
 
+/** Power drawn by a load at the actual voltage. */
+export interface LoadResult extends Identity<LoadId> {
+  readonly pMw: number;
+  readonly qMvar: number;
+}
+
 /** Power drawn by a shunt at the actual voltage. */
 export interface ShuntResult extends Identity<ShuntId> {
   readonly pMw: number;
@@ -120,6 +126,7 @@ export interface ConvergedPowerFlow extends Checked {
   readonly threeWindingTransformers: readonly ThreeWindingTransformerResult[];
   readonly externalGrids: readonly ExternalGridResult[];
   readonly generators: readonly GeneratorResult[];
+  readonly loads: readonly LoadResult[];
   readonly shunts: readonly ShuntResult[];
   readonly totals: Totals;
   /** Results of one item, by id or by name. */
@@ -129,6 +136,7 @@ export interface ConvergedPowerFlow extends Checked {
   threeWindingTransformer(ref: ThreeWindingTransformerId | string): ThreeWindingTransformerResult;
   externalGrid(ref: ExternalGridId | string): ExternalGridResult;
   generator(ref: GeneratorId | string): GeneratorResult;
+  load(ref: LoadId | string): LoadResult;
   shunt(ref: ShuntId | string): ShuntResult;
 }
 

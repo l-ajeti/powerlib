@@ -6,7 +6,7 @@ This page gives the equations behind the results, so that you can check them or 
 
 powerlib calculates the steady state of a balanced three-phase grid. All three phases carry the same, so one circuit stands for all of them. It also calculates [short circuits](#short-circuits) between phases and to earth.
 
-It leaves out unbalanced grids, loads that depend on the voltage, HVDC, and anything that changes with time. [Grids from files](#grids-from-files) can have some of that, and are converted where that is possible.
+It leaves out unbalanced grids, HVDC, and anything that changes with time. [Grids from files](#grids-from-files) can have some of that, and are converted where that is possible.
 
 ## Units and signs
 
@@ -104,8 +104,29 @@ z of the low-voltage winding     = (z high-low + z medium-low - z high-medium) /
 
 ## Loads, static generators and shunts
 
-- **Loads and static generators** have constant power, whatever the voltage is: `pMw` and `qMvar` times `scaling`.
+- **Static generators** feed in constant power, whatever the voltage is: `pMw` and `qMvar` times `scaling`.
+- **Loads** draw constant power in the same way, unless they [depend on the voltage](#loads-that-depend-on-the-voltage).
 - **Shunts** have a constant impedance. They draw `(pMw + j qMvar) · step · (U / vnKv)²`, where `U` is the voltage of the bus in kV. Without `vnKv`, that of the bus applies.
+
+### Loads that depend on the voltage
+
+What a device draws often depends on the voltage at its bus. A heater has a constant impedance, so it draws 10% less at 0.95 pu. Three shares, which add up to 100%, say what a load does:
+
+| | Draws | Share of `pMw` | Share of `qMvar` |
+|---|---|---|---|
+| Constant impedance (Z) | In proportion to the square of the voltage | `constZPPercent` | `constZQPercent` |
+| Constant current (I) | In proportion to the voltage | `constIPPercent` | `constIQPercent` |
+| Constant power | The same at any voltage | What is left | What is left |
+
+```text
+active power = pMw · scaling · (constZPPercent · vmPu² + constIPPercent · vmPu + what is left) / 100
+```
+
+- `pMw` and `qMvar` are what the load draws at 1 pu. `result.load(name)` says what it draws at the voltage of its bus.
+- **Measured shares** can be below 0 or above 100, because together they only have to fit the measurements. powerlib calculates with them, and a warning names them.
+- **A grid can carry more of these loads,** since they draw less when the voltage falls.
+- **Without supply,** they count in `unsuppliedLoadMw` with what they draw at 1 pu.
+- **With constant current,** the equations always have a solution at 0 pu too, where nothing flows. It means nothing, so powerlib never returns it.
 
 ## External grids and generators
 
@@ -139,7 +160,7 @@ The equations usually have more than one solution, but a real grid only reaches 
 
 Take 140 km of overhead line at 110 kV that feeds 70 km of cable, with a capacitor of 20 Mvar in between and 100 MW of load. A calculation that starts at 1 pu ends at 0.70 pu at the end of the cable. All equations are satisfied, and pandapower reports it without a warning. But as the load grows from zero, the voltage there ends up at 1.47 pu, since the cable's capacitance lifts it. powerlib reports that, and warns that no real grid runs at such a voltage.
 
-It recognises a wrong solution by the sign of the determinant in each part of the grid, by a voltage below 0.5 pu, or by an angle across a line that is more than a quarter turn off. Then it raises the load from zero step by step.
+It recognises a wrong solution by the sign of the determinant in each part of the grid, by a voltage below 0.7 pu, or by an angle across a line that is more than a quarter turn off. Then it raises the load from zero step by step.
 
 A few grids have no solution with only a part of their load, for example because a large shunt draws active power that a power plant next to it has to supply. If raising the load leads nowhere, powerlib starts once more, from the angles of a DC power flow and in small steps.
 
@@ -201,6 +222,7 @@ c   "max": 1.1, or 1.05 up to 1 kV with lvTolPercent 6
 - **An external grid** has `c · vnKv² / sScMaxMva` as the size of its impedance, or the same with `sScMinMva`. `rxMax` and `rxMin` are its resistance divided by its reactance.
 - **A generator** has the reactance `xdssPu · vnKv² / snMva` and the resistance `rdssOhm`, both with its own `vnKv` and multiplied by K_G.
 - **A motor** has `vnKv² / (lrcPu · rated MVA)`, where the rated MVA are `pnMechMw / (cosPhiN · efficiencyNPercent / 100)`. It only counts for `"max"`, because it may be off.
+- **An asynchronous generator,** as in some wind turbines, counts like a motor of the same size: `vnKv² / (lrcPu · snMva)`, with the `vnKv` of its bus. With `"async_doubly_fed"`, an inverter carries a part of its power, and the impedance is `√2 · kappa · vnKv / (√3 · maxIkKa)`. For both, `rx` is the resistance divided by the reactance. They only count for `"max"`, because there may be no wind.
 
 ```text
 K_T = 0.95 · c / (1 + 0.6 · x)            x: reactance of the transformer in per unit
@@ -218,7 +240,7 @@ without oltc  K_SO = U / U_G · U_T low / U_T high · (1 - ptPercent / 100) · c
 
 For a fault between the two, right at the generator, each has its own factor again, and the rated voltage of the generator drives the fault.
 
-**Inverters** limit their current themselves, so they have no impedance. Each one adds `k · snMva / (√3 · vnKv)` at its own bus. At another bus it is less, by the impedance between the two buses divided by the one at the fault. The sizes of all currents are added up, whatever their angles are. Inverters do not count for `"min"`.
+**Inverters** that carry all of the power limit their current themselves, so they have no impedance. Each one adds `k · snMva / (√3 · vnKv)` at its own bus. At another bus it is less, by the impedance between the two buses divided by the one at the fault. The sizes of all currents are added up, whatever their angles are. Inverters do not count for `"min"`.
 
 ### Faults to earth
 
@@ -284,7 +306,8 @@ It reads what pandapower 2.0 or newer has saved with `to_json`. Open older files
 | Buses, lines, transformers, loads, motors, static generators, generators, external grids, shunts, switches | The same |
 | Storage | Load |
 | Single-phase load or generator | The same power, spread evenly over the three phases |
-| Part of a load with a constant impedance | Shunt |
+| SVC | Generator without active power, with the limits of its firing angle. If the file says that this angle stays the same, a shunt |
+| STATCOM | Generator without active power, and without limits, because the file has none. If the file says that its inner voltage stays the same, a generator behind a line |
 | Ward, which stands for the grid behind a bus | Load and shunt. An extended ward also has a generator behind a line, at a bus that is no real place |
 | DC line | Generator at each end |
 | Impedance between two buses, or closed switch with an impedance | Line. An impedance that joins two voltages is a transformer |
@@ -293,10 +316,10 @@ It reads what pandapower 2.0 or newer has saved with `to_json`. Open older files
 | Other controllers | Left out. What they control stays as it is in the file |
 | Costs, measurements and coordinates | Left out without a note |
 
-- **Short circuits** use what the file says about its equipment. Storage, wards and DC lines feed none. A value that cannot be right, such as a rated power of 0, counts as missing.
+- **Short circuits** use what the file says about its equipment. Storage, wards, DC lines, SVCs and STATCOMs feed none. A value that cannot be right, such as a rated power of 0, counts as missing.
 - **Faults to earth** also use the standard types in the file, for what the equipment itself does not say. The number of a vector group such as Dyn5 is left out if the file has another phase shift. Before version 3.4, `mag0_percent` was a ratio, so it is converted. pandapower has one star-point impedance for all transformers in parallel, and powerlib gives each its own.
 - **Two vector groups** of pandapower's standard types are left out, so powerlib asks for them: Yy0 of those for 220 and 380 kV, and YN0yn0yn0 of those with three windings. Real ones are connected in many ways, and with Yy0 no current to earth would get through at all.
-- **What powerlib cannot calculate,** such as a load with a constant current, an SVC or a DC grid, makes it refuse the file and say what it is. The results would be wrong without it. It only accepts such equipment if it is out of service.
+- **What powerlib cannot calculate,** such as a DC grid or a series capacitor with a controlled reactor (TCSC), makes it refuse the file and say what it is. The results would be wrong without it. It only accepts such equipment if it is out of service.
 - **Equipment without a name** is called by its table and number in the file, such as `line 12`. If a name is used twice, the number is added to it.
 - **Options in the file:** `trafo_model`, `voltage_depend_loads` and `switch_rx_ratio` apply here too. `notes` names those that powerlib does not follow, such as `enforce_q_lims`.
 
@@ -347,7 +370,9 @@ The results match those of pandapower 3.5.6, apart from these cases. [Short circ
 - **Static generators.** With reactive limits on, pandapower limits these too. In powerlib their reactive power is always the given one.
 - **Generators at the bus of an external grid.** pandapower lets them supply all of the reactive power there, unless limits are on. powerlib always stops them at their limits.
 - **A transformer next to a bus that is out of service.** pandapower finds no solution for some grids where this cuts off supply. powerlib solves them.
-- **Loads with a constant impedance.** pandapower takes the average share of all loads at a bus, and applies it to everything there, even to generation. In grids from files, powerlib applies the share of each load to that load only.
+- **Loads that depend on the voltage.** pandapower takes the average shares of all loads at a bus, and applies them to everything there, even to generation. If a closed switch joins two buses, it takes those of one bus for both. powerlib applies the shares of each load to that load only.
+- **SVCs.** pandapower ignores the limits of the firing angle. In powerlib, an SVC stops at them if `enforceReactiveLimits` is on. It feeds in the same from then on, while a real one would feed in less at a lower voltage.
+- **STATCOMs.** pandapower also calculates what a STATCOM loses in its own resistance. powerlib leaves that out.
 - **Transformers with a common table of tap positions.** pandapower uses the values of one position for all of them, even if their positions differ. powerlib takes the right ones for each.
 - **Files from MATPOWER.** pandapower's converter puts the tap changer on the wrong side if the "from" end of a transformer has the lower voltage. powerlib follows MATPOWER's own equations.
 - **Grids with a second solution.** pandapower can end at one that no real grid reaches, see [above](#grids-with-a-second-solution).
@@ -365,6 +390,7 @@ The currents match those of pandapower 3.5.6 as well, apart from the cases below
 - **The heat.** pandapower always calculates `ith_ka` with 50 Hz, and [leaves out the part that fades](https://github.com/e2nIEE/pandapower/issues/3337) if it fades slowly. That makes it up to 42% too low.
 - **Several sources at one bus.** powerlib gives each its own correction and its own ratio of resistance to reactance. pandapower [mixes them up](https://github.com/e2nIEE/pandapower/issues/3369).
 - **Inverters.** powerlib adds up the sizes of all currents. That gives the published results for the wind farm in IEC TR 60909-4. pandapower uses their angles too, which makes up to 0.7% difference. For faults between two phases, it leaves out the factor √3 / 2.
+- **Asynchronous generators.** pandapower counts them in the lowest currents too. If something else feeds the fault at the same bus, it forgets that. At the bus of a doubly fed one, it takes the kappa of this generator for the peak of the whole current.
 - **Buses with exactly 1 kV** are low voltage in the standard. pandapower counts them as medium voltage, which makes 10% difference in the lowest current.
 - **A generator with a transformer of its own.** `powerStationTrafo` is enough for powerlib. pandapower also needs `power_station_unit` at the transformer, and otherwise applies both corrections.
 - **An empty `oltc` or a missing `pt_percent`.** powerlib takes "no" and 0. pandapower takes "yes", and the last tap position.

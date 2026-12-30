@@ -59,10 +59,10 @@ export interface Difference {
 
 /**
  * Compares short-circuit currents with those that pandapower has saved in tables such as res_bus_sc_3ph_max. Returns the
- * largest difference in each table and column. Buses in the file can be left out by their number.
+ * largest difference in each table and column. Some columns can be left out at some buses, by their number in the file.
  */
 export function compareCurrents(
-  name: string, { grid }: GridFile, saved: string, isWanted: (bus: number) => boolean = () => true,
+  name: string, { grid }: GridFile, saved: string, isWanted: (bus: number, column: string) => boolean = () => true,
 ): Difference[] {
   const tables = new Tables(contentOf(parseJson(saved) as Record<string, unknown>));
   const network = Network.fromJSON(grid);
@@ -76,15 +76,15 @@ export function compareCurrents(
     if (other !== undefined) throw new Error(`${name}: only one of the two has a current at bus ${other} in ${table}`);
     // pandapower has no peak and no heat for faults to earth.
     const columns = ([["ikssKa", "ikss_ka"], ["ipKa", "ip_ka"], ["ithKa", "ith_ka"]] as const).slice(0, fault === "1ph" ? 1 : 3);
-    return columns.map(([field, column]) => {
+    return columns.flatMap(([field, column]) => {
       const differences = numbers.flatMap((bus, i): Difference[] => {
-        if (!buses[i].energised || !isWanted(bus)) return [];
+        if (!buses[i].energised || !isWanted(bus, column)) return [];
         const [ours, theirs] = [buses[i][field], Number(expected.get(bus)?.[column])];
         const relative = ours === theirs ? 0 : Math.abs(ours / theirs - 1);
         return [{ what: `${table} ${column}`, bus, ours, saved: theirs, relative }];
       });
       // NaN comes first, because one of the two does not know the current then.
-      return differences.reduce((a, b) => (a.relative >= b.relative || Number.isNaN(a.relative) ? a : b));
+      return differences.length === 0 ? [] : differences.reduce((a, b) => (a.relative >= b.relative || Number.isNaN(a.relative) ? a : b));
     });
   });
 }

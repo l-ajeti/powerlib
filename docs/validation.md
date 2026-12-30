@@ -6,15 +6,15 @@ powerlib should give the results that people already trust from other tools, and
 
 Every run of the tests compares powerlib with four other sources:
 
-- **pandapower 3.5.6:** 40 grids with 2 to 1,354 buses and 200 random ones with every kind of equipment, in every voltage, angle, power, current and loading. A voltage may differ by 1e-6 pu and an angle by 1e-4 degrees. Everything else may differ by 1e-6 or by a millionth of its value, whichever is larger. The admittance matrix has to match too. So do 145 outages, grids whose generators can no longer hold their voltage, and 16 small files with everything that powerlib converts. In 200 more random grids, taps move by themselves. Every one of them ends at the same position. One mistake in pandapower is corrected for this, see [below](#accuracy-and-time).
-- **power-grid-model 1.13:** 34 of these grids, with the circuits for transformers that it supports. This is a separate program with its own equations, so it would show a mistake that powerlib shares with pandapower. No voltage differs by more than 4e-9 pu.
+- **pandapower 3.5.6:** 40 grids with 2 to 1,354 buses and 200 random ones with every kind of equipment, in every voltage, angle, power, current and loading. A voltage may differ by 1e-6 pu and an angle by 1e-4 degrees. Everything else may differ by 1e-6 or by a millionth of its value, whichever is larger. The admittance matrix has to match too. So do 145 outages, grids whose generators can no longer hold their voltage, and 17 small files with everything that powerlib converts. In 200 more random grids, taps move by themselves. Every one of them ends at the same position. Another 193 have loads that depend on the voltage, and 184 an SVC or a STATCOM. One mistake in pandapower is corrected for this, see [below](#accuracy-and-time).
+- **power-grid-model 1.13:** 34 of these grids, with the circuits for transformers that it supports. This is a separate program with its own equations, so it would show a mistake that powerlib shares with pandapower. The same grids are compared once more with loads that depend on the voltage. No voltage differs by more than 4e-9 pu.
 - **MATPOWER's own equations:** six small case files with everything that such a file can hold, and the power at both ends of each line and transformer.
 - **The published solutions of the IEEE test cases** with 14, 30, 57 and 118 buses, built straight from the original files. They were calculated decades ago and have only three digits, so this is a coarse check. All voltages are within 0.0014 pu and 0.44 degrees, apart from [two misprints](../tests/reference/README.md#misprints-in-the-ieee-files), and the same generators reach their limits.
 
 [Short circuits](modelling.md#short-circuits) are compared with three sources, also in every run:
 
-- **The published example** of the standard, in IEC TR 60909-4. It has generators, motors, and transformers with three windings. All 48 currents come out right. So do the 14 of its wind farm.
-- **pandapower 3.5.6:** 38 grids with four kinds of fault each, and 200 random ones, with made-up data for everything that feeds a fault. No current may differ by more than a billionth of its value. Four points in pandapower are corrected for this, see [below](#short-circuits).
+- **The published example** of the standard, in IEC TR 60909-4. It has generators, motors, and transformers with three windings. All 48 currents come out right. So do the 42 of its wind farm, with three kinds of turbines.
+- **pandapower 3.5.6:** 38 grids with four kinds of fault each, and 200 random ones, with made-up data for everything that feeds a fault. In 182 more, wind turbines without a full inverter do that too. No current may differ by more than a billionth of its value. Four points in pandapower are corrected for this, see [below](#short-circuits).
 - **power-grid-model 1.13:** the current right after the fault in 36 of these grids. The corrections of the standard are worked in beforehand, because it leaves them out.
 
 The tests also check what has to be true in any grid, without a reference:
@@ -22,7 +22,7 @@ The tests also check what has to be true in any grid, without a reference:
 - The power balance at every bus, generation equal to load plus losses, and the solver's derivatives against numerical ones.
 - That the voltages are the ones a real grid would reach. The equations can have other solutions too. So almost 500 random feeders are compared with the voltages that follow when their load grows from zero in small steps.
 
-Some checks take longer, or need data that is too large for this repository. They last ran on 29 December 2026:
+Some checks take longer, or need data that is too large for this repository. They last ran on 29 and 30 December 2026:
 
 | Check | Result |
 |---|---|
@@ -30,11 +30,11 @@ Some checks take longer, or need data that is too large for this repository. The
 | 92 files from pandapower, saved by version 2.0 or newer | All give pandapower's results, with voltages within 7e-8 pu |
 | 76 MATPOWER files with up to 13,659 buses | All give the results of MATPOWER's equations, with voltages within 3e-9 pu |
 | 18 known grids with 24 to 9,241 buses and reactive limits | pandapower confirms all 16 solutions. The other two grids have none, in pandapower either |
-| 2,000 random grids with every kind of equipment | No wrong result. powerlib solves every grid that pandapower solves, and 72 more. In 331 the results differ, always for one of [the known reasons](modelling.md#where-powerlib-differs-from-pandapower) |
-| Every combination of generator limits in these random grids, at several loads each | 13,891 of the 13,896 solutions found, none of them wrong. The five missed ones are at 70 to 97% of the highest load that the grid can carry |
-| 4,000 calculations of these random grids in power-grid-model, without what it does not support | The voltages agree in 3,940. In 5, power-grid-model ends at a solution that a real grid would not reach, and in 55 it finds none |
-| 89,417 outages in these random grids, together and one by one | Same results, apart from three close to voltage collapse. Their solution is only found from the solved grid |
-| 2.3 million cases of random feeders from 0.4 to 380 kV, at 50 to 130% of the highest load they can carry | One wrong solution, see [below](#what-can-still-go-wrong). In 99 cases powerlib found no solution although there is one, always with a voltage below 0.8 or above 1.5 pu |
+| 5,057 random grids with every kind of equipment, with up to eight times their usual load | No wrong result. powerlib solves every grid that pandapower solves, and 158 more. In 873 the results differ, always for one of [the known reasons](modelling.md#where-powerlib-differs-from-pandapower) |
+| Every combination of generator limits in these random grids, at several loads each | All 19,606 solutions found, none of them wrong |
+| 4,000 calculations of random grids in power-grid-model, without what it does not support | The voltages agree in 3,940. In 5, power-grid-model ends at a solution that a real grid would not reach, and in 55 it finds none |
+| 109,482 outages in these random grids, together and one by one | Same results |
+| 3.4 million cases of random feeders from 0.4 to 380 kV, at 50 to 130% of the highest load they can carry. Half of them have loads that depend on the voltage | Two wrong solutions, see [below](#what-can-still-go-wrong). In 921 cases powerlib found no solution although there is one. In all but one of them, a voltage would have to go below 0.8 or above 1.5 pu |
 | 800,000 random systems of linear equations, 320,000 of them against exact arithmetic | No wrong answer |
 | 90 attempts of AI models at tasks with known answers | [All right](../mcp/evals/results/final.md) |
 | 24 attempts of AI models at questions about grid files | [All right](../mcp/evals/results/files-2.md), after [21 of 22](../mcp/evals/results/files.md) in the first round |
@@ -155,9 +155,9 @@ To repeat these tables and the comparison of files, run `npm run bench`. For all
 
 ## What can still go wrong
 
-- **Close to voltage collapse,** powerlib may not find a solution that just about exists. In rare cases `runOutages` finds one that `runPowerFlow` misses, because it starts from the solved grid. How much of the load a grid can carry is right to about one percentage point. In about 1 of 20,000 random cases it is further off, and nearly always too low. The grid could carry more then, but only with voltages below 0.7 pu.
-- **With very long, heavily loaded lines,** such as hundreds of kilometres at 380 kV, the equations have more than one solution. powerlib checks for signs of a wrong one and then takes a closer look. In grids made to provoke this, it overlooked 1 wrong solution in 4,709.
-- **Just above the highest load,** there can be another solution that no real grid reaches. In 2.3 million random cases, powerlib returned such a solution once: on 20 kV cables that carry 19 to 43 times the current they are made for. It warned that this load and one of the voltages are unlikely.
+- **Close to voltage collapse,** powerlib may not find a solution that just about exists. How much of the load a grid can carry is right to about one percentage point. In 1 of 17,000 random feeders it is further off, and with loads that depend on the voltage in 1 of 1,000. It was always too low then. The grid could carry more, but nearly always only with voltages below 0.7 or above 1.5 pu.
+- **With very long, heavily loaded lines,** such as hundreds of kilometres at 380 kV, the equations have more than one solution. powerlib checks for signs of a wrong one and then takes a closer look. In grids made to provoke this, it noticed all 3,312 wrong solutions.
+- **Just above the highest load,** there can be another solution that no real grid reaches. In 3.4 million random cases, powerlib returned such a solution twice: on 0.4 kV cables that carry 8 to 38 times the current they are made for. It warned that these loads and voltages are unlikely.
 - **Some things are only compared with pandapower,** because power-grid-model does not support them: transformers that turn the voltage by other angles than multiples of 30 degrees, and three windings with the T circuit or a tap changer at the star point. The same goes for generators at their reactive limits, because power-grid-model leaves some at a limit that no longer applies.
 - **Short circuits depend on data that many grids do not have.** powerlib asks for what matters most, and assumes usual values for the rest. The answer lists them, and some matter: with cables at 160 °C in place of 80 °C, the lowest current is up to 20% lower.
 - **Faults to earth depend on data that is often missing.** For low-voltage cables, powerlib then assumes a fourth conductor as thick as the others. In a published 400 V example, this gives 2% to 22% less current than the real values, which is on the safe side for fuses. Behind older cables with a thinner fourth conductor, the current can be lower than powerlib says, so they need their own values.

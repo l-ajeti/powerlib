@@ -1,30 +1,16 @@
 import { describe, expect, test } from "vitest";
 import { Network, NetworkError, readGridFile, runPowerFlow, runShortCircuit } from "../../src/index.ts";
-
-type Row = Record<string, unknown>;
-
-function table(rows: Row[]): object {
-  const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))].filter((column) => column !== "index");
-  const content = {
-    columns,
-    index: rows.map(({ index }, i) => index ?? i),
-    data: rows.map((row) => columns.map((column) => row[column] ?? null)),
-  };
-  return { _module: "pandas.core.frame", _class: "DataFrame", _object: JSON.stringify(content), orient: "split" };
-}
+import { pandapowerFile, type Row } from "../files/pandapower-file.ts";
 
 /** What pandapower writes for a grid with two buses and these tables. */
 function saved(tables: Record<string, Row[]> = {}, more: object = {}): string {
-  const all: Record<string, Row[]> = {
+  const usual: Record<string, Row[]> = {
     bus: [{ vn_kv: 20 }, { vn_kv: 20 }],
     ext_grid: [{ bus: 0, vm_pu: 1.02 }],
     line: [{ from_bus: 0, to_bus: 1, length_km: 3, r_ohm_per_km: 0.2, x_ohm_per_km: 0.1, c_nf_per_km: 200, max_i_ka: 0.3 }],
     load: [{ bus: 1, p_mw: 1, q_mvar: 0.2 }],
-    ...tables,
   };
-  const content = Object.fromEntries(Object.entries(all).map(([name, rows]) => [name, table(rows)]));
-  const net = { ...content, f_hz: 50, version: "3.5.6", user_pf_options: {}, ...more };
-  return JSON.stringify({ _module: "pandapower.auxiliary", _class: "pandapowerNet", _object: net });
+  return pandapowerFile({ ...usual, ...tables }, more);
 }
 
 const problemWith = (text: string): string => {
@@ -144,6 +130,23 @@ describe("data for short circuits", () => {
       name: "motor 0", bus: "bus 1", pnMechMw: 2, cosPhi: 0.8, cosPhiN: 0.9, efficiencyPercent: 91, efficiencyNPercent: 95,
       loadingPercent: 70, scaling: 0.5, vnKv: 20, lrcPu: 5, rx: 0.1,
     }]);
+  });
+
+  test("of a static generator depends on its type", () => {
+    const wind = { bus: 1, p_mw: 1, q_mvar: 0, sn_mva: 1.5, k: 1.2, lrc_pu: 6, max_ik_ka: 0.3, kappa: 1.6, rx: 0.1 };
+    const types = [undefined, "current_source", "async", "async_doubly_fed"];
+    const { grid } = readGridFile(saved({ sgen: types.map((generator_type) => ({ ...wind, generator_type })) }));
+    const common = { bus: "bus 1", pMw: 1, qMvar: 0, snMva: 1.5, k: 1.2 };
+    expect(grid.staticGenerators).toEqual([
+      { name: "sgen 0", ...common },
+      { name: "sgen 1", ...common },
+      { name: "sgen 2", ...common, generatorType: "async", lrcPu: 6, rx: 0.1 },
+      { name: "sgen 3", ...common, generatorType: "async_doubly_fed", maxIkKa: 0.3, kappa: 1.6, rx: 0.1 },
+    ]);
+    const off = types.slice(2).map((generator_type) => ({ ...wind, generator_type, lrc_pu: 0, max_ik_ka: "?", kappa: 0, rx: -1 }));
+    for (const generator of readGridFile(saved({ sgen: off })).grid.staticGenerators!) {
+      expect(Object.keys(generator).sort()).toEqual(["bus", "generatorType", "k", "name", "pMw", "qMvar", "snMva"]);
+    }
   });
 
   test("counts as missing if it cannot be right, so that the power flow still works", () => {
@@ -431,6 +434,109 @@ describe("controllers of tap changers", () => {
   });
 });
 
+describe("loads that depend on the voltage", () => {
+  const load = { bus: 1, p_mw: 1, q_mvar: 0.5 };
+  const shares = { const_z_p_percent: 30, const_i_p_percent: 20, const_z_q_percent: 0, const_i_q_percent: 60 };
+
+  test("keep their shares", () => {
+    const { grid, notes } = readGridFile(saved({ load: [{ ...load, ...shares }] }));
+    expect(grid.loads).toEqual([
+      { name: "load 0", bus: "bus 1", pMw: 1, qMvar: 0.5, constZPPercent: 30, constIPPercent: 20, constIQPercent: 60 },
+    ]);
+    expect(notes).toHaveLength(1);
+    expect(runPowerFlow(Network.fromJSON(grid)).converged).toBe(true);
+  });
+
+  test("have the same shares for both powers in older versions", () => {
+    const { grid } = readGridFile(saved({ load: [{ ...load, const_z_percent: 30, const_i_percent: 20 }] }));
+    expect(grid.loads).toMatchObject([{ constZPPercent: 30, constIPPercent: 20, constZQPercent: 30, constIQPercent: 20 }]);
+  });
+
+  test("have constant power if the file says that this does not count", () => {
+    const { grid } = readGridFile(saved({ load: [{ ...load, ...shares }] }, { user_pf_options: { voltage_depend_loads: false } }));
+    expect(grid.loads).toEqual([{ name: "load 0", bus: "bus 1", pMw: 1, qMvar: 0.5 }]);
+  });
+
+  test("get a note if pandapower also changes what else is at their bus", () => {
+    const notesFor = (tables: Record<string, Row[]>) => readGridFile(saved(tables)).notes.slice(0, -1);
+    const heaters = { ...load, ...shares, name: "Heaters" };
+    const note =
+      'load "Heaters": the shares with a constant impedance or current only count for this load here. pandapower applies the ' +
+      "average of all loads at a bus to everything there.";
+    expect(notesFor({ load: [heaters, load] })).toEqual([note]);
+    expect(notesFor({ load: [heaters], sgen: [load] })).toEqual([note]);
+    expect(notesFor({ load: [heaters, { ...load, in_service: false }, { ...load, bus: 0 }] })).toEqual([]);
+    expect(notesFor({ load: [{ ...heaters, in_service: false }, load] })).toEqual([]);
+  });
+});
+
+describe("equipment that holds a voltage", () => {
+  // At 20 kV, the coil draws up to 40 Mvar, and the capacitor next to it feeds in 20.
+  const svc = { bus: 1, x_l_ohm: 10, x_cvar_ohm: -20, set_vm_pu: 1.01, thyristor_firing_angle_degree: 130, name: "SVC" };
+  const statcom = { bus: 1, r_ohm: 0.04, x_ohm: 2, set_vm_pu: 1.01, vm_internal_pu: 1.03 };
+
+  test("an SVC is a generator without active power, and its firing angle sets the limits", () => {
+    const { grid, notes } = readGridFile(saved({ svc: [svc, { ...svc, name: "Weaker", min_angle_degree: 110, max_angle_degree: 150 }] }));
+    const generator = { bus: "bus 1", pMw: 0, vmPu: 1.01, k: 0 };
+    /** The first harmonic of the current through a thyristor that waits until this angle, in radians. */
+    const coil = (angle: number): number => 40 * ((2 * Math.PI - 2 * angle + Math.sin(2 * angle)) / Math.PI);
+    const near = (qMvar: number) => expect.closeTo(qMvar * 1.01 ** 2, 4);
+    expect(grid.generators).toEqual([
+      { ...generator, name: "SVC", minQMvar: near(-20), maxQMvar: near(20) },
+      { ...generator, name: "Weaker", minQMvar: near(20 - coil((110 / 180) * Math.PI)), maxQMvar: near(20 - coil((150 / 180) * Math.PI)) },
+    ]);
+    expect(notes[0]).toBe(
+      'svc "SVC" and svc "Weaker": calculated as a generator without active power, with the limits of its firing angle. Left ' +
+        "out of short circuits.",
+    );
+  });
+
+  test("holds it as long as it is inside the limits", () => {
+    const voltage = (set_vm_pu: number, enforceReactiveLimits: boolean) => {
+      const result = runPowerFlow(Network.fromJSON(readGridFile(saved({ svc: [{ ...svc, set_vm_pu }] })).grid), { enforceReactiveLimits });
+      if (!result.converged) throw new Error(result.reason);
+      return [result.bus("bus 1").vmPu, result.generators[0].limitedBy];
+    };
+    expect(voltage(1.01, true)).toEqual([expect.closeTo(1.01, 10), undefined]);
+    // 20 Mvar over 0.3 ohm raise the voltage by about 0.015 pu, whatever it should be.
+    expect(voltage(1.08, false)).toEqual([expect.closeTo(1.08, 10), undefined]);
+    expect(voltage(1.08, true)).toEqual([expect.closeTo(1.03, 2), "maxQMvar"]);
+  });
+
+  test("a STATCOM has no limits in the file, and a note says so", () => {
+    const { grid, notes } = readGridFile(saved({ ssc: [statcom] }));
+    expect(grid.generators).toEqual([{ name: "ssc 0", bus: "bus 1", pMw: 0, vmPu: 1.01, k: 0 }]);
+    expect(notes[0]).toBe(
+      "ssc 0: calculated as a generator without active power. The file has no limits for its reactive power, and its own losses " +
+        "are left out. Left out of short circuits.",
+    );
+  });
+
+  test("stays as it is if the file says so", () => {
+    const [fixed, same] = [{ ...svc, controllable: false }, { ...statcom, controllable: false }];
+    const { grid, notes } = readGridFile(saved({ svc: [fixed], ssc: [same] }));
+    // The coil draws 40 Mvar times 0.24208 at 130 degrees.
+    expect(grid.shunts).toEqual([{ name: "SVC", bus: "bus 1", pMw: 0, qMvar: expect.closeTo(40 * 0.242081 - 20, 4) }]);
+    expect(grid.buses.at(-1)).toEqual({ name: "ssc 0 (inside)", vnKv: 20 });
+    expect(grid.generators).toEqual([{ name: "ssc 0", bus: "ssc 0 (inside)", pMw: 0, vmPu: 1.03, k: 0 }]);
+    expect(grid.lines!.at(-1)).toMatchObject({ fromBus: "bus 1", toBus: "ssc 0 (inside)", rOhmPerKm: 0.04, xOhmPerKm: 2, lengthKm: 1 });
+    expect(notes.slice(0, 2)).toEqual([
+      'svc "SVC": calculated as a shunt, because the file says that its firing angle stays the same (controllable).',
+      "ssc 0: calculated as a generator behind a line, at a bus that is no real place. Left out of short circuits.",
+    ]);
+  });
+
+  test("feeds no short circuit", () => {
+    const ext_grid = [{ bus: 0, vm_pu: 1, s_sc_max_mva: 500, rx_max: 0.1 }];
+    const currents = [saved({ ext_grid, svc: [svc], ssc: [statcom, { ...statcom, controllable: false }] }), saved({ ext_grid })].map((text) => {
+      const { buses, assumptions } = runShortCircuit(Network.fromJSON(readGridFile(text).grid));
+      expect(assumptions).toEqual([]);
+      return buses.slice(0, 2).map(({ ikssKa }) => ikssKa);
+    });
+    for (const i of [0, 1]) expect(currents[0][i]).toBeCloseTo(currents[1][i], 12);
+  });
+});
+
 describe("notes", () => {
   test("say what became of equipment that powerlib does not have", () => {
     const { notes } = readGridFile(
@@ -456,23 +562,16 @@ describe("notes", () => {
 
 describe("what powerlib cannot calculate", () => {
   test("is refused by name while it is in service", () => {
-    const svc = (in_service: boolean) => ({ bus: 1, x_l_ohm: 1, in_service });
-    expect(problemWith(saved({ svc: [svc(true), svc(false), { ...svc(true), name: "South" }] }))).toBe(
-      'svc 0 and svc "South": powerlib cannot calculate this yet, and without it the results would be wrong. To get them ' +
+    const tcsc = (in_service: boolean) => ({ from_bus: 0, to_bus: 1, x_l_ohm: 1, in_service });
+    expect(problemWith(saved({ tcsc: [tcsc(true), tcsc(false), { ...tcsc(true), name: "South" }] }))).toBe(
+      'tcsc 0 and tcsc "South": powerlib cannot calculate this yet, and without it the results would be wrong. To get them ' +
         "anyway, take it out of service in pandapower first.",
     );
-    expect(readGridFile(saved({ svc: [svc(false)] })).grid.loads).toHaveLength(1);
+    expect(readGridFile(saved({ tcsc: [tcsc(false)] })).grid.loads).toHaveLength(1);
   });
 
   test("includes equipment that did not exist when this was written", () => {
     expect(problemWith(saved({ fusion_plant: [{ bus: 0, in_service: true }] }))).toContain("fusion_plant 0: powerlib cannot");
-  });
-
-  test("includes loads with a constant current", () => {
-    const load = { bus: 1, p_mw: 1, q_mvar: 0, const_i_p_percent: 50 };
-    expect(problemWith(saved({ load: [load] }))).toContain("load 0: draws a constant current.");
-    expect(readGridFile(saved({ load: [{ ...load, in_service: false }] })).grid.loads).toHaveLength(1);
-    expect(readGridFile(saved({ load: [load] }, { user_pf_options: { voltage_depend_loads: false } })).grid.loads).toMatchObject([{ pMw: 1 }]);
   });
 
   test("includes impedances that depend on the direction", () => {

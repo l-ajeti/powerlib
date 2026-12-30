@@ -474,6 +474,14 @@ export const SOLUTIONS: Record<string, Solution> = {
     },
   },
 
+  "coast-line": {
+    get grid() { return gridOf("coast-line"); },
+    answer: (run) => {
+      const { bus } = run({ lines: [{ name: "Kinloch - Port Ellis", inService: false }] });
+      return { voltageKv: 110 * bus("Port Ellis").vmPu };
+    },
+  },
+
   "plant-generator": {
     get grid() { return gridOf("plant-generator"); },
     answer: (run, { loads = [] }) => {

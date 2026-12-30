@@ -139,7 +139,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 | `addLine`: an overhead line or cable | `fromBus`, `toBus`, `lengthKm`, and either `stdType` or `rOhmPerKm`, `xOhmPerKm`, `cNfPerKm` | `maxIKa`, `gUsPerKm` 0, `df` 1, `parallel` 1 |
 | `addTransformer` | `hvBus`, `lvBus`, and either `stdType` or `snMva`, `vnHvKv`, `vnLvKv`, `vkPercent`, `vkrPercent` | `pfeKw` 0, `i0Percent` 0, `shiftDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `controlSide`, `vmLowerPu`, `vmUpperPu`, `df` 1, `parallel` 1 |
 | `addThreeWindingTransformer` | `hvBus`, `mvBus`, `lvBus`, and either `stdType` or `snHvMva`, `snMvMva`, `snLvMva`, `vnHvKv`, `vnMvKv`, `vnLvKv`, `vkHvPercent`, `vkMvPercent`, `vkLvPercent`, `vkrHvPercent`, `vkrMvPercent`, `vkrLvPercent` | `pfeKw` 0, `i0Percent` 0, `shiftMvDegree` 0, `shiftLvDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `controlSide`, `vmLowerPu`, `vmUpperPu`, `tapAtStarPoint` false |
-| `addLoad` | `bus`, `pMw` | `qMvar` 0, `scaling` 1 |
+| `addLoad` | `bus`, `pMw` | `qMvar` 0, `scaling` 1, `constZPPercent` 0, `constIPPercent` 0, `constZQPercent` 0, `constIQPercent` 0 |
 | `addMotor`: a load that also feeds short circuits | `bus`, `pnMechMw`, `cosPhi` | `efficiencyPercent` 100, `loadingPercent` 100, `scaling` 1 |
 | `addStaticGenerator`: solar, wind, or any other fixed power | `bus`, `pMw` | `qMvar` 0, `scaling` 1 |
 | `addGenerator`: holds the voltage at its bus | `bus`, `pMw` | `vmPu` 1, `minQMvar`, `maxQMvar`, `scaling` 1, `slack` false |
@@ -150,6 +150,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 - Everything can have a `name`, and other equipment refers to it by that name or by the id that `add…` returns.
 - `inService: false` takes a piece of equipment out, and `true` puts it back.
 - With `controlSide: "lv"`, the taps of a transformer [move by themselves](docs/modelling.md#taps-that-move-by-themselves) to keep the voltage on that side between `vmLowerPu` and `vmUpperPu`.
+- A load draws the same power at any voltage. `constZPPercent: 100` makes it a heater, which draws less when the voltage falls. [How loads depend on the voltage](docs/modelling.md#loads-that-depend-on-the-voltage) says what the other shares do.
 - `lineTypes`, `transformerTypes` and `threeWindingTransformerTypes` list the standard types with their data.
 - Your editor shows what each field means. [How equipment is modelled](docs/modelling.md) has the equations.
 
@@ -263,7 +264,7 @@ The grid needs some more data. Without a value that has no default here, there i
 | `addExternalGrid` | `sScMaxMva`, `sScMinMva`, `rxMax` 0.1, `rxMin` as `rxMax` |
 | `addGenerator` | `snMva`, `xdssPu`, `vnKv` of the bus, `cosPhi` 0.8, `rdssOhm` as usual for `xdssPu`, `pgPercent` 0, `powerStationTrafo`. An inverter has `k` instead |
 | `addMotor` | `lrcPu`, `vnKv` of the bus, `rx` 0.42 up to 1 kV and 0.1 above, `cosPhiN` as `cosPhi`, `efficiencyNPercent` as `efficiencyPercent` |
-| `addStaticGenerator` | `snMva` as `pMw` and `qMvar`, `k` 1.2, `generatorType` "current_source" |
+| `addStaticGenerator` | `snMva` as `pMw` and `qMvar`, `k` 1.2, `generatorType` "current_source", which is an inverter. Wind turbines without a full one are "async", with `lrcPu`, or "async_doubly_fed", with `maxIkKa` and `kappa` 1.7. Both have `rx` 0.1 |
 | `addLine` | `endtempDegree` 80 |
 | `addTransformer` | `oltc` false, `ptPercent` 0 |
 
@@ -286,6 +287,7 @@ Faults to earth depend on how the transformers are connected, and that has no de
 | `result.threeWindingTransformer(name)` | `loadingPercent`, which is the highest of `loadingHvPercent`, `loadingMvPercent` and `loadingLvPercent`, `iHvKa`, `iMvKa`, `iLvKa`, losses `plMw`, `qlMvar`, the power that enters on each side: `pHvMw`, `qHvMvar`, `pMvMw`, `qMvMvar`, `pLvMw`, `qLvMvar`, and `tapPos` |
 | `result.externalGrid(name)` | What it supplies: `pMw`, `qMvar`. Negative means that it receives power |
 | `result.generator(name)` | What it feeds in: `pMw`, `qMvar`, and `limitedBy` if it runs at a limit |
+| `result.load(name)` | What it draws at the voltage of its bus: `pMw`, `qMvar` |
 | `result.shunt(name)` | What it draws: `pMw`, `qMvar` |
 | `result.totals` | `generationMw`, `loadMw`, `unsuppliedLoadMw`, `shuntMw`, `lossesMw` |
 
@@ -342,7 +344,7 @@ Start from the [MCP server](mcp/src/run-power-flow.ts). What it uses is part of 
 
 ## What it leaves out
 
-Unbalanced grids, loads that depend on the voltage, and optimisation. For a time series, change the loads and solve again for each step.
+Unbalanced grids and optimisation. For a time series, change the loads and solve again for each step.
 
 ## More
 

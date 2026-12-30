@@ -1,6 +1,6 @@
 import { solveSparse } from "../linalg/solve-sparse.ts";
 import { fromEntries } from "../linalg/sparse.ts";
-import { type GridModel, PQ } from "../model/grid-model.ts";
+import { type GridModel, knownP, knownQ, PQ } from "../model/grid-model.ts";
 import { PowerFlowEquations } from "./equations.ts";
 import { isDoubtful } from "./is-doubtful.ts";
 import { type Solution, solveNewtonRaphson } from "./newton-raphson.ts";
@@ -41,9 +41,15 @@ export function raiseLoad(
   return path;
 }
 
+/** Next to a voltage below this, in per unit, equipment is as good as shorted. */
+const NO_VOLTAGE = 0.01;
+
 /**
  * Whether a solution follows from the last one when the load grows. The voltages of a real grid change steadily, so a
  * doubtful one has to be close, within 0.1 pu everywhere.
+ *
+ * Loads with a constant current need no power at 0 pu, so the equations always have a solution there. It means nothing. The
+ * voltage falls to it at once, and not in proportion to the load.
  */
 export function isNext(model: GridModel, next: Solution, last: Solution): boolean {
   const moved = (vm: number, i: number): number => {
@@ -51,29 +57,29 @@ export function isNext(model: GridModel, next: Solution, last: Solution): boolea
     return Math.hypot(vm - last.vm[i] * Math.cos(turned), last.vm[i] * Math.sin(turned));
   };
   if (next.status !== "converged") return false;
+  if (next.vm.some((vm, i) => vm < NO_VOLTAGE && vm < last.vm[i] / 2)) return false;
   return !isDoubtful(model, next, last) || next.vm.every((vm, i) => moved(vm, i) < 0.1);
 }
 
 type Voltages = { readonly vm: Float64Array; readonly va: Float64Array };
 
 /** The grid with a share of its loads and generation, to be solved from these voltages. */
-export const atShare = (model: GridModel, share: number, { vm, va }: Voltages): GridModel => ({
-  ...model,
-  p: model.p.map((value) => value * share),
-  q: model.q.map((value) => value * share),
-  vmStart: vm,
-  vaStart: va,
-});
+export function atShare(model: GridModel, share: number, { vm, va }: Voltages): GridModel {
+  const [p, q, pI, qI, pZ, qZ] = [model.p, model.q, model.pI, model.qI, model.pZ, model.qZ].map((powers) =>
+    powers.map((value) => value * share),
+  );
+  return { ...model, p, q, pI, qI, pZ, qZ, vmStart: vm, vaStart: va };
+}
 
 /** The node whose voltage changes fastest while the load grows. That is where the grid gives out first. */
-export function weakestNode(model: GridModel, { vm, va }: Voltages): number {
-  const equations = new PowerFlowEquations(model);
+export function weakestNode(model: GridModel, { share, solution: { vm, va } }: OperatingPoint<Voltages>): number {
+  const equations = new PowerFlowEquations(atShare(model, share, { vm, va }));
   equations.evaluate(vm, va);
   const { jacobian, angleIndex, voltageIndex } = equations;
   const growth = new Float64Array(jacobian.size);
   for (let i = 0; i < model.nodeCount; i++) {
-    if (angleIndex[i] >= 0) growth[angleIndex[i]] = model.p[i];
-    if (voltageIndex[i] >= 0) growth[voltageIndex[i]] = model.q[i];
+    if (angleIndex[i] >= 0) growth[angleIndex[i]] = knownP(model, i, vm[i]);
+    if (voltageIndex[i] >= 0) growth[voltageIndex[i]] = knownQ(model, i, vm[i]);
   }
   const relative = solveSparse(jacobian, growth)?.x;
   let weakest = 0;

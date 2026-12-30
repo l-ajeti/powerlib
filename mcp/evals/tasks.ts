@@ -191,7 +191,7 @@ export const TASKS: Record<TaskSet, Record<string, Task>> = {
     },
     "coast-line": {
       file: "files/coast.json",
-      fields: { voltageKv: { says: "voltage in Port Ellis after the failure in kV" } },
+      fields: { voltageKv: { says: "voltage in Port Ellis after the failure in kV", within: 0.1 } },
     },
     "worst-line": {
       file: `${MATPOWER}/case39.m`,

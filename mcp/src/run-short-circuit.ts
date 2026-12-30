@@ -15,8 +15,9 @@ const GRID =
   "As in run_power_flow, and more for short circuits. externalGrids: sScMaxMva, rxMax (R/X), to earth ik1MaxKa (0 if not " +
   "earthed) or x0xMax (X0/X) and r0x0Max, and for case min sScMinMva, rxMin, ik1MinKa, x0xMin, r0x0Min. generators: snMva, " +
   "xdssPu, optional vnKv, cosPhi, rdssOhm, pgPercent, powerStationTrafo (a transformer for this generator alone), or k for " +
-  'an inverter. staticGenerators: snMva, k (short-circuit over rated current), generatorType "current_source", "async" or ' +
-  '"async_doubly_fed". A list motors: name, bus, pnMechMw, cosPhi, lrcPu (starting over rated current), optional vnKv, rx, ' +
+  "an inverter. staticGenerators: snMva, k (short-circuit over rated current), or for wind turbines without a full inverter " +
+  'generatorType "async" and lrcPu, or "async_doubly_fed", maxIkKa (highest current at any moment) and kappa, and for ' +
+  "both rx. A list motors: name, bus, pnMechMw, cosPhi, lrcPu (starting over rated current), optional vnKv, rx, " +
   "efficiencyPercent, loadingPercent, cosPhiN, efficiencyNPercent. lines: endtempDegree, for case min, and to earth " +
   "r0OhmPerKm, x0OhmPerKm, c0NfPerKm. transformers: to earth vectorGroup (such as Dyn5, without n if the star point is not " +
   "earthed), rnLvOhm, xnLvOhm, rnHvOhm, xnHvOhm (between star point and earth), vk0Percent, vkr0Percent, mag0Percent, mag0Rx, " +

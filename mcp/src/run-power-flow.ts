@@ -8,7 +8,7 @@ import { OUTAGES, readOutages, readShow, readVariants } from "./read-arguments.t
 import { type Tool, ToolError } from "./tool.ts";
 
 type Item = Record<string, unknown>;
-type ItemSchema = { readonly properties: Item; readonly required: readonly string[] };
+type ItemSchema = { readonly properties: Record<string, Item>; readonly required: readonly string[] };
 
 const DESCRIPTION = `Calculates voltages, power flows, loading and losses of a balanced three-phase AC grid, with the same results as pandapower. Use it for every question that depends on these numbers. Generators stop at minQMvar and maxQMvar.
 
@@ -38,17 +38,34 @@ const FOR_SHORT_CIRCUITS: Record<string, readonly string[]> = {
     "oltc", "ptPercent", "vectorGroup", "vk0Percent", "vkr0Percent", "mag0Percent", "mag0Rx", "si0HvPartial", "rnHvOhm",
     "xnHvOhm", "rnLvOhm", "xnLvOhm",
   ],
-  staticGenerators: ["snMva", "k", "generatorType"],
+  staticGenerators: ["snMva", "k", "generatorType", "lrcPu", "maxIkKa", "kappa", "rx"],
   generators: ["slack", "snMva", "vnKv", "xdssPu", "rdssOhm", "cosPhi", "pgPercent", "powerStationTrafo", "k"],
+};
+
+const TEXT = { type: "string" };
+
+/** Fields in every list, which the grid describes once, and those that few loads have, which one sentence describes. */
+const IN_SHORT: Record<string, Item> = {
+  name: TEXT,
+  inService: { type: "boolean" },
+  constZPPercent: {
+    type: "number",
+    description:
+      "Percentage of pMw with a constant impedance, such as 100 for a heater. In the next ones, I is constant current, and Q " +
+      "is for qMvar.",
+  },
+  constIPPercent: { type: "number" },
+  constZQPercent: { type: "number" },
+  constIQPercent: { type: "number" },
 };
 
 /** Names are optional in powerlib itself. Here every item needs one, because changes refer to equipment by name. */
 function describeList(name: string, { items, ...list }: { items: ItemSchema }): object {
   const left = Object.entries(items.properties)
     .filter(([field]) => !FOR_SHORT_CIRCUITS[name]?.includes(field))
-    // The grid says once that these fields hold the name of a bus.
-    .map(([field, schema]) => [field, /^(\w+B|b)us$/.test(field) && name !== "switches" ? { type: "string" } : schema]);
-  const properties = { ...Object.fromEntries(left), name: { type: "string" } };
+    // The grid says once which fields hold the name of a bus.
+    .map(([field, schema]) => [field, IN_SHORT[field] ?? (schema.description === "Name of a bus." ? TEXT : schema)]);
+  const properties = Object.fromEntries(left);
   return { ...list, items: { ...items, properties, required: [...new Set(["name", ...items.required])] } };
 }
 
@@ -74,8 +91,8 @@ const INPUT_SCHEMA = {
       ...gridSchema,
       properties: { ...gridFields, threeWindingTransformers: THREE_WINDINGS },
       description:
-        "The whole grid. Names are unique within a list, and fields such as bus or fromBus hold the name of a bus. Leave out " +
-        "what you do not know, except for required fields.",
+        "The whole grid. Names are unique within a list, and fields such as bus or fromBus hold the name of a bus. inService " +
+        "is true by default. Leave out what you do not know, except for required fields.",
     },
     gridTables: {
       type: "object",

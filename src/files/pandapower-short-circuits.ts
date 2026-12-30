@@ -15,6 +15,14 @@ const partOf = (whole: string): Rule => (value, row) => value > 0 && !(value > n
 /** One of the two can be 0, but not both. */
 const notBothZero = (other: string): Rule => (value, row) => Number.isFinite(value) && (value !== 0 || row[other] !== 0);
 
+/** Generators that feed the grid without an inverter, and with one for a part of their power, in the column generator_type. */
+export const [ASYNC, DOUBLY_FED] = ["async", "async_doubly_fed"];
+/** For columns that only mean something with these types. pandapower has some of them for others too. */
+const only =
+  (types: readonly string[], accepts: Rule): Rule =>
+  (value, row) =>
+    types.includes(String(row.generator_type)) && accepts(value, row);
+
 /** Columns that only count in a short circuit, by table, with what powerlib accepts there. */
 const COLUMNS = {
   ext_grid: {
@@ -34,7 +42,10 @@ const COLUMNS = {
     vkr0_hv_percent: partOf("vk0_hv_percent"), vkr0_mv_percent: partOf("vk0_mv_percent"),
     vkr0_lv_percent: partOf("vk0_lv_percent"),
   },
-  sgen: { sn_mva: positive, k: notNegative },
+  sgen: {
+    sn_mva: positive, k: notNegative, lrc_pu: only([ASYNC], positive), max_ik_ka: only([DOUBLY_FED], positive),
+    kappa: only([DOUBLY_FED], (value) => value >= 1 && value <= 2), rx: only([ASYNC, DOUBLY_FED], notNegative),
+  },
   asymmetric_sgen: { sn_mva: positive },
   gen: {
     sn_mva: positive, vn_kv: positive, xdss_pu: positive, rdss_ohm: notNegative, cos_phi: powerFactor,

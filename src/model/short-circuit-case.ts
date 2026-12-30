@@ -9,7 +9,7 @@ export interface ShortCircuitCase {
 
 /** Stands in for data that the currents do not depend on much. Results list where it was used. */
 export const USUAL = {
-  /** Resistance divided by the reactance, of an external grid and of a motor. */
+  /** Resistance divided by the reactance, of an external grid, a motor and an asynchronous generator. */
   rx: 0.1,
   lowVoltageMotorRx: 0.42,
   endtempDegree: 80,
@@ -17,6 +17,8 @@ export const USUAL = {
   cosPhi: 0.8,
   /** Short-circuit current of an inverter, divided by its rated current. */
   k: 1.2,
+  /** Highest current of a doubly fed generator at any moment, divided by its peaks later on. */
+  kappa: 1.7,
   /** Resistance divided by the reactance of an external grid, for currents to earth. */
   r0x0: 0.1,
   /** Reactance of a transformer for currents to earth, as a share of its usual one. The standard's example has the same. */

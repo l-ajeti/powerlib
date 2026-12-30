@@ -6,9 +6,14 @@ branch between them. Reactive limits are left out, because it can leave a genera
 Transformers with three windings are only compared with their pi circuit. It splits the size of their impedances among
 the windings, where pandapower and powerlib split resistance and reactance. Both are the same if resistance has the same
 share in all three, so the grids it solves have such transformers. Otherwise it is off by about 0.001 MW.
+
+It also solves these grids with loads that depend on the voltage, and with several of them at some buses. Their shares are
+random. power-grid-model has each kind on its own, so a load becomes up to three.
 """
+import copy
 import json
 import math
+import random
 
 from power_grid_model import (
     Branch3Side, BranchSide, ComponentType as Kind, DatasetType, LoadGenType, PowerGridModel, WindingType,
@@ -16,6 +21,7 @@ from power_grid_model import (
 )
 
 from generate import OUT, text
+from more_equipment import OUR_SHARES
 
 LEFT_OUT = {
     # It shifts phases in steps of 30 degrees only, and has no tap changers at the star point.
@@ -145,10 +151,18 @@ def solve(grid, circuit):
     def appliance(kind, item, **values):
         return add(kind, node=node[item["bus"]], status=item["inService"] and in_service[item["bus"]], **values)
 
-    for item in grid["loads"] + grid["staticGenerators"]:
-        kind = Kind.sym_load if item in grid["loads"] else Kind.sym_gen
+    loads = {}
+    for item in grid["loads"]:
         factor = item["scaling"] * 1e6
-        appliance(kind, item, type=LoadGenType.const_power, p_specified=item["pMw"] * factor,
+        p, q = item["pMw"] * factor, item["qMvar"] * factor
+        pz, pi, qz, qi = (item.get(field, 0) / 100 for field in OUR_SHARES)
+        parts = [(LoadGenType.const_power, 1 - pz - pi, 1 - qz - qi), (LoadGenType.const_impedance, pz, qz),
+                 (LoadGenType.const_current, pi, qi)]
+        loads[item["id"]] = [appliance(Kind.sym_load, item, type=kind, p_specified=p * of_p, q_specified=q * of_q)
+                             for kind, of_p, of_q in parts if of_p or of_q]
+    for item in grid["staticGenerators"]:
+        factor = item["scaling"] * 1e6
+        appliance(Kind.sym_gen, item, type=LoadGenType.const_power, p_specified=item["pMw"] * factor,
                   q_specified=item["qMvar"] * factor)
     for item in grid["generators"]:
         generator = appliance(Kind.sym_gen, item, type=LoadGenType.const_power,
@@ -191,7 +205,25 @@ def solve(grid, circuit):
     if "threeWindingTransformers" in grid:
         results["threeWindingTransformers"] = [
             {"id": item["id"], **windings(item)} for item in grid["threeWindingTransformers"]]
+    if any(field in item for item in grid["loads"] for field in OUR_SHARES):
+        results["loads"] = [{"id": item, "pMw": sum(found[n]["p"] for n in parts) / 1e6,
+                             "qMvar": sum(found[n]["q"] for n in parts) / 1e6} for item, parts in loads.items()]
     return results
+
+
+def with_shares(grid):
+    """The grid with loads that depend on the voltage, some of them split into two that do so in different ways."""
+    pick = random.Random(f"loads {grid['name']}")
+    grid = copy.deepcopy(grid)
+    for load in [load for load in grid["loads"] if pick.random() < 0.3]:
+        load.update(pMw=load["pMw"] / 2, qMvar=load["qMvar"] / 2)
+        grid["loads"].append({**load, "id": 1000 + load["id"]})
+    for load in grid["loads"]:
+        first, second = sorted(pick.uniform(0, 100) for _ in range(2)), sorted(pick.uniform(0, 100) for _ in range(2))
+        # Some that were measured do not stay between 0 and 100, and some depend on nothing.
+        kinds = [[85, -112, 80, -90], [0, 0, 0, 0], [first[0], first[1] - first[0], second[0], second[1] - second[0]]]
+        load.update(zip(OUR_SHARES, (round(share, 2) for share in pick.choices(kinds, [1, 2, 7])[0])))
+    return grid
 
 
 LINE_ENDS = ["pFromMw", "qFromMvar", "pToMw", "qToMvar", "iFromKa", "iToKa"]
@@ -208,7 +240,7 @@ def rounded(value):
 
 
 def main():
-    results = {}
+    results, with_other_loads = {}, {}
     for file in sorted(OUT.glob("*.json")):
         grid = json.loads(file.read_text())
         if grid["name"] in LEFT_OUT:
@@ -222,7 +254,18 @@ def main():
                 kind: [{field: rounded(value) for field, value in row.items()} for row in rows]
                 for kind, rows in found.items()}
             print(f"{grid['name']:36} {circuit}")
+        if not grid["loads"]:
+            continue
+        grid = with_shares(grid)
+        found = solve(grid, circuit)
+        with_other_loads[f"{grid['name']} {circuit}"] = {
+            "loads": grid["loads"], "expected": {
+                kind: [{field: rounded(value) for field, value in row.items()} for row in found[kind]]
+                for kind in ("buses", "loads", "externalGrids")}}
     (OUT.parent / "power-grid-model.json").write_text(text(results) + "\n")
+    cases = ",\n".join(f"{json.dumps(name)}: {text(case)}" for name, case in with_other_loads.items())
+    (OUT.parent / "power-grid-model-loads.json").write_text("{\n" + cases + "\n}\n")
+    print(f"{len(with_other_loads)} grids with loads that depend on the voltage")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 import { short, shortList } from "../checks/findings.ts";
+import { allLoads } from "../model/loads.ts";
 import { findSupply } from "../model/supply.ts";
 import { firstPairOf } from "../model/three-windings.ts";
 import { busName, describe } from "../network/describe.ts";
@@ -52,7 +53,7 @@ export function summarize(network: Network, result: PowerFlowResult, options: Su
     "",
     voltageLine(network, result),
     loadingLine(network, result),
-    lossLine(result),
+    lossLine(network, result),
     ...sourceLines(network, result),
     ...limitLine(network, result),
     ...tapLine(network, result),
@@ -113,10 +114,14 @@ function loadingLine(network: Network, result: ConvergedPowerFlow): string {
   return `Loading: ${known}.${why === undefined ? "" : ` Unknown${why}.`}`;
 }
 
-function lossLine({ buses, totals }: ConvergedPowerFlow): string {
+function lossLine(network: Network, { buses, totals }: ConvergedPowerFlow): string {
   const fedIn = buses.reduce((sum, { pMw }) => sum + Math.max(0, -pMw), 0);
   const share = fedIn > 0 ? `, ${short((totals.lossesMw / fedIn) * 100)}% of the power fed in` : "";
-  return `Losses: ${short(totals.lossesMw)} MW${share}. Loads draw ${short(totals.loadMw)} MW.`;
+  const supplied = allLoads(network).filter(({ inService, bus }) => inService && buses[bus].energised);
+  const dependsOnVoltage = supplied.some(({ constZPPercent, constIPPercent }) => constZPPercent !== 0 || constIPPercent !== 0);
+  const atNominal = supplied.reduce((sum, { pMw, scaling }) => sum + pMw * scaling, 0);
+  const instead = dependsOnVoltage ? `, instead of ${short(atNominal)} MW at 1 pu` : "";
+  return `Losses: ${short(totals.lossesMw)} MW${share}. Loads draw ${short(totals.loadMw)} MW${instead}.`;
 }
 
 function sourceLines(network: Network, result: ConvergedPowerFlow): string[] {

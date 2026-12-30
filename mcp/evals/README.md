@@ -10,7 +10,7 @@ They are in [questions](questions), exactly as the models get them. Half are abo
 
 - **Practice:** ten questions that may be used to improve powerlib.
 - **Final:** ten other questions of the same kinds, only for the result. Do not change powerlib because of them, or the result means nothing any more.
-- **Files:** eight questions about a grid in `~/Documents`, to find out what trips models up when they open files. In one of the files, a value is wrong. Another one has equipment that powerlib cannot calculate, so the right answer is that there is none.
+- **Files:** eight questions about a grid in `~/Documents`, to find out what trips models up when they open files. In one of the files, a value is wrong. Another one has an SVC, which powerlib could not calculate before version 0.4. In the results below, the right answer was that there is none.
 - **Short circuits:** eight questions about switchgear, protection and power stations, for the same purpose. Two of them leave out data that the answer depends on. There, the right answer is to ask for it. A third one also needs faults to earth, which powerlib cannot calculate yet.
 
 [tasks.ts](tasks.ts) says what each answer has to contain, and how far off a number may be.

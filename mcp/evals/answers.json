@@ -217,7 +217,7 @@
   },
   "coast-line": {
     "right": {
-      "voltageKv": null
+      "voltageKv": 110.0
     }
   },
   "worst-line": {

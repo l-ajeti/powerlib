@@ -419,6 +419,22 @@ describe("a conversation", () => {
     );
   });
 
+  test("gets what heaters draw at the voltage they have", async () => {
+    const grid = {
+      buses: [{ name: "Station", vnKv: 20 }, { name: "Village", vnKv: 20 }],
+      externalGrids: [{ name: "Grid", bus: "Station" }],
+      lines: [{ name: "Cable", fromBus: "Station", toBus: "Village", lengthKm: 10, stdType: "NA2XS2Y 1x150 RM/25 12/20 kV" }],
+      loads: [{ name: "Heaters", bus: "Village", pMw: 6, constZPPercent: 100 }],
+    };
+    const text = await run({ grid });
+    const [, drawn] = /\. Loads draw ([\d.]+) MW, instead of 6 MW at 1 pu\.\n/.exec(text)!;
+    const [, vmPu] = /\nVillage, ([\d.]+), /.exec(text)!;
+    expect(Number(vmPu)).toBeLessThan(0.98);
+    expect(Number(drawn)).toBeCloseTo(6 * Number(vmPu) ** 2, 2);
+    const usual = await run({ gridId: idIn(text), changes: { loads: [{ name: "Heaters", constZPPercent: null }] } });
+    expect(usual).toContain("Loads draw 6 MW.");
+  });
+
   test("sees motors among the data, although only short circuits need more than a load", async () => {
     const motors = [
       { name: "Saw", bus: "Mill", pnMechMw: 0.02, cosPhi: 0.85, lrcPu: 6 },

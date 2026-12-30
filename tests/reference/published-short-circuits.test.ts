@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { type GridInput, Network, runShortCircuit, type ShortCircuitBusResult } from "../../src/index.ts";
+import {
+  type GridInput, Network, runShortCircuit, type ShortCircuitBusResult, type StaticGeneratorInput,
+} from "../../src/index.ts";
 
 /*
  * The three example grids with the results that IEC TR 60909-4 publishes for them. The numbers are those in pandapower's own
@@ -104,28 +106,39 @@ describe("the example grid", () => {
   });
 });
 
-test("the wind farm with full-size converters is as published", () => {
+describe("the wind farm", () => {
   const cable = (fromBus: string, toBus: string, lengthKm: number) =>
     ({ fromBus, toBus, lengthKm, rOhmPerKm: 0.211, xOhmPerKm: 0.122, cNfPerKm: 0 });
-  const farm = Network.fromJSON({
-    buses: Array.from({ length: 14 }, (_, i) => ({ name: String(i + 1), vnKv: i === 0 ? 110 : 20 })),
-    externalGrids: [{ bus: "1", sScMaxMva: kaToMva(10.5, 110), rxMax: 0.1 }],
-    transformers: [{
-      hvBus: "1", lvBus: "2", snMva: 31.5, vnHvKv: 110, vnLvKv: 20, vkPercent: 12, vkrPercent: 0.6, pfeKw: 0, i0Percent: 0,
-    }],
-    lines: [
-      { ...cable("2", "3", 13.1), rOhmPerKm: 0.0681, xOhmPerKm: 0.102, parallel: 2 },
-      cable("3", "4", 1.1), cable("4", "5", 0.55), cable("3", "6", 0.79), cable("6", "7", 0.17), cable("7", "8", 0.4),
-      cable("7", "9", 0.55), cable("3", "10", 0.95), cable("10", "11", 0.24), cable("11", "12", 0.29),
-      cable("11", "14", 0.15), cable("12", "13", 0.495),
-    ],
-    staticGenerators: ["4", "5", "6", "8", "9", "10", "12", "13", "3", "14"].map((bus) => ({ bus, pMw: 0, snMva: 2.5, k: 1.3 })),
+  /** Ten wind turbines at these buses, each with a transformer of its own that its data includes. */
+  const PLACES = ["4", "5", "6", "8", "9", "10", "12", "13", "3", "14"];
+  const INVERTER = { snMva: 2.5, k: 1.3 };
+  const DOUBLY_FED = { snMva: 2.5, generatorType: "async_doubly_fed", maxIkKa: 0.388, kappa: 1.7, rx: 0.1 } as const;
+
+  test.each<[string, (place: number) => Omit<StaticGeneratorInput, "bus" | "pMw">, number[]]>([
+    ["with full-size converters", () => INVERTER,
+      [10.671, 8.387, 6.161, 5.728, 5.522, 5.852, 5.787, 5.633, 5.577, 5.797, 5.708, 5.6, 5.419, 5.651]],
+    ["with doubly fed generators", () => DOUBLY_FED,
+      [10.745, 9.045, 6.978, 6.385, 6.095, 6.568, 6.478, 6.262, 6.184, 6.513, 6.394, 6.247, 5.993, 6.313]],
+    ["with five of each", (place) => (place < 5 ? DOUBLY_FED : INVERTER),
+      [10.713, 8.734, 6.57, 6.078, 5.834, 6.232, 6.157, 5.976, 5.91, 6.124, 6.015, 5.884, 5.666, 5.946]],
+  ])("%s is as published", (_farm, turbineAt, published) => {
+    const { buses, warnings, assumptions } = runShortCircuit(Network.fromJSON({
+      buses: Array.from({ length: 14 }, (_, i) => ({ name: String(i + 1), vnKv: i === 0 ? 110 : 20 })),
+      externalGrids: [{ bus: "1", sScMaxMva: kaToMva(10.5, 110), rxMax: 0.1 }],
+      transformers: [{
+        hvBus: "1", lvBus: "2", snMva: 31.5, vnHvKv: 110, vnLvKv: 20, vkPercent: 12, vkrPercent: 0.6, pfeKw: 0, i0Percent: 0,
+      }],
+      lines: [
+        { ...cable("2", "3", 13.1), rOhmPerKm: 0.0681, xOhmPerKm: 0.102, parallel: 2 },
+        cable("3", "4", 1.1), cable("4", "5", 0.55), cable("3", "6", 0.79), cable("6", "7", 0.17), cable("7", "8", 0.4),
+        cable("7", "9", 0.55), cable("3", "10", 0.95), cable("10", "11", 0.24), cable("11", "12", 0.29),
+        cable("11", "14", 0.15), cable("12", "13", 0.495),
+      ],
+      staticGenerators: PLACES.map((bus, place) => ({ bus, pMw: 0, ...turbineAt(place) })),
+    }));
+    published.forEach((value, i) => expect(Math.abs(buses[i].ikssKa - value), buses[i].name).toBeLessThan(5.01e-4));
+    expect([warnings, assumptions]).toEqual([[], []]);
   });
-  const { buses, warnings, assumptions } = runShortCircuit(farm);
-  expect(buses.map(({ ikssKa }) => Number(ikssKa.toFixed(3)))).toEqual([
-    10.671, 8.387, 6.161, 5.728, 5.522, 5.852, 5.787, 5.633, 5.577, 5.797, 5.708, 5.6, 5.419, 5.651,
-  ]);
-  expect([warnings, assumptions]).toEqual([[], []]);
 });
 
 test("faults to earth in the 400 V grid are as published", () => {

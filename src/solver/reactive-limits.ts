@@ -1,4 +1,4 @@
-import { type GridModel, PQ, PV } from "../model/grid-model.ts";
+import { type GridModel, knownQ, PQ, PV } from "../model/grid-model.ts";
 import { type Solution, solveNewtonRaphson } from "./newton-raphson.ts";
 import { atShare, isNext, type OperatingPoint, raiseLoad } from "./raise-load.ts";
 
@@ -53,7 +53,9 @@ export function highestWithLimits(
   // Going on from there with the same generators at their limits can lead further than starting over.
   const goOn = (share: number): OperatingPoint<LimitedSolution> | undefined => {
     const { solution: last } = best;
-    const solution = settle(atShare(model, share, last), last, tolerance, maxIterations);
+    // Generators that hold their voltage again have to get back to the one they should hold, not to the last one.
+    const loaded = atShare(model, share, { vm: model.vmStart, va: last.va });
+    const solution = settle(loaded, last, tolerance, maxIterations);
     return isNext(model, solution, last) ? { share, solution } : undefined;
   };
   if (best.share < top) best = goOn(top) ?? best;
@@ -62,6 +64,14 @@ export function highestWithLimits(
     const next = goOn(share) ?? (isLarge ? undefined : solveAt(share));
     if (next?.solution.status === "converged") best = next;
     else tooHigh = share;
+  }
+
+  // Generators that hold their voltage at any cost can strain a grid more than those that stop at their limits.
+  let step = best.share === top && hasLimits(model) ? 1 - top : 0;
+  while (best.share < 1 && step > best.share / 100) {
+    const next = goOn(Math.min(1, best.share + step));
+    if (next) best = next;
+    else step = isLarge ? 0 : step / 2;
   }
   return best;
 }
@@ -73,13 +83,13 @@ export function highestWithLimits(
 export function applyLimits(
   model: GridModel, free: Solution, tolerance: number, maxIterations: number, smallestStep = 1 / 16,
 ): LimitedSolution {
-  const { q, qMin, qMax } = model;
+  const { qMin, qMax } = model;
   let solution: LimitedSolution = { ...free, limit: new Int8Array(model.nodeCount) };
   if (!hasLimits(model) || free.status !== "converged") return solution;
 
   // Going straight to the limits can end where there is no solution, although there is one. Then they are tightened bit
   // by bit, starting from what each generator needs without them.
-  const needed = free.q.map((flowing, i) => flowing - q[i]);
+  const needed = free.q.map((flowing, i) => flowing - knownQ(model, i, free.vm[i]));
   const tightened = (share: number): GridModel => ({
     ...model,
     qMin: qMin.map((limit, i) => (needed[i] < limit ? limit + (1 - share) * (needed[i] - limit) : limit)),
@@ -129,7 +139,7 @@ export function settle(
         if (off > VOLTAGE_MARGIN) corrections.push({ node, limit: 0, by: 10 * off });
         return;
       }
-      const needed = flowing[node] - q[node];
+      const needed = flowing[node] - knownQ(model, node, vm[node]);
       const [above, below] = [needed - qMax[node], qMin[node] - needed];
       if (above > 10 * tolerance) corrections.push({ node, limit: 1, by: above });
       else if (below > 10 * tolerance) corrections.push({ node, limit: -1, by: below });

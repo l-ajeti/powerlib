@@ -29,11 +29,11 @@ export interface PowerStationUnit {
   readonly ownCorrection: number;
 }
 
-/** External grids, generators and motors, with their corrected impedances. */
+/** External grids, generators, motors and asynchronous generators, with their corrected impedances. */
 export function findSources(
   network: Network, { nodeOfBus }: Supply, which: ShortCircuitCase, units: readonly PowerStationUnit[],
 ): Source[] {
-  const { externalGrids, generators, motors } = network;
+  const { externalGrids, generators, motors, staticGenerators } = network;
   const isActive = (item: { inService: boolean; bus: BusId }): boolean => item.inService && nodeOfBus[item.bus] >= 0;
   const unitOf = new Map(units.map((unit) => [unit.generator.id, unit]));
   const sources = [...externalGrids].filter(isActive).map((grid) => gridImpedance(network, grid, which));
@@ -43,9 +43,14 @@ export function findSources(
     const { bus, r, x, rFading } = generatorImpedance(network, generator);
     sources.push({ bus, r: r * factor, x: x * factor, rFading: rFading * factor });
   }
-  // Motors may be off, so the lowest current has to do without them.
+  // Motors may be off and the wind may be calm, so the lowest current has to do without them.
   if (which.extreme === "min") return sources;
-  return [...sources, ...[...motors].filter(isActive).map((motor) => motorImpedance(network, motor))];
+  const asynchronous = [...staticGenerators].filter((generator) => isActive(generator) && !isInverter(generator));
+  return [
+    ...sources,
+    ...[...motors].filter(isActive).map((motor) => motorImpedance(network, motor)),
+    ...asynchronous.map((generator) => asynchronousImpedance(network, generator)),
+  ];
 }
 
 /** Behind this impedance, the wider grid has its nominal voltage. */
@@ -59,14 +64,31 @@ export function gridImpedance(network: Network, grid: ExternalGrid, which: Short
 /** What the motor is while it starts. A fault makes it feed in as much as it draws then. */
 function motorImpedance(network: Network, motor: Motor): Source {
   const { bus, lrcPu, vnKv = network.buses.get(bus).vnKv, rx = usualMotorRx(vnKv) } = motor;
-  return withRatio(bus, vnKv ** 2 / (lrcPu! * ratedMvaOf(motor)), rx);
+  return withRatio(bus, vnKv ** 2 / (lrcPu! * ratedMvaOfMotor(motor)), rx);
 }
 
 export const usualMotorRx = (vnKv: number): number => (isLowVoltage(vnKv) ? USUAL.lowVoltageMotorRx : USUAL.rx);
 
-export const ratedMvaOf = ({
+export const ratedMvaOfMotor = ({
   pnMechMw, cosPhi, efficiencyPercent, cosPhiN = cosPhi, efficiencyNPercent = efficiencyPercent,
 }: Motor): number => pnMechMw / ((efficiencyNPercent / 100) * cosPhiN);
+
+/** Whether an inverter carries all of its power. Then that one decides how much current flows in a short circuit. */
+export const isInverter = ({ generatorType }: StaticGenerator): boolean => generatorType === "current_source";
+
+/**
+ * A generator that a fault makes feed in like a motor. With an inverter for a part of its power, it depends on that one too,
+ * so its maker states the highest current at a fault right there. This is the impedance that lets as much through.
+ */
+function asynchronousImpedance(network: Network, generator: StaticGenerator): Source {
+  const { bus, generatorType, lrcPu, maxIkKa, kappa = USUAL.kappa, rx = USUAL.rx } = generator;
+  const { vnKv } = network.buses.get(bus);
+  const z =
+    generatorType === "async"
+      ? vnKv ** 2 / (lrcPu! * ratedMvaOf(generator))
+      : (kappa * Math.SQRT2 * vnKv) / (Math.sqrt(3) * maxIkKa!);
+  return withRatio(bus, z, rx);
+}
 
 function withRatio(bus: BusId, z: number, rx: number): Source {
   const x = z / Math.hypot(1, rx);
@@ -140,13 +162,10 @@ function unitCorrections(
  */
 export function inverterCurrents(network: Network, { nodeOfBus }: Supply): Map<number, number> {
   const currentAt = new Map<number, number>();
-  for (const inverter of [...network.staticGenerators, ...findInverters(network)]) {
-    const { inService, bus, snMva, k = USUAL.k, scaling } = inverter;
+  for (const inverter of [...[...network.staticGenerators].filter(isInverter), ...findInverters(network)]) {
+    const { inService, bus, k = USUAL.k } = inverter;
     const node = nodeOfBus[bus];
-    if (!inService || node < 0) continue;
-    // One that feeds in less at present can still give its full current.
-    const ratedMva = snMva ?? feedsMva(inverter) * Math.max(1, scaling);
-    currentAt.set(node, (currentAt.get(node) ?? 0) + k * ratedMva);
+    if (inService && node >= 0) currentAt.set(node, (currentAt.get(node) ?? 0) + k * ratedMvaOf(inverter));
   }
   return currentAt;
 }
@@ -155,6 +174,10 @@ export function inverterCurrents(network: Network, { nodeOfBus }: Supply): Map<n
 export const findInverters = (network: Network): Generator[] =>
   [...network.generators].filter((generator) => !isMachine(generator));
 
-/** The power that an inverter feeds in, before its scaling. */
-export const feedsMva = (inverter: StaticGenerator | Generator): number =>
-  "qMvar" in inverter ? Math.hypot(inverter.pMw, inverter.qMvar) : Math.abs(inverter.pMw);
+/** The power that it feeds in, before its scaling. */
+export const feedsMva = (generator: StaticGenerator | Generator): number =>
+  "qMvar" in generator ? Math.hypot(generator.pMw, generator.qMvar) : Math.abs(generator.pMw);
+
+/** If the rated power is unknown, the power that it feeds in. One that feeds in less at present can still give all of it. */
+const ratedMvaOf = (generator: StaticGenerator | Generator): number =>
+  generator.snMva ?? feedsMva(generator) * Math.max(1, generator.scaling);

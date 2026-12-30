@@ -32,8 +32,8 @@ interface Request {
 
 const tasks = Object.keys(ALL_TASKS);
 const planFor = (task: string, arm: Arm): Plan => PLANS[(tasks.indexOf(task) + (arm === "powerlib" ? 0 : 1)) % PLANS.length];
-/** powerlib cannot calculate the file of the first one, and needs more data for the others. That counts as an error of the tool. */
-const REFUSED = ["coast-line", "relay-setting", "busbar-renewal", "used-switchgear"];
+/** powerlib needs more data for these. That counts as an error of the tool. */
+const REFUSED = ["relay-setting", "busbar-renewal", "used-switchgear"];
 
 /** What each request costs in the rehearsal, to check the sums. */
 const USAGE = { input_tokens: 1000, cache_creation_input_tokens: 2000, cache_read_input_tokens: 30_000 };

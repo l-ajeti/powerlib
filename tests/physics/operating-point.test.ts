@@ -26,8 +26,11 @@ function randomNumbers(seed: number): () => number {
   return () => (state = (state * 48271) % 2147483647) / 2147483647;
 }
 
-/** Up to six lines in a row or in branches, with more load or generation than they can carry. */
-function randomFeeder({ kv, longestKm, r, x, c }: Kind, random: () => number): Network {
+/**
+ * Up to six lines in a row or in branches, with more load or generation than they can carry. With a second source of random
+ * numbers, parts of the loads depend on the voltage.
+ */
+function randomFeeder({ kv, longestKm, r, x, c }: Kind, random: () => number, forShares?: () => number): Network {
   const between = (low: number, high: number): number => low + random() * (high - low);
   const network = new Network();
   network.addBus({ name: "0", vnKv: kv });
@@ -40,7 +43,12 @@ function randomFeeder({ kv, longestKm, r, x, c }: Kind, random: () => number): N
     const fromBus = String(Math.floor(i * random()));
     const lengthKm = longestKm * between(0.1, 1);
     network.addLine({ fromBus, toBus: bus, lengthKm, rOhmPerKm: r, xOhmPerKm: x, cNfPerKm: c });
-    network.addLoad({ bus, pMw: 2 * direction * mva * random(), qMvar: mva * between(-0.2, 1) });
+    const load = network.addLoad({ bus, pMw: 2 * direction * mva * random(), qMvar: mva * between(-0.2, 1) });
+    if (forShares) {
+      const [constZPPercent, constZQPercent] = [100 * forShares(), 100 * forShares()];
+      const [constIPPercent, constIQPercent] = [constZPPercent, constZQPercent].map((z) => (100 - z) * forShares());
+      network.loads.update(load, { constZPPercent, constZQPercent, constIPPercent, constIQPercent });
+    }
     // The resistance of low-voltage cables is too high to hold a voltage with reactive power alone.
     if (random() < 0.2 && kv > 1) network.addGenerator({ bus, pMw: 0, vmPu: between(0.95, 1.08) });
     if (random() < 0.2) network.addShunt({ bus, qMvar: mva * between(-0.4, 0.2) });
@@ -82,19 +90,28 @@ function growLoad(model: GridModel): Point[] {
   return path;
 }
 
-test.each(KINDS)("the voltages in random feeders with $name are the ones that a real grid reaches", (kind) => {
+const VARIANTS = KINDS.flatMap((kind) => [
+  { ...kind, loads: "constant power", dependOnVoltage: false, least: 70 },
+  { ...kind, loads: "power that depends on the voltage", dependOnVoltage: true, least: 10 },
+]);
+
+test.each(VARIANTS)("the voltages in random feeders with $name and $loads are the ones that a real grid reaches", (kind) => {
   const random = randomNumbers(kind.seed);
+  const forShares = kind.dependOnVoltage ? randomNumbers(kind.seed + 1) : undefined;
   let checked = 0;
   for (let number = 1; number <= 100; number++) {
-    const network = randomFeeder(kind, random);
+    const network = randomFeeder(kind, random, forShares);
     const solveAt = (share: number): PowerFlowResult => {
       for (const { id } of network.loads) network.loads.update(id, { scaling: share });
       return runPowerFlow(network, { checks: false });
     };
     const model = buildGridModel(network);
-    const path = growLoad(model);
+    let path = growLoad(model);
+    // Loads that depend on the voltage can pull a grid down so far that nothing runs any more. powerlib may give up there.
+    const tooLow = forShares ? path.findIndex(({ vm }) => vm.some((value) => value < 0.5)) : -1;
+    if (tooLow >= 0) path = path.slice(0, tooLow);
     const highest = path.at(-1)?.share ?? 0;
-    if (highest === 0 || highest === 1) continue;
+    if (highest === 0) continue;
 
     for (const part of [0.5, 0.9, 0.98]) {
       const point = path.filter(({ share }) => share <= part * highest).at(-1)!;
@@ -107,10 +124,11 @@ test.each(KINDS)("the voltages in random feeders with $name are the ones that a 
       }
       expect(distance(found, point), `feeder ${number} at ${part} of the highest load`).toBeLessThan(1e-5);
     }
+    if (highest === 1 || tooLow >= 0) continue;
     const beyond = solveAt(1.05 * highest);
     if (beyond.converged) throw new Error(`feeder ${number} should have no solution above its highest load`);
     expect(Math.abs((1.05 * beyond.carriesPercent) / 100 - 1), `feeder ${number}`).toBeLessThan(0.03);
     checked++;
   }
-  expect(checked).toBeGreaterThan(70);
+  expect(checked).toBeGreaterThan(kind.least);
 });

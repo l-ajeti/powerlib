@@ -1,5 +1,5 @@
 import type { SparseMatrix } from "../linalg/sparse.ts";
-import { type GridModel, PQ, SLACK } from "../model/grid-model.ts";
+import { type GridModel, knownP, knownQ, PQ, SLACK } from "../model/grid-model.ts";
 
 /**
  * The power balance at every node, and how it reacts to voltage changes.
@@ -75,7 +75,8 @@ export class PowerFlowEquations {
 
   /** Updates the powers, the mismatch and the Jacobian for the given voltages. */
   evaluate(vm: Float64Array, va: Float64Array): void {
-    const { nodeCount, admittance } = this.#model;
+    const model = this.#model;
+    const { nodeCount, admittance, pI, qI, pZ, qZ } = model;
     const { start, column, g, b } = admittance;
     const { value } = this.jacobian;
     const slots = this.#slots;
@@ -109,14 +110,16 @@ export class PowerFlowEquations {
           write(4 * k + 3, reactive);
         }
       }
+      // On its way, the solver can carry a voltage below zero. What loads draw depends on its size.
+      const size = Math.abs(vm[i]);
       write(4 * diagonal, ownReactive - q);
-      write(4 * diagonal + 1, p + own);
+      write(4 * diagonal + 1, p + own - size * (pI[i] + 2 * size * pZ[i]));
       write(4 * diagonal + 2, p - own);
-      write(4 * diagonal + 3, q + ownReactive);
+      write(4 * diagonal + 3, q + ownReactive - size * (qI[i] + 2 * size * qZ[i]));
       this.p[i] = p;
       this.q[i] = q;
-      if (this.angleIndex[i] >= 0) this.mismatch[this.angleIndex[i]] = this.#model.p[i] - p;
-      if (this.voltageIndex[i] >= 0) this.mismatch[this.voltageIndex[i]] = this.#model.q[i] - q;
+      if (this.angleIndex[i] >= 0) this.mismatch[this.angleIndex[i]] = knownP(model, i, size) - p;
+      if (this.voltageIndex[i] >= 0) this.mismatch[this.voltageIndex[i]] = knownQ(model, i, size) - q;
     }
   }
 

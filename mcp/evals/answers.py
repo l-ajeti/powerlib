@@ -490,9 +490,12 @@ def plant_generator():
 
 
 def coast_line():
-    # pandapower can calculate the compensator (SVC) in this file, and powerlib cannot. So there is no answer with it.
-    assert len(open_file("coast").svc) == 1
-    return {"voltageKv": None}
+    net = open_file("coast")
+    net.line.loc[net.line.name == "Kinloch - Port Ellis", "in_service"] = False
+    solve(net)
+    # The compensator (SVC) holds the voltage. pandapower would let it do so beyond its limits.
+    assert 90 < net.res_svc.thyristor_firing_angle_degree[0] < 180
+    return {"voltageKv": kv(net, "Port Ellis")}
 
 
 # The questions about MATPOWER files. They are solved with MATPOWER's equations.

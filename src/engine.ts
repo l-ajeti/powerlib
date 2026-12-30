@@ -4,7 +4,7 @@ import { checkResult } from "./checks/check-result.ts";
 import { checkTapChangers } from "./checks/check-tap-changers.ts";
 import { short, shortList } from "./checks/findings.ts";
 import { buildGridModel, type GridModel, PV } from "./model/grid-model.ts";
-import { allLoads } from "./model/motor.ts";
+import { allLoads } from "./model/loads.ts";
 import { findSupply } from "./model/supply.ts";
 import type { TransformerModel } from "./model/transformer.ts";
 import { describe } from "./network/describe.ts";
@@ -204,7 +204,7 @@ function explainFailure(
     return { ...failure, reason: `There is no solution even without load. ${cause}, first at ${where}.` };
   }
 
-  const weakest = weakestNode(withoutLimited(model, solution.limit), solution);
+  const weakest = weakestNode(withoutLimited(model, solution.limit), { share, solution });
   const step = biggestStep(network, findSupply(network), (bus) => solution.vm[model.nodeOfBus[bus]]);
   const across = step ? ` The largest voltage difference is across ${step.label}.` : "";
   const voltage = short(solution.vm[weakest]);

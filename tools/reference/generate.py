@@ -3,6 +3,7 @@
     generate.py            all grids
     generate.py case9      only the named ones
 """
+import copy
 import json
 import math
 import sys
@@ -13,6 +14,9 @@ import pandas as pd
 import pandapower as pp
 import pandapower.build_branch as build_branch
 import pandapower.networks as pn
+import pandapower.pd2ppc as pd2ppc
+from pandapower.pypower.idx_brch import F_BUS, T_BUS
+from pandapower.pypower.idx_bus import VA, VM
 from scipy.sparse import csr_matrix
 
 import small_grids
@@ -93,6 +97,28 @@ def keep_sign_of_i0(mode, trafo_df, *args, **kwargs):
 build_branch._calc_y_from_dataframe = keep_sign_of_i0
 
 
+add_open_ends = pd2ppc._branches_with_oos_buses
+
+
+def start_open_ends_at_known_voltages(net, ppc, dc=False):
+    """A line to a bus out of service is open at that end. This starts it at the voltage of the other end.
+
+    With init="results", pandapower starts it at an angle of 0. If the rest of the grid is at another one, it can end where
+    the open end has no voltage at all, or find no solution.
+    """
+    known = len(ppc["bus"])
+    add_open_ends(net, ppc, dc)
+    if net._options["init_va_degree"] != "results":
+        return
+    for end, other in ((F_BUS, T_BUS), (T_BUS, F_BUS)):
+        lines = ppc["branch"][ppc["branch"][:, end].real >= known].real.astype(int)
+        for column in (VM, VA):
+            ppc["bus"][lines[:, end], column] = ppc["bus"][lines[:, other], column]
+
+
+pd2ppc._branches_with_oos_buses = start_open_ends_at_known_voltages
+
+
 def is_stand_in(rating):
     """Whether a rating in MVA only says that none is known, as in grids from MATPOWER."""
     return (rating == 99.999) | (rating == 9999) | (abs(rating / 9900 - 1) < 0.001)
@@ -165,9 +191,25 @@ def admittance(net):
             "g": entries.data.real.tolist(), "b": entries.data.imag.tolist()}
 
 
+def run(net, **options):
+    """Solves a grid. With an SVC or a STATCOM (ssc), pandapower has to start from the solution without it."""
+    options.update(calculate_voltage_angles=True, max_iteration=50, numba=False)
+    tables = [table for table in ("svc", "ssc") if table in net and net[table].in_service.any()]
+    if not tables:
+        pp.runpp(net, init="dc", **options)
+        return
+    first = copy.deepcopy(net)
+    for table in tables:
+        first[table]["in_service"] = False
+    pp.runpp(first, init="dc", **options)
+    net.update({name: table for name, table in first.items() if name.startswith("res_")})
+    start = net.res_bus.loc[net.ssc.bus]
+    net.res_ssc["vm_internal_pu"], net.res_ssc["va_internal_degree"] = start.vm_pu.values, start.va_degree.values
+    pp.runpp(net, init="results", **options)
+
+
 def solve(net, transformer_model="t", reactive_limits=False, tolerance_mva=1e-8):
-    pp.runpp(net, algorithm="nr", calculate_voltage_angles=True, init="dc", tolerance_mva=tolerance_mva,
-             max_iteration=50, trafo_model=transformer_model, enforce_q_lims=reactive_limits, numba=False)
+    run(net, tolerance_mva=tolerance_mva, trafo_model=transformer_model, enforce_q_lims=reactive_limits)
 
 
 def reference(name, net, transformer_model="t", reactive_limits=False, tolerance_mva=1e-8):

@@ -1,5 +1,5 @@
-import { type GridModel, SLACK } from "../model/grid-model.ts";
-import { allLoads } from "../model/motor.ts";
+import { type GridModel, knownP, knownQ, SLACK } from "../model/grid-model.ts";
+import { allLoads, atVoltage, type Consumer, drawnParts } from "../model/loads.ts";
 import { firstPairOf, PAIRS } from "../model/three-windings.ts";
 import type {
   BusId, ExternalGrid, Generator, Line, ThreeWindingTransformer, Transformer,
@@ -9,8 +9,8 @@ import type { Network } from "../network/network.ts";
 import type { Solution } from "../solver/newton-raphson.ts";
 import type { LimitedSolution } from "../solver/reactive-limits.ts";
 import type {
-  BusResult, EngineResult, ExternalGridResult, GeneratorResult, LineResult, ShuntResult, ThreeWindingTransformerResult,
-  TransformerResult,
+  BusResult, EngineResult, ExternalGridResult, GeneratorResult, LineResult, LoadResult, ShuntResult,
+  ThreeWindingTransformerResult, TransformerResult,
 } from "./result-types.ts";
 
 /** Turns the solved node voltages back into results for each piece of equipment. */
@@ -30,14 +30,19 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
   let shuntMw = 0;
   let generationMw = 0;
 
+  const drawnBy = (load: Consumer): { pMw: number; qMvar: number } => {
+    if (!isActive(load)) return { pMw: 0, qMvar: 0 };
+    const { p, q } = drawnParts(load);
+    const vmPu = vm[nodeOfBus[load.bus]];
+    return { pMw: atVoltage(p, vmPu), qMvar: atVoltage(q, vmPu) };
+  };
   for (const load of allLoads(network)) {
-    if (!isActive(load)) {
-      if (load.inService) unsuppliedLoadMw += load.pMw * load.scaling;
-      continue;
-    }
-    draw(load.bus, load.pMw * load.scaling, load.qMvar * load.scaling);
-    loadMw += load.pMw * load.scaling;
+    const { pMw, qMvar } = drawnBy(load);
+    draw(load.bus, pMw, qMvar);
+    loadMw += pMw;
+    if (load.inService && !isActive(load)) unsuppliedLoadMw += load.pMw * load.scaling;
   }
+  const loads = Array.from(network.loads, (load): LoadResult => ({ id: load.id, name: load.name, ...drawnBy(load) }));
   for (const source of network.staticGenerators) {
     if (!isActive(source)) continue;
     draw(source.bus, -source.pMw * source.scaling, -source.qMvar * source.scaling);
@@ -59,8 +64,8 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
   }
 
   // Whatever the fixed equipment does not cover comes from the generators and external grids at that node.
-  const missingP = (node: number): number => (solution.p[node] - model.p[node]) * baseMva;
-  const missingQ = (node: number): number => (solution.q[node] - model.q[node]) * baseMva;
+  const missingP = (node: number): number => (solution.p[node] - knownP(model, node, vm[node])) * baseMva;
+  const missingQ = (node: number): number => (solution.q[node] - knownQ(model, node, vm[node])) * baseMva;
 
   const generatorsAt = groupByNode([...network.generators].filter(({ slack }) => !slack), nodeOfBus);
   const generatorQ = new Map<number, number>();
@@ -130,6 +135,7 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
     threeWindingTransformers,
     externalGrids,
     generators,
+    loads,
     shunts,
     totals: { generationMw, loadMw, unsuppliedLoadMw, shuntMw, lossesMw },
     bus: lookupIn("bus", buses),
@@ -138,6 +144,7 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
     threeWindingTransformer: lookupIn("three-winding transformer", threeWindingTransformers),
     externalGrid: lookupIn("external grid", externalGrids),
     generator: lookupIn("generator", generators),
+    load: lookupIn("load", loads),
     shunt: lookupIn("shunt", shunts),
   };
 }

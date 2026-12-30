@@ -64,7 +64,7 @@ export const gridSchema = {
           },
           vmPu: {
             type: "number",
-            description: "Voltage to hold, in per unit of the bus nominal voltage. Default 1."
+            description: "Voltage to hold, in per unit. Default 1."
           },
           vaDegree: {
             type: "number",
@@ -610,6 +610,22 @@ export const gridSchema = {
           scaling: {
             type: "number",
             description: "Multiplies both powers. Default 1."
+          },
+          constZPPercent: {
+            type: "number",
+            description: "Share of pMw with a constant impedance in percent, such as 100 for a heater. It changes with the square of the voltage, and pMw is what it draws at 1 pu. Default 0."
+          },
+          constIPPercent: {
+            type: "number",
+            description: "Share of pMw with a constant current in percent. It changes in proportion to the voltage. Default 0."
+          },
+          constZQPercent: {
+            type: "number",
+            description: "The same as constZPPercent for qMvar. Default 0."
+          },
+          constIQPercent: {
+            type: "number",
+            description: "The same as constIPPercent for qMvar. Default 0."
           }
         },
         required: [
@@ -618,7 +634,7 @@ export const gridSchema = {
         ],
         additionalProperties: false
       },
-      description: "Constant power drawn from the grid."
+      description: "Power drawn from the grid, the same at any voltage unless its shares say otherwise."
     },
     motors: {
       type: "array",
@@ -731,7 +747,23 @@ export const gridSchema = {
               "async",
               "async_doubly_fed"
             ],
-            description: "\"current_source\" for anything behind an inverter. \"async\" and \"async_doubly_fed\" are wind turbines and others that feed the grid without one, so the highest short-circuit currents cannot be calculated. Default \"current_source\"."
+            description: "What feeds a short circuit: \"current_source\" for anything behind an inverter, \"async\" for an asynchronous generator without one, and \"async_doubly_fed\" for one whose inverter only carries a part of the power, as in many wind turbines. Default \"current_source\"."
+          },
+          lrcPu: {
+            type: "number",
+            description: "For \"async\": its current with a locked rotor divided by the rated current, usually 4 to 8."
+          },
+          maxIkKa: {
+            type: "number",
+            description: "For \"async_doubly_fed\": the highest value of its current at any moment of a short circuit, in kA. Its maker knows it."
+          },
+          kappa: {
+            type: "number",
+            description: "For \"async_doubly_fed\": maxIkKa divided by the peaks of the current later on. Default 1.7."
+          },
+          rx: {
+            type: "number",
+            description: "For both of them: resistance divided by the reactance in a short circuit. Default 0.1."
           }
         },
         required: [

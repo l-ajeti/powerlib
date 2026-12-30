@@ -42,7 +42,7 @@ def region():
 
 
 def coast():
-    """powerlib cannot calculate its static var compensator (SVC), so it has to refuse this one."""
+    """With a static var compensator (SVC), which powerlib can calculate since version 0.4."""
     net = pp.create_empty_network(name="Coast")
     places = {name: pp.create_bus(net, 110, name=name) for name in ["Glenmore", "Kinloch", "Port Ellis", "Ardfern", "Dunbeg"]}
     pp.create_ext_grid(net, places["Glenmore"], vm_pu=1.02, name="National grid")

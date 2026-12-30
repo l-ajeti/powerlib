@@ -5,7 +5,7 @@ import { labelOf, listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { type AdmittanceMatrix, type Branches, buildAdmittance, openEnd } from "./admittance.ts";
 import { writeLine } from "./line.ts";
-import { allLoads } from "./motor.ts";
+import { allLoads, drawnParts } from "./loads.ts";
 import { findSupply, type Supply } from "./supply.ts";
 import { firstPairOf, writeThreeWindings } from "./three-windings.ts";
 import { radians, type TransformerModel, writeTransformer } from "./transformer.ts";
@@ -31,9 +31,18 @@ export interface GridModel {
   readonly vaStart: Float64Array;
   /** Angle of each node as long as no power flows, in radians. Transformers shift it. */
   readonly vaUnloaded: Float64Array;
-  /** Known generation minus load at each node. Shunts are part of the admittance matrix instead. */
+  /**
+   * Known generation minus load at each node, as far as it is the same at any voltage. Shunts are part of the admittance
+   * matrix instead.
+   */
   readonly p: Float64Array;
   readonly q: Float64Array;
+  /** The same for loads with a constant current, at 1 pu. It changes in proportion to the voltage. */
+  readonly pI: Float64Array;
+  readonly qI: Float64Array;
+  /** The same for loads with a constant impedance, at 1 pu. It changes with the square of the voltage. */
+  readonly pZ: Float64Array;
+  readonly qZ: Float64Array;
   /** Lowest and highest reactive power of the generators at each PV node together. Infinite where there is no limit. */
   readonly qMin: Float64Array;
   readonly qMax: Float64Array;
@@ -43,6 +52,12 @@ export interface GridModel {
   /** All nodes, in the order that makes solving fast. */
   readonly order: Int32Array;
 }
+
+/** All known generation minus load at a node with this voltage. */
+export const knownP = ({ p, pI, pZ }: GridModel, node: number, vm: number): number =>
+  p[node] + vm * (pI[node] + vm * pZ[node]);
+export const knownQ = ({ q, qI, qZ }: GridModel, node: number, vm: number): number =>
+  q[node] + vm * (qI[node] + vm * qZ[node]);
 
 export function buildGridModel(
   network: Network, transformerModel: TransformerModel = "t", enforceReactiveLimits = false,
@@ -68,8 +83,7 @@ export function buildGridModel(
     type[node] = Math.max(type[node], newType);
   };
 
-  const p = new Float64Array(nodeCount);
-  const q = new Float64Array(nodeCount);
+  const [p, q, pI, qI, pZ, qZ] = Array.from({ length: 6 }, () => new Float64Array(nodeCount));
   const qMin = new Float64Array(nodeCount);
   const qMax = new Float64Array(nodeCount);
   const addPower = (bus: BusId, pMw: number, qMvar: number): void => {
@@ -98,7 +112,10 @@ export function buildGridModel(
     qMax[node] += maxQMvar / baseMva;
   }
   for (const load of allLoads(network)) {
-    if (active(load)) addPower(load.bus, -load.pMw * load.scaling, -load.qMvar * load.scaling);
+    if (!active(load)) continue;
+    const drawn = drawnParts(load);
+    [p, pI, pZ].forEach((sums, i) => (sums[nodeOf(load.bus)] -= drawn.p[i] / baseMva));
+    [q, qI, qZ].forEach((sums, i) => (sums[nodeOf(load.bus)] -= drawn.q[i] / baseMva));
   }
   for (const source of network.staticGenerators) {
     if (active(source)) addPower(source.bus, source.pMw * source.scaling, source.qMvar * source.scaling);
@@ -118,7 +135,8 @@ export function buildGridModel(
   const admittance = buildAdmittance(nodeCount, branches, shuntG, shuntB);
   const order = eliminationOrder(admittance.start, admittance.column);
   const start = { vmStart, vaStart: vaUnloaded, vaUnloaded };
-  return { baseMva, nodeCount, nodeOfBus, type, ...start, p, q, qMin, qMax, branches, admittance, order };
+  const known = { p, q, pI, qI, pZ, qZ };
+  return { baseMva, nodeCount, nodeOfBus, type, ...start, ...known, qMin, qMax, branches, admittance, order };
 }
 
 const degrees = (angle: number): number => Number(((angle * 180) / Math.PI).toPrecision(12));

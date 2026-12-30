@@ -42,7 +42,7 @@ export interface BusInput extends CommonInput {
 /** A connection to the wider grid. It holds the voltage and supplies whatever power is missing. Every grid needs one. */
 export interface ExternalGridInput extends CommonInput {
   bus: BusRef;
-  /** Voltage to hold, in per unit of the bus nominal voltage. Default 1. */
+  /** Voltage to hold, in per unit. Default 1. */
   vmPu?: number | undefined;
   /** Voltage angle in degrees. Default 0. */
   vaDegree?: number | undefined;
@@ -273,7 +273,7 @@ export interface ThreeWindingTransformerInput extends CommonInput {
   xnLvOhm?: number | undefined;
 }
 
-/** Constant power drawn from the grid. */
+/** Power drawn from the grid, the same at any voltage unless its shares say otherwise. */
 export interface LoadInput extends CommonInput {
   bus: BusRef;
   /** Active power drawn in MW, so 0.05 for 50 kW. */
@@ -282,6 +282,17 @@ export interface LoadInput extends CommonInput {
   qMvar?: number | undefined;
   /** Multiplies both powers. Default 1. */
   scaling?: number | undefined;
+  /**
+   * Share of pMw with a constant impedance in percent, such as 100 for a heater. It changes with the square of the voltage,
+   * and pMw is what it draws at 1 pu. Default 0.
+   */
+  constZPPercent?: number | undefined;
+  /** Share of pMw with a constant current in percent. It changes in proportion to the voltage. Default 0. */
+  constIPPercent?: number | undefined;
+  /** The same as constZPPercent for qMvar. Default 0. */
+  constZQPercent?: number | undefined;
+  /** The same as constIPPercent for qMvar. Default 0. */
+  constIQPercent?: number | undefined;
 }
 
 /** A motor. It draws constant power like a load, and also feeds a short circuit nearby. */
@@ -323,10 +334,19 @@ export interface StaticGeneratorInput extends CommonInput {
   /** Its short-circuit current divided by the rated current. Default 1.2, as usual for inverters. */
   k?: number | undefined;
   /**
-   * "current_source" for anything behind an inverter. "async" and "async_doubly_fed" are wind turbines and others that
-   * feed the grid without one, so the highest short-circuit currents cannot be calculated. Default "current_source".
+   * What feeds a short circuit: "current_source" for anything behind an inverter, "async" for an asynchronous generator
+   * without one, and "async_doubly_fed" for one whose inverter only carries a part of the power, as in many wind turbines.
+   * Default "current_source".
    */
   generatorType?: "current_source" | "async" | "async_doubly_fed" | undefined;
+  /** For "async": its current with a locked rotor divided by the rated current, usually 4 to 8. */
+  lrcPu?: number | undefined;
+  /** For "async_doubly_fed": the highest value of its current at any moment of a short circuit, in kA. Its maker knows it. */
+  maxIkKa?: number | undefined;
+  /** For "async_doubly_fed": maxIkKa divided by the peaks of the current later on. Default 1.7. */
+  kappa?: number | undefined;
+  /** For both of them: resistance divided by the reactance in a short circuit. Default 0.1. */
+  rx?: number | undefined;
 }
 
 /** A generator that holds the voltage at its bus by adjusting its reactive power. */
@@ -564,7 +584,13 @@ export type FixedPower = Common & {
   readonly qMvar: number;
   readonly scaling: number;
 };
-export type Load = FixedPower & { readonly id: LoadId };
+export type Load = FixedPower & {
+  readonly id: LoadId;
+  readonly constZPPercent: number;
+  readonly constIPPercent: number;
+  readonly constZQPercent: number;
+  readonly constIQPercent: number;
+};
 export type Motor = Common & {
   readonly id: MotorId;
   readonly bus: BusId;
@@ -584,6 +610,10 @@ export type StaticGenerator = FixedPower & {
   readonly snMva: number | undefined;
   readonly k: number | undefined;
   readonly generatorType: "current_source" | "async" | "async_doubly_fed";
+  readonly lrcPu: number | undefined;
+  readonly maxIkKa: number | undefined;
+  readonly kappa: number | undefined;
+  readonly rx: number | undefined;
 };
 export type Generator = Common & {
   readonly id: GeneratorId;

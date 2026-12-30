@@ -20,6 +20,7 @@ export interface Checker {
   notNegative(field: string, value: number | undefined): number;
   powerFactor(field: string, value: number | undefined): number;
   share(field: string, value: number | undefined): number;
+  peakFactor(field: string, value: number | undefined): number;
   /** Refuses fields that do not exist, because a mistyped one would be ignored. */
   onlyKnown(input: object, fields: readonly string[]): void;
   /** Fills in the values of the standard type, if one is given. Values in the input come first. */
@@ -83,6 +84,7 @@ export function checker(label: string, network: Network | undefined): Checker {
     notNegative: number("0 or more", (value) => value >= 0),
     powerFactor: number("above 0 and at most 1", (value) => value > 0 && value <= 1),
     share: number("from 0 to 1", (value) => value >= 0 && value <= 1),
+    peakFactor: number("from 1 to 2", (value) => value >= 1 && value <= 2),
     onlyKnown: (input, fields) => problems.push(...unknownFields(input, fields)),
     withStandardType: (input, types) => {
       const { stdType } = input;

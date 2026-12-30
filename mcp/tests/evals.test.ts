@@ -61,11 +61,6 @@ describe("the questions", () => {
   });
 });
 
-test("powerlib refuses the file with a static var compensator, so there is no answer to that question", () => {
-  expect(() => gridOf("coast-line")).toThrow('svc "SVC Port Ellis": powerlib cannot calculate this yet');
-  expect(ANSWERS["coast-line"]).toEqual({ right: { voltageKv: null } });
-});
-
 test("powerlib asks for what two of the questions about short circuits leave out", () => {
   const faults = (grid: GridInput) => runShortCircuit(Network.fromJSON(grid));
   expect(() => faults(gridOf("busbar-renewal"))).toThrow(/^Generator "Gas turbine": snMva and xdssPu are missing, .*$/);

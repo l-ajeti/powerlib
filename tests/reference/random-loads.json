@@ -1,0 +1,3953 @@
+[
+{
+"grid": "random 2",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 10.31, "constIPPercent": 52.8, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 2, "constZPPercent": 13.22, "constIPPercent": 45.26, "constZQPercent": 12.71, "constIQPercent": 82.99},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 38.21, "constIQPercent": 48.92}
+]
+},
+"expected": {
+"vmPu": [0.995, 0.9524564817, 0.9682053513, 0.9777035049, 0.9601521727, 0.9790475141, 0.997681221, null, null],
+"vaDegree": [0.0, -4.755049092, -151.3967761, -151.3570167, -151.4074251, -151.3175906, -31.76992909, null, null],
+"loads": [
+{"id": 1, "pMw": 21.40611724, "qMvar": 2.500198264},
+{"id": 2, "pMw": 0.7935614137, "qMvar": 0.2400693226},
+{"id": 3, "pMw": 0.190278549, "qMvar": 0.0422093684}
+]
+}
+},
+{
+"grid": "random 4",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 52.79, "constIPPercent": 24.19, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 51.56, "constIQPercent": 3.53},
+{"id": 6, "constZPPercent": 49.25, "constIPPercent": 20.76, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.985, 0.9850881745, 0.9745241323, 0.9733388622, 0.9732665413, 0.9774538493, 0.9753365529, 1.013, 1.011522862, 1.006602328, 0.9637042432, 0.9660729366],
+"vaDegree": [0.0, -0.001280893852, -150.4294493, -150.4272466, -150.4330089, -150.4367852, -150.443091, 28.73880335, 28.72092931, 29.48318957, 59.65722233, 59.69918777],
+"loads": [
+{"id": 2, "pMw": 0.4975708264, "qMvar": 0.4216503951},
+{"id": 3, "pMw": 1.137577247, "qMvar": 0.2443899222},
+{"id": 5, "pMw": 0.5660223462, "qMvar": 0.1093346199},
+{"id": 6, "pMw": 0.2287922569, "qMvar": 0.3678091135}
+]
+}
+},
+{
+"grid": "random 5",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 12.56, "constIQPercent": 0.46},
+{"id": 1, "constZPPercent": 28.27, "constIPPercent": 1.94, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 29.86, "constIPPercent": 17.39, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 32.9, "constIQPercent": 30.97},
+{"id": 6, "constZPPercent": 5.32, "constIPPercent": 86.84, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 8, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 46.86, "constIQPercent": 42.12},
+{"id": 9, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.027, 1.025884492, 1.022568779, 1.027593619, null, 1.038495584, null, null, 1.001657818, 1.041402776, null, null, null, null, null, null],
+"vaDegree": [0.0, -0.4110489219, -0.2712243973, 0.0606854496, null, -150.0592204, null, null, -150.0609115, -150.1795969, null, null, null, null, null, null],
+"loads": [
+{"id": 0, "pMw": 7.420018515, "qMvar": -0.4682541455},
+{"id": 1, "pMw": 10.55939728, "qMvar": -0.6051524196},
+{"id": 2, "pMw": 11.29485914, "qMvar": 4.862258121},
+{"id": 4, "pMw": 0.8037955817, "qMvar": 1.01906041},
+{"id": 6, "pMw": 0.8858293561, "qMvar": 0.3221331543},
+{"id": 8},
+{"id": 9}
+]
+}
+},
+{
+"grid": "random 6",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 27.85, "constIQPercent": 61.41}
+]
+},
+"expected": {
+"vmPu": [1.02, 1.021873254, 1.020652372, 1.02, 1.035122758, 1.026198069, 1.002, 1.035122758, 1.002],
+"vaDegree": [15.0, 15.44619525, 16.59108666, 15.71960259, -135.0539501, -134.078748, 75.97778616, -135.0539501, 75.97778616],
+"loads": [
+{"id": 0, "pMw": 5.952082195, "qMvar": 3.218900749},
+{"id": 3, "pMw": 1.120608292, "qMvar": 0.3438988005}
+]
+}
+},
+{
+"grid": "random 7",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 1.92, "constIPPercent": 66.84, "constZQPercent": 8.68, "constIQPercent": 85.28},
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 62.68, "constIPPercent": 5.91, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [0.986, 0.9862646175, null, null, 0.9850862398, 0.9940377898, 0.9996043969, 0.9936689746, 0.993, 0.993, 0.9869970195, 0.9862646175, 0.9940377898, null],
+"vaDegree": [15.0, 14.99615983, null, null, 14.88084838, -135.0051998, -135.4068923, 76.94522483, 76.32078866, 78.81627986, 76.01444985, 14.99615983, -135.0051998, null],
+"loads": [
+{"id": 0, "pMw": 10.70802411, "qMvar": 6.623550614},
+{"id": 1},
+{"id": 2, "pMw": 5.967928634, "qMvar": 5.604030546},
+{"id": 5, "pMw": 0.2134890967, "qMvar": 0.5613778293}
+]
+}
+},
+{
+"grid": "random 8",
+"data": {
+"loads": [
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.985, 0.9820985039, 0.9836010315, 0.985, 0.985, 0.9716465912, 0.9673183006, 0.9744527146, 0.9753585764, 0.985, 0.9836089444, 0.9836010315, 0.9673183006, 0.9744527146, 0.9753585764],
+"vaDegree": [0.0, -0.3248224163, -1.299030239, 0.0, -0.3411974218, -150.8526755, -150.712692, -150.9289608, 29.26387454, 0.0, -1.358833648, -1.299030239, -150.712692, -150.9289608, 29.26387454],
+"loads": [
+{"id": 5, "pMw": 1.146133877, "qMvar": 0.8723457187}
+]
+}
+},
+{
+"grid": "random 10",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 46.91, "constIQPercent": 18.94},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 13.69, "constIPPercent": 78.61, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 8.83, "constIPPercent": 19.38, "constZQPercent": 20.72, "constIQPercent": 5.08},
+{"id": 7, "constZPPercent": 24.51, "constIPPercent": 36.8, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.008, 1.008401847, 1.008, null, 1.008, 1.009, null, 1.009, 1.008728433, 1.005865254, 1.009, 1.014517662, 1.008401847],
+"vaDegree": [0.0, 0.3100744213, 0.5371886136, null, 0.3565350839, -149.3029893, null, -148.5743682, -142.7111188, -149.1647079, -142.7038801, 65.87285693, 0.3100744213],
+"loads": [
+{"id": 0, "pMw": 8.5603392, "qMvar": 4.162334642},
+{"id": 1},
+{"id": 5, "pMw": 0.855853918, "qMvar": 0.02238572713},
+{"id": 6, "pMw": 0.4950747107, "qMvar": 0.2867823942},
+{"id": 7, "pMw": 0.04556298221, "qMvar": 0.005372664575}
+]
+}
+},
+{
+"grid": "random 11",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 4.36, "constIQPercent": 66.03},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 39.29, "constIQPercent": 45.46}
+]
+},
+"expected": {
+"vmPu": [1.028, 1.028129562, null, 1.037837061, 1.024117763, 1.01908217, 1.016119649, 1.017206445, 1.01827757, 1.01540817, 1.017, 1.056378054, 1.01540817, 1.017, null],
+"vaDegree": [0.0, -0.01026876018, null, -4.059859757, -4.555529617, -152.555266, -152.5590182, -152.5566524, -152.6095501, -152.5511187, -1.842998797, 57.66608048, -152.5511187, -1.842998797, null],
+"loads": [
+{"id": 2, "pMw": 16.66751659, "qMvar": 5.370231623},
+{"id": 4, "pMw": 1.930766905, "qMvar": 0.8151244394}
+]
+}
+},
+{
+"grid": "random 12",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 28.98, "constIPPercent": 47.59, "constZQPercent": 58.97, "constIQPercent": 13.19},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 7.83, "constIPPercent": 76.03, "constZQPercent": 59.82, "constIQPercent": 28.6},
+{"id": 3, "constZPPercent": 14.01, "constIPPercent": 2.32, "constZQPercent": 1.77, "constIQPercent": 9.47},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.04, 1.031962465, 1.036941518, 1.037922095, 1.024762688, 1.023051075, 1.009, null, null, 1.02028094],
+"vaDegree": [0.0, -0.3448084959, -0.3390895461, -0.2640846593, -150.0982122, -150.1865432, -147.5541071, null, null, 29.96525563],
+"loads": [
+{"id": 0, "pMw": 15.35873061, "qMvar": 3.729020141},
+{"id": 1, "pMw": 12.99234766, "qMvar": -1.171441182},
+{"id": 2, "pMw": 6.932826055, "qMvar": -0.04750103047},
+{"id": 3, "pMw": 1.170213177, "qMvar": 0.6419253439},
+{"id": 4}
+]
+}
+},
+{
+"grid": "random 13",
+"data": {
+"loads": [
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 67.44, "constIQPercent": 25.46}
+]
+},
+"expected": {
+"vmPu": [1.018, 1.016030634, null, 0.9935662826, 0.991, 0.9909843773, 0.9868554783, 0.9825368147, 0.9935662826, 0.991],
+"vaDegree": [0.0, 0.02309043299, null, -149.9818466, -149.6194382, -149.6207632, 30.01768687, 60.09904144, -149.9818466, -149.6194382],
+"loads": [
+{"id": 6, "pMw": 0.05671202494, "qMvar": 0.01038315149}
+]
+}
+},
+{
+"grid": "random 14",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 18.66, "constIQPercent": 31.45},
+{"id": 4, "constZPPercent": 10.51, "constIPPercent": 1.43, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.024, 1.020573459, 1.024426949, 1.046967384, 1.046966871, 1.04837978, 1.048205399, null, null, 1.059654496, 1.06798693, null, null, 1.071533625],
+"vaDegree": [0.0, -0.09422170498, 0.1008343525, -149.8187233, -149.8188206, -149.7443346, -149.732813, null, null, 60.4537432, 60.42846963, null, null, 60.20175964],
+"loads": [
+{"id": 0, "pMw": 2.576947983, "qMvar": 12.6271305},
+{"id": 4, "pMw": 0.1516599509, "qMvar": 0.4021368487},
+{"id": 5}
+]
+}
+},
+{
+"grid": "random 15",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 59.09, "constIQPercent": 12.05},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.983, 0.9808887919, 0.9749299508, 0.97514502, 0.9752509158, 0.9666561649, null, 0.9752509158],
+"vaDegree": [15.0, 15.11701838, -135.0214006, -135.046674, -135.0456495, 14.90496304, null, -135.0456495],
+"loads": [
+{"id": 2, "pMw": 0.8877561739, "qMvar": 0.1219330551},
+{"id": 5, "pMw": 0.2474639782, "qMvar": 0.4653432223}
+]
+}
+},
+{
+"grid": "random 16",
+"data": {
+"loads": [
+{"id": 10, "constZPPercent": 33.41, "constIPPercent": 35.23, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 12, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.007, 1.007446267, 1.007, null, 1.007115469, 1.005, 1.005122189, 1.003188201, 1.005, 0.9745072593, 0.9732989338, 0.9741273045, 0.9998424043, 1.003161783, 1.003188201],
+"vaDegree": [0.0, 0.07887670209, 0.008989125673, null, -0.009342488344, -149.7434132, -149.7281182, -149.6814481, -149.6265628, 0.4577651564, 0.4348935874, 0.4712094818, 60.20744589, 0.3166772802, -149.6814481],
+"loads": [
+{"id": 10, "pMw": 0.9545029522, "qMvar": 0.1042041896},
+{"id": 12, "pMw": 0.05110388869, "qMvar": 0.005338317011}
+]
+}
+},
+{
+"grid": "random 17",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 91.44, "constIQPercent": 7.62},
+{"id": 2, "constZPPercent": 89.17, "constIPPercent": 1.86, "constZQPercent": 4.42, "constIQPercent": 52.36},
+{"id": 4, "constZPPercent": 0.6, "constIPPercent": 11.26, "constZQPercent": 17.28, "constIQPercent": 42.29},
+{"id": 5, "constZPPercent": 27.12, "constIPPercent": 13.99, "constZQPercent": 52.65, "constIQPercent": 29.17},
+{"id": 7, "constZPPercent": 22.04, "constIPPercent": 22.4, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 8, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 9, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.02, 1.019821343, 1.000652966, 0.9976822701, 1.012351022, 1.01794453, 1.017665766, 1.010536937, 0.9762210263, 1.01062087, 1.003006793, 1.003, 1.003198, 1.003],
+"vaDegree": [15.0, 14.86630905, 13.76281334, 13.72339045, -135.4752392, -136.3983963, -136.4040518, -135.1535442, 13.56532011, 74.25277449, 74.15397919, 79.02740768, 73.96815439, 79.02740768],
+"loads": [
+{"id": 1, "pMw": 5.356183198, "qMvar": -0.6228713483},
+{"id": 2, "pMw": 17.84598047, "qMvar": 2.150859213},
+{"id": 4, "pMw": 0.37523784, "qMvar": 0.2773882695},
+{"id": 5, "pMw": 0.6599139681, "qMvar": 0.03071758395},
+{"id": 7, "pMw": 0.008302413817, "qMvar": -0.00138252935},
+{"id": 8, "pMw": 0.05317835603, "qMvar": 0.02431288466},
+{"id": 9, "pMw": 0.02518028382, "qMvar": 0.01751146836}
+]
+}
+},
+{
+"grid": "random 18",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 72.96, "constIPPercent": 11.69, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 47.01, "constIQPercent": 33.62},
+{"id": 6, "constZPPercent": 22.83, "constIPPercent": 26.92, "constZQPercent": 23.45, "constIQPercent": 50.13}
+]
+},
+"expected": {
+"vmPu": [1.037, 1.029296695, 1.039678181, 1.026021167, 1.03068161, 1.011135633, 1.011185237, 1.009116792, 1.018, null, null, 1.018],
+"vaDegree": [15.0, 14.54790231, 15.33635899, 14.39624162, 14.59887606, -135.307291, -135.3154826, -135.0002043, -135.6968575, null, null, -135.6968575],
+"loads": [
+{"id": 0, "pMw": 13.58223952, "qMvar": 6.462655283},
+{"id": 1, "pMw": 17.4936609, "qMvar": 12.13259149},
+{"id": 2, "pMw": 1.51723458, "qMvar": 0.1785118396},
+{"id": 6}
+]
+}
+},
+{
+"grid": "random 19",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 4.23, "constIPPercent": 10.7, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 29.16, "constIQPercent": 14.9},
+{"id": 6, "constZPPercent": 8.5, "constIPPercent": 49.41, "constZQPercent": 8.74, "constIQPercent": 56.03}
+]
+},
+"expected": {
+"vmPu": [1.001, 0.9942697401, 0.9983583422, 0.9976027425, 0.9980368634, 1.002542894, 0.9994635158, null, 0.9881057407, 0.9933688841, 0.9999461571, 0.9933689427, 0.9983583422, 0.9976027425, 0.9980368634],
+"vaDegree": [15.0, 15.08352431, -134.8574579, -134.8410908, -134.9062615, -135.1446871, -135.0191106, null, 14.98438211, 75.33800561, 75.08585111, 75.33799576, -134.8574579, -134.8410908, -134.9062615],
+"loads": [
+{"id": 0, "pMw": 20.60394783, "qMvar": -0.4004},
+{"id": 5, "pMw": 0.5072867045, "qMvar": 0.4428237964},
+{"id": 6, "pMw": 0.3430777334, "qMvar": -0.06837302684}
+]
+}
+},
+{
+"grid": "random 20",
+"data": {
+"loads": [
+{"id": 4, "constZPPercent": 31.5, "constIPPercent": 31.45, "constZQPercent": 22.48, "constIQPercent": 37.56}
+]
+},
+"expected": {
+"vmPu": [1.005, 1.006204975, null, 1.009187813, 0.9701111713, 0.9702117158, null],
+"vaDegree": [0.0, -0.2690213297, null, -149.934834, -150.0061441, -150.021589, null],
+"loads": [
+{"id": 4}
+]
+}
+},
+{
+"grid": "random 22",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 77.37, "constIQPercent": 11.49},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 7.34, "constIQPercent": 48.34},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 34.84, "constIQPercent": 7.13},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 30.5, "constIQPercent": 7.57}
+]
+},
+"expected": {
+"vmPu": [1.022, 1.018820018, 1.041707221, 1.044743246, 1.029596493, 1.020566183, 1.007509027, 1.006265701, 1.000835411, null, 1.0015309, 1.054868017, null, 1.000835411, 1.0015309],
+"vaDegree": [15.0, 14.68998857, -136.0689991, -136.0114667, -135.8133695, -135.5939074, -135.1667206, -135.0694686, 45.04546674, null, 45.05652075, 73.92536584, null, 45.04546674, 45.05652075],
+"loads": [
+{"id": 0, "pMw": 13.312276, "qMvar": 3.187515937},
+{"id": 1, "pMw": 0.5968346639, "qMvar": -0.006158469417},
+{"id": 2, "pMw": 0.1976825266, "qMvar": 0.008593521281},
+{"id": 3, "pMw": 0.7274595754, "qMvar": 0.1162375753},
+{"id": 5, "pMw": 0.8080313879, "qMvar": 0.01004308365}
+]
+}
+},
+{
+"grid": "random 23",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 1.95, "constIQPercent": 72.62},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 11.79, "constIQPercent": 75.92},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 2.0, "constIQPercent": 21.1},
+{"id": 9, "constZPPercent": 28.61, "constIPPercent": 58.23, "constZQPercent": 8.59, "constIQPercent": 29.82}
+]
+},
+"expected": {
+"vmPu": [1.003, 1.002680799, 1.008074516, 1.01505802, 1.020224887, 1.020185774, 1.007823422, null, null, null, 0.9872456297, null, 1.003054078, null],
+"vaDegree": [15.0, 14.86191366, -134.8139924, -134.9034703, -135.0077035, -135.2381402, -134.8075484, null, null, null, 75.02294867, null, 74.60798246, null],
+"loads": [
+{"id": 1, "pMw": 14.16061932, "qMvar": 1.157369468},
+{"id": 2, "pMw": 1.284494787, "qMvar": 0.1935440315},
+{"id": 5},
+{"id": 9, "pMw": 0.03231460787, "qMvar": -0.0002862775929}
+]
+}
+},
+{
+"grid": "random 24",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.85, "constIPPercent": 70.51, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 14.56, "constIQPercent": 48.74},
+{"id": 4, "constZPPercent": 30.5, "constIPPercent": 11.2, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 76.01, "constIPPercent": 17.74, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.99, 0.99, 0.9888185257, 0.9785283391, 0.9899041019, 0.9895980935, 1.001297464, 1.04, 0.9888185257],
+"vaDegree": [0.0, 0.0, -0.08804916865, -150.0931582, -150.096854, -150.0971505, -30.17805316, 59.44574105, -0.08804916865],
+"loads": [
+{"id": 0, "pMw": 20.89801584, "qMvar": -1.70775},
+{"id": 3, "pMw": 0.2256981352, "qMvar": 0.5845772395},
+{"id": 4, "pMw": 0.3203863677, "qMvar": 0.1480708233},
+{"id": 6, "pMw": 0.03380557946, "qMvar": 0.00454272}
+]
+}
+},
+{
+"grid": "random 25",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.031, 1.031, null, 0.993134421, 0.9930463816, 0.9931384004, 0.9929660852, 0.982, 0.9820008465, 0.9821932468, 1.031, 0.9931384004, 0.9820008465],
+"vaDegree": [0.0, 0.3567193646, null, -149.6474324, -149.6404131, -149.6480293, -149.6376708, 30.45375275, 30.45362433, 30.45242888, 0.0, -149.6480293, 30.45362433],
+"loads": [
+{"id": 0},
+{"id": 4, "pMw": 0.2524113015, "qMvar": 0.8400493081}
+]
+}
+},
+{
+"grid": "random 26",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 1.06, "constIQPercent": 44.39},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.027, 1.018997266, 1.027452931, 1.025650585, 1.025036647, 1.026, 1.029436218, 1.025422042, 1.021, 1.027, 1.025036647],
+"vaDegree": [0.0, -0.5921290197, -0.006310636503, -148.7527411, -148.7203876, -148.658949, -149.4727246, -148.7445649, 61.72234829, 0.0, -148.7203876],
+"loads": [
+{"id": 0, "pMw": 12.33047071, "qMvar": 7.66717985},
+{"id": 4, "pMw": 0.3419446663, "qMvar": 0.1905300539}
+]
+}
+},
+{
+"grid": "random 27",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 16.18, "constIQPercent": 21.51},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 25.53, "constIQPercent": 4.95}
+]
+},
+"expected": {
+"vmPu": [0.984, 0.9880531501, 0.9989031115, 0.9924412708, 1.027439031, 1.029, 1.029, null, 1.034564056, 0.9924412708, 1.027439031, 1.029, 1.029, 1.034564056],
+"vaDegree": [0.0, -0.05671790102, 0.2131053516, -0.1140815887, -149.8917798, -150.0947768, -149.9771711, null, -0.08681576683, -0.1140815887, -149.8917798, -150.0947768, -149.9771711, -0.08681576683],
+"loads": [
+{"id": 0, "pMw": 17.5738464, "qMvar": -0.07435666656},
+{"id": 4}
+]
+}
+},
+{
+"grid": "random 29",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 29.98, "constIPPercent": 60.89, "constZQPercent": 33.23, "constIQPercent": 12.63},
+{"id": 2, "constZPPercent": 61.82, "constIPPercent": 25.08, "constZQPercent": 25.53, "constIQPercent": 36.01},
+{"id": 3, "constZPPercent": 10.59, "constIPPercent": 41.96, "constZQPercent": 12.25, "constIQPercent": 48.51},
+{"id": 4, "constZPPercent": 37.42, "constIPPercent": 34.98, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 7, "constZPPercent": 27.19, "constIPPercent": 40.31, "constZQPercent": 14.01, "constIQPercent": 14.27},
+{"id": 8, "constZPPercent": 2.82, "constIPPercent": 90.55, "constZQPercent": 0.85, "constIQPercent": 85.36}
+]
+},
+"expected": {
+"vmPu": [1.005, 1.005, 1.003886276, 1.005, 1.003207214, 1.038, 1.00274035, null, 0.9997553843, 1.007, 1.007000085, null],
+"vaDegree": [0.0, 0.06598813127, 0.06700116041, 0.1759999146, -151.2522761, -149.7976263, -31.13945846, null, 60.18787353, 60.2382356, 60.23822309, null],
+"loads": [
+{"id": 1, "pMw": 9.758684952, "qMvar": 4.442535423},
+{"id": 2, "pMw": 8.750364356, "qMvar": 10.93692524},
+{"id": 3, "pMw": 12.48933761, "qMvar": 4.892811117},
+{"id": 4, "pMw": 1.171513666, "qMvar": 0.824172},
+{"id": 7, "pMw": 0.04187030016, "qMvar": 0.005339447633},
+{"id": 8, "pMw": 0.01063111824, "qMvar": 0.01738531497}
+]
+}
+},
+{
+"grid": "random 30",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 7.03, "constIPPercent": 16.38, "constZQPercent": 20.93, "constIQPercent": 19.98},
+{"id": 3, "constZPPercent": 76.45, "constIPPercent": 18.38, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 4, "constZPPercent": 78.82, "constIPPercent": 7.27, "constZQPercent": 32.86, "constIQPercent": 40.97},
+{"id": 5, "constZPPercent": 5.15, "constIPPercent": 18.67, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 9, "constZPPercent": 16.12, "constIPPercent": 68.96, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.983, null, 1.001387456, 1.001168479, 1.000514769, 1.000554087, 1.000102181, 1.003, 0.9682414018, 0.985000397, 0.985],
+"vaDegree": [15.0, null, -135.8769778, -136.0373951, -136.0045386, -135.47808, -136.044277, -136.0863909, -15.60479021, 74.07471784, 74.07477788],
+"loads": [
+{"id": 0, "pMw": 10.34639337, "qMvar": 6.085718279},
+{"id": 3, "pMw": 1.543083718, "qMvar": 0.3568324429},
+{"id": 4, "pMw": 1.125027321, "qMvar": 0.1861099737},
+{"id": 5, "pMw": 1.288038128, "qMvar": -0.1940396481},
+{"id": 9, "pMw": 0.0404775927, "qMvar": -0.0026196075}
+]
+}
+},
+{
+"grid": "random 31",
+"data": {
+"loads": [
+{"id": 3, "constZPPercent": 79.33, "constIPPercent": 6.75, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 47.28, "constIPPercent": 32.42, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.988, 0.988, 0.9857255647, 0.987040652, 0.981141722, 0.9853463491, 0.9877154515, 0.9970083074, 0.988, 0.9877154515, 0.9970083074],
+"vaDegree": [15.0, 16.41096763, -135.1066766, -135.0013984, -135.0214848, -135.1104956, -134.5234477, -14.99684678, 15.0, -134.5234477, -14.99684678],
+"loads": [
+{"id": 3, "pMw": 1.538912772, "qMvar": -0.1177370066},
+{"id": 4, "pMw": 1.358388136, "qMvar": 0.2932140431}
+]
+}
+},
+{
+"grid": "random 34",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 38.75, "constIPPercent": 13.49, "constZQPercent": 31.09, "constIQPercent": 62.51},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 71.18, "constIQPercent": 14.69},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 12.26, "constIQPercent": 30.37},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 10.4, "constIQPercent": 60.53},
+{"id": 5, "constZPPercent": 53.78, "constIPPercent": 21.9, "constZQPercent": 41.91, "constIQPercent": 40.65}
+]
+},
+"expected": {
+"vmPu": [1.002, null, 0.9885336108, 0.973876837, 0.9749921952, 0.986598731, 1.000635776, 0.9699120726, 0.9885336108],
+"vaDegree": [0.0, null, -150.0725236, -150.1012833, -150.2336923, 59.11172754, 59.25812427, 60.16535919, -150.0725236],
+"loads": [
+{"id": 0},
+{"id": 1, "pMw": 0.9787860486, "qMvar": 0.9172431088},
+{"id": 2, "pMw": 0.3880468937, "qMvar": 0.3452224611},
+{"id": 4, "pMw": 0.05144125784, "qMvar": 0.009732935149},
+{"id": 5, "pMw": 0.008596123174, "qMvar": 0.0253057731}
+]
+}
+},
+{
+"grid": "random 35",
+"data": {
+"loads": [
+{"id": 6, "constZPPercent": 37.95, "constIPPercent": 20.09, "constZQPercent": 46.34, "constIQPercent": 25.23},
+{"id": 7, "constZPPercent": 14.93, "constIPPercent": 56.59, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.038, null, 1.038, 1.037701747, 1.044494564, 1.045611505, 1.050219677, null, null, 1.025798276, 0.9951561283, 0.9924149196, 1.037306081, 1.038, 1.037701747, null, 0.9951561283],
+"vaDegree": [0.0, null, -1.158204148, -0.437361702, -151.013135, -151.0053981, -150.9262481, null, null, 58.77098458, 58.44112057, 58.25565381, -0.3228419739, -1.158204148, -0.437361702, null, 58.44112057],
+"loads": [
+{"id": 6, "pMw": 0.5885123725, "qMvar": 0.2199459453},
+{"id": 7, "pMw": 1.204020948, "qMvar": 0.114140877}
+]
+}
+},
+{
+"grid": "random 38",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 7.04, "constIPPercent": 19.8, "constZQPercent": 63.17, "constIQPercent": 20.09},
+{"id": 4, "constZPPercent": 32.77, "constIPPercent": 39.93, "constZQPercent": 2.69, "constIQPercent": 17.68},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 62.34, "constIQPercent": 30.8},
+{"id": 6, "constZPPercent": 25.96, "constIPPercent": 69.18, "constZQPercent": 9.2, "constIQPercent": 7.81}
+]
+},
+"expected": {
+"vmPu": [1.002, 1.002, null, 1.016, 0.99, 0.9894475985, 0.9966323512, 1.000752365, 1.001, 1.002, 1.016, 1.000752365],
+"vaDegree": [15.0, 15.29981994, null, -134.1318012, -14.54671385, -14.55352369, 76.39867601, 76.4640582, 76.46797821, 15.29981994, -134.1318012, 76.4640582],
+"loads": [
+{"id": 0, "pMw": 14.4097615, "qMvar": 5.175124614},
+{"id": 4, "pMw": 0.6783901146, "qMvar": 0.3760837436},
+{"id": 5, "pMw": 0.02098907732, "qMvar": 0.002041270194},
+{"id": 6, "pMw": 0.008326072835, "qMvar": -0.002376622968}
+]
+}
+},
+{
+"grid": "random 40",
+"data": {
+"loads": [
+{"id": 4, "constZPPercent": 34.23, "constIPPercent": 22.9, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [0.988, 0.988, 0.9944474995, 0.9951415717, 0.9957212499, 1.023272514, 1.023280738, null, 0.988, 0.988, 0.9951415717, 1.025288336, 0.9893888725],
+"vaDegree": [0.0, 0.0, -149.975853, -149.9657374, -150.0297445, 0.1819247952, 0.1807275157, null, 0.0, 0.0, -149.9657374, 0.1887318716, 60.01408848],
+"loads": [
+{"id": 4, "pMw": 1.275510245, "qMvar": 0.1551338099}
+]
+}
+},
+{
+"grid": "random 41",
+"data": {
+"loads": [
+{"id": 6, "constZPPercent": 27.43, "constIPPercent": 9.19, "constZQPercent": 38.85, "constIQPercent": 47.21},
+{"id": 7, "constZPPercent": 28.65, "constIPPercent": 19.13, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 11, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.27, "constIQPercent": 45.42}
+]
+},
+"expected": {
+"vmPu": [1.034, 1.023754058, 1.028984274, 0.997, 0.9953420445, 1.006167828, 0.9976483636, null, 0.9982938806, 0.9621836966, 0.9664073657, 0.9635055767, null, null, 1.020421072, 0.9953420445],
+"vaDegree": [0.0, -0.9685599501, 0.2085589335, -147.44673, -147.5171836, -148.3247451, 31.9147258, null, 31.90902766, 62.70959818, 62.47515582, 62.63589972, null, null, -1.441975278, -147.5171836],
+"loads": [
+{"id": 6, "pMw": 1.441687894, "qMvar": 0.149142414},
+{"id": 7, "pMw": 0.820523876, "qMvar": 0.0607134377},
+{"id": 11}
+]
+}
+},
+{
+"grid": "random 42",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 14.61, "constIQPercent": 48.52},
+{"id": 2, "constZPPercent": 38.82, "constIPPercent": 35.81, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 12.63, "constIPPercent": 68.73, "constZQPercent": 15.37, "constIQPercent": 51.23},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 19.92, "constIQPercent": 69.88},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.024, 0.9656276061, 0.9701127204, 0.9674383477, 0.9716196599, 0.972394477, 0.9719914416, 0.9581756513, 0.9570925404, 0.972394477],
+"vaDegree": [0.0, -10.94382967, -10.87154494, -10.94121367, -156.5608176, -156.5301946, -156.5405603, -38.18765932, 53.25530647, -156.5301946],
+"loads": [
+{"id": 1, "pMw": 17.34011187, "qMvar": -1.587456215},
+{"id": 2, "pMw": 7.760754063, "qMvar": 3.144748174},
+{"id": 3, "pMw": 0.5443404041, "qMvar": -0.05040599829},
+{"id": 5, "pMw": 0.9797673731, "qMvar": 0.2966441351},
+{"id": 7, "pMw": 0.02496354412, "qMvar": 0.01274847264}
+]
+}
+},
+{
+"grid": "random 43",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 24.43, "constIPPercent": 19.52, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 8, "constZPPercent": 42.63, "constIPPercent": 20.53, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.007, 0.9881033901, null, 0.9994808067, 0.9776058482, 0.9778991903, 0.9832076377, 0.9829371683, 1.034676418, null, 0.9832076377, null],
+"vaDegree": [15.0, 12.81353641, null, -136.0235216, -135.9992722, -136.0425918, -135.5041077, -135.4750031, 43.61769268, null, -135.5041077, null],
+"loads": [
+{"id": 0, "pMw": 2.838555962, "qMvar": 3.17205},
+{"id": 1, "pMw": 7.761969062, "qMvar": 1.025165725},
+{"id": 8, "pMw": 0.3192491717, "qMvar": 0.1129866649}
+]
+}
+},
+{
+"grid": "random 44",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 48.87, "constIPPercent": 30.18, "constZQPercent": 4.24, "constIQPercent": 66.3},
+{"id": 1, "constZPPercent": 2.56, "constIPPercent": 82.12, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 23.84, "constIPPercent": 67.04, "constZQPercent": 11.3, "constIQPercent": 78.25},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 12.0, "constIQPercent": 41.4},
+{"id": 6, "constZPPercent": 25.58, "constIPPercent": 41.09, "constZQPercent": 42.99, "constIQPercent": 15.77}
+]
+},
+"expected": {
+"vmPu": [0.997, 0.997, 0.993, 0.9924730047, 0.993, 1.014, 1.013755721, 1.014, 0.9941562415, 1.014, 0.9941562415],
+"vaDegree": [0.0, 8.666467629, -147.0444388, -146.9152828, -146.738013, 33.56257006, 33.57399403, 33.387829, 63.07195847, 33.387829, 63.07195847],
+"loads": [
+{"id": 0, "pMw": 6.574700869, "qMvar": 1.870794341},
+{"id": 1, "pMw": 6.507924273, "qMvar": 4.22453825},
+{"id": 2, "pMw": 0.270177426, "qMvar": 0.06951},
+{"id": 3, "pMw": 0.8422752057, "qMvar": 0.3513150613},
+{"id": 4, "pMw": 0.283998, "qMvar": 0.00199085576},
+{"id": 6, "pMw": 0.2045730872, "qMvar": 0.3833214054}
+]
+}
+},
+{
+"grid": "random 45",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 7, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 10, "constZPPercent": 17.74, "constIPPercent": 73.17, "constZQPercent": 2.06, "constIQPercent": 62.84}
+]
+},
+"expected": {
+"vmPu": [1.0, 1.0, 1.000078372, 1.0, 0.9996329897, null, null, 0.9944439104, 0.9949955241, null, null, 1.0, null, 0.9985090676, null],
+"vaDegree": [0.0, 1.518229884, 1.381708888, 1.544061016, 0.7162387299, null, null, -149.1316147, -149.150676, null, null, 1.518229884, null, -150.400315, null],
+"loads": [
+{"id": 0, "pMw": 23.0, "qMvar": 9.1},
+{"id": 7, "pMw": 1.968101147, "qMvar": 0.4377980306},
+{"id": 10}
+]
+}
+},
+{
+"grid": "random 46",
+"data": {
+"loads": [
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 8, "constZPPercent": 14.42, "constIPPercent": 65.67, "constZQPercent": 43.17, "constIQPercent": 20.76},
+{"id": 11, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.989, 0.9834293482, null, 0.9854996666, 1.012, null, 1.01154768, null, 0.993109609, null, null, null, null, null, 0.9854996666, null, null],
+"vaDegree": [0.0, 0.006015069981, null, -149.8048614, -149.8491538, null, -149.8495092, null, -0.03358404542, null, null, null, null, null, -149.8048614, null, null],
+"loads": [
+{"id": 3, "pMw": 1.317049184, "qMvar": 0.247842848},
+{"id": 4, "pMw": 0.9012598476, "qMvar": 0.5171031742},
+{"id": 8, "pMw": 0.500125251, "qMvar": 0.02144104317},
+{"id": 11}
+]
+}
+},
+{
+"grid": "random 47",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 6.01, "constIPPercent": 82.19, "constZQPercent": 18.4, "constIQPercent": 4.9},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 40.22, "constIQPercent": 40.46},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 9, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 14, "constZPPercent": 19.0, "constIPPercent": 23.8, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 15, "constZPPercent": 58.14, "constIPPercent": 11.52, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 16, "constZPPercent": 72.64, "constIPPercent": 3.99, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.001, 1.000246267, 0.993186812, 1.001471458, 0.9975279243, null, 1.009124264, 1.009465821, 1.009869013, 1.011, 1.011, 1.007569236, 1.004, 1.00402044, 1.000895209, 0.9877173046, 0.9595317286, 0.9916812699, 0.993186812, 1.009124264, null, 1.004],
+"vaDegree": [15.0, 14.72293637, 14.90169576, 14.9240967, 14.74332301, null, -135.882302, -135.9513384, -135.9973313, -136.0902033, -135.9670716, 14.02656725, 14.16095446, 14.15774842, 73.03957705, 72.79241318, 72.45474594, 72.8674488, 14.90169576, -135.882302, null, 14.16095446],
+"loads": [
+{"id": 0, "pMw": 5.371245901, "qMvar": 0.09000924339},
+{"id": 3, "pMw": 16.85822192, "qMvar": 7.652080289},
+{"id": 7, "pMw": 0.6388249093, "qMvar": 0.5441174242},
+{"id": 9, "pMw": 0.873504, "qMvar": 0.246684},
+{"id": 14, "pMw": 0.03493932444, "qMvar": 0.01676998503},
+{"id": 15, "pMw": 0.04388412528, "qMvar": -0.004089149641},
+{"id": 16, "pMw": 0.05091515554, "qMvar": 0.00839679438}
+]
+}
+},
+{
+"grid": "random 48",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 60.39, "constIPPercent": 6.12, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 1, "constZPPercent": 1.34, "constIPPercent": 44.47, "constZQPercent": 50.21, "constIQPercent": 47.63},
+{"id": 4, "constZPPercent": 44.7, "constIPPercent": 48.7, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.99, 0.99, 0.99, 0.99, 1.01660813, 1.038, 1.038, 1.015404285, 1.013541926, 1.038, 0.9541268896, 0.986, 0.986, 0.9659911024, 0.99, null, 1.015404285],
+"vaDegree": [0.0, 0.3021273756, 0.4502226425, 1.314990191, -150.4630559, -153.3796033, -153.0704216, -150.2081759, -150.0041075, -145.9978748, 30.44669427, 62.1074697, 62.72056395, 59.84013706, 1.314990191, null, -150.2081759],
+"loads": [
+{"id": 0, "pMw": 15.74855772, "qMvar": 1.584},
+{"id": 1, "pMw": 12.61525436, "qMvar": 6.487839708},
+{"id": 4, "pMw": 1.295192851, "qMvar": 0.797020774},
+{"id": 7, "pMw": 0.02659445608, "qMvar": 0.02737829268}
+]
+}
+},
+{
+"grid": "random 49",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 56.96, "constIPPercent": 41.66, "constZQPercent": 32.26, "constIQPercent": 4.9},
+{"id": 1, "constZPPercent": 23.86, "constIPPercent": 9.23, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 37.89, "constIPPercent": 38.77, "constZQPercent": 19.28, "constIQPercent": 14.37},
+{"id": 8, "constZPPercent": 54.11, "constIPPercent": 25.02, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 9, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 75.13, "constIQPercent": 0.41}
+]
+},
+"expected": {
+"vmPu": [1.011, 1.011, 1.008908627, 0.9949959922, 1.011, 0.9844612957, 0.983, null, null, 0.9920671935, 0.975883779, 0.9684026907, 0.9659563268, 0.983, 0.983, 1.024],
+"vaDegree": [0.0, -1.42849276, -0.0117722658, -0.6627809691, -1.07840638, -150.487547, -150.2072286, null, null, 53.88612318, 55.5907735, 59.03002912, 55.63365636, -150.2072286, 29.57572556, 50.89905775],
+"loads": [
+{"id": 0, "pMw": 16.50378966, "qMvar": 6.524697144},
+{"id": 1, "pMw": 24.42777157, "qMvar": -1.76925},
+{"id": 2, "pMw": 22.81989242, "qMvar": 5.544095338},
+{"id": 3, "pMw": 19.90580647, "qMvar": 0.96045},
+{"id": 4, "pMw": 0.5343667936, "qMvar": 0.05752567111},
+{"id": 8, "pMw": 0.02724464842, "qMvar": -0.003337522524},
+{"id": 9, "pMw": 0.03286278265, "qMvar": 0.01549709881}
+]
+}
+},
+{
+"grid": "random 50",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 26.77, "constIPPercent": 9.39, "constZQPercent": 56.86, "constIQPercent": 11.08},
+{"id": 1, "constZPPercent": 44.07, "constIPPercent": 22.66, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 39.64, "constIQPercent": 25.49},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [0.985, 0.9838272162, 0.985, 0.9869709501, 0.999, null, 1.005034727, 1.019712444, 1.021, 1.021, 0.9841633671, 1.030504972, null, 1.021],
+"vaDegree": [15.0, 15.2533177, 15.70328241, 15.32472557, -132.6691052, null, -134.4012283, 15.64154945, 15.58814773, 15.86642153, 77.66534649, 77.02675503, null, 15.86642153],
+"loads": [
+{"id": 0, "pMw": 3.145220826, "qMvar": 0.4170983724},
+{"id": 1, "pMw": 21.06810044, "qMvar": 6.533432941},
+{"id": 2, "pMw": 0.9937783378, "qMvar": 0.1218405337},
+{"id": 7, "pMw": 0.02365266336, "qMvar": -0.003424888518}
+]
+}
+},
+{
+"grid": "random 51",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 4, "constZPPercent": 25.75, "constIPPercent": 30.46, "constZQPercent": 19.08, "constIQPercent": 55.74},
+{"id": 5, "constZPPercent": 2.95, "constIPPercent": 53.2, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 41.54, "constIPPercent": 16.96, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 7, "constZPPercent": 31.73, "constIPPercent": 33.03, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.995, 0.995, 0.9936500321, 1.008114955, 1.007801128, 1.007309186, 1.012080969, 1.008, 1.004963313, null, null, 0.995],
+"vaDegree": [15.0, 15.0, 14.99887278, -135.2262549, -135.2447161, -135.2231145, -15.29194941, 74.27289464, 74.79758576, null, null, 15.0],
+"loads": [
+{"id": 1, "pMw": 3.746175, "qMvar": 1.93054875},
+{"id": 4, "pMw": 1.212028241, "qMvar": 0.2619844519},
+{"id": 5, "pMw": 0.5002969063, "qMvar": -0.1807880341},
+{"id": 6, "pMw": 0.5459751916, "qMvar": 0.9172633033},
+{"id": 7, "pMw": 0.05732022317, "qMvar": 0.00036578304}
+]
+}
+},
+{
+"grid": "random 52",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 19.92, "constIPPercent": 30.34, "constZQPercent": 25.61, "constIQPercent": 56.21},
+{"id": 5, "constZPPercent": 16.38, "constIPPercent": 75.95, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 7, "constZPPercent": 30.17, "constIPPercent": 55.02, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 9, "constZPPercent": 6.44, "constIPPercent": 57.17, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.035, 1.035, 1.035, 1.035, 1.035, 1.008115253, 1.007623017, 1.007660561, 0.99, 1.04, 1.04, 1.002472429, 1.035, 1.008115253, 1.012011627, 1.002472429],
+"vaDegree": [15.0, 15.84294856, 16.36939914, 15.0, 14.89545553, -134.3574184, -134.346347, -134.3491877, -131.6911263, 10.82436053, 11.01288162, 15.39743873, 15.84294856, -134.3574184, -134.8695084, 15.39743873],
+"loads": [
+{"id": 1, "pMw": 10.34542687, "qMvar": 3.129311381},
+{"id": 5, "pMw": 0.7586422868, "qMvar": 0.5682993816},
+{"id": 7, "pMw": 0.3519039245, "qMvar": 0.55836},
+{"id": 9, "pMw": 0.1326278722, "qMvar": -0.0984256}
+]
+}
+},
+{
+"grid": "random 56",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 44.24, "constIPPercent": 19.72, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 53.16, "constIQPercent": 21.72},
+{"id": 8, "constZPPercent": 24.81, "constIPPercent": 29.91, "constZQPercent": 30.39, "constIQPercent": 14.87}
+]
+},
+"expected": {
+"vmPu": [0.986, 1.046220481, 0.9837501903, 0.9875736884, 1.026691477, 1.017, 1.023703124, null, 1.020119865, 1.017, null, null, null, 0.995, null, 0.9875736884, 1.026691477, 1.017, null],
+"vaDegree": [0.0, -10.04631394, -0.04885966838, -0.1680863982, -153.3171735, -153.3082844, -154.8522122, null, -156.377438, -157.9620684, null, null, null, 52.48826744, null, -0.1680863982, -153.3171735, -157.9620684, null],
+"loads": [
+{"id": 0, "pMw": 16.34998259, "qMvar": 3.3054664},
+{"id": 5, "pMw": 1.328027076, "qMvar": 0.3229268566},
+{"id": 8}
+]
+}
+},
+{
+"grid": "random 59",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 30.41, "constIQPercent": 20.91},
+{"id": 1, "constZPPercent": 51.41, "constIPPercent": 37.99, "constZQPercent": 43.57, "constIQPercent": 18.07},
+{"id": 3, "constZPPercent": 7.19, "constIPPercent": 70.71, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 52.88, "constIQPercent": 3.96},
+{"id": 8, "constZPPercent": 60.52, "constIPPercent": 5.81, "constZQPercent": 10.59, "constIQPercent": 22.24}
+]
+},
+"expected": {
+"vmPu": [1.023, 1.017179136, 1.015292448, null, 1.015525862, null, null, 0.9916532564, null, null, null, null],
+"vaDegree": [0.0, -0.5524753729, -0.8295351048, null, -0.8524403156, null, null, -0.926683418, null, null, null, null],
+"loads": [
+{"id": 0, "pMw": 20.485575, "qMvar": 4.687210337},
+{"id": 1, "pMw": 17.541851, "qMvar": 10.84385933},
+{"id": 3},
+{"id": 6},
+{"id": 7, "pMw": 0.9558416478, "qMvar": -0.02179933345},
+{"id": 8}
+]
+}
+},
+{
+"grid": "random 60",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 15.73, "constIQPercent": 76.92},
+{"id": 3, "constZPPercent": 25.07, "constIPPercent": 33.95, "constZQPercent": 25.41, "constIQPercent": 50.82},
+{"id": 8, "constZPPercent": 35.83, "constIPPercent": 23.67, "constZQPercent": 43.34, "constIQPercent": 35.43},
+{"id": 9, "constZPPercent": 52.09, "constIPPercent": 18.32, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 10, "constZPPercent": 18.5, "constIPPercent": 64.24, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.008, 0.9997479532, 1.001981765, 1.0, 1.0, 1.001289959, 1.0, 1.034, 1.020808484, 1.028, 1.028, null, 1.0, 1.034],
+"vaDegree": [0.0, 0.7235754841, 0.1982082822, -149.4850365, -149.5904981, -149.7631814, -149.7123289, 0.510420303, 59.53821418, 59.55905809, 59.79818785, null, -149.7123289, 0.510420303],
+"loads": [
+{"id": 0, "pMw": 7.90776, "qMvar": -1.331458217},
+{"id": 3, "pMw": 1.97, "qMvar": 0.814},
+{"id": 8, "pMw": 0.04394124973, "qMvar": 0.002276825116},
+{"id": 9, "pMw": 0.02483300125, "qMvar": 0.00629136},
+{"id": 10, "pMw": 0.04683753661, "qMvar": -0.00505776}
+]
+}
+},
+{
+"grid": "random 62",
+"data": {
+"loads": [
+{"id": 3, "constZPPercent": 2.36, "constIPPercent": 53.46, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 32.59, "constIQPercent": 66.54},
+{"id": 8, "constZPPercent": 92.81, "constIPPercent": 4.8, "constZQPercent": 18.25, "constIQPercent": 61.92},
+{"id": 9, "constZPPercent": 5.35, "constIPPercent": 20.14, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.99, 0.9988394701, 0.9988693621, 0.9868600324, 0.9859937111, 0.9794480817, 0.9803750814, 0.9790200572, 0.9802443187, 0.98, 0.965200531, 0.9793797959, 0.9851455585, 0.9893067497],
+"vaDegree": [0.0, 0.5249049092, -0.07263194146, -150.2042416, -150.166983, -149.807344, -149.9146918, -150.0292393, -29.98583369, -29.7321798, 59.58492238, 59.60650402, 0.04069142748, -150.4207127],
+"loads": [
+{"id": 3, "pMw": 0.5772600587, "qMvar": 0.1380391196},
+{"id": 5, "pMw": 0.4317571858, "qMvar": 0.2817604958},
+{"id": 8, "pMw": 0.04498540464, "qMvar": 0.01686586013},
+{"id": 9, "pMw": 0.01963876496, "qMvar": 0.0005524904359}
+]
+}
+},
+{
+"grid": "random 63",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 22.86, "constIQPercent": 18.36},
+{"id": 4, "constZPPercent": 27.07, "constIPPercent": 37.19, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 9, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.003, null, 0.9881820615, 1.003497032, 1.004226644, 1.004744692, 1.003695273, null, null, null, null],
+"vaDegree": [0.0, null, -1.488470162, -0.1171927373, -150.3832321, -150.3812459, -150.3684574, null, null, null, null],
+"loads": [
+{"id": 0, "pMw": 7.067213225, "qMvar": 5.88515265},
+{"id": 2, "pMw": 21.81411901, "qMvar": 6.847967046},
+{"id": 4, "pMw": 0.6011143799, "qMvar": 0.07745058451},
+{"id": 5, "pMw": 1.36301818, "qMvar": 0.4376111389},
+{"id": 9}
+]
+}
+},
+{
+"grid": "random 64",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 25.98, "constIPPercent": 14.97, "constZQPercent": 16.42, "constIQPercent": 14.17},
+{"id": 8, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 1.21, "constIQPercent": 13.75},
+{"id": 9, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 10.9, "constIQPercent": 49.83}
+]
+},
+"expected": {
+"vmPu": [1.039, 1.039, 1.039, 1.03608663, 1.039, 1.022, 1.022171909, 1.032864096, 1.069010933, 1.022794439, 1.035662255, 1.028, 1.039, 1.032864096, null],
+"vaDegree": [15.0, 15.26375605, 6.777967564, 14.57320337, 6.716412585, -141.0697813, -141.0964704, -140.7062051, -139.070148, -141.3420871, -140.625478, 69.9737131, 6.777967564, -140.7062051, null],
+"loads": [
+{"id": 1, "pMw": 6.288209825, "qMvar": 4.4260361},
+{"id": 3, "pMw": 16.45101212, "qMvar": 3.289575051},
+{"id": 4, "pMw": 19.52912171, "qMvar": 3.947011637},
+{"id": 8, "pMw": 1.348485561, "qMvar": 0.3579707097},
+{"id": 9, "pMw": 1.102598322, "qMvar": 0.5895028891}
+]
+}
+},
+{
+"grid": "random 65",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 21.63, "constIQPercent": 64.68},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 46.01, "constIQPercent": 42.67},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 7, "constZPPercent": 62.47, "constIPPercent": 23.25, "constZQPercent": 17.8, "constIQPercent": 18.82},
+{"id": 9, "constZPPercent": 33.27, "constIPPercent": 28.12, "constZQPercent": 39.25, "constIQPercent": 6.57}
+]
+},
+"expected": {
+"vmPu": [1.008, 1.004274126, 1.003793867, null, 1.007, 1.007087379, 1.007, 1.004497849, 1.006618028, 1.007, 1.008388487, 1.011266376, 0.9955445714, 1.029470231, 1.008],
+"vaDegree": [0.0, -0.3845255631, -0.4159527331, null, -150.1848335, -150.212382, -150.2066421, -150.0613392, -150.2004325, -149.7020146, 0.05365554797, 59.9870159, 60.54343591, 59.38033466, 0.0],
+"loads": [
+{"id": 2, "pMw": 5.214341005, "qMvar": 8.082990614},
+{"id": 5, "pMw": 0.596144, "qMvar": 1.00339414},
+{"id": 6, "pMw": 0.475304, "qMvar": -0.042590058},
+{"id": 7, "pMw": 0.2484193156, "qMvar": 0.1553587238},
+{"id": 9, "pMw": 0.03250255608, "qMvar": 0.02893015789}
+]
+}
+},
+{
+"grid": "random 67",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.14, "constIPPercent": 22.64, "constZQPercent": 14.91, "constIQPercent": 2.85},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 33.97, "constIQPercent": 39.7},
+{"id": 4, "constZPPercent": 80.54, "constIPPercent": 13.62, "constZQPercent": 13.32, "constIQPercent": 66.57},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 9, "constZPPercent": 49.41, "constIPPercent": 7.5, "constZQPercent": 2.31, "constIQPercent": 87.33}
+]
+},
+"expected": {
+"vmPu": [1.037, 1.037, 1.037, 1.027437166, 1.023513201, 1.005309373, 1.006, 1.006, 1.015062501, 1.006, 0.9964384422, 0.9964379703, 0.9959574316, null, null, 1.006, 0.9959574316],
+"vaDegree": [0.0, 0.9571713548, 0.940976179, 1.756362485, 3.198247654, -147.2126086, -147.2641799, -147.0634878, -148.9207167, -147.0458946, -28.03494588, -28.03487533, -28.03974292, null, null, -147.2641799, -28.03974292],
+"loads": [
+{"id": 0, "pMw": 9.01583191, "qMvar": 2.292841421},
+{"id": 2, "pMw": 0.9358590619, "qMvar": 0.9453811098},
+{"id": 4, "pMw": 1.030721214, "qMvar": 0.08205674745},
+{"id": 5, "pMw": 0.4801439765, "qMvar": 0.8810742509},
+{"id": 6, "pMw": 1.02612, "qMvar": 0.79950844},
+{"id": 9}
+]
+}
+},
+{
+"grid": "random 68",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 4.83, "constIPPercent": 75.9, "constZQPercent": 71.14, "constIQPercent": 21.29},
+{"id": 4, "constZPPercent": 30.77, "constIPPercent": 1.35, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 6, "constZPPercent": 18.82, "constIPPercent": 79.62, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.008, 1.013274403, 1.027779749, 1.02798436, 1.027861838, 1.023, 1.021956805, 1.027905252, 1.021, null, null, null, 1.008, 1.02798436, 1.027905252, null, null, null],
+"vaDegree": [0.0, 0.03074838014, -150.1883832, -150.149295, -150.1760067, -149.9795786, -149.9604103, -150.167202, -29.77099327, null, null, null, 0.0, -150.149295, -150.167202, null, null, null],
+"loads": [
+{"id": 2, "pMw": 1.613614205, "qMvar": 0.4070007805},
+{"id": 3, "pMw": 0.903050173, "qMvar": -0.05854305509},
+{"id": 4, "pMw": 0.6022904443, "qMvar": 0.5444985855},
+{"id": 6, "pMw": 0.9488792341, "qMvar": -0.078617}
+]
+}
+},
+{
+"grid": "random 70",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 20.05, "constIPPercent": 70.68, "constZQPercent": 1.8, "constIQPercent": 3.79},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 74.92, "constIPPercent": 16.65, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.04, 1.037440133, 1.031979411, 1.036085675, 1.035435063, 0.9978431011, 0.9983907289, 0.9974917572, 0.989, 0.9978557945, 1.024314262, null, 1.016, 1.037440133, 1.031979411, 0.989],
+"vaDegree": [15.0, 14.63570116, 13.90122578, 15.35087935, 14.57714711, -135.7558674, -135.7503698, -135.76164, -134.7975865, -135.7570122, 44.59754535, null, 74.41069177, 14.63570116, 13.90122578, -134.7975865],
+"loads": [
+{"id": 0, "pMw": 12.30055122, "qMvar": 7.266624876},
+{"id": 4, "pMw": 19.51268903, "qMvar": 8.818234464},
+{"id": 6, "pMw": 1.195694957, "qMvar": 0.5100973933}
+]
+}
+},
+{
+"grid": "random 73",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 40.39, "constIQPercent": 38.0},
+{"id": 6, "constZPPercent": 69.99, "constIPPercent": 26.35, "constZQPercent": 17.37, "constIQPercent": 3.61},
+{"id": 7, "constZPPercent": 16.51, "constIPPercent": 64.67, "constZQPercent": 97.08, "constIQPercent": 1.52},
+{"id": 11, "constZPPercent": 80.22, "constIPPercent": 14.83, "constZQPercent": 26.18, "constIQPercent": 54.76},
+{"id": 12, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.998, 0.995976666, 0.9932692224, null, 0.9987240471, 1.00346614, 1.003671157, null, 1.004548187, 1.00062642, 1.004589658, 0.9775799787, null, 1.022889362, null, 0.998, null, null, 1.00062642],
+"vaDegree": [15.0, 14.87763287, 14.72707573, null, 14.9408531, -135.4427338, -135.4641927, null, -135.5213648, -135.2100642, -135.4926763, 14.61996087, null, 74.56622915, null, 15.0, null, null, -135.2100642],
+"loads": [
+{"id": 1, "pMw": 8.2391682, "qMvar": 3.124873963},
+{"id": 6, "pMw": 0.2595778423, "qMvar": 0.9593509999},
+{"id": 7, "pMw": 0.5363744517, "qMvar": 0.07466007805},
+{"id": 11, "pMw": 0.911130062, "qMvar": 0.3982550297},
+{"id": 12, "pMw": 0.06088237481, "qMvar": 0.008914498548}
+]
+}
+},
+{
+"grid": "random 74",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 9.22, "constIPPercent": 6.37, "constZQPercent": 48.08, "constIQPercent": 51.43},
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 4, "constZPPercent": 23.81, "constIPPercent": 47.26, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 36.54, "constIQPercent": 22.67}
+]
+},
+"expected": {
+"vmPu": [1.001, 1.001044513, null, null, 1.009143186, 1.006, 1.007801221, 1.035],
+"vaDegree": [0.0, -0.3410321152, null, null, -150.0390152, -150.2592708, -0.106501565, 59.41006671],
+"loads": [
+{"id": 0, "pMw": 15.97914143, "qMvar": 0.07511565907},
+{"id": 1},
+{"id": 4, "pMw": 1.516597668, "qMvar": 0.329923736},
+{"id": 5, "pMw": 0.0269305965, "qMvar": 0.01817701882}
+]
+}
+},
+{
+"grid": "random 75",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 24.73, "constIPPercent": 4.79, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 9, "constZPPercent": 24.21, "constIPPercent": 3.43, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 11, "constZPPercent": 37.71, "constIPPercent": 15.96, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.02, null, null, 1.018843991, null, 0.9898788725, 0.9908669789, 0.9893233716, 0.9906119067, 0.9896462106, null, null, null, null, 1.02, null, null, null],
+"vaDegree": [0.0, null, null, -0.07947922114, null, -150.3789974, -150.5236998, -150.2968582, -150.5500839, -150.5263925, null, null, null, null, 0.0, null, null, null],
+"loads": [
+{"id": 1},
+{"id": 6, "pMw": 0.7570223719, "qMvar": -0.135490797},
+{"id": 9, "pMw": 0.6962602595, "qMvar": 0.465133719},
+{"id": 11}
+]
+}
+},
+{
+"grid": "random 76",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 42.8, "constIPPercent": 42.14, "constZQPercent": 20.04, "constIQPercent": 77.78},
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 4.23, "constIPPercent": 88.9, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 45.22, "constIPPercent": 1.95, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 6, "constZPPercent": 2.66, "constIPPercent": 81.19, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 8, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 19.82, "constIQPercent": 44.56}
+]
+},
+"expected": {
+"vmPu": [1.005, 1.005, null, 1.00117367, 1.00434879, 0.994, 0.9944288934, 0.994, 0.9788199477, 0.9788172009, 1.00117367],
+"vaDegree": [0.0, -0.4326475021, null, -0.2867576478, 0.03407074843, -149.8916476, -150.3064365, -149.783353, -30.31691277, -30.3164534, -0.2867576478],
+"loads": [
+{"id": 0, "pMw": 11.85033292, "qMvar": 7.167023321},
+{"id": 1, "pMw": 22.888875, "qMvar": 1.9190475},
+{"id": 2},
+{"id": 5, "pMw": 0.8592245676, "qMvar": 0.3089352},
+{"id": 6, "pMw": 1.159153029, "qMvar": 0.4896706416},
+{"id": 8, "pMw": 0.3476758697, "qMvar": 0.04184397855}
+]
+}
+},
+{
+"grid": "random 77",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 8.71, "constIQPercent": 23.4}
+]
+},
+"expected": {
+"vmPu": [0.998, 0.9972557382, 0.9975806739, 1.01214805, 1.011822376, 1.013100326, 1.008668654, 0.9972557382, null, 1.01214805, 1.008668654],
+"vaDegree": [15.0, 15.907631, 15.02012172, -134.7974458, -134.6760692, -134.6792716, 15.41151582, 15.907631, null, -134.7974458, 15.41151582],
+"loads": [
+{"id": 0, "pMw": 12.79935, "qMvar": -0.5695348506}
+]
+}
+},
+{
+"grid": "random 78",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 70.66, "constIPPercent": 16.61, "constZQPercent": 27.01, "constIQPercent": 38.85},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 6.25, "constIQPercent": 1.46},
+{"id": 7, "constZPPercent": 43.41, "constIPPercent": 15.84, "constZQPercent": 10.4, "constIQPercent": 46.37},
+{"id": 8, "constZPPercent": 12.21, "constIPPercent": 46.03, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.019, 1.019, 1.019, 1.01619587, 1.032979396, 1.033, null, 1.033, 1.004, 1.019606735, 1.027110896, 1.019, 1.033],
+"vaDegree": [0.0, -0.05542661995, 0.0, -0.009717332447, -149.9718012, -149.9302178, null, -150.0518729, -26.43304044, -29.06252865, -30.03523323, 0.0, -149.9302178],
+"loads": [
+{"id": 0, "pMw": 14.24336914, "qMvar": 12.00936511},
+{"id": 2, "pMw": 0.2057694957, "qMvar": -0.01983320441},
+{"id": 5, "pMw": 0.236893758, "qMvar": 0.4159353931},
+{"id": 7, "pMw": 0.2530365631, "qMvar": 0.3008065392},
+{"id": 8, "pMw": 0.5997995068, "qMvar": 0.0207999774}
+]
+}
+},
+{
+"grid": "random 79",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 43.39, "constIQPercent": 52.52},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 8, "constZPPercent": 2.68, "constIPPercent": 86.06, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 9, "constZPPercent": 0.6, "constIPPercent": 17.83, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.995, 0.9956925201, 0.995, 0.9867429917, 0.9891775445, null, 0.9913212157, 0.9972676547, null, 0.9809654317, 0.9972340254, 1.003200208, 0.995],
+"vaDegree": [15.0, 15.08188139, 15.27045034, 14.55371889, -134.7132601, null, -134.672643, -134.5808147, null, -134.7919387, -14.75276277, 75.32011784, 15.27045034],
+"loads": [
+{"id": 0, "pMw": 10.51901562, "qMvar": 5.387273723},
+{"id": 1, "pMw": 10.5088781, "qMvar": 0.5700570669},
+{"id": 3, "pMw": 14.55624289, "qMvar": 11.4161838},
+{"id": 5, "pMw": 0.5436391624, "qMvar": 0.04035844382},
+{"id": 8},
+{"id": 9, "pMw": 1.956890115, "qMvar": 0.8487425832}
+]
+}
+},
+{
+"grid": "random 80",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 29.92, "constIPPercent": 26.41, "constZQPercent": 31.1, "constIQPercent": 48.24},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 49.85, "constIQPercent": 14.94},
+{"id": 4, "constZPPercent": 28.19, "constIPPercent": 60.28, "constZQPercent": 16.73, "constIQPercent": 73.78},
+{"id": 8, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 9, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 67.46, "constIQPercent": 9.04},
+{"id": 10, "constZPPercent": 43.51, "constIPPercent": 29.1, "constZQPercent": 42.11, "constIQPercent": 7.48},
+{"id": 12, "constZPPercent": 28.64, "constIPPercent": 55.84, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.004, 0.9709088273, 0.9724008366, 0.9627614274, 0.9608950182, 0.9417034127, 0.9404869581, 0.9418169752, 0.9472071576, null, 0.9780250984, 0.961507689, 0.9552441848, 0.9615079608, 0.9522975605, null, 0.9627614274, 0.961507689],
+"vaDegree": [15.0, 14.1058387, 13.91914869, 14.1349266, 13.41737176, -136.0217064, -135.9822744, -136.0396785, -136.1005302, null, 14.01566557, 73.36511087, 73.9671371, 73.36506876, 73.1658466, null, 14.1349266, 73.36511087],
+"loads": [
+{"id": 0, "pMw": 2.659155186, "qMvar": 7.081179161},
+{"id": 2, "pMw": 18.69851598, "qMvar": 5.570255192},
+{"id": 4, "pMw": 12.26932404, "qMvar": 10.58943216},
+{"id": 8, "pMw": 0.5022200356, "qMvar": -0.0158001809},
+{"id": 9, "pMw": 0.2565996002, "qMvar": 0.5333066445},
+{"id": 10, "pMw": 0.2678455959, "qMvar": 0.2052229648},
+{"id": 12, "pMw": 0.05509739933, "qMvar": 0.001033832534}
+]
+}
+},
+{
+"grid": "random 81",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 46.72, "constIPPercent": 39.38, "constZQPercent": 30.98, "constIQPercent": 57.75},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 27.84, "constIQPercent": 53.51}
+]
+},
+"expected": {
+"vmPu": [0.989, 0.989, 0.989, 0.988941152, 0.989, null, 1.02, null, 1.02, 1.02, 0.98, 0.989, 0.989, 1.02, 1.02, null],
+"vaDegree": [0.0, 0.1900806506, 1.699755268, 0.2434543739, 1.250501978, null, -147.803727, null, -148.6637689, -148.5438086, 61.82718848, 0.1900806506, 1.250501978, -147.803727, -148.6637689, null],
+"loads": [
+{"id": 2, "pMw": 6.740452905, "qMvar": 1.657940568},
+{"id": 3, "pMw": 3.154064842, "qMvar": 0.419882529}
+]
+}
+},
+{
+"grid": "random 83",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 38.31, "constIPPercent": 25.2, "constZQPercent": 3.47, "constIQPercent": 59.4},
+{"id": 4, "constZPPercent": 14.69, "constIPPercent": 48.72, "constZQPercent": 43.4, "constIQPercent": 11.61},
+{"id": 6, "constZPPercent": 71.99, "constIPPercent": 14.09, "constZQPercent": 28.89, "constIQPercent": 20.25}
+]
+},
+"expected": {
+"vmPu": [0.983, 0.9780880134, 0.9793690693, 0.9699600064, 0.9623792273, 0.9576318547, 0.9576411604, 0.956667829, 0.9374216688, 0.9576411604],
+"vaDegree": [15.0, 14.24034523, -135.5082604, -135.4746802, -135.4398243, 14.42687825, 14.42543061, 14.46473422, 13.17450706, 14.42543061],
+"loads": [
+{"id": 0, "pMw": 10.49140405, "qMvar": 6.006548287},
+{"id": 4, "pMw": 1.029020911, "qMvar": 0.4089132946},
+{"id": 6, "pMw": 0.746522428, "qMvar": 0.1954266632}
+]
+}
+},
+{
+"grid": "random 84",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 94.98, "constIQPercent": 1.74},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 39.58, "constIPPercent": 24.62, "constZQPercent": 33.34, "constIQPercent": 32.82},
+{"id": 4, "constZPPercent": 75.63, "constIPPercent": 6.35, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 18.4, "constIQPercent": 18.32}
+]
+},
+"expected": {
+"vmPu": [1.008, 1.008, 1.008, 1.008045523, 1.008, 1.031478578, 1.048508489, 1.023264167, 1.025, 1.059965351, 1.008],
+"vaDegree": [0.0, 0.5664206914, 0.5334836868, 0.5121673162, -0.3318676279, -149.7595108, -149.8020706, 30.19647801, 30.18310256, 60.13249094, 0.0],
+"loads": [
+{"id": 0, "pMw": 8.4924, "qMvar": 4.79774982},
+{"id": 2, "pMw": 24.3684, "qMvar": 4.9644},
+{"id": 3, "pMw": 0.4487615535, "qMvar": 0.2116948983},
+{"id": 4, "pMw": 1.18174431, "qMvar": -0.1446941715},
+{"id": 5, "pMw": 0.3714448926, "qMvar": 0.2148586727},
+{"id": 6, "pMw": 0.008522121418, "qMvar": 0.009055339339}
+]
+}
+},
+{
+"grid": "random 86",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 63.88, "constIQPercent": 18.0},
+{"id": 2, "constZPPercent": 25.81, "constIPPercent": 45.64, "constZQPercent": 24.63, "constIQPercent": 23.22},
+{"id": 3, "constZPPercent": 61.21, "constIPPercent": 31.19, "constZQPercent": 53.84, "constIQPercent": 43.37},
+{"id": 4, "constZPPercent": 21.19, "constIPPercent": 64.55, "constZQPercent": 47.38, "constIQPercent": 3.09},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 16.71, "constIQPercent": 31.58}
+]
+},
+"expected": {
+"vmPu": [1.024, 1.023584918, 1.02415749, 1.024, null, null, null, null, null, null],
+"vaDegree": [0.0, -0.541388232, -0.2631130017, -0.3772960093, null, null, null, null, null, null],
+"loads": [
+{"id": 0, "pMw": 9.32476215, "qMvar": -0.2558962295},
+{"id": 1, "pMw": 2.6112, "qMvar": 1.024996845},
+{"id": 2},
+{"id": 3},
+{"id": 4},
+{"id": 5}
+]
+}
+},
+{
+"grid": "random 87",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 17.03, "constIQPercent": 60.65},
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 25.71, "constIQPercent": 17.96}
+]
+},
+"expected": {
+"vmPu": [1.025, 1.025225874, 1.025, 1.012049982, 1.012767351, 1.011709173, 1.012087262, 1.012044798, 1.019, null, 1.007288942, 1.0190085, 1.011709173],
+"vaDegree": [0.0, 0.2127570556, 0.2737898682, -149.6626359, -149.878972, -149.6211907, -149.6856239, -149.6627879, -150.5529999, null, 59.1837121, -154.2410232, -149.6211907],
+"loads": [
+{"id": 0, "pMw": 8.798984375, "qMvar": -2.329108458},
+{"id": 1, "pMw": 4.945625, "qMvar": 7.885669078}
+]
+}
+},
+{
+"grid": "random 88",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 19.24, "constIPPercent": 25.89, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 2.67, "constIQPercent": 96.33},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 64.96, "constIPPercent": 8.37, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 60.57, "constIPPercent": 16.93, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.026, 1.026960413, 1.026209385, 1.026, 1.0013987, 1.001848529, 1.001762198, 1.001786697, 1.008, 1.008, 0.9944530755, 1.026],
+"vaDegree": [0.0, -0.09959068044, 0.06062578737, 0.1334014165, -150.1602149, -150.1439398, -150.1554457, 59.46889056, 59.22229255, 59.56743931, 59.53905393, 0.0],
+"loads": [
+{"id": 0, "pMw": 5.765631708, "qMvar": 5.02126452},
+{"id": 2, "pMw": 1.399955383, "qMvar": 0.8031405328},
+{"id": 4, "pMw": 0.009032189273, "qMvar": 0.00708123639},
+{"id": 5, "pMw": 0.007461953235, "qMvar": 0.0118879488},
+{"id": 6, "pMw": 0.0423340775, "qMvar": 0.02498054658}
+]
+}
+},
+{
+"grid": "random 90",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 8, "constZPPercent": 27.47, "constIPPercent": 6.88, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.028, 1.028, 1.015169191, 1.015222153, null, 1.016119315, 1.015, 1.038, 1.033444002, null, null, null, null],
+"vaDegree": [15.0, 15.6644427, -134.0062513, -134.0810914, null, -133.9146098, -133.9669954, 45.61364486, 45.77039667, null, null, null, null],
+"loads": [
+{"id": 0, "pMw": 11.90467176, "qMvar": 0.04755528},
+{"id": 3},
+{"id": 8, "pMw": 0.6023795774, "qMvar": 0.4005024398}
+]
+}
+},
+{
+"grid": "random 91",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 0.99, "constIPPercent": 19.87, "constZQPercent": 57.72, "constIQPercent": 24.71},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 49.23, "constIQPercent": 13.68}
+]
+},
+"expected": {
+"vmPu": [1.031, 1.031142278, 1.031, 1.01336512, 1.013548253, 1.021172066, null, null, null, 0.9976110141, 1.009900813, 0.9978222222, 1.013548253, null, 0.9978222222],
+"vaDegree": [0.0, -0.003825029823, 0.0, -149.8145936, -149.8159319, -150.5406754, null, null, null, 60.23807628, 59.25235036, 59.7473852, -149.8159319, null, 59.7473852],
+"loads": [
+{"id": 1, "pMw": 0.6667425769, "qMvar": 0.5293863118},
+{"id": 3, "pMw": 0.7533132206, "qMvar": 0.4558683413}
+]
+}
+},
+{
+"grid": "random 93",
+"data": {
+"loads": [
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 46.85, "constIQPercent": 27.23}
+]
+},
+"expected": {
+"vmPu": [0.989, 0.9800160652, 0.9897363654, 0.991175269, 0.9678807338, 0.968981448, null, null, null, null],
+"vaDegree": [15.0, 14.34443099, 14.93929825, 15.03863194, -135.7803635, -135.7610239, null, null, null, null],
+"loads": [
+{"id": 3, "pMw": 0.7452681651, "qMvar": 0.1077038478}
+]
+}
+},
+{
+"grid": "random 94",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 13.91, "constIPPercent": 55.77, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.021, 1.021, 1.014173933, 1.021, 1.012796805, 1.014919767, 1.014801355, 1.012895686, 0.9769770592, 0.977404571, 0.978944584, 1.021, 1.012796805, 1.012895686, 1.013100754],
+"vaDegree": [15.0, 15.14414699, 14.27890445, 15.12944904, -134.7022647, -134.9302311, -134.8535143, -134.7194471, -14.68986859, -14.69283066, -14.70952203, 15.12944904, -134.7022647, -134.7194471, -15.01314136],
+"loads": [
+{"id": 1, "pMw": 22.76720855, "qMvar": 5.888441682}
+]
+}
+},
+{
+"grid": "random 95",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 34.04, "constIQPercent": 59.55},
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 84.63, "constIQPercent": 11.38},
+{"id": 2, "constZPPercent": 51.47, "constIPPercent": 20.79, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 8, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 55.62, "constIQPercent": 37.43}
+]
+},
+"expected": {
+"vmPu": [0.985, 0.985, null, 0.9868405062, 0.9877809955, 0.9465674336, 0.9414670714, null, 0.9569389339, 0.9868405062],
+"vaDegree": [0.0, 0.0, null, -149.7568862, -149.9900654, 60.17260149, 60.24139577, null, 60.03630802, -149.7568862],
+"loads": [
+{"id": 0, "pMw": 13.016775, "qMvar": 3.38421571},
+{"id": 1, "pMw": 15.563, "qMvar": -1.65426051},
+{"id": 2},
+{"id": 4, "pMw": 0.5650107294, "qMvar": 0.9285141357},
+{"id": 6, "pMw": 0.03390604547, "qMvar": 0.02232006008},
+{"id": 8}
+]
+}
+},
+{
+"grid": "random 96",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 84.35, "constIQPercent": 7.8},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 36.24, "constIQPercent": 21.41},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 47.09, "constIQPercent": 38.95}
+]
+},
+"expected": {
+"vmPu": [1.026, 1.022295732, 1.01716218, 1.013088786, 1.025688189, null, null, null, null, null, null, null, null],
+"vaDegree": [0.0, -0.1868290843, -0.5407118415, -0.5916403699, -0.220577301, null, null, null, null, null, null, null, null],
+"loads": [
+{"id": 0, "pMw": 4.472543827, "qMvar": 7.226410328},
+{"id": 1, "pMw": 7.744122463, "qMvar": 4.130935568},
+{"id": 6}
+]
+}
+},
+{
+"grid": "random 98",
+"data": {
+"loads": [
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 15.93, "constIQPercent": 45.39},
+{"id": 5, "constZPPercent": 6.9, "constIPPercent": 81.19, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.038, 1.032790291, 1.000457453, 0.997, 0.997, 0.9988718588, 1.029, 1.029, 1.029, 1.032790291, 0.9981164732, 1.029, 1.029],
+"vaDegree": [0.0, -0.1987502369, -150.2251618, -149.5637018, -149.6245058, -149.9515465, -30.35104978, -30.39460226, -30.57836715, -0.1987502369, -150.3005582, -30.35104978, -30.57836715],
+"loads": [
+{"id": 3, "pMw": 1.164183341, "qMvar": 0.04549438738},
+{"id": 5, "pMw": 0.2965668402, "qMvar": 0.0234612}
+]
+}
+},
+{
+"grid": "random 99",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 16.21, "constIQPercent": 68.11},
+{"id": 5, "constZPPercent": 11.8, "constIPPercent": 82.0, "constZQPercent": 25.31, "constIQPercent": 51.85}
+]
+},
+"expected": {
+"vmPu": [0.995, 0.9972638336, null, 1.023875273, 1.026, null, 1.016877482, 1.026, null, null, 1.016289601, 1.026],
+"vaDegree": [0.0, -0.0283534746, null, -149.3568368, -149.3679203, null, -149.0477728, -150.0015067, null, null, 60.69225338, -149.3679203],
+"loads": [
+{"id": 2, "pMw": 0.2908269599, "qMvar": -0.1586540447},
+{"id": 5}
+]
+}
+},
+{
+"grid": "random 100",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 41.01, "constIPPercent": 6.02, "constZQPercent": 20.11, "constIQPercent": 41.6},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 38.28, "constIQPercent": 27.14},
+{"id": 7, "constZPPercent": 23.63, "constIPPercent": 2.34, "constZQPercent": 50.75, "constIQPercent": 6.39},
+{"id": 9, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 9.02, "constIQPercent": 30.09},
+{"id": 10, "constZPPercent": 50.63, "constIPPercent": 37.92, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.006, null, 1.006611782, 1.006, 1.006, 1.028, null, 1.029762789, null, null, null, null, null, null, null],
+"vaDegree": [0.0, null, -0.008701859897, 0.0, 1.404399801, -149.7097748, null, -149.0218322, null, null, null, null, null, null, null],
+"loads": [
+{"id": 2, "pMw": 14.47627916, "qMvar": 4.567345218},
+{"id": 4},
+{"id": 7},
+{"id": 9},
+{"id": 10}
+]
+}
+},
+{
+"grid": "random 101",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 30.91, "constIPPercent": 34.36, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 32.95, "constIQPercent": 19.95},
+{"id": 8, "constZPPercent": 11.36, "constIPPercent": 34.52, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [0.993, 0.9899140666, 0.9886441743, 0.9822228625, 1.030913647, 1.030988419, 1.031540533, 1.03153828, 1.062866028, null, 1.051339654, null, 1.072661387, 1.030913647, 1.03022926, 1.072661387],
+"vaDegree": [0.0, 0.03985333891, -0.1384790081, -1.042319363, -150.6322249, -150.6430323, -150.5690561, -150.5687308, -150.9030898, null, 59.22486734, null, 59.2492692, -150.6322249, -150.635148, 59.2492692],
+"loads": [
+{"id": 1, "pMw": 17.54654345, "qMvar": 2.942523342},
+{"id": 4, "pMw": 1.437964362, "qMvar": 0.1602749233},
+{"id": 8}
+]
+}
+},
+{
+"grid": "random 103",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 80.73, "constIQPercent": 6.39},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 38.39, "constIQPercent": 10.92}
+]
+},
+"expected": {
+"vmPu": [1.008, 1.004500492, 1.003676639, 0.989853498, 0.9898982003, 0.9864642215, 0.9872584237, 0.9856980254, null, null],
+"vaDegree": [0.0, -0.6379856974, -0.8947924966, -150.3351961, -150.3508019, 59.78899527, 59.67680012, 59.89792018, null, null],
+"loads": [
+{"id": 1, "pMw": 5.80099034, "qMvar": 2.796007935},
+{"id": 2, "pMw": 24.79081298, "qMvar": -1.153714042}
+]
+}
+},
+{
+"grid": "random 104",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 28.66, "constIPPercent": 8.11, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 61.61, "constIQPercent": 11.69}
+]
+},
+"expected": {
+"vmPu": [1.023, null, 1.018260671, null, 1.006699245, 1.006486684, 0.9810773535, 0.9798282296, 0.981, 0.9858109309, 1.023, 1.006215687, null, 0.9882142104, 0.981],
+"vaDegree": [0.0, null, -0.4152717765, null, -150.1865986, -150.155112, -150.4633488, -150.4976122, -0.1952997757, -0.4993862718, 0.0, -150.1149066, null, -150.159884, -0.1952997757],
+"loads": [
+{"id": 2, "pMw": 18.5203965, "qMvar": 7.361669037},
+{"id": 6, "pMw": 1.215440213, "qMvar": 0.03697540432}
+]
+}
+},
+{
+"grid": "random 105",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 6.28, "constIPPercent": 64.4, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 39.65, "constIQPercent": 11.62},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 44.62, "constIQPercent": 22.99},
+{"id": 4, "constZPPercent": 14.63, "constIPPercent": 66.47, "constZQPercent": 52.2, "constIQPercent": 17.06},
+{"id": 5, "constZPPercent": 43.44, "constIPPercent": 47.77, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.026, 1.0257258, 0.998832031, 1.002135059, 1.002675393, 1.002706711, 1.01714865, 1.001299011, 0.9924152962, 1.009295636],
+"vaDegree": [15.0, 14.99780298, -135.1147591, -135.1902897, -15.19473724, -15.19985072, 74.41936379, 74.70464439, 75.3793398, 74.5594831],
+"loads": [
+{"id": 0, "pMw": 22.10962824, "qMvar": 6.2634222},
+{"id": 1, "pMw": 0.9617494707, "qMvar": 0.9829556055},
+{"id": 2, "pMw": 1.450172634, "qMvar": 0.9763358576},
+{"id": 4, "pMw": 0.0467774628, "qMvar": 0.0169074662},
+{"id": 5, "pMw": 0.0315551203, "qMvar": 0.00756982052}
+]
+}
+},
+{
+"grid": "random 107",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 7.4, "constIPPercent": 25.88, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 39.93, "constIQPercent": 22.93},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.005, 1.000188931, null, 0.9961875338, 1.007267317, null, null, null, null, null, null, null, null, null, null, null],
+"vaDegree": [0.0, -1.697611652, null, -2.883073075, -0.263717649, null, null, null, null, null, null, null, null, null, null, null],
+"loads": [
+{"id": 1, "pMw": 11.52588581, "qMvar": 1.450547952},
+{"id": 2, "pMw": 17.85666154, "qMvar": -0.5728078319},
+{"id": 3, "pMw": 3.550617293, "qMvar": -2.392791514},
+{"id": 6}
+]
+}
+},
+{
+"grid": "random 108",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 2.38, "constIPPercent": 87.57, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 1, "constZPPercent": 54.98, "constIPPercent": 43.32, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 7.85, "constIQPercent": 79.04},
+{"id": 4, "constZPPercent": 7.17, "constIPPercent": 82.37, "constZQPercent": 8.83, "constIQPercent": 21.29},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 11, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 8.85, "constIQPercent": 71.0}
+]
+},
+"expected": {
+"vmPu": [0.992, 0.9896188744, 0.9816404469, 0.9831729966, 0.9831669778, 0.9825496853, 0.985, 0.983353337, 0.9805661061, null, 0.992, 0.9942926475, 0.985, null, null, 0.992],
+"vaDegree": [0.0, -0.5627084376, -151.2855526, -151.2392332, -151.2403564, -151.2483273, -151.2807292, -0.6975207745, -0.7544121334, null, 53.92674661, 57.4384821, -151.2807292, null, null, 53.92674661],
+"loads": [
+{"id": 0, "pMw": 4.526324962, "qMvar": -1.21039872},
+{"id": 1, "pMw": 23.86556624, "qMvar": -0.4651891204},
+{"id": 2, "pMw": 1.191711503, "qMvar": 0.1117796842},
+{"id": 3, "pMw": 1.759265037, "qMvar": 0.3896958083},
+{"id": 4, "pMw": 0.7361794509, "qMvar": 0.114420095},
+{"id": 7, "pMw": 0.9336261016, "qMvar": 0.03365284609},
+{"id": 11, "pMw": 0.05309522738, "qMvar": 0.02590824961}
+]
+}
+},
+{
+"grid": "random 109",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 28.22, "constIPPercent": 19.02, "constZQPercent": 10.38, "constIQPercent": 73.01}
+]
+},
+"expected": {
+"vmPu": [0.994, 0.9943439086, 0.993903624, 0.9953305062, 0.994, 0.9950027258, 0.9941400017, 0.9942632826, 0.9948984127, 0.9953960669],
+"vaDegree": [0.0, 0.6090292523, 0.707049701, 1.824047788, 2.52722723, -148.7009304, -148.6410021, -148.6594831, -148.7005423, -148.7221277],
+"loads": [
+{"id": 0, "pMw": 21.489783, "qMvar": -0.494018},
+{"id": 2, "pMw": 3.011115743, "qMvar": 9.321443307}
+]
+}
+},
+{
+"grid": "random 111",
+"data": {
+"loads": [
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 59.18, "constIQPercent": 33.05},
+{"id": 9, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 16.08, "constIQPercent": 30.06}
+]
+},
+"expected": {
+"vmPu": [1.017, 1.018772194, 1.024502415, 1.02025216, 1.017, 1.012079989, 1.011473963, 1.0117389, 1.034362835, 1.03468853, 1.034877403, 1.029688302, 1.023139218, 1.027087395, 1.02025216, 1.017, 1.0117389, null],
+"vaDegree": [0.0, 0.2384152569, 0.7608246297, 1.063438677, 0.0, -149.1741611, -149.1765925, -149.2038308, -28.893998, -28.86228276, -28.86725698, 61.17516082, 60.78690376, 60.76776969, 1.063438677, 0.0, -149.2038308, null],
+"loads": [
+{"id": 4, "pMw": 0.8327867761, "qMvar": 0.3601775261},
+{"id": 9, "pMw": 0.03867466243, "qMvar": 0.0188693897}
+]
+}
+},
+{
+"grid": "random 113",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 71.94, "constIPPercent": 5.44, "constZQPercent": 11.78, "constIQPercent": 62.85},
+{"id": 7, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 8, "constZPPercent": 18.23, "constIPPercent": 33.92, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 9, "constZPPercent": 17.72, "constIPPercent": 3.0, "constZQPercent": 33.65, "constIQPercent": 44.96}
+]
+},
+"expected": {
+"vmPu": [1.001, 1.001946, 0.9937527482, 0.9985868465, 0.9955094127, 1.020508228, null, 1.004526003, 1.004426226, null, null, null, null, 0.9937527482, null],
+"vaDegree": [15.0, 15.04449847, 14.80328962, 14.27236876, -134.7366988, -135.4809559, null, -15.10479692, -15.08986747, null, null, null, null, 14.80328962, null],
+"loads": [
+{"id": 2, "pMw": 24.18151048, "qMvar": -0.5741874367},
+{"id": 4, "pMw": 1.3985793, "qMvar": 0.6793552442},
+{"id": 7},
+{"id": 8},
+{"id": 9}
+]
+}
+},
+{
+"grid": "random 115",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 23.24, "constIPPercent": 25.95, "constZQPercent": 23.72, "constIQPercent": 59.83},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 5.83, "constIQPercent": 2.84},
+{"id": 6, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.025, 1.025447068, 1.029720547, 1.0306456, 1.031, 1.029044385, null, 1.031257332, null, 1.044189316, 1.025, 1.031, 1.029044385, 1.031257332, null],
+"vaDegree": [0.0, -0.03554822256, -150.3232005, -150.4239609, -150.9785099, -150.9796895, null, -150.2808878, null, 59.58671096, 0.0, -150.9785099, -150.9796895, -150.2808878, null],
+"loads": [
+{"id": 0, "pMw": 0.6109956604, "qMvar": 0.8298009646},
+{"id": 1, "pMw": 0.6479605152, "qMvar": 0.5705550711},
+{"id": 6, "pMw": 0.01577927496, "qMvar": -0.00317940615}
+]
+}
+},
+{
+"grid": "random 116",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 66.22, "constIPPercent": 23.86, "constZQPercent": 14.5, "constIQPercent": 5.13},
+{"id": 8, "constZPPercent": 16.32, "constIPPercent": 22.2, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 9, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 28.89, "constIQPercent": 10.87},
+{"id": 10, "constZPPercent": 6.87, "constIPPercent": 31.97, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.037, 1.037, 0.996, 0.9959215385, 1.041760372, 1.046398477, 1.043945455, null, 1.004109539, 1.009892924, 0.9589639145, 1.046398477, 1.043945455],
+"vaDegree": [0.0, 0.0, -167.3821504, -167.3655374, -150.2657625, -0.5013966451, -0.5661381426, null, 51.08365043, 51.07310001, 42.59072356, -0.5013966451, -0.5661381426],
+"loads": [
+{"id": 1, "pMw": 0.969391652, "qMvar": 0.3654914185},
+{"id": 8, "pMw": 0.05490360711, "qMvar": 0.02316926253},
+{"id": 9, "pMw": 0.04203960687, "qMvar": 0.009182196276},
+{"id": 10, "pMw": 0.01077531187, "qMvar": 0.00970087896}
+]
+}
+},
+{
+"grid": "random 117",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.014, 1.014, 1.012619482, 1.022, 1.022, 1.014789506, null, null, null, 1.009309851, 1.022, 1.022, null, null],
+"vaDegree": [15.0, 15.18042011, 14.9380888, -134.8713765, -135.1211636, -134.6140737, null, null, null, 75.11171931, -134.8713765, -135.1211636, null, null],
+"loads": [
+{"id": 0, "pMw": 18.5332329, "qMvar": 7.7371749},
+{"id": 1, "pMw": 5.58207, "qMvar": -0.16965234},
+{"id": 2, "pMw": 7.822485498, "qMvar": 6.665088398}
+]
+}
+},
+{
+"grid": "random 119",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 4.84, "constIPPercent": 51.55, "constZQPercent": 33.43, "constIQPercent": 0.47},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.65, "constIQPercent": 96.91}
+]
+},
+"expected": {
+"vmPu": [1.018, 1.012799893, 1.014626424, 1.017810373, 1.018, 1.023189241, 1.021369159, 1.002878606, null, 1.062197433, 1.012799893, 1.004613118, 1.062248735],
+"vaDegree": [15.0, 15.01133865, 15.13543592, 14.85944574, 15.39370157, -135.1782027, -134.9561975, 74.84308679, null, 75.04464983, 15.01133865, 14.63186448, 75.04571571],
+"loads": [
+{"id": 1, "pMw": 11.52449534, "qMvar": 6.467304731},
+{"id": 5, "pMw": 0.4547804073, "qMvar": 0.1386886492}
+]
+}
+},
+{
+"grid": "random 121",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 4.42, "constIPPercent": 94.75, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 21.31, "constIQPercent": 21.41}
+]
+},
+"expected": {
+"vmPu": [0.997, 0.997, 0.9971610394, 0.9944924068, null, null, null, null, null, null, null, null],
+"vaDegree": [0.0, 0.0, -0.002311235999, -0.6852393078, null, null, null, null, null, null, null, null],
+"loads": [
+{"id": 0, "pMw": 16.82256428, "qMvar": 1.2922117},
+{"id": 1, "pMw": 13.42588062, "qMvar": -0.09890151472},
+{"id": 7}
+]
+}
+},
+{
+"grid": "random 124",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 13.01, "constIQPercent": 72.41},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 76.44, "constIQPercent": 21.58}
+]
+},
+"expected": {
+"vmPu": [0.997, 0.9974401717, 0.9933088338, 0.9926008349, 0.9905001756, 1.004, 1.004, 1.004, 0.997, 0.9926008349, 0.9905001756, 1.004],
+"vaDegree": [15.0, 14.86699592, -135.7981452, -135.8002074, -135.8187224, 76.56754671, 74.72623362, 74.47797447, 15.0, -135.8002074, -135.8187224, 74.47797447],
+"loads": [
+{"id": 1, "pMw": 9.521067595, "qMvar": 0.2094710548},
+{"id": 6, "pMw": 0.008602272, "qMvar": 0.002972636341}
+]
+}
+},
+{
+"grid": "random 127",
+"data": {
+"loads": [
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 79.79, "constIQPercent": 11.49}
+]
+},
+"expected": {
+"vmPu": [1.036, 1.033600248, 1.041677733, 1.030232939, 1.037056682, 1.043531584, null, 1.033600248],
+"vaDegree": [0.0, -0.4600369466, -150.5887246, -150.1821121, 59.44667064, 59.19009706, null, -0.4600369466],
+"loads": [
+{"id": 4, "pMw": 0.5922499895, "qMvar": 0.06387444225},
+{"id": 5, "pMw": 0.02501151546, "qMvar": 0.0124928375}
+]
+}
+},
+{
+"grid": "random 131",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 12.76, "constIPPercent": 3.68, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.003, 0.9877638858, 1.008494387, 1.013029265, 1.002711509, 1.01922639, 1.002872143, 0.9969838529, 0.9969864204, 1.002711509, 1.01922639],
+"vaDegree": [15.0, 14.23653646, -135.4747615, -135.4536703, -135.4744109, -135.3916397, -135.4957283, 44.57883463, 44.57841308, -135.4744109, -135.3916397],
+"loads": [
+{"id": 0, "pMw": 10.1088592, "qMvar": 4.538575},
+{"id": 1, "pMw": 19.22084663, "qMvar": 10.17396802}
+]
+}
+},
+{
+"grid": "random 132",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 20.65, "constIPPercent": 59.31, "constZQPercent": 68.74, "constIQPercent": 24.6},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 9.97, "constIQPercent": 12.66}
+]
+},
+"expected": {
+"vmPu": [0.998, 0.998, 0.9965414094, 0.998, 0.9986343219, null, null, 1.00717641, 0.998],
+"vaDegree": [0.0, 0.3261278249, -0.05442973247, -0.02826047804, -0.009094797365, null, null, -29.36247134, 0.3261278249],
+"loads": [
+{"id": 0, "pMw": 1.766439868, "qMvar": 2.481935263},
+{"id": 1, "pMw": 7.478003698, "qMvar": 7.326738531}
+]
+}
+},
+{
+"grid": "random 133",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 18.51, "constIQPercent": 6.55},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 7, "constZPPercent": 3.8, "constIPPercent": 34.15, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.022, 0.9888607898, 1.023708536, 1.022, 1.022, 1.023965621, 1.023324764, 1.025, 1.025, 1.014828321, 1.015564303, 0.9848249874, null, 0.982, 0.9823734664, 1.022, 1.022, 1.000495762, 1.025, null, 0.9823734664],
+"vaDegree": [0.0, -4.160229304, 0.6432526438, 1.26201973, 0.1089699814, -152.1981526, -152.2212545, -152.1536934, -152.2759458, -0.6568371661, -2.156239266, 58.95033271, null, 58.76834323, 58.85689251, 0.0, 2.206665432, -150.3423765, -152.2759458, null, 58.85689251],
+"loads": [
+{"id": 1, "pMw": 13.25958717, "qMvar": 3.060146562},
+{"id": 3, "pMw": 1.9584075, "qMvar": 1.13442},
+{"id": 7, "pMw": 0.223109844, "qMvar": 0.010086}
+]
+}
+},
+{
+"grid": "random 134",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 27.02, "constIQPercent": 43.55},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 8.26, "constIQPercent": 32.9},
+{"id": 8, "constZPPercent": 50.03, "constIPPercent": 30.17, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.019, 1.016531703, 1.015966608, null, null, 0.9852141627, null, null, null, 0.982178253, null, 1.016531703, null],
+"vaDegree": [0.0, -0.4300929933, -0.4905696816, null, null, -150.6206419, null, null, null, -30.69292378, null, -0.4300929933, null],
+"loads": [
+{"id": 2, "pMw": 18.88904313, "qMvar": 4.648047233},
+{"id": 4},
+{"id": 5, "pMw": 1.026944469, "qMvar": 0.6446017406},
+{"id": 6},
+{"id": 8, "pMw": 0.09964886343, "qMvar": 0.4755843415}
+]
+}
+},
+{
+"grid": "random 135",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.007, 1.005087944, 1.004965082, 1.003702136, 1.003420496, null, null, 1.010816418, 1.010775844, 1.003771605, 1.00410113, 1.007, 1.003702136, 1.003420496, 1.003771605, 1.00410113],
+"vaDegree": [0.0, -0.4697562774, -0.02103403088, -0.02772126627, -149.751388, null, null, -149.4404712, -149.4344904, -27.37894134, -27.33832888, 0.0, -0.02772126627, -149.751388, -27.37894134, -27.33832888],
+"loads": [
+{"id": 1, "pMw": 14.57721162, "qMvar": 0.06030527665}
+]
+}
+},
+{
+"grid": "random 136",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 1, "constZPPercent": 9.78, "constIPPercent": 22.23, "constZQPercent": 72.82, "constIQPercent": 10.24},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 58.18, "constIQPercent": 21.24},
+{"id": 8, "constZPPercent": 61.49, "constIPPercent": 29.02, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 9, "constZPPercent": 14.97, "constIPPercent": 76.79, "constZQPercent": 19.31, "constIQPercent": 50.93}
+]
+},
+"expected": {
+"vmPu": [1.005, 1.005, 0.988, 0.988, 0.988, 0.9880210763, 1.02814629, 1.01096875, 1.003046246, 1.018, 1.00672717, 0.988, 0.988],
+"vaDegree": [0.0, 0.1283287069, -149.8428491, -149.891938, -150.0468372, -149.8977513, -150.479849, -0.8964764591, 0.1031359448, -1.740287535, 60.10119992, -149.8428491, -150.0468372],
+"loads": [
+{"id": 0, "pMw": 4.648125, "qMvar": -0.979875},
+{"id": 1, "pMw": 24.97714173, "qMvar": -0.6550779333},
+{"id": 3, "pMw": 1.042521792, "qMvar": 0.1721918016},
+{"id": 6, "pMw": 1.764299034, "qMvar": 0.3304624852},
+{"id": 8, "pMw": 0.4882530961, "qMvar": 0.08004309044},
+{"id": 9, "pMw": 0.1060030299, "qMvar": 0.05182525978}
+]
+}
+},
+{
+"grid": "random 137",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 36.46, "constIPPercent": 11.23, "constZQPercent": 25.78, "constIQPercent": 46.99},
+{"id": 4, "constZPPercent": 39.78, "constIPPercent": 15.42, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 6, "constZPPercent": 51.27, "constIPPercent": 27.89, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.009, null, 0.9983745711, null, 0.9968564505, 0.981, 0.9781304016, 0.981, 0.981, null, null, null, null, null],
+"vaDegree": [0.0, null, -0.2204223654, null, -0.3189311396, -149.9573023, -150.0571581, -149.9547395, -149.8523084, null, null, null, null, null],
+"loads": [
+{"id": 0, "pMw": 5.491436528, "qMvar": 5.271452245},
+{"id": 4, "pMw": 10.91734916, "qMvar": 1.884058691},
+{"id": 5, "pMw": 1.234193417, "qMvar": -0.138894517},
+{"id": 6, "pMw": 0.7268706023, "qMvar": 0.2517536376}
+]
+}
+},
+{
+"grid": "random 138",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 35.53, "constIQPercent": 2.12},
+{"id": 4, "constZPPercent": 19.94, "constIPPercent": 34.59, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.032, 1.031851081, null, 1.032736887, 1.035282205, 1.041799429, 1.037422403, 1.042899057, 1.038305934, 1.045426921, 0.8872813826, 0.928546939, 0.9852301684, 0.8931401224, 1.032, 1.031851081, 0.8198603911, 1.045426921, 0.8872813826, 0.928546939, 0.9852301684],
+"vaDegree": [15.0, 14.97428608, null, 15.68472351, 15.95922832, -135.7733395, -135.7698686, -134.8771861, -135.7956235, -15.78496528, 70.59154921, 70.43360371, 70.47936106, 71.18003551, 15.0, 14.97428608, -148.7334272, -15.78496528, 70.59154921, 70.43360371, 70.47936106],
+"loads": [
+{"id": 2, "pMw": 1.145979372, "qMvar": 0.6414123711},
+{"id": 4, "pMw": 1.757222882, "qMvar": 0.2975498625}
+]
+}
+},
+{
+"grid": "random 139",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 1.05, "constIQPercent": 9.44},
+{"id": 11, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 37.54, "constIQPercent": 45.32},
+{"id": 13, "constZPPercent": 32.77, "constIPPercent": 27.14, "constZQPercent": 12.85, "constIQPercent": 57.07}
+]
+},
+"expected": {
+"vmPu": [1.033, 1.031178081, 1.031473747, 1.03062772, 1.041959075, 1.049596733, 0.9947486452, 1.04892523, 1.043135128, 1.049197269, 1.023550923, 1.02285034, 1.026004338, 1.017349351, 1.031178081, 1.041959075, 1.072508228, null],
+"vaDegree": [0.0, -0.381220104, -0.6252390828, -0.7489378378, -150.5780936, -150.7289548, -150.4769544, -150.7111038, -150.646445, -150.6991904, 59.19376915, 59.1409043, 59.15346756, 58.86640049, -0.381220104, -150.5780936, -150.0947717, null],
+"loads": [
+{"id": 1, "pMw": 23.1375923, "qMvar": 1.43396122},
+{"id": 6, "pMw": 2.032027229, "qMvar": -0.1909494928},
+{"id": 11, "pMw": 0.02037517876, "qMvar": -0.004193047903},
+{"id": 13, "pMw": 0.02207138652, "qMvar": -0.0037735633}
+]
+}
+},
+{
+"grid": "random 140",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [0.981, 0.9807085787, 0.9721999937, 0.981, 0.991, 0.981727736, 1.03, 0.9638317403],
+"vaDegree": [0.0, 0.231553986, 0.5757169941, 0.5852256122, -150.8336709, -150.3407888, 59.32929081, -149.1966605],
+"loads": [
+{"id": 1, "pMw": 1.185236, "qMvar": 0.848296}
+]
+}
+},
+{
+"grid": "random 141",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 23.31, "constIPPercent": 64.92, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 1.33, "constIPPercent": 61.77, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.036, 1.036, 1.036, 1.01680557, 1.012705901, 1.019, 1.019706264, 1.023984991, 0.9829319247, 0.981, 0.9818333282, 1.03602326, 1.012705901, 1.019],
+"vaDegree": [0.0, 0.1662327979, 0.1366418966, -1.268827123, -1.35703092, -151.0098942, -150.9507755, -150.9088084, -30.91495254, -30.59904821, -30.76809928, -0.0003212562337, -1.35703092, -151.0098942],
+"loads": [
+{"id": 0, "pMw": 3.730036544, "qMvar": 7.01935584},
+{"id": 6, "pMw": 0.3714709968, "qMvar": 0.1199964719}
+]
+}
+},
+{
+"grid": "random 144",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 83.13, "constIPPercent": 3.27, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 2, "constZPPercent": 38.19, "constIPPercent": 28.8, "constZQPercent": 4.43, "constIQPercent": 32.87},
+{"id": 3, "constZPPercent": 10.06, "constIPPercent": 58.94, "constZQPercent": 75.37, "constIQPercent": 5.89},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.985, 0.985, 0.985, 0.9830416381, 0.9834103022, 1.010439153, 1.005, null, 1.008, 1.005030804, 1.008, 0.985, 0.9834103022, null, 0.9864400506, 1.005030804, 1.008],
+"vaDegree": [0.0, 0.002469842343, -0.1592713878, -0.2078268885, -0.2226922268, -150.1901904, -149.5951946, null, 59.92960298, 59.90250252, 61.00038291, 0.0, -0.2226922268, null, 30.64445502, 59.90250252, 59.69475888],
+"loads": [
+{"id": 1, "pMw": 12.55000336, "qMvar": 7.461375},
+{"id": 2, "pMw": 20.10450984, "qMvar": -0.8943754208},
+{"id": 3, "pMw": 8.608273898, "qMvar": 11.70819983},
+{"id": 7, "pMw": 0.02968939008, "qMvar": 0.02536095744}
+]
+}
+},
+{
+"grid": "random 146",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 48.94, "constIQPercent": 33.08},
+{"id": 4, "constZPPercent": 4.83, "constIPPercent": 83.4, "constZQPercent": 16.48, "constIQPercent": 55.59},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 7, "constZPPercent": 71.82, "constIPPercent": 20.74, "constZQPercent": 61.78, "constIQPercent": 21.95}
+]
+},
+"expected": {
+"vmPu": [0.997, 0.9943751702, 0.997, 0.997, 0.9857336689, 0.985, 1.029, null, null, null, null, 0.997, null],
+"vaDegree": [15.0, 16.89398542, 16.90631945, 15.6354799, -133.5327602, -133.187577, 16.53961738, null, null, null, null, 16.90631945, null],
+"loads": [
+{"id": 0, "pMw": 11.55535462, "qMvar": 2.599757328},
+{"id": 4, "pMw": 0.9048116859, "qMvar": 0.2626094328},
+{"id": 5},
+{"id": 7}
+]
+}
+},
+{
+"grid": "random 149",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 64.5, "constIPPercent": 27.3, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 68.69, "constIQPercent": 5.97},
+{"id": 8, "constZPPercent": 21.43, "constIPPercent": 55.86, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.983, 0.965503481, 0.9716448894, 0.9823743946, 0.976923418, 0.9728974972, 0.9780724834, 0.9867181719, 0.9783556273, 1.004651366, null, 0.9780724834, 0.9867181719],
+"vaDegree": [0.0, -2.369528365, -1.674410849, 0.1834826728, -152.0433214, -152.1186699, -151.9212317, -151.3377217, -152.2027976, -32.42956662, null, -151.9212317, -151.3377217],
+"loads": [
+{"id": 0, "pMw": 19.38674345, "qMvar": 0.2097443187},
+{"id": 1, "pMw": 10.67770078, "qMvar": 3.469544682},
+{"id": 6, "pMw": 1.059023657, "qMvar": 0.08374705257},
+{"id": 8, "pMw": 0.5834696267, "qMvar": 0.2228588202}
+]
+}
+},
+{
+"grid": "random 150",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 52.99, "constIPPercent": 28.67, "constZQPercent": 62.23, "constIQPercent": 14.01},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 6, "constZPPercent": 21.03, "constIPPercent": 71.52, "constZQPercent": 57.43, "constIQPercent": 22.68},
+{"id": 7, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 3.43, "constIQPercent": 15.68}
+]
+},
+"expected": {
+"vmPu": [0.989, 0.9894197963, 0.989, 1.022713839, 1.022698044, 1.029332593, null, null, 0.998, 0.9979351218, 0.998, 0.989, null, null],
+"vaDegree": [0.0, 0.5476421271, 1.313796451, -149.4722019, -149.4699009, -149.1928227, null, null, 62.04223489, 63.26353089, 63.61358107, 1.313796451, null, null],
+"loads": [
+{"id": 0, "pMw": 6.921399641, "qMvar": 3.520815864},
+{"id": 3, "pMw": 0.2927421895, "qMvar": 0.1482238934},
+{"id": 6, "pMw": 0.005675083924, "qMvar": -7.18021078e-05},
+{"id": 7, "pMw": 0.00760476, "qMvar": 0.02183015752}
+]
+}
+},
+{
+"grid": "random 151",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 7.79, "constIQPercent": 71.64},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 8, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.014, 1.014, 1.012386134, null, 0.9841709149, 0.9826676814, 1.008, 1.00070539, 0.9897858719, 1.007, 1.007, 1.014, 1.008, 0.9897858719],
+"vaDegree": [15.0, 15.067408, 14.98424965, null, -135.0972036, -135.0878498, -134.9038469, 14.75737206, 15.50239193, 79.87864077, 75.39679867, 15.067408, -134.9038469, 15.50239193],
+"loads": [
+{"id": 2, "pMw": 7.584450067, "qMvar": 11.42221105},
+{"id": 4, "pMw": 1.483216546, "qMvar": 0.8175795109},
+{"id": 8, "pMw": 0.01311114, "qMvar": 0.02689257948}
+]
+}
+},
+{
+"grid": "random 152",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 25.2, "constIPPercent": 21.18, "constZQPercent": 37.69, "constIQPercent": 33.45},
+{"id": 5, "constZPPercent": 52.11, "constIPPercent": 38.57, "constZQPercent": 95.3, "constIQPercent": 3.13},
+{"id": 9, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 30.59, "constIQPercent": 29.08}
+]
+},
+"expected": {
+"vmPu": [1.017, 1.013665559, 1.017, 1.012664091, 1.019570583, 1.019586721, 1.034, 1.005851091, 1.026274014, 1.017, 1.017, null, null],
+"vaDegree": [0.0, 0.01350877841, 0.6635961113, -150.1675289, -150.1772713, -150.1798624, -150.4180006, -149.8290103, 29.77647166, 0.0, 0.6635961113, null, null],
+"loads": [
+{"id": 1, "pMw": 20.77722895, "qMvar": 8.95686856},
+{"id": 5, "pMw": 2.018006259, "qMvar": 0.9509095222},
+{"id": 9, "pMw": 0.6988926038, "qMvar": -0.01433496534}
+]
+}
+},
+{
+"grid": "random 155",
+"data": {
+"loads": [
+{"id": 5, "constZPPercent": 3.21, "constIPPercent": 9.81, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 7, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.85, "constIQPercent": 32.08},
+{"id": 9, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 10, "constZPPercent": 30.14, "constIPPercent": 9.29, "constZQPercent": 11.05, "constIQPercent": 37.66}
+]
+},
+"expected": {
+"vmPu": [1.039, 1.039, 1.039, 1.039, 1.039212872, 1.028, 1.028, 1.028, 1.028, 1.028, 1.028, 1.019, 1.019, 1.018602227, 1.015523489, 1.032, 1.029908787, 1.014948153, 1.039, 1.039, 1.039212872, 1.028, 1.038045493, 1.014948153],
+"vaDegree": [15.0, 15.41543319, 16.21043078, 15.0170666, 15.07215901, -131.9662408, -132.0199658, -133.1657838, -131.8112009, -132.0021869, -131.3849197, 16.9477785, 16.43162434, 16.44957166, 78.74617426, 78.25072069, 78.22346079, 78.72833845, 15.41543319, 15.0170666, 15.07215901, -132.0199658, 77.85519957, 78.72833845],
+"loads": [
+{"id": 5, "pMw": 1.514890906, "qMvar": 0.678455328},
+{"id": 6, "pMw": 0.54484, "qMvar": 0.203544},
+{"id": 7, "pMw": 1.42892, "qMvar": 0.2220823141},
+{"id": 9, "pMw": 0.4597728, "qMvar": 0.1607982},
+{"id": 10, "pMw": 0.1590482011, "qMvar": 0.2881791547}
+]
+}
+},
+{
+"grid": "random 158",
+"data": {
+"loads": [
+{"id": 3, "constZPPercent": 26.6, "constIPPercent": 15.25, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.018, 1.018027261, 0.9403572976, 1.007041829, 0.9368533178, 1.007158767, 0.9278802138, 0.987, null, 1.013, 1.010206402, 1.013, 0.924331581, 0.9368533178, null, 0.987, null, 1.013, null],
+"vaDegree": [0.0, -0.000383170674, -157.4938945, -156.0650068, -157.9556325, -156.082312, -159.082157, 21.12746092, null, 52.59673909, 52.67884402, 53.7906767, -9.957107356, -157.9556325, null, 21.12746092, null, 52.59673909, null],
+"loads": [
+{"id": 3, "pMw": 0.4226957888, "qMvar": 0.1514300509}
+]
+}
+},
+{
+"grid": "random 162",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 31.81, "constIQPercent": 5.95},
+{"id": 4, "constZPPercent": 59.7, "constIPPercent": 30.37, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 38.88, "constIQPercent": 13.32},
+{"id": 7, "constZPPercent": 27.54, "constIPPercent": 67.71, "constZQPercent": 14.35, "constIQPercent": 13.74}
+]
+},
+"expected": {
+"vmPu": [1.01, 1.01, 1.005451661, 1.005004809, 1.004561368, 1.003014532, 1.017, 1.005467158, 1.003292693, 1.007863745, 1.004326583, 0.9957848488, 1.009879956, 1.007863745],
+"vaDegree": [0.0, 0.1937399389, 2.94188858, -149.4859172, -149.4811927, -149.3884369, -148.1546143, -149.9082726, -149.4314528, -29.17984125, 60.6445745, 61.35113776, 60.18675535, -29.17984125],
+"loads": [
+{"id": 0, "pMw": 24.66925, "qMvar": 3.247538912},
+{"id": 4, "pMw": 1.512807557, "qMvar": 0.04024152607},
+{"id": 5, "pMw": 1.095176697, "qMvar": 0.5636877987},
+{"id": 7, "pMw": 0.01665343928, "qMvar": 0.002874855282}
+]
+}
+},
+{
+"grid": "random 163",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 9, "constZPPercent": 29.09, "constIPPercent": 58.51, "constZQPercent": 42.06, "constIQPercent": 44.72},
+{"id": 10, "constZPPercent": 23.05, "constIPPercent": 54.25, "constZQPercent": 47.05, "constIQPercent": 31.33},
+{"id": 11, "constZPPercent": 21.22, "constIPPercent": 37.06, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.001, 0.996309347, 0.9947103122, 0.96484856, 1.015731199, 0.9644818006, 1.017373985, 0.9635478321, 1.014890024, 1.014316058, null, 0.96484856, 0.962385261],
+"vaDegree": [15.0, 14.67544342, 14.87963981, -134.7114581, -135.6636077, -134.651075, -135.6922571, -134.4973321, -15.89406613, -15.89986975, null, -134.7114581, -134.7069751],
+"loads": [
+{"id": 1, "pMw": 4.715003496, "qMvar": 2.431949172},
+{"id": 4, "pMw": 0.9263468539, "qMvar": 0.7840995009},
+{"id": 9, "pMw": 0.5748534111, "qMvar": 0.4851761185},
+{"id": 10, "pMw": 0.1339025695, "qMvar": 0.03563185713},
+{"id": 11}
+]
+}
+},
+{
+"grid": "random 164",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 75.94, "constIPPercent": 21.61, "constZQPercent": 65.76, "constIQPercent": 28.21},
+{"id": 1, "constZPPercent": 39.22, "constIPPercent": 30.44, "constZQPercent": 64.41, "constIQPercent": 32.73},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 46.02, "constIQPercent": 43.2},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 14.81, "constIQPercent": 41.34},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 38.62, "constIQPercent": 12.67},
+{"id": 8, "constZPPercent": 46.51, "constIPPercent": 47.64, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.016, 1.016399561, 1.014416183, null, 0.9856756197, 0.9831001605, 0.9816514121, 0.980279233, null, null, null, 0.9675982087, 0.9569873895, 0.9397681195, null],
+"vaDegree": [15.0, 14.98005746, 14.2437077, null, -135.1861606, -135.2562995, -135.2875044, -135.3116599, null, null, null, 73.87725535, 74.17020643, 74.01397373, null],
+"loads": [
+{"id": 0, "pMw": 7.416679498, "qMvar": 0.6308209645},
+{"id": 1, "pMw": 14.06852321, "qMvar": -1.356035745},
+{"id": 2},
+{"id": 4, "pMw": 1.154768936, "qMvar": 0.1202997764},
+{"id": 6},
+{"id": 8, "pMw": 0.05055369642, "qMvar": 0.01357252448}
+]
+}
+},
+{
+"grid": "random 165",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 27.21, "constIQPercent": 48.45},
+{"id": 5, "constZPPercent": 4.08, "constIPPercent": 51.35, "constZQPercent": 81.86, "constIQPercent": 10.57}
+]
+},
+"expected": {
+"vmPu": [1.036, 1.034391064, 1.034091077, 1.040721993, 1.033509695, 1.041998685, 1.042085818, null, null, null, 1.034, 1.034091077, 1.025535981, 1.042085818],
+"vaDegree": [15.0, 14.58491565, 14.60610837, 14.43268613, 14.73265972, -135.2674397, -135.2715053, null, null, null, 75.46180887, 14.60610837, 14.36442439, -135.2715053],
+"loads": [
+{"id": 0, "pMw": 12.80058942, "qMvar": 3.055314743},
+{"id": 5, "pMw": 0.2853782029, "qMvar": 0.5480681479}
+]
+}
+},
+{
+"grid": "random 167",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 28.38, "constIQPercent": 44.45},
+{"id": 3, "constZPPercent": 1.0, "constIPPercent": 26.52, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.029, 1.029, 1.029, 1.022853439, 1.022614812, null, 1.026129101, 1.026936763, null, 0.9757347296, 0.9758942657, 1.029, 1.026936763, 0.9757347296],
+"vaDegree": [0.0, 0.0, 0.4004766345, -0.3703826664, -150.0126616, null, -150.0386107, -150.0733439, null, -0.0558409562, -0.07751593062, 0.0, -150.0733439, -0.0558409562],
+"loads": [
+{"id": 1, "pMw": 12.10547046, "qMvar": 6.98387364},
+{"id": 3, "pMw": 0.9661966643, "qMvar": 0.7550250404}
+]
+}
+},
+{
+"grid": "random 168",
+"data": {
+"loads": [
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 41.34, "constIQPercent": 12.85},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 10.13, "constIPPercent": 20.88, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 47.1, "constIPPercent": 14.13, "constZQPercent": 53.33, "constIQPercent": 16.75}
+]
+},
+"expected": {
+"vmPu": [1.012, 1.012605915, null, 1.012484453, null, null, null, 0.992, 0.992, 0.9935444333, null],
+"vaDegree": [0.0, 0.07426478069, null, 0.1473909558, null, null, null, -150.0147788, -149.8217859, 29.93949944, null],
+"loads": [
+{"id": 3, "pMw": 1.603072, "qMvar": 0.275882768},
+{"id": 4, "pMw": 0.5361180672, "qMvar": -0.077376},
+{"id": 5, "pMw": 0.3091780045, "qMvar": -0.05330504921},
+{"id": 6}
+]
+}
+},
+{
+"grid": "random 170",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 2.05, "constIQPercent": 40.09},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.0, 0.9850880037, 0.9832771372, 0.9683545266, 0.9759119831, 0.9484344953, 0.9775625545, 0.9643060902, 0.9839771225, null, 0.9484344953, 0.9775625545, 0.963831683],
+"vaDegree": [0.0, -0.4947280319, -0.6312655335, -4.262314364, -151.9013756, -152.3154087, -151.8668336, -152.1505399, 57.67895617, null, -152.3154087, -151.8668336, -152.164838],
+"loads": [
+{"id": 0, "pMw": 23.1, "qMvar": 3.825},
+{"id": 3, "pMw": 6.352988564, "qMvar": 0.3985269579}
+]
+}
+},
+{
+"grid": "random 171",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 34.09, "constIPPercent": 4.95, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 9, "constZPPercent": 17.73, "constIPPercent": 34.08, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 10, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 13.75, "constIQPercent": 5.47},
+{"id": 12, "constZPPercent": 1.48, "constIPPercent": 32.81, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.003, 0.9825447899, 0.9959730664, 0.9956999167, 0.9966830184, 0.999, null, 0.999, null, null, null, 1.010154977, 0.9825447899, null, 0.999, null],
+"vaDegree": [0.0, -2.390839731, -151.2627761, -151.3717004, -151.2410934, -150.2063658, null, -151.9556191, null, null, null, 59.74010828, -2.390839731, null, -151.9556191, null],
+"loads": [
+{"id": 0, "pMw": 1.638592043, "qMvar": 3.76125},
+{"id": 4, "pMw": 0.4104471862, "qMvar": 0.4480649625},
+{"id": 9},
+{"id": 10},
+{"id": 12, "pMw": 0.01575303866, "qMvar": 0.01647360736}
+]
+}
+},
+{
+"grid": "random 173",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 44.44, "constIQPercent": 55.06},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 12.2, "constIQPercent": 60.82},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.001, 1.0149871, 1.016249368, 0.9938539112, 0.9930210525, 0.9913847935, 0.9910938823, 1.022945424, 1.019187109, 1.022637143, 0.9913847935],
+"vaDegree": [0.0, 0.5329966749, 0.522263982, -0.3282677688, -150.4299232, -150.2413243, -150.2680157, 30.84620631, 30.81079328, 30.85012246, -150.2413243],
+"loads": [
+{"id": 0, "pMw": 14.989975, "qMvar": 8.11166274},
+{"id": 2, "pMw": 19.67830744, "qMvar": 10.69234608},
+{"id": 5, "pMw": 0.9811829435, "qMvar": 0.119090386},
+{"id": 6, "pMw": 0.6777594273, "qMvar": 0.1506176426}
+]
+}
+},
+{
+"grid": "random 174",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [0.994, 0.994, 0.995084694, 0.995, 0.995, 0.9950348897, 0.989263337, 1.034, 1.030156447, 0.995],
+"vaDegree": [0.0, 2.710642985, -147.5729614, -147.4121177, -147.8886118, -147.4792795, -149.3279656, 1.757052378, 2.264754934, -147.8886118],
+"loads": [
+{"id": 0, "pMw": 23.4905559, "qMvar": 0.7455},
+{"id": 1, "pMw": 0.1627878193, "qMvar": 0.003564696773},
+{"id": 6, "pMw": 0.4573894623, "qMvar": 0.3234691242}
+]
+}
+},
+{
+"grid": "random 175",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 6.91},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 41.52, "constIQPercent": 2.32},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 1.39, "constIQPercent": 31.47},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 8, "constZPPercent": 16.71, "constIPPercent": 73.66, "constZQPercent": 18.34, "constIQPercent": 8.1},
+{"id": 9, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 4.84, "constIQPercent": 74.67}
+]
+},
+"expected": {
+"vmPu": [1.016, 1.010189144, 0.984, 0.9829517625, 0.982439633, 0.9821393934, 1.01345984, 1.019864151, 1.019728074, 0.9813539048, 0.9703523869],
+"vaDegree": [15.0, 15.17319896, -134.7251898, -134.7559627, -134.7684982, -134.7321323, -134.3565449, -134.3340809, 44.09960372, 75.1516679, 75.13270189],
+"loads": [
+{"id": 0, "pMw": 12.9286, "qMvar": 8.20906592},
+{"id": 3, "pMw": 0.9458838798, "qMvar": 0.2876604433},
+{"id": 4, "pMw": 0.4478555634, "qMvar": 0.6758432799},
+{"id": 5, "pMw": 1.499920564, "qMvar": 0.5258756342},
+{"id": 6, "pMw": 0.7513847738, "qMvar": 0.2021998893},
+{"id": 8, "pMw": 0.00532777934, "qMvar": 0.01702971354},
+{"id": 9, "pMw": 0.0477947914, "qMvar": 0.002106075127}
+]
+}
+},
+{
+"grid": "random 176",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 56.99, "constIPPercent": 16.77, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 41.24, "constIQPercent": 52.49},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 45.27, "constIQPercent": 2.04}
+]
+},
+"expected": {
+"vmPu": [1.018, 1.017952152, 1.018211195, 0.9894050456, null, 0.9860332579, 0.986, null, null, 1.038, null, 1.038],
+"vaDegree": [0.0, -0.0514441457, -0.05508541684, -150.2132604, null, 29.74935916, 29.85611548, null, null, 58.76029837, null, 58.76029837],
+"loads": [
+{"id": 0, "pMw": 23.90385377, "qMvar": -1.0622321},
+{"id": 3},
+{"id": 4, "pMw": 0.2620876399, "qMvar": -0.04264522121}
+]
+}
+},
+{
+"grid": "random 177",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 19.65, "constIQPercent": 24.26},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 8, "constZPPercent": 14.65, "constIPPercent": 61.96, "constZQPercent": 10.76, "constIQPercent": 3.93}
+]
+},
+"expected": {
+"vmPu": [0.983, 0.9989075259, 1.001253375, 1.002480708, 0.983, 1.005684428, 1.025581878, 1.013529148, 1.03, 1.012494798, 1.039397154, 1.03, 1.02590682, 1.016, 1.011394821, 1.025581878, null],
+"vaDegree": [15.0, 15.9206614, 15.86341829, 15.84855101, 29.17585615, -130.5886948, -130.0066283, -129.926865, -130.5133612, -129.9172562, -128.0639701, -9.653320745, 81.94741106, 83.5701416, 81.60204007, -130.0066283, null],
+"loads": [
+{"id": 1, "pMw": 1.012523082, "qMvar": 0.1180256381},
+{"id": 4, "pMw": 0.8128308234, "qMvar": 0.5102973779},
+{"id": 6, "pMw": 0.52118, "qMvar": 0.5018057},
+{"id": 8, "pMw": 0.005515578169, "qMvar": 0.01131419368}
+]
+}
+},
+{
+"grid": "random 178",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 18.46, "constIPPercent": 75.63, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 1, "constZPPercent": 27.53, "constIPPercent": 59.19, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 41.11, "constIPPercent": 22.54, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 6, "constZPPercent": 31.64, "constIPPercent": 7.3, "constZQPercent": 19.04, "constIQPercent": 32.43}
+]
+},
+"expected": {
+"vmPu": [1.039, 1.039, 1.039549907, 1.039, 1.037553949, 1.016542308, 1.016198542, 1.016584408, null, null, 1.031, 1.019251381, 1.031, null, 1.031],
+"vaDegree": [0.0, 2.900849895, -0.007573311479, 2.286586253, 0.6789607828, -147.7956495, -147.822955, -147.8018348, null, null, 61.59943446, 62.2290882, 61.6303954, null, 61.6303954],
+"loads": [
+{"id": 0, "pMw": 4.307223016, "qMvar": 1.78120965},
+{"id": 1, "pMw": 16.51062445, "qMvar": 4.156},
+{"id": 3, "pMw": 0.3002412668, "qMvar": 0.2073045025},
+{"id": 5, "pMw": 0.03173418, "qMvar": 0.017036244},
+{"id": 6, "pMw": 0.01748032708, "qMvar": -0.002919296776}
+]
+}
+},
+{
+"grid": "random 180",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 28.47, "constIPPercent": 12.47, "constZQPercent": 92.94, "constIQPercent": 5.6},
+{"id": 1, "constZPPercent": 5.54, "constIPPercent": 77.34, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 22.38, "constIPPercent": 34.14, "constZQPercent": 62.16, "constIQPercent": 3.93},
+{"id": 4, "constZPPercent": 19.37, "constIPPercent": 76.35, "constZQPercent": 87.42, "constIQPercent": 0.99}
+]
+},
+"expected": {
+"vmPu": [1.016, 1.011085599, 0.9924232915, 1.013201161, 1.007, 1.007, 1.007, 1.004154022, 1.001818703, 1.002898348, 1.007, 1.007, 1.007014802],
+"vaDegree": [15.0, 14.86976165, -134.8571389, -135.9603327, -135.3647148, -135.3124735, -135.1952358, -135.386859, 14.51002883, 14.55853458, -134.8711714, -135.1952358, -135.1974255],
+"loads": [
+{"id": 0, "pMw": 14.91488263, "qMvar": 12.6282154},
+{"id": 1, "pMw": 0.5340001523, "qMvar": 0.1536450224},
+{"id": 2, "pMw": 0.737631944, "qMvar": -0.1993396079},
+{"id": 4, "pMw": 1.064517476, "qMvar": 0.4191132874}
+]
+}
+},
+{
+"grid": "random 181",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 4.46, "constIQPercent": 93.2},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 31.05, "constIQPercent": 25.77}
+]
+},
+"expected": {
+"vmPu": [1.025, 1.027645513, null, 1.028709097, 1.03729641, 1.037388399, 1.037586228, 1.036785532, 1.039287395, 1.052866162, 1.052188891, null, 1.037586228, 1.039287395],
+"vaDegree": [15.0, 15.01672204, null, 15.02176523, -134.836111, -134.8425375, -134.8341521, -134.8623429, -17.00569096, 75.08304264, 75.06879439, null, -134.8341521, -17.00569096],
+"loads": [
+{"id": 0, "pMw": 24.3745, "qMvar": 0.615334725},
+{"id": 4, "pMw": 0.2737302896, "qMvar": 0.3473275844},
+{"id": 7, "pMw": 0.02063190741, "qMvar": 0.01319624827}
+]
+}
+},
+{
+"grid": "random 182",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 6, "constZPPercent": 0.07, "constIPPercent": 99.26, "constZQPercent": 18.46, "constIQPercent": 30.08},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 8, "constZPPercent": 17.04, "constIPPercent": 6.86, "constZQPercent": 21.42, "constIQPercent": 41.2}
+]
+},
+"expected": {
+"vmPu": [1.034, 1.023282009, 1.034058525, 0.985, 0.983044997, 0.9942059625, 0.9755014818, 0.9740982469, 0.982, 0.982, 0.983044997],
+"vaDegree": [0.0, -1.177203152, -0.004611326324, -149.6350791, -149.6216535, -150.288306, 29.91656731, 29.90660233, 60.1058902, 64.32857075, -149.6216535],
+"loads": [
+{"id": 0, "pMw": 25.01924512, "qMvar": 6.088527953},
+{"id": 2, "pMw": 0.34081, "qMvar": 0.4137},
+{"id": 6, "pMw": 0.5034348288, "qMvar": 0.2970764292},
+{"id": 7, "pMw": 0.4383767363, "qMvar": 0.1168917896},
+{"id": 8, "pMw": 0.0312696093, "qMvar": 0.02281126137}
+]
+}
+},
+{
+"grid": "random 183",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 1, "constZPPercent": 18.16, "constIPPercent": 59.15, "constZQPercent": 18.66, "constIQPercent": 9.23},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 40.73, "constIQPercent": 58.0}
+]
+},
+"expected": {
+"vmPu": [1.036, 1.036, 1.027590585, 1.02720675, 1.027948969, 1.028043159, null, 1.027267774, 0.9895146454, null],
+"vaDegree": [15.0, 32.65245389, -124.3202049, -124.3316813, -124.3269585, -124.3248157, null, 23.79924576, 85.63833816, null],
+"loads": [
+{"id": 0, "pMw": 23.9057, "qMvar": -1.8648},
+{"id": 1, "pMw": 1.090120669, "qMvar": -0.01944932092},
+{"id": 2, "pMw": 1.327383364, "qMvar": 0.03287061601},
+{"id": 5, "pMw": 0.007085051493, "qMvar": 0.00560507979}
+]
+}
+},
+{
+"grid": "random 184",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 87.91, "constIQPercent": 3.05},
+{"id": 1, "constZPPercent": 13.82, "constIPPercent": 83.39, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 29.23, "constIQPercent": 57.58},
+{"id": 7, "constZPPercent": 80.75, "constIPPercent": 16.56, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 8, "constZPPercent": 58.44, "constIPPercent": 13.95, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.029, 1.029, 1.02600249, 1.031402973, 1.031320647, 1.033056951, 1.034, null, null, 1.033269487, 1.026486346, 1.034],
+"vaDegree": [0.0, 0.08792925999, 0.04586877457, -150.1370294, -150.1239583, -150.1054313, -150.0888461, null, null, 59.59207422, 59.26419581, -150.0888461],
+"loads": [
+{"id": 0, "pMw": 4.0235958, "qMvar": -2.026277374},
+{"id": 1, "pMw": 2.906823317, "qMvar": 8.592770855},
+{"id": 3, "pMw": 1.99251149, "qMvar": 0.9143087364},
+{"id": 7},
+{"id": 8, "pMw": 0.04291552339, "qMvar": 0.003331055001}
+]
+}
+},
+{
+"grid": "random 185",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 44.17, "constIQPercent": 34.16},
+{"id": 6, "constZPPercent": 6.3, "constIPPercent": 12.13, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 7, "constZPPercent": 1.07, "constIPPercent": 44.52, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 8, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 48.5, "constIQPercent": 11.23},
+{"id": 9, "constZPPercent": 3.28, "constIPPercent": 51.27, "constZQPercent": 9.81, "constIQPercent": 82.43}
+]
+},
+"expected": {
+"vmPu": [1.025, 0.7695508304, 0.7808559052, 0.9823044789, 0.9823180862, 0.8514132623, 0.852168561, 0.93365186, 0.8664082922, 0.8864880609, 0.9477869334, 0.9501866375, 0.9563266461, 0.7695508304, 0.9823044789],
+"vaDegree": [0.0, -15.5640253, -14.51659248, -152.5110438, -152.5167613, -159.113816, -159.0808482, -5.65332266, -4.642680312, -4.951309762, 57.40660864, 57.5789284, 57.35385362, -15.5640253, -152.5110438],
+"loads": [
+{"id": 0, "pMw": 2.968015625, "qMvar": 9.226564509},
+{"id": 6, "pMw": 0.3335317387, "qMvar": 0.07954713847},
+{"id": 7, "pMw": 0.7784213675, "qMvar": 0.102840876},
+{"id": 8, "pMw": 0.3528222482, "qMvar": 0.3604252555},
+{"id": 9, "pMw": 0.0442271939, "qMvar": 0.008522856056}
+]
+}
+},
+{
+"grid": "random 186",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 52.6, "constIPPercent": 24.08, "constZQPercent": 35.64, "constIQPercent": 51.26},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 52.25, "constIQPercent": 12.26},
+{"id": 8, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.008, 0.9991065205, 1.000806408, 0.9989846942, 0.9978975662, 0.9844583576, 0.9851024806, 0.987, 0.9872933376, 0.987, 0.987, 0.98, 0.9800204356, 0.98, 0.9989846942, 0.9978975662, 0.9844583576, null, 0.98, 0.9800204356],
+"vaDegree": [15.0, 14.51554336, 13.54354337, 12.5727289, 12.73460497, -135.7103326, -135.5739906, -135.418069, -136.2856762, -136.1404278, -136.7781326, 14.79341484, 14.96336654, 15.11570114, 12.5727289, 12.73460497, -135.7103326, null, 14.79341484, 14.96336654],
+"loads": [
+{"id": 1, "pMw": 14.60811295, "qMvar": 1.123768592},
+{"id": 7, "pMw": 1.607026942, "qMvar": 0.5778403113},
+{"id": 8, "pMw": 0.8871156, "qMvar": -0.0935676}
+]
+}
+},
+{
+"grid": "random 187",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 52.71, "constIPPercent": 3.88, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 11, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.013, 1.013, 1.006878291, null, 1.008645555, null, 1.01, null, null, null, null, null, null, 1.013, null, null, null, null],
+"vaDegree": [0.0, 0.0, -0.6914846101, null, -150.2535678, null, -150.1708587, null, null, null, null, null, null, 0.0, null, null, null, null],
+"loads": [
+{"id": 1, "pMw": 21.5362297, "qMvar": 2.686580317},
+{"id": 3, "pMw": 0.5676901479, "qMvar": -0.02219020222},
+{"id": 11}
+]
+}
+},
+{
+"grid": "random 189",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 36.99, "constIPPercent": 11.92, "constZQPercent": 77.33, "constIQPercent": 17.95},
+{"id": 3, "constZPPercent": 4.87, "constIPPercent": 49.62, "constZQPercent": 38.93, "constIQPercent": 15.75}
+]
+},
+"expected": {
+"vmPu": [1.024, 1.024, 1.022676664, 1.024699075, null, null, null, null, null, null, null],
+"vaDegree": [0.0, 0.5843460959, -0.01381114339, 0.5745773617, null, null, null, null, null, null, null],
+"loads": [
+{"id": 0, "pMw": 3.364909247, "qMvar": 7.469093789},
+{"id": 3}
+]
+}
+},
+{
+"grid": "random 191",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 38.01, "constIPPercent": 53.57, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 22.04, "constIPPercent": 66.14, "constZQPercent": 6.76, "constIQPercent": 71.35}
+]
+},
+"expected": {
+"vmPu": [1.004, 0.9964315138, 1.004, null, 0.9965065624, null, null, null],
+"vaDegree": [15.0, 14.21704409, 15.6552189, null, 14.6580957, null, null, null],
+"loads": [
+{"id": 0, "pMw": 13.66159652, "qMvar": 4.14017294},
+{"id": 2, "pMw": 8.22117914, "qMvar": 6.75133196},
+{"id": 4}
+]
+}
+},
+{
+"grid": "random 192",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 38.43, "constIPPercent": 46.59, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 66.95, "constIQPercent": 4.75},
+{"id": 7, "constZPPercent": 53.52, "constIPPercent": 41.2, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 9, "constZPPercent": 41.17, "constIPPercent": 30.85, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.0, 0.9922790042, 1.021239097, 1.006, 1.020448737, 1.034081682, 1.034203302, 1.021, 1.034634875, null, null, null, 1.034634875],
+"vaDegree": [15.0, 13.64488546, -136.4331817, -136.1026409, -136.4705672, -136.9062507, -136.9255121, 43.54518498, 43.23940856, null, null, null, 43.23940856],
+"loads": [
+{"id": 1, "pMw": 19.19076972, "qMvar": 2.68308302},
+{"id": 3, "pMw": 0.5817127591, "qMvar": 0.3102245046},
+{"id": 4, "pMw": 0.702448, "qMvar": 0.4549999933},
+{"id": 7},
+{"id": 9}
+]
+}
+},
+{
+"grid": "random 193",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 8, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 64.9, "constIQPercent": 28.75}
+]
+},
+"expected": {
+"vmPu": [1.034, 1.030711637, 1.015845204, 1.016235383, null, 0.9898349915, 0.9898282344, 0.999765677, null, 0.9984243583, 0.9898798358, 0.989, 1.007, 1.007, 1.007000112, null, null, 0.9898798358],
+"vaDegree": [0.0, -0.01750810054, -0.5707826662, -0.5762786714, null, -149.3755563, -149.3745393, -149.4698274, null, -149.5157269, 0.1638132594, 0.5345486015, 62.48256586, 61.36392909, 62.48254931, null, null, 0.1638132594],
+"loads": [
+{"id": 0, "pMw": 23.8421788, "qMvar": 11.6003426},
+{"id": 4, "pMw": 0.5251513244, "qMvar": 0.7838079469},
+{"id": 6, "pMw": 1.13042926, "qMvar": -0.00599054615},
+{"id": 8, "pMw": 0.5589828, "qMvar": -0.05306245357}
+]
+}
+},
+{
+"grid": "random 194",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 47.4, "constIQPercent": 32.11},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 44.74, "constIQPercent": 8.92}
+]
+},
+"expected": {
+"vmPu": [1.024, 1.024, 1.028305687, 1.044711528, 1.0450812, 1.04567851, 1.045756935, 1.033371258, 1.033353756, null, null, null, null, 1.033353756, null],
+"vaDegree": [15.0, 15.0, 15.15578939, -135.0088397, -134.9913994, -134.9746946, -134.9375055, 15.11605894, 15.11888678, null, null, null, null, 15.11888678, null],
+"loads": [
+{"id": 0, "pMw": 6.42048, "qMvar": 1.159572852},
+{"id": 1, "pMw": 24.1434624, "qMvar": -1.9456},
+{"id": 2, "pMw": 1.202747239, "qMvar": -0.1986388362},
+{"id": 7}
+]
+}
+},
+{
+"grid": "random 195",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 29.74, "constIPPercent": 15.58, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.018, 0.9694362865, 1.009699297, 1.007517646, 1.012998958, 1.008281395, null, null, null],
+"vaDegree": [0.0, -4.14319318, -0.5309372156, -151.3502932, -151.3846588, -151.3202556, null, null, null],
+"loads": [
+{"id": 1, "pMw": 9.294471923, "qMvar": 5.729368454},
+{"id": 3, "pMw": 0.4614430817, "qMvar": 0.1603845054}
+]
+}
+},
+{
+"grid": "random 196",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 37.15, "constIQPercent": 25.04},
+{"id": 5, "constZPPercent": 51.09, "constIPPercent": 23.17, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.023, 1.023, 1.012694096, 1.020229236, 1.02179765, 0.989, 0.9890011291, 0.9970498879, 1.006108414, 0.9846838666, 1.01389129, 1.02179765, 0.989, 0.9890205981],
+"vaDegree": [15.0, 14.6758039, 14.476209, 14.76896734, 14.59020339, -131.0533998, -131.0535699, -133.3687119, -135.3321241, 77.23550356, 78.3342315, 14.59020339, -131.0533998, -131.0565026],
+"loads": [
+{"id": 1, "pMw": 7.691619996, "qMvar": 12.22967579},
+{"id": 2, "pMw": 5.464555391, "qMvar": 6.182701358},
+{"id": 5, "pMw": 0.2211800388, "qMvar": 0.6521351622}
+]
+}
+},
+{
+"grid": "random 197",
+"data": {
+"loads": [
+{"id": 9, "constZPPercent": 73.46, "constIPPercent": 3.02, "constZQPercent": 32.93, "constIQPercent": 9.64}
+]
+},
+"expected": {
+"vmPu": [0.987, 0.9862694931, 0.987, 0.9751452139, 0.9750486382, 0.9829508381, null, null, null, null, 0.9750486382, null],
+"vaDegree": [0.0, 1.312584758, 1.561689938, -148.5290048, -148.5142449, 31.50337907, null, null, null, null, -148.5142449, null],
+"loads": [
+{"id": 9}
+]
+}
+},
+{
+"grid": "random 198",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 2, "constZPPercent": 36.29, "constIPPercent": 14.5, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 10.97, "constIQPercent": 64.75},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 55.63, "constIQPercent": 11.1},
+{"id": 5, "constZPPercent": 5.76, "constIPPercent": 65.14, "constZQPercent": 29.43, "constIQPercent": 26.71},
+{"id": 8, "constZPPercent": 5.03, "constIPPercent": 9.54, "constZQPercent": 34.98, "constIQPercent": 38.31}
+]
+},
+"expected": {
+"vmPu": [0.983, 0.9701324468, 0.9673781082, null, null, null, 0.9764515631, null, null, null, null, null, null, null, 0.9873314551, null],
+"vaDegree": [0.0, -1.057852233, -0.3239436593, null, null, null, -150.4622116, null, null, null, null, null, null, null, 59.43287223, null],
+"loads": [
+{"id": 0, "pMw": 23.81675157, "qMvar": 9.552743189},
+{"id": 1, "pMw": 5.054550615, "qMvar": 7.95668494},
+{"id": 2},
+{"id": 3, "pMw": 0.7831141536, "qMvar": 0.9757281051},
+{"id": 4},
+{"id": 5},
+{"id": 8}
+]
+}
+},
+{
+"grid": "random 199",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 2.32, "constIPPercent": 41.47, "constZQPercent": 53.78, "constIQPercent": 26.87},
+{"id": 6, "constZPPercent": 39.84, "constIPPercent": 3.62, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.009, 1.010905742, null, 1.011651428, 1.011014679, null, null, null, null, null, null, null, null, null],
+"vaDegree": [0.0, -0.4296540626, null, -0.440209116, -0.8057141256, null, null, null, null, null, null, null, null, null],
+"loads": [
+{"id": 2, "pMw": 9.50600133, "qMvar": -1.364869816},
+{"id": 4},
+{"id": 6}
+]
+}
+},
+{
+"grid": "random 202",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 1.52, "constIQPercent": 45.15},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 42.24, "constIPPercent": 51.58, "constZQPercent": 72.76, "constIQPercent": 19.19},
+{"id": 11, "constZPPercent": 78.65, "constIPPercent": 16.87, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.021, 1.021, 1.017955232, 1.015368864, null, 1.027944091, 1.028857798, 1.028415181, null, 1.038, 1.006, 1.068330635, 1.015368864, 1.028415181, 1.038],
+"vaDegree": [0.0, 1.549524322, -2.479945943, -3.597133814, null, -154.0508096, -154.0303836, -154.0528463, null, -153.6891597, 26.25730015, 56.30748181, -3.597133814, -154.0528463, -153.6891597],
+"loads": [
+{"id": 0, "pMw": 7.948485, "qMvar": -1.078926435},
+{"id": 1, "pMw": 8.01485, "qMvar": 6.944620397},
+{"id": 4},
+{"id": 6, "pMw": 1.372699455, "qMvar": 0.0},
+{"id": 11, "pMw": 0.971069852, "qMvar": 0.026156}
+]
+}
+},
+{
+"grid": "random 203",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 9, "constZPPercent": 79.09, "constIPPercent": 3.36, "constZQPercent": 32.72, "constIQPercent": 17.08},
+{"id": 12, "constZPPercent": 25.43, "constIPPercent": 35.3, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.027, 1.019880898, 1.02097161, 1.014774171, 1.025505294, null, null, null, null, 1.016200536, 1.016, 0.9988004136, 1.027, 1.014774171],
+"vaDegree": [0.0, -1.210007018, -1.188359053, -1.233318705, -1.656033312, null, null, null, null, -150.0794536, -150.0832834, 29.83933864, 0.0, -1.233318705],
+"loads": [
+{"id": 1, "pMw": 9.969335781, "qMvar": 5.736830053},
+{"id": 2, "pMw": 15.94846035, "qMvar": -0.4339129344},
+{"id": 4, "pMw": 7.777033895, "qMvar": 2.368917229},
+{"id": 9},
+{"id": 12, "pMw": 0.3770100712, "qMvar": 0.1893725584}
+]
+}
+},
+{
+"grid": "random 205",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 7.44, "constIQPercent": 74.48}
+]
+},
+"expected": {
+"vmPu": [1.03, 1.027412425, 1.000916328, 0.9995437434, 1.001097976, 0.994, null, 0.9995267169, null, null, null, 1.01739539, 1.022879111, 0.9980634091, 1.03, 1.000916328, null, null, 1.011],
+"vaDegree": [0.0, -0.02691494075, -149.8271375, -149.6170296, -149.8552791, -148.6473802, null, -150.0558324, null, null, null, 60.92113567, 61.3815647, 60.62017151, 0.0, -149.8271375, null, null, 63.03801959],
+"loads": [
+{"id": 0, "pMw": 7.710984802, "qMvar": -1.23502426},
+{"id": 7, "pMw": 0.2937217754, "qMvar": 0.5777555585}
+]
+}
+},
+{
+"grid": "random 206",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 40.82, "constIQPercent": 35.41},
+{"id": 2, "constZPPercent": 58.82, "constIPPercent": 40.32, "constZQPercent": 10.15, "constIQPercent": 54.4},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.038, 1.038040157, 1.038, 1.038, null, 1.006215911, 0.991, 0.996, null, 1.038, null],
+"vaDegree": [0.0, -0.003853311497, 0.3019094261, 0.8842491332, null, -150.293846, -148.5179895, -0.3056236407, null, 0.3019094261, null],
+"loads": [
+{"id": 1, "pMw": 10.3281, "qMvar": 5.591116158},
+{"id": 2},
+{"id": 3, "pMw": 1.092082, "qMvar": 0.497482},
+{"id": 4, "pMw": 0.3035808, "qMvar": 0.200196}
+]
+}
+},
+{
+"grid": "random 209",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 43.9, "constIPPercent": 43.65, "constZQPercent": 80.33, "constIQPercent": 17.73},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 39.78, "constIQPercent": 25.11},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 41.25, "constIQPercent": 29.14},
+{"id": 7, "constZPPercent": 32.47, "constIPPercent": 58.46, "constZQPercent": 67.99, "constIQPercent": 12.55}
+]
+},
+"expected": {
+"vmPu": [1.002, 1.002, 1.002317444, 1.000856318, 0.9602875387, 0.9607453039, null, 1.002],
+"vaDegree": [15.0, 14.92979088, 14.89822223, 14.68033029, -135.412965, -135.4275874, null, 14.92979088],
+"loads": [
+{"id": 0, "pMw": 7.218941443, "qMvar": -0.07526782599},
+{"id": 3, "pMw": 11.47963521, "qMvar": -0.2552286329},
+{"id": 6, "pMw": 1.154815855, "qMvar": 0.6047049889},
+{"id": 7}
+]
+}
+},
+{
+"grid": "random 210",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 20.45, "constIPPercent": 12.02, "constZQPercent": 53.6, "constIQPercent": 25.17},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 8, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.994, 0.994, null, null, null, 1.012327758, 1.013683781, 1.018, 1.021, 1.021, 1.018, 1.021],
+"vaDegree": [0.0, 0.5583155351, null, null, null, -149.5715757, -149.5684343, -149.5059685, 61.14487901, 61.44102999, -149.5059685, 61.14487901],
+"loads": [
+{"id": 1},
+{"id": 3, "pMw": 0.4960406015, "qMvar": 0.2632052171},
+{"id": 4, "pMw": 1.218680001, "qMvar": 0.1787945364},
+{"id": 8, "pMw": 0.004203122112, "qMvar": 0.003152341584}
+]
+}
+},
+{
+"grid": "random 211",
+"data": {
+"loads": [
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 17.42, "constIPPercent": 61.43, "constZQPercent": 18.69, "constIQPercent": 3.74}
+]
+},
+"expected": {
+"vmPu": [1.019, 1.019, 1.019292296, 1.029404197, 1.027802121, 1.011383853, 0.9999589897, 1.028050156, 1.027607324, 1.028, 1.02760774, 1.019, 1.019, 1.027607324, 1.028],
+"vaDegree": [0.0, 0.0, -0.01304291618, -149.986351, -149.9725276, -30.25389482, -29.85713966, 60.53705092, 60.55217168, 61.14741639, 60.55210551, 0.0, 0.0, 60.55217168, 61.14741639],
+"loads": [
+{"id": 4, "pMw": 0.2168542272, "qMvar": -0.01820490935},
+{"id": 5, "pMw": 0.9819612303, "qMvar": 0.05099913998}
+]
+}
+},
+{
+"grid": "random 213",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 31.04, "constIQPercent": 24.42},
+{"id": 2, "constZPPercent": 5.51, "constIPPercent": 71.1, "constZQPercent": 59.98, "constIQPercent": 31.31}
+]
+},
+"expected": {
+"vmPu": [1.005, 0.9999161177, 0.9915605618, 1.011, 1.011, 1.011852259, 1.01283393, 1.001, 1.013829352, null],
+"vaDegree": [0.0, -0.3214664679, -0.2887722418, -149.9308086, -149.8629074, -150.1684477, -150.2751279, 60.5512685, -150.4036166, null],
+"loads": [
+{"id": 1, "pMw": 15.19745008, "qMvar": 0.8249401413},
+{"id": 2, "pMw": 0.6030022246, "qMvar": 0.01098049258}
+]
+}
+},
+{
+"grid": "random 214",
+"data": {
+"loads": [
+{"id": 4, "constZPPercent": 29.98, "constIPPercent": 32.07, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 17.27, "constIPPercent": 37.44, "constZQPercent": 10.27, "constIQPercent": 40.33},
+{"id": 6, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 8, "constZPPercent": 20.12, "constIPPercent": 26.98, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 9, "constZPPercent": 79.69, "constIPPercent": 9.5, "constZQPercent": 59.4, "constIQPercent": 8.26}
+]
+},
+"expected": {
+"vmPu": [1.005, 1.005908676, null, 1.005, 0.9944631178, 0.9940870009, 1.003740744, 1.00307115, 0.9934725508, 0.9935885729, null, 1.039129599, null, null, 1.003370417],
+"vaDegree": [15.0, 15.18131021, null, 15.45755578, -133.9634094, -133.9762585, -133.6099322, -133.6085287, -133.9956074, -134.0130116, null, -14.67494082, null, null, 18.99441784],
+"loads": [
+{"id": 4, "pMw": 0.6303772559, "qMvar": -0.09968685477},
+{"id": 5, "pMw": 0.3919271455, "qMvar": 0.08848070612},
+{"id": 6, "pMw": 1.978721123, "qMvar": 0.1124189633},
+{"id": 8, "pMw": 0.344941289, "qMvar": 0.4977833395},
+{"id": 9}
+]
+}
+},
+{
+"grid": "random 217",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 14.85, "constIQPercent": 69.33},
+{"id": 1, "constZPPercent": 49.29, "constIPPercent": 21.72, "constZQPercent": 24.9, "constIQPercent": 63.34},
+{"id": 2, "constZPPercent": 39.26, "constIPPercent": 42.45, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 35.55, "constIPPercent": 55.87, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.0, 0.9994565983, 0.9974021347, 0.996, 1.000915748, 0.9997467551, 1.001426699, 1.002692613],
+"vaDegree": [0.0, -0.1148134744, -0.03664897997, -149.7794802, -150.7573626, -150.6801197, -150.8297619, -0.4202693186],
+"loads": [
+{"id": 0, "pMw": 4.525, "qMvar": 1.525},
+{"id": 1, "pMw": 8.822371137, "qMvar": 7.552748102},
+{"id": 2, "pMw": 0.3644033518, "qMvar": 0.07613925739},
+{"id": 3, "pMw": 0.2579170473, "qMvar": 0.7975958724}
+]
+}
+},
+{
+"grid": "random 218",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 12.72, "constIPPercent": 74.15, "constZQPercent": 82.13, "constIQPercent": 6.85},
+{"id": 6, "constZPPercent": 21.82, "constIPPercent": 56.96, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 9, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 10, "constZPPercent": 52.43, "constIPPercent": 40.33, "constZQPercent": 30.81, "constIQPercent": 52.55},
+{"id": 11, "constZPPercent": 28.42, "constIPPercent": 27.14, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 12, "constZPPercent": 39.44, "constIPPercent": 50.38, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.992, 0.992, null, 1.033394574, 1.035, 1.035, 1.026713144, null, 1.051669624, 1.048061821, null, null, 0.992, 1.033394574, 1.035],
+"vaDegree": [0.0, 0.5103783233, null, -150.0028892, -150.3597442, -150.0763178, -149.6388384, null, -29.71330384, -29.70391718, null, null, 0.5103783233, -150.0028892, -150.3597442],
+"loads": [
+{"id": 0, "pMw": 2.053524747, "qMvar": 0.1183636516},
+{"id": 6},
+{"id": 9, "pMw": 0.8907641718, "qMvar": 0.5507924813},
+{"id": 10, "pMw": 0.8867814252, "qMvar": 0.4000662881},
+{"id": 11},
+{"id": 12}
+]
+}
+},
+{
+"grid": "random 220",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 53.87, "constIPPercent": 9.52, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 1, "constZPPercent": 55.74, "constIPPercent": 12.43, "constZQPercent": 72.05, "constIQPercent": 0.75},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 7, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.61, "constIQPercent": 67.43},
+{"id": 8, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 6.56, "constIQPercent": 73.55}
+]
+},
+"expected": {
+"vmPu": [1.005, 1.005, 1.00459323, 0.993, 0.9934484106, 1.005858848, 1.001732661, null, 0.9986109096, 0.9980103593, 0.9923561432, 1.009515468, null, null],
+"vaDegree": [0.0, 0.0, -0.03893430344, -149.8670149, -149.9968695, -150.0036028, -150.0324698, null, 29.94657076, 29.872382, 59.52631771, 59.48746385, null, null],
+"loads": [
+{"id": 0, "pMw": 15.59108525, "qMvar": 3.190875},
+{"id": 1, "pMw": 24.4005788, "qMvar": 3.877952973},
+{"id": 2, "pMw": 4.219291566, "qMvar": 1.868543408},
+{"id": 7, "pMw": 0.04927792657, "qMvar": 0.02124792085},
+{"id": 8, "pMw": 0.01250183956, "qMvar": -0.003375631031}
+]
+}
+},
+{
+"grid": "random 222",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 17.08, "constIQPercent": 65.58},
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 2, "constZPPercent": 16.99, "constIPPercent": 18.93, "constZQPercent": 25.45, "constIQPercent": 24.0},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 39.2, "constIPPercent": 13.44, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 7.79, "constIPPercent": 77.15, "constZQPercent": 48.88, "constIQPercent": 24.52},
+{"id": 6, "constZPPercent": 11.45, "constIPPercent": 41.18, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.009, 1.009, 1.009850991, 1.009, null, null, 1.00159273, 1.007, 1.007],
+"vaDegree": [0.0, 0.06728932298, -0.2504806652, 0.0, null, null, -150.2444895, -150.2415779, -150.2415779],
+"loads": [
+{"id": 0, "pMw": 5.89468899, "qMvar": 3.52642157},
+{"id": 1, "pMw": 8.5518804, "qMvar": 3.42051},
+{"id": 2, "pMw": 9.936685176, "qMvar": 0.8915517344},
+{"id": 3, "pMw": 3.203575, "qMvar": 1.437825},
+{"id": 4},
+{"id": 5},
+{"id": 6, "pMw": 1.741776387, "qMvar": 0.823309224}
+]
+}
+},
+{
+"grid": "random 225",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 1, "constZPPercent": 31.36, "constIPPercent": 5.16, "constZQPercent": 2.32, "constIQPercent": 26.96},
+{"id": 4, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.039, 1.041386573, 1.040312232, 1.046533813, 1.049665715, 1.047480266, null, null, 1.040430029],
+"vaDegree": [15.0, 14.73352434, 14.83679833, -135.1394399, -135.2841902, -135.1850578, null, null, 74.92355836],
+"loads": [
+{"id": 0, "pMw": 20.598175, "qMvar": 8.57175},
+{"id": 1, "pMw": 7.637580384, "qMvar": 9.751259739},
+{"id": 4}
+]
+}
+},
+{
+"grid": "random 226",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 14.21, "constIQPercent": 31.79}
+]
+},
+"expected": {
+"vmPu": [1.037, 1.037, 1.010501755, 1.003, 1.003026727, 1.038, 1.037009889, 1.029, 1.010341037, 1.003, 1.010341037],
+"vaDegree": [0.0, 1.067621405, -150.3425538, -149.5377101, -149.54168, -29.60511094, -29.59596422, 55.51931399, 58.91203962, -149.5377101, 58.91203962],
+"loads": [
+{"id": 0, "pMw": 4.07541, "qMvar": 1.851045},
+{"id": 5, "pMw": 0.7663503076, "qMvar": 0.4548897623},
+{"id": 6, "pMw": 0.027931176, "qMvar": 0.003260327621}
+]
+}
+},
+{
+"grid": "random 227",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 9.29, "constIPPercent": 6.02, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 1, "constZPPercent": 25.48, "constIPPercent": 28.58, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 8, "constZPPercent": 19.8, "constIPPercent": 50.46, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.025, 1.024613098, 1.035960137, 1.025827004, 1.036076126, 1.03229979, null, null, 1.007753346, 0.9704730874, 0.9201205988, null],
+"vaDegree": [0.0, -0.1792401926, 1.455336877, -0.0254355222, -150.411004, -150.1022068, null, null, 29.75267008, 55.45849399, -159.507735, null],
+"loads": [
+{"id": 0, "pMw": 25.05458076, "qMvar": 7.815625},
+{"id": 1, "pMw": 16.29021258, "qMvar": -1.152689735},
+{"id": 8, "pMw": 0.9838336907, "qMvar": 0.3416283842}
+]
+}
+},
+{
+"grid": "random 228",
+"data": {
+"loads": [
+{"id": 4, "constZPPercent": 42.41, "constIPPercent": 26.98, "constZQPercent": 39.42, "constIQPercent": 24.13},
+{"id": 5, "constZPPercent": 70.12, "constIPPercent": 27.35, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.036, 1.02942725, 1.036, 1.022672249, 1.022, 1.022, 1.007, 1.006004372, 1.005433281, 1.013056141, 1.012375182, 1.010006127, 1.012375201, 1.022, 1.022, 1.02078865],
+"vaDegree": [0.0, 0.06865685143, 0.0, -149.9044107, -149.7484314, -149.7576614, -29.65947917, -29.67772238, -29.68921933, 59.97208774, 60.03245797, 60.24395013, 60.03245523, -149.7484314, -149.7576614, -29.23136051],
+"loads": [
+{"id": 4, "pMw": 0.5055788906, "qMvar": 0.05735322405},
+{"id": 5, "pMw": 0.7780364045, "qMvar": 0.02714669858}
+]
+}
+},
+{
+"grid": "random 229",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 85.42, "constIPPercent": 9.59, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 48.74, "constIQPercent": 14.62},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 6.75, "constIQPercent": 67.23},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 21.7, "constIQPercent": 51.12},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 28.05, "constIQPercent": 18.97},
+{"id": 8, "constZPPercent": 26.15, "constIPPercent": 68.39, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 11, "constZPPercent": 42.71, "constIPPercent": 39.57, "constZQPercent": 52.16, "constIQPercent": 8.44}
+]
+},
+"expected": {
+"vmPu": [0.99, 0.99, 0.99, 0.9864614053, 0.99, 1.013815338, 1.011816993, 1.013, 1.014772301, 1.013326774, 1.039966632, 1.023134171, 1.021279353, 1.027429542, 1.013815338, 1.039966632],
+"vaDegree": [0.0, 0.6742676958, -0.2124522383, -0.7453623257, 0.1641371095, -150.1552708, -150.6270674, -150.6704476, -150.1176416, 29.32270463, 58.6879592, 59.5300101, 59.62520929, 58.35234995, -150.1552708, 58.6879592],
+"loads": [
+{"id": 0, "pMw": 6.751541637, "qMvar": 4.72725},
+{"id": 1, "pMw": 21.95325, "qMvar": 5.290287259},
+{"id": 2, "pMw": 24.47775, "qMvar": 2.207052594},
+{"id": 3, "pMw": 23.50051241, "qMvar": 3.3813076},
+{"id": 5, "pMw": 0.3363279684, "qMvar": 0.5436008082},
+{"id": 8, "pMw": 0.2316777601, "qMvar": 0.02796781896},
+{"id": 11, "pMw": 0.06201425522, "qMvar": -0.005321621483}
+]
+}
+},
+{
+"grid": "random 230",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 57.81, "constIQPercent": 6.22},
+{"id": 2, "constZPPercent": 81.95, "constIPPercent": 9.17, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 4, "constZPPercent": 28.22, "constIPPercent": 21.05, "constZQPercent": 60.08, "constIQPercent": 8.89},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 76.22, "constIQPercent": 3.52},
+{"id": 6, "constZPPercent": 11.32, "constIPPercent": 26.51, "constZQPercent": 23.26, "constIQPercent": 45.5},
+{"id": 8, "constZPPercent": 76.8, "constIPPercent": 4.92, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 9, "constZPPercent": 49.19, "constIPPercent": 18.96, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.018, 1.018, 1.054415053, 1.052646629, 1.051771719, 1.050124786, 1.055675583, 1.058345718, 1.063520091, 1.049464103, 1.018, null],
+"vaDegree": [0.0, 0.8134395695, -151.4195999, -151.4674211, -151.4320823, -151.5346449, -151.3934277, 58.306479, 58.30819774, 58.11336596, 0.8134395695, null],
+"loads": [
+{"id": 0, "pMw": 6.38795, "qMvar": 9.224619502},
+{"id": 2, "pMw": 0.450045736, "qMvar": 0.381566707},
+{"id": 3, "pMw": 0.308485275, "qMvar": 0.2885401064},
+{"id": 4, "pMw": 1.742423559, "qMvar": 0.9679900908},
+{"id": 5, "pMw": 1.760009141, "qMvar": -0.09720806751},
+{"id": 6, "pMw": 1.182694932, "qMvar": 0.3206354812},
+{"id": 8, "pMw": 0.02249084085, "qMvar": -0.003216777253},
+{"id": 9, "pMw": 0.03864124696, "qMvar": -0.0005667106154}
+]
+}
+},
+{
+"grid": "random 232",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 72.05, "constIPPercent": 24.21, "constZQPercent": 8.49, "constIQPercent": 46.19}
+]
+},
+"expected": {
+"vmPu": [1.029, 1.025381905, 1.028343752, 1.068547453, 1.068314128, 1.079799861, 1.055099688, null, 1.068314128],
+"vaDegree": [15.0, 14.88713337, 14.72193554, -135.5314998, -135.5460635, 74.7065888, 74.44830145, null, -135.5460635],
+"loads": [
+{"id": 2, "pMw": 7.943955484, "qMvar": 0.514171876},
+{"id": 4, "pMw": 1.55059813, "qMvar": 0.4007809344}
+]
+}
+},
+{
+"grid": "random 233",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 41.85, "constIPPercent": 22.4, "constZQPercent": 23.34, "constIQPercent": 33.08},
+{"id": 4, "constZPPercent": 66.74, "constIPPercent": 3.26, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 6, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 5.69, "constIQPercent": 50.67}
+]
+},
+"expected": {
+"vmPu": [1.03, 1.031978148, 1.03, 0.9960803548, 0.9970206605, 0.995383637, 0.996, 0.996, 1.019362619, null, 1.03, 0.995383637, 1.019362619],
+"vaDegree": [0.0, 0.2337466841, 0.3375615328, -149.7042495, -149.7675533, -148.9786561, -149.6448394, -148.6334136, 30.18863467, null, 0.3375615328, -148.9786561, 30.18863467],
+"loads": [
+{"id": 0, "pMw": 14.91538609, "qMvar": 7.885863062},
+{"id": 4, "pMw": 1.364660528, "qMvar": 0.5338990702},
+{"id": 6, "pMw": 1.212243552, "qMvar": -0.06384121027}
+]
+}
+},
+{
+"grid": "random 234",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 59.41, "constIPPercent": 36.24, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 1.82, "constIPPercent": 96.03, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 9, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 20.39, "constIQPercent": 72.8},
+{"id": 11, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.85, "constIQPercent": 78.99},
+{"id": 12, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 77.53, "constIQPercent": 0.75}
+]
+},
+"expected": {
+"vmPu": [1.023, 1.02489061, 1.031596402, 1.028627242, 1.032, null, null, 1.032, 1.028974408, 1.03202835, 1.027, 1.025330248, 0.9957766401, 0.994, 1.019458893, null, 1.028974408, 1.03202835],
+"vaDegree": [0.0, -0.1558512062, -150.7084655, -150.6491396, -150.931591, null, null, -150.3778536, 30.28896802, 29.63248163, 30.73040285, 59.19514419, 65.64129457, 66.61721455, 60.25481541, null, 30.28896802, 29.63248163],
+"loads": [
+{"id": 1, "pMw": 7.011425089, "qMvar": 9.007186538},
+{"id": 2, "pMw": 1.044876278, "qMvar": 0.5863175281},
+{"id": 3, "pMw": 1.898719988, "qMvar": 0.621974016},
+{"id": 9, "pMw": 0.108862, "qMvar": 0.4628360442},
+{"id": 11, "pMw": 0.04636242341, "qMvar": 0.00385727995},
+{"id": 12, "pMw": 0.01463558969, "qMvar": 0.01084829286}
+]
+}
+},
+{
+"grid": "random 236",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 32.5, "constIPPercent": 56.95, "constZQPercent": 41.66, "constIQPercent": 1.77},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 4, "constZPPercent": 24.02, "constIPPercent": 69.99, "constZQPercent": 10.9, "constIQPercent": 78.89},
+{"id": 5, "constZPPercent": 27.07, "constIPPercent": 23.64, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.025, 1.013364317, 1.025210306, null, 0.9996298806, 0.998, 1.01169833, 1.012376487, 1.013845987, 1.022, 1.018082681],
+"vaDegree": [15.0, 14.73014051, 14.37655989, null, -135.4839467, -135.3892058, 14.66785084, 14.61518796, 14.50173649, 73.0357567, 74.39162323],
+"loads": [
+{"id": 1, "pMw": 5.899945597, "qMvar": 5.26457697},
+{"id": 2, "pMw": 21.31016386, "qMvar": 1.813071895},
+{"id": 4, "pMw": 0.2382365182, "qMvar": 0.1125728925},
+{"id": 5, "pMw": 0.6186226387, "qMvar": 0.2889461063}
+]
+}
+},
+{
+"grid": "random 240",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 33.53, "constIPPercent": 1.63, "constZQPercent": 50.54, "constIQPercent": 43.48},
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 5.63, "constIQPercent": 83.19}
+]
+},
+"expected": {
+"vmPu": [1.002, 1.002, 0.9989139478, 0.9772953906, 0.9596302791, 0.9568298691, 0.9573433653, null, null],
+"vaDegree": [15.0, 13.99738723, 13.59049506, 10.35110992, -137.8127353, -137.8402694, -137.8451203, null, null],
+"loads": [
+{"id": 0, "pMw": 16.73751097, "qMvar": 4.692623815},
+{"id": 1, "pMw": 12.62176997, "qMvar": 1.232087102},
+{"id": 2, "pMw": 1.827384703, "qMvar": 0.7521152966}
+]
+}
+},
+{
+"grid": "random 241",
+"data": {
+"loads": [
+{"id": 3, "constZPPercent": 54.2, "constIPPercent": 39.14, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.03, 1.02714428, 1.001640384, 1.001564713, 1.003241741, 1.043193546, 0.9956403874, 1.014717681, 0.9845977382, null],
+"vaDegree": [0.0, 0.5536361605, -149.5649024, -149.5536444, -149.6315545, -29.33567354, 60.63747439, 60.19546767, 0.4084256555, null],
+"loads": [
+{"id": 3, "pMw": 0.01857690339, "qMvar": 0.01859551462}
+]
+}
+},
+{
+"grid": "random 243",
+"data": {
+"loads": [
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [0.996, 0.9882518387, 0.9770549453, 0.9765405502, 0.9771758442, 0.9767858884, 0.9770533514, 1.003177527, 1.002, 0.9499079275, 0.9771501121, null, null, 0.999],
+"vaDegree": [15.0, 14.80516, -135.35751, -135.3105388, -135.1467188, -135.3033546, -135.2709984, -15.10865137, -15.09795362, 74.67907983, 14.85140654, null, null, 74.24409971],
+"loads": [
+{"id": 4, "pMw": 0.875200156, "qMvar": 0.9572501706}
+]
+}
+},
+{
+"grid": "random 244",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 88.42, "constIPPercent": 5.07, "constZQPercent": 61.46, "constIQPercent": 16.7},
+{"id": 2, "constZPPercent": 5.74, "constIPPercent": 56.36, "constZQPercent": 22.71, "constIQPercent": 74.29},
+{"id": 3, "constZPPercent": 27.51, "constIPPercent": 72.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 6, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 32.92, "constIQPercent": 17.22}
+]
+},
+"expected": {
+"vmPu": [1.039, 1.039, 1.036454784, 1.034416602, 1.031404966, 0.989, 0.9950400945, 0.9992698751, 1.0, 1.039, 0.9950507492, 0.9950400945, 1.0],
+"vaDegree": [0.0, 0.06533089444, -0.06212695979, -0.4598915544, -0.3995210016, -149.2463914, -150.1414874, 29.71982595, 29.70351309, 0.06533089444, -150.1432402, -150.1414874, 29.70351309],
+"loads": [
+{"id": 0, "pMw": 13.53765832, "qMvar": -1.53031058},
+{"id": 2, "pMw": 16.45141563, "qMvar": -1.171652754},
+{"id": 3, "pMw": 13.86015746, "qMvar": 11.50016537},
+{"id": 6, "pMw": 0.6730161509, "qMvar": 0.3427920507}
+]
+}
+},
+{
+"grid": "random 245",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 23.97, "constIQPercent": 62.49},
+{"id": 2, "constZPPercent": 61.34, "constIPPercent": 15.42, "constZQPercent": 7.47, "constIQPercent": 77.48},
+{"id": 3, "constZPPercent": 40.88, "constIPPercent": 45.72, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 7, "constZPPercent": 19.03, "constIPPercent": 38.54, "constZQPercent": 12.44, "constIQPercent": 0.41}
+]
+},
+"expected": {
+"vmPu": [1.029, null, null, null, 1.029, 1.028950148, null, null, null, null, null, null, 1.029, 1.028950148, null, null],
+"vaDegree": [0.0, null, null, null, -0.8346079455, -150.8441469, null, null, null, null, null, null, -0.8346079455, -150.8441469, null, null],
+"loads": [
+{"id": 0, "pMw": 15.7437, "qMvar": 0.6193357726},
+{"id": 2},
+{"id": 3},
+{"id": 7}
+]
+}
+},
+{
+"grid": "random 246",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 22.95, "constIQPercent": 10.32},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 28.22, "constIQPercent": 14.67},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 14.09, "constIQPercent": 45.52},
+{"id": 8, "constZPPercent": 3.3, "constIPPercent": 35.41, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 9, "constZPPercent": 3.7, "constIPPercent": 30.7, "constZQPercent": 27.42, "constIQPercent": 34.39}
+]
+},
+"expected": {
+"vmPu": [0.991, 0.991, 0.9888686264, 0.9866783437, 0.9791683606, 0.96304031, 0.9963803538, 0.991, 0.9832759242, 1.020334138, 1.031, 1.022193826, 0.9866783437, 0.9963803538],
+"vaDegree": [0.0, 1.363599202, -0.300213617, -0.506647589, 0.3600538748, -150.120339, -151.3703808, -151.0119511, -150.198156, 58.71163005, 56.36234397, 58.26943145, -0.506647589, -151.3703808],
+"loads": [
+{"id": 0, "pMw": 17.21096953, "qMvar": -0.817575},
+{"id": 3, "pMw": 0.4266254538, "qMvar": 0.7405282812},
+{"id": 5, "pMw": 1.956305352, "qMvar": 0.3994364292},
+{"id": 6, "pMw": 0.1651903553, "qMvar": 0.3057961817},
+{"id": 8, "pMw": 0.02407221499, "qMvar": -0.0002998315447},
+{"id": 9, "pMw": 0.05476113566, "qMvar": 0.01171834279}
+]
+}
+},
+{
+"grid": "random 247",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 29.16, "constIQPercent": 52.68},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 2.49, "constIQPercent": 3.75},
+{"id": 3, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 2.77, "constIPPercent": 0.32, "constZQPercent": 2.24, "constIQPercent": 19.13},
+{"id": 7, "constZPPercent": 53.48, "constIPPercent": 11.27, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.017, 1.017, null, 0.9847571104, 0.988, 0.9867142051, 1.031081741, 1.029267823, null, 1.017, null, 1.031081741],
+"vaDegree": [15.0, 16.75542412, null, -135.1566134, -135.0926162, -135.1233147, 45.03180396, 44.9749685, null, 16.75542412, null, 45.03180396],
+"loads": [
+{"id": 0, "pMw": 11.23785, "qMvar": 7.310996904},
+{"id": 2},
+{"id": 3, "pMw": 1.114351146, "qMvar": 0.2694295454},
+{"id": 4, "pMw": 0.4352954236, "qMvar": 0.4810348203},
+{"id": 7}
+]
+}
+},
+{
+"grid": "random 249",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 19.84, "constIPPercent": 52.07, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 10, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 11, "constZPPercent": 24.53, "constIPPercent": 17.18, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 13, "constZPPercent": 65.14, "constIPPercent": 20.29, "constZQPercent": 15.85, "constIQPercent": 41.6},
+{"id": 15, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 16, "constZPPercent": 2.7, "constIPPercent": 92.06, "constZQPercent": 54.98, "constIQPercent": 42.2}
+]
+},
+"expected": {
+"vmPu": [0.989, 0.989, 0.989, null, 1.021179816, null, 1.021547043, 1.020984672, 1.021609702, 1.021565975, 1.01, null, null, null, null, null, null, 0.989, null, 1.020984672, null],
+"vaDegree": [15.0, 15.79882707, 16.29789977, null, -135.2578554, null, -135.3130207, -135.2793056, -135.3221599, -135.3157817, 14.71561132, null, null, null, null, null, null, 15.79882707, null, -135.2793056, null],
+"loads": [
+{"id": 0, "pMw": 24.45130821, "qMvar": -0.4945},
+{"id": 2, "pMw": 3.66795375, "qMvar": 2.3474904},
+{"id": 3},
+{"id": 10, "pMw": 0.52015, "qMvar": 0.44541},
+{"id": 11},
+{"id": 13},
+{"id": 15},
+{"id": 16}
+]
+}
+},
+{
+"grid": "random 251",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 46.26, "constIPPercent": 49.48, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 37.33, "constIPPercent": 49.47, "constZQPercent": 87.26, "constIQPercent": 11.71},
+{"id": 5, "constZPPercent": 28.25, "constIPPercent": 53.02, "constZQPercent": 8.34, "constIQPercent": 81.39},
+{"id": 7, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 83.1, "constIQPercent": 5.17},
+{"id": 10, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 11, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.005, 1.002716942, 1.008749079, null, 1.005, 1.009, 1.002396689, 1.004426529, 1.01338406, null, 1.009, 0.9961244647, 0.996, 0.9986109992, 0.9687862064, 1.008749079, 1.005, 1.009, 1.01338406, 1.009, 0.9687862064],
+"vaDegree": [0.0, 0.2657554785, 0.3425605507, null, 0.128097874, -148.4338381, -149.1002757, -148.734332, -148.2599017, null, -148.297198, 32.59645939, 32.61876782, 32.13995929, 61.65922986, 0.3425605507, 4.090614213, -148.4338381, -148.2599017, -148.297198, 61.65922986],
+"loads": [
+{"id": 1, "pMw": 17.87623028, "qMvar": 9.39675},
+{"id": 4, "pMw": 0.5456195717, "qMvar": 0.8939768453},
+{"id": 5, "pMw": 0.401941388, "qMvar": 0.964169022},
+{"id": 7},
+{"id": 10, "pMw": 0.2999856384, "qMvar": -0.0412344},
+{"id": 11, "pMw": 0.1867402569, "qMvar": 0.06990276994}
+]
+}
+},
+{
+"grid": "random 253",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 54.29, "constIPPercent": 18.54, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [0.984, 0.984506583, 0.981461302, 1.003182311, 1.002185157, 1.005028106, 1.013, 1.023197896, 1.012471111, 1.002185157, null],
+"vaDegree": [15.0, 16.25836831, 15.24968279, -135.0998325, -135.0891974, -134.9507112, 78.32115511, 78.21390674, 75.25666405, -135.0891974, null],
+"loads": [
+{"id": 1, "pMw": 1.162690886, "qMvar": 0.4428048895}
+]
+}
+},
+{
+"grid": "random 254",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 3, "constZPPercent": 25.16, "constIPPercent": 27.06, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 4, "constZPPercent": 10.04, "constIPPercent": 68.14, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 8, "constZPPercent": 19.09, "constIPPercent": 66.53, "constZQPercent": 43.31, "constIQPercent": 35.95}
+]
+},
+"expected": {
+"vmPu": [0.98, 0.9743062581, 0.9768914166, 0.9740659636, 0.961583665, 0.9610176255, 0.9728898834, null, 0.9716772619, null, null, 0.9644215178, 0.9728898834],
+"vaDegree": [0.0, -1.074923752, 0.4772182376, -1.07888484, -149.5513433, -149.5614114, -149.3713347, null, -149.5685829, null, null, 60.47626091, -149.3713347],
+"loads": [
+{"id": 1, "pMw": 22.71134898, "qMvar": 0.9967363188},
+{"id": 3, "pMw": 14.82403462, "qMvar": 3.141362732},
+{"id": 4, "pMw": 0.8928217277, "qMvar": 0.3402686773},
+{"id": 8, "pMw": 0.8792697353, "qMvar": 0.4866786505}
+]
+}
+},
+{
+"grid": "random 255",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 77.11, "constIPPercent": 20.84, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 3.45, "constIPPercent": 29.07, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.021, 1.021, 1.019597356, 1.020424599, 1.015217085, 1.014, 1.012830392, 0.998, 1.000329374, 0.9955872733, 0.9951431874, 1.021],
+"vaDegree": [0.0, 0.5070736474, -149.8965591, -150.0350753, -149.6556709, -149.2122894, 30.05171742, 61.11608956, 61.52637462, 61.02400259, 60.80979525, 0.5070736474],
+"loads": [
+{"id": 2, "pMw": 0.768059553, "qMvar": -0.1566611908},
+{"id": 5, "pMw": 0.03148596542, "qMvar": 0.002533491912}
+]
+}
+},
+{
+"grid": "random 258",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 2.66, "constIPPercent": 10.37, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 4, "constZPPercent": 24.77, "constIPPercent": 67.34, "constZQPercent": 22.27, "constIQPercent": 47.17},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 6, "constZPPercent": 26.15, "constIPPercent": 54.07, "constZQPercent": 86.71, "constIQPercent": 3.29}
+]
+},
+"expected": {
+"vmPu": [1.032, 1.034194173, 1.032405994, null, 1.039850104, null, null, 0.9937730756, null, null, null],
+"vaDegree": [0.0, -0.1911220799, -0.01812318839, null, 1.193416391, null, null, -150.1928, null, null, null],
+"loads": [
+{"id": 0, "pMw": 17.66371927, "qMvar": 2.709},
+{"id": 2, "pMw": 18.11965631, "qMvar": 3.091000194},
+{"id": 4},
+{"id": 5, "pMw": 0.6241536731, "qMvar": 0.53132069},
+{"id": 6}
+]
+}
+},
+{
+"grid": "random 261",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 7.32, "constIQPercent": 5.89}
+]
+},
+"expected": {
+"vmPu": [1.026, null, 1.024298499, 0.996, 1.003886155, 0.992465518, 1.008, 1.012136344, 1.003886155, 0.992465518, 1.012136344],
+"vaDegree": [0.0, null, 0.01670235344, -148.9062286, -150.0636551, 29.7055924, 27.41155213, 59.56031331, -150.0636551, 29.7055924, 59.56031331],
+"loads": [
+{"id": 2, "pMw": 1.426272, "qMvar": 0.2477966329}
+]
+}
+},
+{
+"grid": "random 262",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 28.5, "constIQPercent": 60.86},
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 30.2, "constIQPercent": 24.25},
+{"id": 3, "constZPPercent": 20.26, "constIPPercent": 17.12, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 5.28, "constIPPercent": 47.79, "constZQPercent": 12.69, "constIQPercent": 65.47},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 26.53, "constIQPercent": 62.14},
+{"id": 8, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 42.84, "constIQPercent": 44.38}
+]
+},
+"expected": {
+"vmPu": [1.031, 1.008481135, 0.9939991523, 0.9963053623, 0.9914368955, 1.029708765, 1.030584179, 1.03, 1.03, 1.029243367, 1.027, 1.025913242, 1.022, 1.022000012, null, 1.008481135, 0.9963053623, null],
+"vaDegree": [0.0, -1.726916507, -2.513222484, -2.407939213, -2.576968094, -151.7895504, -151.7764314, -151.7968668, -151.8082181, -151.9412925, -2.035529136, -1.941277608, 58.17537676, 58.17537505, null, -1.726916507, -2.407939213, null],
+"loads": [
+{"id": 0, "pMw": 16.35196791, "qMvar": 10.15278761},
+{"id": 1, "pMw": 8.372684583, "qMvar": 1.742317452},
+{"id": 3, "pMw": 1.178036815, "qMvar": 0.2239353897},
+{"id": 5, "pMw": 0.3927752727, "qMvar": 0.2424591336},
+{"id": 6, "pMw": 0.9361997671, "qMvar": 0.01116628456},
+{"id": 8, "pMw": 0.563823, "qMvar": -0.005591313919}
+]
+}
+},
+{
+"grid": "random 263",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 7.74, "constIPPercent": 11.48, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 51.16, "constIPPercent": 0.96, "constZQPercent": 14.62, "constIQPercent": 67.65},
+{"id": 4, "constZPPercent": 54.02, "constIPPercent": 23.58, "constZQPercent": 51.64, "constIQPercent": 42.95},
+{"id": 6, "constZPPercent": 42.99, "constIPPercent": 49.16, "constZQPercent": 4.54, "constIQPercent": 79.51},
+{"id": 7, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 8, "constZPPercent": 7.48, "constIPPercent": 83.77, "constZQPercent": 69.12, "constIQPercent": 29.65},
+{"id": 9, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 33.87, "constIQPercent": 50.14}
+]
+},
+"expected": {
+"vmPu": [1.007, 1.007, 1.010173192, 1.049572361, 0.9990351342, 1.023124617, 1.024, 1.022987665, 1.024, 0.98, 0.9852723682, 0.9839033775, null, 1.010173192],
+"vaDegree": [0.0, 0.4365078945, 0.1907966462, 1.672839657, -0.2869243084, -148.8998844, -148.3252857, -149.7188375, -148.9308662, 0.3369518439, 60.69093257, 60.66024363, null, 0.1907966462],
+"loads": [
+{"id": 0, "pMw": 23.7698638, "qMvar": 11.001475},
+{"id": 3, "pMw": 14.6703732, "qMvar": 5.949433728},
+{"id": 4, "pMw": 0.7792284722, "qMvar": 0.5977047551},
+{"id": 6, "pMw": 0.2528003632, "qMvar": 0.5478187493},
+{"id": 7, "pMw": 0.8428, "qMvar": 0.1190896},
+{"id": 8, "pMw": 0.05355620143, "qMvar": 0.008524833168},
+{"id": 9}
+]
+}
+},
+{
+"grid": "random 264",
+"data": {
+"loads": [
+{"id": 9, "constZPPercent": 27.98, "constIPPercent": 13.71, "constZQPercent": 27.88, "constIQPercent": 3.48}
+]
+},
+"expected": {
+"vmPu": [0.993, 0.9944750307, null, 0.989117684, 0.9891279676, 0.9892300402, 0.9885268298, 0.989967781, 0.9892090445, 0.9882013423, 0.9539899917, 0.9654139175, 0.9944750307, 0.993, 0.9892300402, 0.9885268298, 0.9539899917],
+"vaDegree": [15.0, 14.63601679, null, -135.1037782, -135.101759, -134.8884391, -135.0623316, -134.9070268, -134.9037133, 17.00438958, 74.79820751, 74.80499635, 14.63601679, 15.5697733, -134.8884391, -135.0623316, 74.79820751],
+"loads": [
+{"id": 9, "pMw": 0.8807351172, "qMvar": 0.001986098573}
+]
+}
+},
+{
+"grid": "random 265",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 82.12, "constIPPercent": 3.74, "constZQPercent": 35.43, "constIQPercent": 4.48},
+{"id": 1, "constZPPercent": 45.05, "constIPPercent": 22.56, "constZQPercent": 11.4, "constIQPercent": 5.36},
+{"id": 5, "constZPPercent": 34.41, "constIPPercent": 40.85, "constZQPercent": 1.57, "constIQPercent": 28.31},
+{"id": 6, "constZPPercent": 54.47, "constIPPercent": 26.62, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 7, "constZPPercent": 56.48, "constIPPercent": 3.81, "constZQPercent": 5.16, "constIQPercent": 61.65},
+{"id": 9, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 24.74, "constIQPercent": 69.65},
+{"id": 10, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 11, "constZPPercent": 40.46, "constIPPercent": 52.3, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.022, 1.022, 1.019633311, 1.022, 1.039700509, 1.04, 1.04, 1.04, 1.04, 0.995597178, 0.997, 0.999114363, null, 1.039700509, 1.04],
+"vaDegree": [15.0, 15.66689928, 15.42279147, 15.0, -134.6772269, -134.8902651, -134.9627239, -134.4968028, -134.4933583, 15.25242667, 15.24466107, 75.26500625, null, -134.6772269, -134.4933583],
+"loads": [
+{"id": 0, "pMw": 16.75325193, "qMvar": 3.075657501},
+{"id": 1, "pMw": 16.99561349, "qMvar": 7.893745566},
+{"id": 5, "pMw": 0.5038275133, "qMvar": 0.03280840589},
+{"id": 6, "pMw": 2.078538174, "qMvar": 0.2552576},
+{"id": 7, "pMw": 2.034461883, "qMvar": -0.1399263962},
+{"id": 9, "pMw": 0.434279489, "qMvar": 0.2232240798},
+{"id": 10, "pMw": 0.642068, "qMvar": -0.091724},
+{"id": 11, "pMw": 0.03020433107, "qMvar": 0.0146739738}
+]
+}
+},
+{
+"grid": "random 266",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 41.21, "constIQPercent": 9.86},
+{"id": 5, "constZPPercent": 10.89, "constIPPercent": 28.76, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.003, 1.005820719, 1.018308588, 1.017066826, 1.011517433, 1.015490418, 1.030477007, 1.022074575, 0.9908223316, 0.999760214, 1.009696463, 1.01756307, 1.011517433, 0.9908223316, 1.015565771],
+"vaDegree": [0.0, 0.4023912369, -149.5491388, -149.7505974, -149.767178, -149.7695342, -149.3665509, -29.52504534, 59.77701726, 59.80508888, 59.85189031, 59.78195761, -149.767178, 59.77701726, 59.79137568],
+"loads": [
+{"id": 0, "pMw": 0.6366838334, "qMvar": 0.8817745546},
+{"id": 5, "pMw": 0.02721270192, "qMvar": 0.01194913408}
+]
+}
+},
+{
+"grid": "random 267",
+"data": {
+"loads": [
+{"id": 1, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 81.75, "constIQPercent": 1.41},
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 3, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 60.12, "constIQPercent": 23.4}
+]
+},
+"expected": {
+"vmPu": [1.013, 1.013265765, 1.018622212, null, 1.020465918, 1.051189676, 1.046401627, 1.044593148, 1.046416892],
+"vaDegree": [0.0, -0.02614018812, 0.2120849678, null, 0.3376958227, -150.3531697, -150.2680002, -150.1819801, -150.2701734],
+"loads": [
+{"id": 1},
+{"id": 2, "pMw": 0.8031089126, "qMvar": 0.3153569029},
+{"id": 3, "pMw": 0.9289609801, "qMvar": 0.4011204227}
+]
+}
+},
+{
+"grid": "random 269",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 65.16, "constIPPercent": 21.13, "constZQPercent": 67.19, "constIQPercent": 19.72},
+{"id": 4, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 5, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 22.72, "constIQPercent": 57.24},
+{"id": 6, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 24.47, "constIQPercent": 58.8},
+{"id": 8, "constZPPercent": 66.36, "constIPPercent": 3.96, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.0, 1.004099886, 1.020094293, 1.02088458, 1.021653855, 1.020859359, 1.020188242, 1.000319171, 0.9992514874, 0.9989301607, 1.014602581, 1.004099886, 1.021653855, 0.9992514874],
+"vaDegree": [0.0, 0.9224787948, -148.8804351, -148.9145467, -148.8626737, -149.0297894, -148.9418209, -149.1416385, 31.09300039, 31.09754791, 61.17029642, 0.9224787948, -148.8626737, 31.09300039],
+"loads": [
+{"id": 0, "pMw": 13.375, "qMvar": 8.175},
+{"id": 4, "pMw": 0.7921868623, "qMvar": 0.5594309285},
+{"id": 5, "pMw": 0.4211337062, "qMvar": -0.04287451918},
+{"id": 6, "pMw": 0.3120995814, "qMvar": 0.10003439},
+{"id": 8, "pMw": 0.505659898, "qMvar": 0.08810564017}
+]
+}
+},
+{
+"grid": "random 270",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 9.67, "constIPPercent": 25.06, "constZQPercent": 33.43, "constIQPercent": 58.96},
+{"id": 5, "constZPPercent": 8.08, "constIPPercent": 20.79, "constZQPercent": 4.38, "constIQPercent": 61.14},
+{"id": 7, "constZPPercent": 32.33, "constIPPercent": 21.83, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.015, 1.015433743, 1.020015914, 1.019763442, 1.022686607, 1.019122031, 1.019, 1.024821701, 1.011426671, 1.01144951, 1.022686607, null],
+"vaDegree": [15.0, 15.0921585, -135.6833118, -135.7173732, -135.6685354, -135.7599288, -135.684999, -135.6606552, 14.14143523, 14.13807101, -135.6685354, null],
+"loads": [
+{"id": 0, "pMw": 8.214523141, "qMvar": 5.76215217},
+{"id": 5, "pMw": 0.3830989894, "qMvar": 0.1714642877},
+{"id": 7, "pMw": 1.704141356, "qMvar": 0.2172622006}
+]
+}
+},
+{
+"grid": "random 272",
+"data": {
+"loads": [
+{"id": 3, "constZPPercent": 34.64, "constIPPercent": 22.27, "constZQPercent": 17.86, "constIQPercent": 23.94},
+{"id": 6, "constZPPercent": 41.45, "constIPPercent": 20.14, "constZQPercent": 0.0, "constIQPercent": 100.0}
+]
+},
+"expected": {
+"vmPu": [1.039, 1.035007381, 1.026768387, 1.025644069, 1.025144934, null, 1.016, 1.008528716, 1.005595826, 1.029822334, 1.043587329, 1.039, 1.016, 1.029822334],
+"vaDegree": [15.0, 15.12005077, -135.4768597, -135.4598265, -135.4617731, null, -136.0885684, 16.27137342, 16.24865015, 74.24360229, 74.46026334, 15.0, -136.0885684, 74.24360229],
+"loads": [
+{"id": 3, "pMw": 0.6114877487, "qMvar": 0.4129485341},
+{"id": 6, "pMw": 0.5654489079, "qMvar": 0.1448057989}
+]
+}
+},
+{
+"grid": "random 275",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 13.39, "constIQPercent": 24.41},
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 15.52, "constIQPercent": 26.5},
+{"id": 5, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 18.52, "constIQPercent": 26.51},
+{"id": 7, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 58.15, "constIQPercent": 1.33},
+{"id": 8, "constZPPercent": 15.94, "constIPPercent": 40.27, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 10, "constZPPercent": 24.78, "constIPPercent": 67.9, "constZQPercent": 5.13, "constIQPercent": 50.9}
+]
+},
+"expected": {
+"vmPu": [0.991, 0.9897102944, 0.9909514806, 0.991, null, 1.029645138, 1.0, 1.0, 1.029843989, 0.9932112535, 0.9504046742, 1.003080573, 1.014485934, 1.032, 0.991, null, 0.9504046742],
+"vaDegree": [0.0, -0.07559893314, -0.2770479208, -0.2898254914, null, -150.2899108, -149.6068548, -149.6754084, -150.2298361, -149.5010912, -0.3858000924, -0.3546488972, 59.44279163, 57.10337184, 0.0, null, -0.3858000924],
+"loads": [
+{"id": 0, "pMw": 12.78282039, "qMvar": 8.430479781},
+{"id": 2, "pMw": 19.39609975, "qMvar": 3.581402296},
+{"id": 5, "pMw": 0.422, "qMvar": 0.126},
+{"id": 7, "pMw": 0.5672380692, "qMvar": 0.2622198462},
+{"id": 8, "pMw": 1.695666189, "qMvar": 0.9055781694},
+{"id": 10, "pMw": 0.1254525991, "qMvar": 0.08916772633}
+]
+}
+},
+{
+"grid": "random 276",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 5, "constZPPercent": 25.02, "constIPPercent": 9.12, "constZQPercent": 38.34, "constIQPercent": 39.95},
+{"id": 6, "constZPPercent": 7.43, "constIPPercent": 49.3, "constZQPercent": 76.16, "constIQPercent": 9.19}
+]
+},
+"expected": {
+"vmPu": [0.98, 0.98, 0.9805382481, 1.003, 1.003, 1.00301108, 1.003, null, null, 0.9753024536, 0.9880756878, 0.98, null, 1.004473548, 1.003],
+"vaDegree": [0.0, 0.7319564349, -0.007859032859, -150.1156975, -149.6195933, -149.6214016, -150.2930357, null, null, 59.92042618, 60.15878667, 0.7319564349, null, -149.2699182, -150.2930357],
+"loads": [
+{"id": 2, "pMw": 0.1219282908, "qMvar": -0.0229370052},
+{"id": 5},
+{"id": 6, "pMw": 0.02416406305, "qMvar": 0.001348648065}
+]
+}
+},
+{
+"grid": "random 277",
+"data": {
+"loads": [
+{"id": 2, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.026, null, 1.026070081, 1.006845049, 1.007064079, 1.004933405, 1.016186337, 1.012552916, 1.005833977, 1.026, 1.016186337],
+"vaDegree": [15.0, null, 14.99902262, -135.036596, -135.0504987, -15.05111718, 74.81650692, 74.95794336, 75.16563568, 15.0, 74.81650692],
+"loads": [
+{"id": 2, "pMw": 0.4752308633, "qMvar": -0.06487916502}
+]
+}
+},
+{
+"grid": "random 278",
+"data": {
+"loads": [
+{"id": 7, "constZPPercent": 6.64, "constIPPercent": 55.94, "constZQPercent": 100.0, "constIQPercent": 0.0},
+{"id": 11, "constZPPercent": 3.19, "constIPPercent": 50.14, "constZQPercent": 23.32, "constIQPercent": 2.48},
+{"id": 12, "constZPPercent": 100.0, "constIPPercent": 0.0, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.002, null, 1.001471338, 1.033999308, 1.02061096, null, 0.9944549952, 0.9923624977, null, 0.9837440933, 0.978745738, 0.9919823193, 1.001471338, 1.02061096, 0.9944549952],
+"vaDegree": [0.0, null, -0.02429933385, -0.1706558901, -150.1675334, null, 29.68925025, 29.70109149, null, 59.96987409, 60.07438461, 59.67781471, -0.02429933385, -150.1675334, 29.68925025],
+"loads": [
+{"id": 7, "pMw": 0.3777935903, "qMvar": 0.2003049287},
+{"id": 11, "pMw": 0.03384893145, "qMvar": 0.02921491827},
+{"id": 12, "pMw": 0.03142201153, "qMvar": 0.01190281384}
+]
+}
+},
+{
+"grid": "random 279",
+"data": {
+"loads": [
+{"id": 0, "constZPPercent": 0.0, "constIPPercent": 100.0, "constZQPercent": 71.05, "constIQPercent": 18.69},
+{"id": 1, "constZPPercent": 86.08, "constIPPercent": 12.15, "constZQPercent": 0.0, "constIQPercent": 100.0},
+{"id": 2, "constZPPercent": 22.62, "constIPPercent": 8.8, "constZQPercent": 100.0, "constIQPercent": 0.0}
+]
+},
+"expected": {
+"vmPu": [1.0, 1.0, 1.000521183, 1.002423166, 1.002881383, 1.000601623, 1.00187319, 0.9817507943, 0.9777858311, 1.002881383, 1.002997047],
+"vaDegree": [15.0, 15.31793114, -134.7803126, -134.9269069, -134.9174344, -134.7277445, -134.8358442, 15.10015283, 75.07693048, -134.9174344, -134.934622],
+"loads": [
+{"id": 0, "pMw": 7.185, "qMvar": -0.96},
+{"id": 1, "pMw": 1.173126088, "qMvar": 0.3101615666},
+{"id": 2, "pMw": 1.14149432, "qMvar": 0.1668054659}
+]
+}
+}
+]

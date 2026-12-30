@@ -22,6 +22,8 @@ interface Run {
 
 const known = Object.entries(read<Record<string, ShortCircuits>>("short-circuits.json"));
 const random = Object.entries(read<Record<string, ShortCircuits>>("random-short-circuits.json"));
+/** Asynchronous generators, as in wind turbines, that the random grids get in addition. From tools/reference/more_equipment.py. */
+const asynchronous = read<Array<{ grid: string } & ShortCircuits>>("random-wind-turbines.json");
 /** ikssKa of the known grids from power-grid-model. tools/reference/independent_short_circuits.py says how. */
 const independent = Object.entries(read<Record<string, Array<Array<number | null>>>>("power-grid-model-short-circuits.json"));
 const randomGrids = readRandomGrids();
@@ -56,6 +58,12 @@ test.each(known)("%s: short circuits match pandapower", (name, { data, runs }) =
 
 test.each(random)("%s: short circuits match pandapower", (name, { data, runs }) => {
   const network = withData(randomGrids.get(name)!, data);
+  for (const run of runs) expect(tooLarge(differences(network, run))).toEqual([]);
+});
+
+test.each(asynchronous)("$grid: short circuits with asynchronous generators match pandapower", ({ grid, data, runs }) => {
+  const [, before] = random.find(([name]) => name === grid)!;
+  const network = withData(randomGrids.get(grid)!, before.data, data);
   for (const run of runs) expect(tooLarge(differences(network, run))).toEqual([]);
 });
 

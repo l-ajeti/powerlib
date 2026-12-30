@@ -281,6 +281,10 @@ const fixedPower = (input: LoadInput | StaticGeneratorInput, check: Checker): Fi
 export const buildLoad = (id: number, input: LoadInput, check: Checker): Load => ({
   id: id as LoadId,
   ...fixedPower(input, check),
+  constZPPercent: check.number("constZPPercent", input.constZPPercent ?? 0),
+  constIPPercent: check.number("constIPPercent", input.constIPPercent ?? 0),
+  constZQPercent: check.number("constZQPercent", input.constZQPercent ?? 0),
+  constIQPercent: check.number("constIQPercent", input.constIQPercent ?? 0),
 });
 
 export const buildMotor = (id: number, input: MotorInput, check: Checker): Motor => ({
@@ -297,15 +301,28 @@ export const buildMotor = (id: number, input: MotorInput, check: Checker): Motor
   ...ifGiven(check.notNegative, input, "rx"),
 });
 
-export const buildStaticGenerator = (id: number, input: StaticGeneratorInput, check: Checker): StaticGenerator => ({
-  id: id as StaticGeneratorId,
-  ...fixedPower(input, check),
-  ...ifGiven(check.positive, input, "snMva"),
-  ...ifGiven(check.notNegative, input, "k"),
-  generatorType: check.oneOf(
-    "generatorType", input.generatorType ?? "current_source", ["current_source", "async", "async_doubly_fed"],
-  ),
-});
+/** Fields of static generators that only some types have. */
+const ONLY_FOR = {
+  lrcPu: ["async"], maxIkKa: ["async_doubly_fed"], kappa: ["async_doubly_fed"], rx: ["async", "async_doubly_fed"],
+} as const;
+
+export function buildStaticGenerator(id: number, input: StaticGeneratorInput, check: Checker): StaticGenerator {
+  const generator: StaticGenerator = {
+    id: id as StaticGeneratorId,
+    ...fixedPower(input, check),
+    ...ifGiven(check.positive, input, "snMva", "lrcPu", "maxIkKa"),
+    ...ifGiven(check.notNegative, input, "k", "rx"),
+    ...ifGiven(check.peakFactor, input, "kappa"),
+    generatorType: check.oneOf(
+      "generatorType", input.generatorType ?? "current_source", ["current_source", "async", "async_doubly_fed"],
+    ),
+  };
+  for (const [field, types] of Object.entries(ONLY_FOR) as Array<[keyof typeof ONLY_FOR, readonly string[]]>) {
+    if (generator[field] === undefined || types.includes(generator.generatorType)) continue;
+    check.fail(`${field} has no effect without generatorType ${types.map(quoted).join(" or ")}.`);
+  }
+  return generator;
+}
 
 export function buildGenerator(id: number, input: GeneratorInput, check: Checker): Generator {
   const { powerStationTrafo } = input;

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   type ConvergedPowerFlow, type GeneratorInput, Network, NetworkError, type PowerFlowOptions, runPowerFlow, summarize,
 } from "../../src/index.ts";
+import { countLimited } from "./count-limited.ts";
 
 const OVERHEAD = { rOhmPerKm: 0.06, xOhmPerKm: 0.4, cNfPerKm: 9, maxIKa: 0.6 };
 type Load = { pMw: number; qMvar?: number };
@@ -107,6 +108,31 @@ describe("a generator with reactive limits", () => {
       expect(generator.qMvar + grid.qMvar).toBeCloseTo(result.line("West").qFromMvar, 9);
       expect(result.warnings).toEqual([]);
     }
+  });
+});
+
+describe("next to a generator that holds the voltage down", () => {
+  /** 30 km from the station to the plant, and 100 km on to the town. */
+  const network = new Network();
+  for (const name of ["Station", "Plant", "Town"]) network.addBus({ name, vnKv: 110 });
+  network.addExternalGrid({ bus: "Station", vmPu: 1.05 });
+  const stdType = "184-AL1/30-ST1A 110.0";
+  network.addLine({ fromBus: "Station", toBus: "Plant", lengthKm: 30, stdType });
+  network.addLine({ fromBus: "Plant", toBus: "Town", lengthKm: 100, stdType });
+  network.addGenerator({ name: "Hydro", bus: "Plant", pMw: 0, vmPu: 0.9, minQMvar: -5, maxQMvar: 20 });
+  const load = network.addLoad({ bus: "Town", pMw: 72, qMvar: 18 });
+
+  test("a grid can carry more if it stops at its limit", () => {
+    expect(runPowerFlow(network)).toMatchObject({ converged: false, carriesPercent: 97 });
+    const result = solve(network);
+    expect(countLimited(network, result)).toBe(1);
+    expect(result.bus("Plant").vmPu).toBeGreaterThan(0.94);
+  });
+
+  // On the way to the highest load, the voltage falls. If the generator then held the last one, the grid could carry 77 MW.
+  test("it does not count as holding any other voltage", () => {
+    network.loads.update(load, { scaling: 75 / 72 });
+    expect(runPowerFlow(network, { enforceReactiveLimits: true })).toMatchObject({ converged: false, carriesPercent: 97 });
   });
 });
 

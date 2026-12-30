@@ -1,6 +1,6 @@
 import { solveSparse } from "../linalg/solve-sparse.ts";
 import { fromEntries } from "../linalg/sparse.ts";
-import { type GridModel, SLACK } from "../model/grid-model.ts";
+import { type GridModel, knownP, SLACK } from "../model/grid-model.ts";
 import { type Solution, solveNewtonRaphson } from "./newton-raphson.ts";
 
 /** The most that an angle in radians, or a share of a voltage, changes in one step. */
@@ -16,7 +16,8 @@ export const solveCarefully = (model: GridModel, tolerance: number, maxIteration
   solveNewtonRaphson({ ...model, vaStart: roughAngles(model) }, tolerance, maxIterations, LARGEST_STEP);
 
 /** The angles that active power alone would cause at 1 pu everywhere, which takes no iterations (DC power flow). */
-function roughAngles({ nodeCount, type, p, vaStart, admittance, order }: GridModel): Float64Array {
+function roughAngles(model: GridModel): Float64Array {
+  const { nodeCount, type, vaStart, admittance, order } = model;
   const { start, column, g, b } = admittance;
   const index = new Int32Array(nodeCount).fill(-1);
   let size = 0;
@@ -27,7 +28,7 @@ function roughAngles({ nodeCount, type, p, vaStart, admittance, order }: GridMod
   for (let i = 0; i < nodeCount; i++) {
     const row = index[i];
     if (row < 0) continue;
-    power[row] = p[i];
+    power[row] = knownP(model, i, 1);
     let total = 0;
     for (let k = start[i]; k < start[i + 1]; k++) {
       const j = column[k];

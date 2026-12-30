@@ -21,8 +21,8 @@ test("the usual solution is not doubtful, although the transformer turns the vol
 });
 
 test.each([
-  ["a voltage below half its nominal value", { vm: Float64Array.of(1, 0.98, 0.49) }, true],
-  ["a low voltage above that", { vm: Float64Array.of(1, 0.98, 0.51) }, false],
+  ["a voltage below 0.7 pu", { vm: Float64Array.of(1, 0.98, 0.69) }, true],
+  ["a low voltage above that", { vm: Float64Array.of(1, 0.98, 0.71) }, false],
   ["more than 90 degrees across the cable", { va: turned(1, 95) }, true],
   ["more than 90 degrees across the transformer", { va: turned(2, -95) }, true],
   ["85 degrees across the transformer", { va: turned(2, -85) }, false],
@@ -51,7 +51,7 @@ describe("next to a known solution, a grid is under no more stress", () => {
     ["nor if it is much larger in the other direction", with_(1, -20), with_(1, 10), false],
     ["if it is much smaller", with_(1, 5), with_(1, 80), true],
     ["if a whole region turns bit by bit", { vm: solution.vm, va: solution.va.map((angle, i) => angle + 0.09 * i) }, solution, true],
-    ["but never with a voltage below half the nominal one", with_(0.49), with_(0.52), false],
+    ["but never with a voltage below 0.7 pu", with_(0.69), with_(0.72), false],
     ["nor with more than 90 degrees across a transformer", with_(1, 95), with_(1, 92), false],
   ])("%s", (_case, solution, known, expected) => {
     expect(isNoWorse(model, solution, known)).toBe(expected);

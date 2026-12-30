@@ -26,7 +26,7 @@ from pandapower.control import DiscreteTapControl
 from pandapower.shortcircuit import impedance
 from scipy.sparse.linalg import splu
 
-import generate  # corrects the sign of i0_percent in pandapower
+import generate  # also corrects the sign of i0_percent in pandapower
 import earth_faults  # and faults to earth
 import short_circuits as sc  # and short circuits
 from small_grids import CABLE, OVERHEAD, buses
@@ -55,7 +55,7 @@ def feeder(count=4, kv=20):
 
 
 def loads():
-    net, (a, b, c, d, e, f, _) = feeder(7)
+    net, (a, b, c, d, e, f, g, _) = feeder(8)
     pp.create_storage(net, b, p_mw=0.6, max_e_mwh=2, q_mvar=0.1, scaling=0.9)
     pp.create_storage(net, c, p_mw=-0.3, max_e_mwh=2, name="Battery")
     pp.create_motor(net, c, pn_mech_mw=0.5, cos_phi=0.85, efficiency_percent=92, loading_percent=70, scaling=0.8,
@@ -64,8 +64,20 @@ def loads():
     pp.create_asymmetric_sgen(net, d, p_a_mw=0.1, p_b_mw=0.15, q_b_mvar=-0.02)
     # At buses of their own, because pandapower applies the shares of such a load to everything at the bus.
     pp.create_load(net, e, p_mw=0.5, q_mvar=0.2, const_z_p_percent=100, const_z_q_percent=100, scaling=0.7)
-    pp.create_load(net, f, p_mw=0.5, q_mvar=0.2, const_z_p_percent=40, const_z_q_percent=70)
-    pp.create_load(net, a, p_mw=0.5, q_mvar=0.2, const_i_p_percent=100, const_i_q_percent=100, in_service=False)
+    pp.create_load(net, f, p_mw=0.5, q_mvar=0.2, const_z_p_percent=40, const_z_q_percent=70, const_i_p_percent=25)
+    pp.create_load(net, g, p_mw=0.5, q_mvar=0.2, const_i_p_percent=100, const_i_q_percent=100)
+    pp.create_load(net, a, p_mw=9, q_mvar=9, const_i_p_percent=50, const_i_q_percent=50, in_service=False)
+    return net
+
+
+def svc_and_statcom():
+    """Both can hold the voltage at their bus, or stay as they are."""
+    net, (_, b, c, d, e) = feeder(5)
+    pp.create_svc(net, b, x_l_ohm=20, x_cvar_ohm=-40, set_vm_pu=1.015, thyristor_firing_angle_degree=130, name="North")
+    pp.create_svc(net, c, x_l_ohm=200, x_cvar_ohm=-500, set_vm_pu=1, thyristor_firing_angle_degree=115, controllable=False)
+    # powerlib leaves out the losses of one that holds the voltage, so it gets no resistance.
+    pp.create_ssc(net, d, r_ohm=0, x_ohm=3, set_vm_pu=1.01)
+    pp.create_ssc(net, e, r_ohm=0.5, x_ohm=20, set_vm_pu=1, vm_internal_pu=1.03, controllable=False, name="South")
     return net
 
 
@@ -150,9 +162,11 @@ def short_circuits():
     b, c, d, e, f = buses(net, 5, 20)
     g, h = pp.create_bus(net, vn_kv=10.5), pp.create_bus(net, vn_kv=6.3)
     i, j = buses(net, 2, 0.4)
+    k, l = buses(net, 2, 20)
     pp.create_ext_grid(net, a, **HIGH)
     pp.create_transformer(net, a, b, std_type="40 MVA 110/20 kV")
-    for start, stop, km, degrees in ((b, c, 3, 160), (c, d, 5, 200), (d, e, 2, 90), (e, f, 4, 250), (b, f, 6, 80)):
+    for start, stop, km, degrees in ((b, c, 3, 160), (c, d, 5, 200), (d, e, 2, 90), (e, f, 4, 250), (b, f, 6, 80),
+                                       (f, k, 3, 160), (c, l, 7, 160)):
         pp.create_line_from_parameters(net, start, stop, length_km=km, endtemp_degree=degrees, **CABLE)
     pp.create_transformer(net, d, i, std_type="0.63 MVA 20/0.4 kV")
     pp.create_transformer(net, e, j, std_type="0.4 MVA 20/0.4 kV")
@@ -176,6 +190,10 @@ def short_circuits():
     pp.create_sgen(net, f, p_mw=1.5, q_mvar=0.2, sn_mva=2, k=1.3, name="Solar park")
     pp.create_sgen(net, i, p_mw=0.1, sn_mva=0.12, k=1.1)
     pp.create_sgen(net, i, p_mw=0.1, sn_mva=0.12, k=1.1, current_source=False)
+    # Wind turbines without an inverter, and with one for a part of their power.
+    wind = dict(current_source=False, k=0)
+    pp.create_sgen(net, k, p_mw=1.8, q_mvar=-0.3, sn_mva=2, generator_type="async", lrc_pu=6, rx=0.12, name="Old wind", **wind)
+    pp.create_sgen(net, l, p_mw=2.5, sn_mva=3, generator_type="async_doubly_fed", max_ik_ka=0.52, kappa=1.65, rx=0.08, **wind)
     motor = dict(cos_phi=0.8, efficiency_percent=90, cos_phi_n=0.86, efficiency_n_percent=93)
     pp.create_motor(net, e, pn_mech_mw=1.2, vn_kv=20, lrc_pu=5.5, rx=0.1, loading_percent=60, **motor)
     pp.create_motor(net, j, pn_mech_mw=0.09, vn_kv=0.4, lrc_pu=7, rx=0.42, **motor)
@@ -383,9 +401,8 @@ def names():
 def not_possible_but_off():
     """What powerlib cannot calculate does not matter while it is out of service."""
     net, (_, b, c, _) = feeder()
-    pp.create_svc(net, b, x_l_ohm=1, x_cvar_ohm=-10, set_vm_pu=1, thyristor_firing_angle_degree=90, in_service=False)
-    pp.create_ssc(net, c, r_ohm=0, x_ohm=5, set_vm_pu=1, in_service=False)
     pp.create_tcsc(net, b, c, x_l_ohm=1, x_cvar_ohm=-10, set_p_to_mw=1, thyristor_firing_angle_degree=140, in_service=False)
+    pp.create_vsc(net, b, pp.create_bus_dc(net, 40, in_service=False), r_ohm=0.1, x_ohm=5, r_dc_ohm=0.1, in_service=False)
     return net
 
 
@@ -401,33 +418,37 @@ def pi_circuit():
     return net
 
 
-SMALL_FILES = [loads, wards, impedances, dc_lines, switches, slack_generator, short_circuits, faults_to_earth, tap_changers,
-               tap_controllers, shunt_steps, names, not_possible_but_off, pi_circuit]
+SMALL_FILES = [loads, svc_and_statcom, wards, impedances, dc_lines, switches, slack_generator, short_circuits, faults_to_earth,
+               tap_changers, tap_controllers, shunt_steps, names, not_possible_but_off, pi_circuit]
 # Which currents go into the files, in tables such as res_bus_sc_3ph_max.
 FAULTS = [("3ph", "max"), ("2ph", "min")]
 
 
 def solved(net, **options):
-    pp.runpp(net, calculate_voltage_angles=True, init="dc", tolerance_mva=1e-9, max_iteration=50, numba=False, **options)
+    generate.run(net, tolerance_mva=1e-9, **options)
     return net
 
 
 def with_currents(net):
     """Adds pandapower's short-circuit currents, with what powerlib says about some kinds of equipment.
 
-    DC lines and wards feed no short circuits. pandapower 3.5.6 fails with the first, and counts the impedance of the
-    others as another way for the current, just like what an impedance has to earth. Static generators with other powers
-    in each phase count like all others, but pandapower leaves them out.
+    DC lines, wards, and equipment that holds a voltage feed no short circuits. pandapower 3.5.6 fails with DC lines, and
+    counts the impedance of wards as another way for the current, just like what an impedance has to earth. Static
+    generators with other powers in each phase count like all others, but pandapower leaves them out. Asynchronous
+    generators only count for the highest current, like motors, and pandapower also has them in the lowest one.
     """
     net.pop("res_bus_sc", None)
     other = copy.deepcopy(net)
-    for table in ("dcline", "ward", "xward", "svc", "ssc", "tcsc"):
+    for table in ("dcline", "ward", "xward", "svc", "ssc", "tcsc", "vsc", "bus_dc"):
         other[table] = other[table][:0]
     other.impedance[[column for column in ("gf_pu", "bf_pu", "gt_pu", "bt_pu") if column in other.impedance]] = 0.0
     for item in net.asymmetric_sgen.itertuples():
         p, q = item.p_a_mw + item.p_b_mw + item.p_c_mw, item.q_a_mvar + item.q_b_mvar + item.q_c_mvar
         pp.create_sgen(other, item.bus, p_mw=p, q_mvar=q, sn_mva=math.hypot(p, q), k=1.2, in_service=item.in_service)
+    is_asynchronous = other.sgen.get("generator_type", pd.Series(index=other.sgen.index)).isin(["async", "async_doubly_fed"])
+    in_service = other.sgen.in_service.copy()
     for fault, case in FAULTS:
+        other.sgen["in_service"] = in_service & ((case == "max") | ~is_asynchronous)
         sc.sc.calc_sc(other, fault=fault, case=case, ip=True, ith=True, kappa_method="C")
         net[f"res_bus_sc_{fault}_{case}"] = other.res_bus_sc.copy()
     for case in ("max", "min") if "x0x_max" in net.ext_grid else ():

@@ -55,8 +55,11 @@ describe.each(READY)("%s", (name) => {
     expect(Math.abs(generationMw - loadMw - shuntMw - lossesMw)).toBeLessThan(1e-6);
   });
 
-  test("the derivatives match numerical ones", () => {
-    const model = buildGridModel(network, options.transformerModel);
+  test("the derivatives match numerical ones, also with loads that depend on the voltage", () => {
+    const { network: other } = buildNetwork(readGrid(name));
+    const shares = { constZPPercent: 40, constIPPercent: 35, constZQPercent: 70, constIQPercent: 15 };
+    for (const { id } of other.loads) other.loads.update(id, shares);
+    const model = buildGridModel(other, options.transformerModel);
     const equations = new PowerFlowEquations(model);
     // Any voltages will do, as long as they are not special.
     const vm = Float64Array.from({ length: model.nodeCount }, (_, i) => 1 + 0.03 * Math.sin(3 * i + 1));

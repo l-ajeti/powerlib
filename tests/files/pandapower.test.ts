@@ -16,21 +16,23 @@ describe("files that pandapower has saved give the results that it has saved wit
   });
 });
 
-/**
- * Buses behind transformers with two tap changers, or with another impedance at each tap. The standard takes the
- * impedance at the middle position. pandapower does so for two tap changers. powerlib only knows it at the present one.
- */
-const AT_OTHER_TAPS: Record<string, number[]> = { "tap_changers.json": [5, 6, 9, 10] };
+/** Where powerlib calculates a current in another way than pandapower on purpose, and how far they are apart at most. */
+const DIFFERENT: Record<string, { buses: number[]; columns: string[]; atMost: number }> = {
+  // Buses behind transformers with two tap changers, or with another impedance at each tap. The standard takes the
+  // impedance at the middle position. pandapower does so for two tap changers. powerlib only knows it at the present one.
+  "tap_changers.json": { buses: [5, 6, 9, 10], columns: ["ikss_ka", "ip_ka", "ith_ka"], atMost: 0.03 },
+  // The bus of a doubly fed generator. pandapower takes the factor of that generator for the peak of the whole current.
+  "short_circuits.json": { buses: [11], columns: ["ip_ka", "ith_ka"], atMost: 0.32 },
+};
 
 describe("the short-circuit data in files gives the currents that pandapower has saved with them", () => {
   test.each(files.filter((file) => read(file).includes("res_bus_sc_")))("%s", (file) => {
     const text = read(file);
-    const isOther = (bus: number): boolean => AT_OTHER_TAPS[file]?.includes(bus) ?? false;
-    const differences = compareCurrents(file, readGridFile(text), text, (bus) => !isOther(bus));
+    const { buses = [], columns = [], atMost = 0 } = DIFFERENT[file] ?? {};
+    const isOther = (bus: number, column: string): boolean => buses.includes(bus) && columns.includes(column);
+    const differences = compareCurrents(file, readGridFile(text), text, (...at) => !isOther(...at));
     expect(differences.length).toBe(file === "faults_to_earth.json" ? 8 : 6);
     expect(differences.filter(({ relative }) => !(relative < 1e-9))).toEqual([]);
-    if (file in AT_OTHER_TAPS) {
-      for (const { relative } of compareCurrents(file, readGridFile(text), text, isOther)) expect(relative).toBeLessThan(0.03);
-    }
+    for (const { relative } of compareCurrents(file, readGridFile(text), text, isOther)) expect(relative).toBeLessThan(atMost);
   });
 });

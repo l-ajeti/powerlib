@@ -1,11 +1,11 @@
-import { motorAsLoad } from "../model/motor.ts";
+import { motorAsLoad } from "../model/loads.ts";
 import { isConnected, type Supply } from "../model/supply.ts";
 import { firstPairOf } from "../model/three-windings.ts";
 import { busName, describe } from "../network/describe.ts";
-import type { BusId, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
+import type { BusId, Line, Load, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import type { Named } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
-import { checkFactor, checkPercent, isLimitInAmps, isPercentage, isShare } from "./check-line.ts";
+import { checkFactor, checkPercent, isLimitInAmps, isPercentage, isShare, type Warn } from "./check-line.ts";
 import { ratingsInKva, windingsOf } from "./check-transformer.ts";
 import { converted, type Findings, short } from "./findings.ts";
 
@@ -42,7 +42,11 @@ export function checkPower(
     warnings.add(`${kind} size`, label, `${given}, ${problem}. ${unitHint(field, value, unit + perStep, smallUnit)}`);
   };
 
-  for (const load of network.loads) if (load.inService) check("Load", load, highestLoadKa(network, load.bus));
+  for (const load of network.loads) {
+    if (!load.inService) continue;
+    check("Load", load, highestLoadKa(network, load.bus));
+    checkShares(load, (rule, text) => warnings.add(`Load ${rule}`, describe(network, "Load", load), text));
+  }
   for (const motor of network.motors) {
     if (!motor.inService) continue;
     const percentages = ["efficiencyPercent", "loadingPercent"] as const;
@@ -72,6 +76,19 @@ export function checkPower(
     }
   }
   for (const shunt of network.shunts) if (shunt.inService) check("Shunt", shunt, 6);
+}
+
+/** Warns about shares of a load that change with the voltage if they do not add up. */
+function checkShares(load: Load, warn: Warn): void {
+  for (const [z, i] of [["constZPPercent", "constIPPercent"], ["constZQPercent", "constIQPercent"]] as const) {
+    const wrong = [z, i].filter((field) => isShare(load[field]));
+    for (const field of wrong) checkPercent(field, load[field], warn);
+    const rest = 100 - load[z] - load[i];
+    // Shares such as 14.9 and 85.1 can add up to a tiny bit more than 100.
+    if (wrong.length > 0 || [load[z], load[i], rest].every((share) => share > -1e-6 && share < 100 + 1e-6)) continue;
+    const parts = `${z} is ${load[z]} and ${i} ${load[i]}, which leaves ${short(rest)}% for constant power`;
+    warn(z, `${parts}. Only shares that somebody has measured can be below 0 or above 100.`);
+  }
 }
 
 type Power = Named & { bus: BusId; pMw: number; qMvar?: number; scaling?: number; step?: number; pnMechMw?: number };

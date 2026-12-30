@@ -206,6 +206,24 @@ Missing data for faults to earth at Station, Busbar and Terminals:
     ]);
   });
 
+  test("gets the current of wind turbines, for which it needs data from their makers", async () => {
+    const turbines = [
+      { name: "Old turbines", bus: "Busbar", pMw: 3, snMva: 4, generatorType: "async" },
+      { name: "New turbines", bus: "Busbar", pMw: 8, snMva: 10, generatorType: "async_doubly_fed" },
+    ] as const;
+    const farm = { ...PLANT, generators: [], motors: [], externalGrids: [{ name: "Grid", bus: "Station", sScMaxMva: 3000 }] };
+    const refused = await ask({ grid: { ...farm, staticGenerators: turbines } }, true);
+    expect(refused.match(/^- Static .*/gm)).toEqual([
+      expect.stringMatching(/^- Static generator "Old turbines": lrcPu is missing, /),
+      expect.stringMatching(/^- Static generator "New turbines": maxIkKa is missing, /),
+    ]);
+    const data = [{ name: "Old turbines", lrcPu: 6 }, { name: "New turbines", maxIkKa: 2.2 }];
+    const answer = await ask({ gridId: idIn(refused), changes: { staticGenerators: data } });
+    const grid = { ...farm, staticGenerators: turbines.map((turbine, i) => ({ ...turbine, ...data[i] })) };
+    expect(answer.split("maxIkKa unset -> 2.2.\n")[1]).toBe(answerOf(grid, ["3ph", "1ph"]));
+    expect(answer).toMatch(/\n- 1\.7 as kappa, .*, for Static generator "New turbines"/);
+  });
+
   test("hears whether data is missing, wrong or both", async () => {
     const wrong = {
       ...PLANT,
@@ -223,7 +241,7 @@ Missing data for faults to earth at Station, Busbar and Terminals:
     );
     const both = await ask({ grid: { ...wrong, motors: PLANT.motors } }, true);
     expect(both).toMatch(/^Nothing was calculated, because of missing data and mistakes:\n/);
-    expect(await ask({ gridFile: "coast.json" }, true)).toMatch(/cannot use coast\.json:\n- svc "SVC Port Ellis"/);
+    expect(await ask({ gridFile: "../../package.json" }, true)).toMatch(/cannot use package\.json:\n- This is not a grid file/);
   });
 
   test("hears about arguments that cannot be right", async () => {

@@ -246,26 +246,100 @@ describe("generators, motors and inverters", () => {
     expect(() => runShortCircuit(network)).toThrow("at least one external grid or synchronous generator");
   });
 
-  test.each(["async", "async_doubly_fed"] as const)("an asynchronous generator (%s) is not left out in silence", (generatorType) => {
-    const network = village();
-    network.addStaticGenerator({ name: "Wind", bus: "Village", pMw: 2, generatorType });
-    expect(() => runShortCircuit(network)).toThrow(
-      new NetworkError(
-        `Static generator "Wind": generatorType is "${generatorType}", and powerlib cannot calculate what such a generator ` +
-          "adds to the highest current. Without it, the current would be too low. To leave it out anyway, take it out of service.",
-      ),
-    );
-    expect(currentAt(network, { case: "min" })).toBe(currentAt(village(), { case: "min" }));
-    network.staticGenerators.update("Wind", { inService: false });
-    expect(currentAt(network)).toBe(currentAt(village()));
-  });
-
   test("the present load of a motor does not matter", () => {
     const at = (input: Partial<MotorInput>) => added((network) => network.addMotor({ bus: "Village", ...MOTOR, ...input }));
     expect(at({ loadingPercent: 10, scaling: 0.5 })).toBe(at({}));
     expect(at({ cosPhi: 0.5, efficiencyPercent: 60, cosPhiN: 0.88 })).toBe(at({}));
     expect(at({ cosPhiN: 0.8 })).toBeGreaterThan(at({}));
     expect(at({ efficiencyNPercent: undefined, efficiencyPercent: 96 })).toBe(at({}));
+  });
+});
+
+describe("asynchronous generators, as in wind turbines", () => {
+  const ASYNC = { bus: "Village", pMw: 2, snMva: 2.5, generatorType: "async", lrcPu: 5, rx: 0.2 } as const;
+  const DOUBLY_FED = { bus: "Village", pMw: 2, generatorType: "async_doubly_fed", maxIkKa: 0.388, kappa: 1.6, rx: 0.1 } as const;
+  const withWind = (generator: StaticGeneratorInput): Network => {
+    const network = village();
+    network.addStaticGenerator({ name: "Wind", ...generator });
+    return network;
+  };
+
+  test.each(["3ph", "2ph"] as const)("feed a fault (%s) like a motor of the same size", (fault) => {
+    const withMotor = village();
+    withMotor.addMotor({ bus: "Village", pnMechMw: 2.5, cosPhi: 1, lrcPu: 5, rx: 0.2 });
+    const [motor, wind] = [withMotor, withWind(ASYNC)].map((network) => runShortCircuit(network, { fault, checks: false }));
+    motor.buses.forEach(({ ikssKa, ipKa, ithKa }, i) => {
+      for (const [field, value] of Object.entries({ ikssKa, ipKa, ithKa })) {
+        expect(wind.buses[i][field as "ikssKa"], field).toBeCloseTo(value, 12);
+      }
+    });
+    expect(wind.bus("Village").ikssKa).toBeGreaterThan(runShortCircuit(village(), { fault }).bus("Village").ikssKa + 0.3);
+  });
+
+  test("feed in what their maker says if an inverter carries a part of their power", () => {
+    // Next to a source with the same ratio of resistance to reactance, the currents just add up.
+    const [before, after] = [village(), withWind({ ...DOUBLY_FED, bus: "Station" })].map((network) => runShortCircuit(network).bus("Station"));
+    expect(after.ikssKa - before.ikssKa).toBeCloseTo((1.1 * 0.388) / (Math.SQRT2 * 1.6), 12);
+  });
+
+  test.each([ASYNC, DOUBLY_FED])("do not count for the lowest current, or while they are off ($generatorType)", (generator) => {
+    const [lowest, highest] = (["min", "max"] as const).map((extreme) => runShortCircuit(village(), { case: extreme }).buses);
+    expect(runShortCircuit(withWind({ ...generator, lrcPu: undefined, maxIkKa: undefined }), { case: "min" }).buses).toEqual(lowest);
+    expect(runShortCircuit(withWind({ ...generator, inService: false })).buses).toEqual(highest);
+    // Neither does it matter how strong the wind is.
+    const [calm, strong] = [0, 2.5].map((pMw) => runShortCircuit(withWind({ ...generator, snMva: 2.5, pMw })).buses);
+    expect(calm).toEqual(strong);
+  });
+
+  test("need values that only their data sheet or their maker knows", () => {
+    const network = withWind({ bus: "Village", pMw: 2, generatorType: "async" });
+    network.addStaticGenerator({ name: "Offshore", bus: "Village", pMw: 3, generatorType: "async_doubly_fed" });
+    network.addStaticGenerator({ name: "Spare", bus: "Village", pMw: 0, generatorType: "async", lrcPu: 6 });
+    expect(() => runShortCircuit(network)).toThrow(
+      new NetworkError([
+        'Static generator "Wind": lrcPu is missing, its current with a locked rotor divided by its rated current, which is usually 4 to 8. Its data sheet has it.',
+        'Static generator "Offshore": maxIkKa is missing, the highest value of its current at any moment of a short circuit at its bus (20 kV), in kA. Its maker knows it.',
+        'Static generator "Spare": snMva is missing, its rated power in MVA. Its nameplate has it.',
+      ]),
+    );
+  });
+
+  test("can have usual values for the rest", () => {
+    const { snMva: _, rx: _rx, ...async } = ASYNC;
+    const network = withWind(async);
+    const { rx: _ratio, kappa: _kappa, ...doublyFed } = DOUBLY_FED;
+    network.addStaticGenerator({ name: "Offshore", ...doublyFed });
+    const { assumptions, buses } = runShortCircuit(network);
+    expect(assumptions).toEqual([
+      'the power it feeds in as snMva, the rated power, for Static generator "Wind".',
+      '0.1 as rx, the resistance divided by the reactance, which mostly matters for the peak, for Static generator "Wind" and Static generator "Offshore".',
+      '1.7 as kappa, maxIkKa divided by the peaks later on, for Static generator "Offshore".',
+    ]);
+    const given = withWind({ ...ASYNC, snMva: 2, rx: 0.1 });
+    given.addStaticGenerator({ ...DOUBLY_FED, kappa: 1.7 });
+    expect(runShortCircuit(given).assumptions).toEqual([]);
+    buses.forEach(({ ikssKa }, i) => expect(ikssKa).toBeCloseTo(runShortCircuit(given).buses[i].ikssKa, 12));
+  });
+
+  test.each<[string, StaticGeneratorInput, RegExp]>([
+    ["a current in A", { ...DOUBLY_FED, maxIkKa: 388 }, /maxIkKa is 388, 6,720 times its rated current at 20 kV, where 4 to 10 is normal\. It is in kA, so 388 A is 0\.388\.$/],
+    ["a current for the low-voltage side", { ...DOUBLY_FED, maxIkKa: 11 }, /maxIkKa is 11, 191 times its rated current .* It belongs to the voltage of its bus\.$/],
+    ["a current in percent", { ...ASYNC, lrcPu: 500 }, /lrcPu is 500\. It is a ratio, so 500% is 5\.$/],
+    ["a power in kW", { ...ASYNC, snMva: 2500 }, /snMva is 2500, a current of 72\.2 kA at 20 kV\. snMva is in MVA, so 2500 kVA is 2\.5\.$/],
+    ["a ratio in percent", { ...DOUBLY_FED, rx: 10 }, /rx is 10\. It is a ratio, so 10% is 0\.1\.$/],
+  ])("get a warning for %s", (_case, generator, message) => {
+    expect(runShortCircuit(withWind(generator)).warnings).toEqual([expect.stringMatching(message)]);
+  });
+
+  test("refuse values that belong to another type, because they would have no effect", () => {
+    const inverter = { bus: "Village", pMw: 2 };
+    expect(() => withWind({ ...inverter, lrcPu: 5, rx: 0.1 })).toThrow(
+      new NetworkError(
+        'Static generator "Wind": lrcPu has no effect without generatorType "async". rx has no effect without generatorType "async" or "async_doubly_fed".',
+      ),
+    );
+    expect(() => withWind({ ...ASYNC, maxIkKa: 0.4, kappa: 1.7 })).toThrow('maxIkKa has no effect without generatorType "async_doubly_fed".');
+    expect(() => withWind({ ...DOUBLY_FED, kappa: 0.17 })).toThrow("kappa must be from 1 to 2, got 0.17.");
   });
 });
 

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { MotorInput, Network } from "../../src/index.ts";
+import type { MotorInput, Network, StaticGeneratorInput } from "../../src/index.ts";
 import { buildNetwork, type GridFile } from "./grid-file.ts";
 
 /** What a grid needs in addition, by list, with the id that the equipment has in pandapower. */
@@ -12,19 +12,16 @@ export const read = <T>(file: string): T =>
 export const readRandomGrids = (): Map<string, GridFile> =>
   new Map(read<GridFile[]>("random.json").map((grid) => [grid.name, grid]));
 
-/** The grid with all added data. Motors are new, and everything else gets more values. */
+/** The grid with all added data. What comes with its bus is new, such as a motor, and everything else gets more values. */
 export function withData(file: GridFile, ...added: readonly AddedData[]): Network {
   const { network, idsOf } = buildNetwork(file);
-  for (const { motors = [], ...data } of added) {
-    for (const [list, rows] of Object.entries(data)) {
-      for (const { id, ...values } of rows) {
-        const trafo = values.powerStationTrafo;
-        const input = trafo === undefined ? values : { ...values, powerStationTrafo: idsOf.transformers.get(trafo as number) };
-        network[list as "lines"].update(idsOf[list].get(id) as never, input);
-      }
-    }
-    for (const { id, ...motor } of motors) {
-      network.addMotor({ ...motor, bus: idsOf.buses.get(motor.bus as number) } as unknown as MotorInput);
+  for (const [list, rows] of added.flatMap((data) => Object.entries(data))) {
+    for (const { id, ...values } of rows) {
+      const { bus, powerStationTrafo: trafo } = values as Record<string, number | undefined>;
+      const input = trafo === undefined ? values : { ...values, powerStationTrafo: idsOf.transformers.get(trafo) };
+      if (bus === undefined) network[list as "lines"].update(idsOf[list].get(id) as never, input);
+      else if (list === "motors") network.addMotor({ ...input, bus: idsOf.buses.get(bus) } as unknown as MotorInput);
+      else network.addStaticGenerator({ ...input, bus: idsOf.buses.get(bus) } as unknown as StaticGeneratorInput);
     }
   }
   return network;

@@ -1,16 +1,16 @@
 import type { GridModel } from "../model/grid-model.ts";
 import type { Solution } from "./newton-raphson.ts";
 
-/** No usable solution has a voltage below this, in per unit. */
-const LOWEST = 0.5;
+/** No real grid runs with a voltage below this, in per unit. */
+const LOWEST = 0.7;
 
 /**
  * Whether a converged solution may still be unusable. Two feeders of a grid can both be at their second solution, and
  * then the determinant is above zero again. The last solution, with less load, helps to judge it if there is one.
  *
- * It looks for a part of the grid with the wrong sign, a voltage below half its nominal value, and an angle across a
- * branch that is more than a quarter turn away from its value without load. In 2.4 million solutions of random grids
- * loaded almost to their limit, 4,709 were wrong, and this noticed all but one. It also doubted 1 in 100 right ones.
+ * It looks for a part of the grid with the wrong sign, a voltage that is too low, and an angle across a branch that is more
+ * than a quarter turn away from its value without load. In 0.9 million solutions of random feeders with 50 to 98% of the
+ * highest load, 3,312 were wrong, and this noticed all of them. It also doubted 1 in 450 right ones.
  */
 export function isDoubtful({ admittance, vaUnloaded }: GridModel, { vm, va, signs }: Solution, last?: Solution): boolean {
   // Next to a branch with a negative reactance, the sign can be below zero in any usable solution.
