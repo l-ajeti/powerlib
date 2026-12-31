@@ -23,9 +23,9 @@ const rightAnswer = (id: string) => {
 };
 
 describe("the questions", () => {
-  test("come in five sets that share nothing", () => {
-    expect(Object.values(TASKS).map((set) => Object.keys(set).length)).toEqual([10, 10, 8, 8, 7]);
-    expect(new Set(ids).size).toBe(43);
+  test("come in six sets that share nothing", () => {
+    expect(Object.values(TASKS).map((set) => Object.keys(set).length)).toEqual([10, 10, 8, 8, 7, 6]);
+    expect(new Set(ids).size).toBe(49);
     expect(readdirSync(new URL("../evals/questions", import.meta.url)).sort()).toEqual(ids.map((id) => `${id}.md`).sort());
   });
 
@@ -40,14 +40,14 @@ describe("the questions", () => {
 
   test("say where their file is", () => {
     const withFile = ids.filter((id) => ALL_TASKS[id].file !== undefined);
-    expect(withFile.length).toBe(8 + 3 + 1);
+    expect(withFile.length).toBe(8 + 3 + 1 + 2);
     for (const id of withFile) expect(promptFor(id)).toContain(`~/Documents/${basename(ALL_TASKS[id].file!)}`);
   });
 
   test("are only asked with powerlib, apart from the first two sets", () => {
     const arms = (id: string) => allQuestions([id], ["haiku"], ["powerlib", "pandapower"], 1).map(({ arm }) => arm);
     expect(arms("ring-losses")).toEqual(["powerlib", "pandapower"]);
-    expect(["load-growth", "closed-ring", "heaters"].map(arms)).toEqual([["powerlib"], ["powerlib"], ["powerlib"]]);
+    for (const id of ["load-growth", "closed-ring", "heaters", "school-day"]) expect(arms(id)).toEqual(["powerlib"]);
   });
 
   test("do not give away which of them contain a mistake, or lack something", () => {
@@ -122,6 +122,12 @@ describe("the score", () => {
     ["transformer-failure", "the taps move at once", { atOnceKv: 20.286 }],
     ["turbine-choice", "all turbines are treated like inverters", { A: true, highestKa: 10.61 }],
     ["heaters", "the heaters draw 90 kW at any voltage", { voltageV: 370.75, heatersKw: 90 }],
+    ["village-year", "all roofs face south", { hours: 243.5, month: "April", highestV: 425.45 }],
+    ["cold-store", "the energy in a quarter hour counts as the power", { hours: 0, lowestV: 392.9, lossesKwh: 143.87 }],
+    ["school-day", "the transformer is left out", { lossesKwh: 14.764 }],
+    ["barn-year", "the rated power of the inverter is left out", { hoursWithCurve: 183.5 }],
+    ["wind-lines", "only the wind farms are calculated", { hours: 1128.75, loadingPercent: 176.18, moreLossesMwh: 8782.8 }],
+    ["wallboxes", "the averages that come with powerlib count for four homes", { sure: true, lowestV: 390.31 }],
   ])("does not count %s if %s", (id, _why, wrong) => {
     const { correct, mistakes } = score(id, written({ ...rightAnswer(id), ...(wrong as object) }));
     expect([correct, mistakes.length]).toEqual([false, Object.keys(wrong).length]);

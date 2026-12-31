@@ -4,14 +4,18 @@
  */
 import { readFileSync } from "node:fs";
 import {
-  changeGrid, type ConvergedPowerFlow, type GridChanges, type GridInput, type LineTypeName, Network, readGridFile,
-  runOutages, runPowerFlow, runShortCircuit, type ShortCircuitOptions, summarizeShortCircuit, type Switchgear,
+  changeGrid, type ConvergedPowerFlow, type GridChanges, type GridInput, type LineTypeName, Network, type Profiles,
+  readGridFile, readProfiles, runOutages, runPowerFlow, runShortCircuit, runTimeSeries, type ShortCircuitOptions,
+  summarizeShortCircuit, type Switchgear, type TimeSeriesOptions, type TimeSeriesResult,
 } from "powerlib";
+import { germany2019 } from "powerlib/profiles";
 import { ALL_TASKS, readQuestion, type Value } from "./tasks.ts";
 
 type Answer = Record<string, Value>;
 interface Solution {
   readonly grid: GridInput;
+  /** What a model sends along to calculate more than one moment. */
+  readonly overTime?: object;
   answer(run: (changes?: GridChanges) => ConvergedPowerFlow, grid: GridInput): Answer;
 }
 
@@ -62,6 +66,17 @@ function everyFault(grid: GridInput, switchgear: Switchgear): { currentKa: numbe
 function atTheEnd(grid: GridInput): number[] {
   const network = Network.fromJSON(grid);
   return (["2ph", "1ph", "2ph-earth"] as const).map((fault) => 1000 * runShortCircuit(network, { case: "min", fault }).bus("End").ikssKa);
+}
+
+/** A grid over time. Without other values, that is the year that comes with powerlib. */
+function overTime(grid: GridInput, options: Partial<TimeSeriesOptions> = {}): TimeSeriesResult {
+  return runTimeSeries(Network.fromJSON(grid), { ...OPTIONS, profiles: germany2019, ...options });
+}
+
+/** The name of the month with the most hours above the limit for the loading. */
+function busiestMonth({ months }: TimeSeriesResult): string {
+  const { month } = smallest(months, ({ hoursOverloaded }) => -hoursOverloaded);
+  return new Date(month).toLocaleString("en", { month: "long", timeZone: "UTC" });
 }
 
 // Numbers from the text of a question
@@ -734,7 +749,118 @@ export const SOLUTIONS: Record<string, Solution> = {
       return { voltageV: 400 * bus("Campsite").vmPu, heatersKw: 1000 * drawn };
     },
   },
+
+  "village-year": {
+    get grid() {
+      return changeGrid(gridOf("village-year"), {
+        loads: [
+          { name: "*", profile: "home", mwhPerYear: 3 },
+          { name: "Heat pump *", every: 2, profile: "heat pump", mwhPerYear: 4 },
+        ],
+        staticGenerators: [{ name: "Roof *", every: 1, pMw: 0.01, profile: "solar" }],
+      }).grid;
+    },
+    answer: (_run, grid) => {
+      const year = overTime(grid);
+      return { hours: year.transformers[0].hoursOverloaded, month: busiestMonth(year), highestV: 400 * year.highestVoltage!.value };
+    },
+  },
+
+  "cold-store": {
+    grid: {
+      buses: buses(0.4, "Station", "Cold store"),
+      externalGrids: [supply("Station", 0.4, 0.4)],
+      lines: [line("Station", "Cold store", 0.3, STREET)],
+      loads: [{ ...loadAt(0.95, "Cold store", 1), profile: "Verbrauch Kühlhaus" }],
+      staticGenerators: [{ name: "Solar panels", bus: "Cold store", pMw: 1, profile: "Erzeugung PV" }],
+    },
+    overTime: { profiles: "~/Documents/cold-store.csv", limits: { loadingPercent: 80 } },
+    answer: (_run, grid) => {
+      const profiles = readProfiles(readFileSync(new URL(ALL_TASKS["cold-store"].file!, import.meta.url), "utf8"));
+      const july = overTime(grid, { profiles, limits: { loadingPercent: 80 } });
+      const [cable] = july.lines;
+      return { hours: cable.hoursOverloaded, lowestV: 400 * july.lowestVoltage!.value, lossesKwh: 1000 * cable.lossesMwh };
+    },
+  },
+
+  "school-day": {
+    grid: {
+      buses: [...buses(20, "Grid"), ...buses(0.4, "Station", "School", "Sports hall")],
+      externalGrids: [supply("Grid", 20.2, 20)],
+      transformers: [{ name: "Transformer", hvBus: "Grid", lvBus: "Station", stdType: "0.25 MVA 20/0.4 kV" }],
+      lines: [line("Station", "School", 0.24, STREET), line("School", "Sports hall", 0.16, STREET)],
+      loads: ["School", "Sports hall"].map((place) => ({ ...load(place, 0.001, 0), profile: place })),
+      staticGenerators: [{ name: "Panels", bus: "Sports hall", pMw: 0.001, profile: "Solar panels" }],
+    },
+    get overTime() { return { profiles: schoolDay().values }; },
+    answer: (_run, grid) => {
+      const profiles = schoolDay();
+      const day = overTime(grid, { profiles });
+      const { grid: more } = changeGrid(grid, { staticGenerators: [{ name: "Panels", pMw: 0.003 }] });
+      const highest = day.bus("Sports hall").highest!;
+      return {
+        lossesKwh: 1000 * day.energy.lossesMwh, hour: parseInt(highest.time), highestV: 400 * highest.value,
+        hoursOverloaded: overTime(more, { profiles }).hoursOverloaded,
+      };
+    },
+  },
+
+  "barn-year": {
+    grid: {
+      buses: [...buses(20, "Grid"), ...buses(0.4, "Station", "Barn")],
+      externalGrids: [supply("Grid", 20.2, 20)],
+      transformers: [{ name: "Transformer", hvBus: "Grid", lvBus: "Station", stdType: "0.4 MVA 20/0.4 kV" }],
+      lines: [line("Station", "Barn", 0.45, STREET)],
+      staticGenerators: [{ name: "Panels", bus: "Barn", pMw: 0.15, snMva: 0.165, profile: "solar south" }],
+    },
+    overTime: { limits: { vmUpperPu: 1.06 } },
+    answer: (_run, grid) => {
+      const { grid: withCurve } = changeGrid(grid, { staticGenerators: [{ name: "Panels", qCurve: "Q(V)" }] });
+      const [before, after] = [grid, withCurve].map((each) => overTime(each, { limits: { vmUpperPu: 424 / 400 } }).bus("Barn"));
+      return { hoursAtCosPhi1: before.hoursAbove, hoursWithCurve: after.hoursAbove, highestV: 400 * after.highest!.value };
+    },
+  },
+
+  "wind-lines": {
+    grid: {
+      buses: buses(110, "Germany", "Region"),
+      externalGrids: [supply("Germany", 112.2, 110)],
+      lines: ["Line 1", "Line 2"].map((name) => ({ ...line("Germany", "Region", 35, THICK), name })),
+      loads: [{ ...loadAt(0.95, "Region", 80), profile: "German load" }],
+      staticGenerators: [{ name: "Wind farms", bus: "Region", pMw: 300, profile: "German onshore wind" }],
+    },
+    overTime: {},
+    answer: (_run, grid) => {
+      const [both, one] = [grid, changeGrid(grid, { lines: [off("Line 2")] }).grid].map((each) => overTime(each));
+      return {
+        hours: one.hoursOverloaded, month: busiestMonth(one), loadingPercent: one.highestLoading!.value,
+        moreLossesMwh: one.energy.lossesMwh - both.energy.lossesMwh,
+      };
+    },
+  },
+
+  wallboxes: {
+    grid: {
+      buses: buses(0.4, "Station", "Homes"),
+      externalGrids: [supply("Station", 0.4, 0.4)],
+      lines: [line("Station", "Homes", 0.38, "NAYY 4x50 SE")],
+      loads: from(1, 4).flatMap((home) =>
+        Object.entries({ "Heat pump": 3, Wallbox: 11, Home: 4 }).map(([name, kw]) => ({ name: `${name} ${home}`, bus: "Homes", pMw: kw / 1000 })),
+      ),
+    },
+    answer: (run) => {
+      const volts = 400 * run().bus("Homes").vmPu;
+      return { sure: volts > 360, lowestV: volts };
+    },
+  },
 };
+
+/** The table in a question about a day, with a list of values for each column. */
+function schoolDay(): Profiles & { values: Record<string, number[]> } {
+  const rows = table("school-day", "Hour").map((cells) => cells.map(Number));
+  const values = Object.fromEntries(["School", "Sports hall", "Solar panels"].map((name, i) => [name, rows.map((row) => row[i + 1])]));
+  return { values, stepMinutes: 60 };
+}
 
 /** What powerlib answers to a question. */
 export function answerOf(id: string): Answer {

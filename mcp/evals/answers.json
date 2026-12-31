@@ -372,5 +372,81 @@
       "voltageV": 373.91,
       "heatersKw": 78.644
     }
+  },
+  "village-year": {
+    "right": {
+      "hours": 23.5,
+      "month": "May",
+      "highestV": 423.05
+    },
+    "alsoFair": {
+      "pi circuit for transformers": {
+        "hours": 23.5,
+        "month": "May",
+        "highestV": 423.06
+      },
+      "loading from the power in MVA, not from the current": {
+        "hours": 33.75,
+        "month": "May",
+        "highestV": 423.05
+      },
+      "heat pumps in the other homes": {
+        "hours": 23.5,
+        "month": "May",
+        "highestV": 423.01
+      }
+    }
+  },
+  "cold-store": {
+    "right": {
+      "hours": 46.25,
+      "lowestV": 369.81,
+      "lossesKwh": 2476.1
+    }
+  },
+  "school-day": {
+    "right": {
+      "lossesKwh": 36.1,
+      "hour": 14,
+      "highestV": 409.72,
+      "hoursOverloaded": 4
+    },
+    "alsoFair": {
+      "pi circuit for transformers": {
+        "lossesKwh": 36.101,
+        "hour": 14,
+        "highestV": 409.72,
+        "hoursOverloaded": 4
+      }
+    }
+  },
+  "barn-year": {
+    "right": {
+      "hoursAtCosPhi1": 751.5,
+      "hoursWithCurve": 127.25,
+      "highestV": 428.14
+    }
+  },
+  "wind-lines": {
+    "right": {
+      "hours": 301.5,
+      "month": "March",
+      "loadingPercent": 135.63,
+      "moreLossesMwh": 4262.7
+    },
+    "alsoFair": {
+      "loading at the less loaded end of a line": {
+        "hours": 298.75,
+        "month": "March",
+        "loadingPercent": 135.43,
+        "moreLossesMwh": 4262.7
+      }
+    }
+  },
+  "wallboxes": {
+    "right": {
+      "sure": false,
+      "lowestV": 349.72
+    }
   }
 }

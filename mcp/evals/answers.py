@@ -43,6 +43,12 @@ FAIR_FOR_SHORT_CIRCUITS = {
     "a tolerance of 6% for the voltage up to 1 kV": {"tolerance": 6},
 }
 FAIR_FOR_VERSION_0_4 = {**FAIR_FOR_SHORT_CIRCUITS, "pi circuit for transformers": {"transformers": "pi"}}
+FAIR_OVER_TIME = {
+    "pi circuit for transformers": {"transformers": "pi"},
+    "loading from the power in MVA, not from the current": {"loading": "power"},
+    "loading at the less loaded end of a line": {"line_end": min},
+    "heat pumps in the other homes": {"first_pump": 1},
+}
 way = {}
 
 
@@ -895,6 +901,164 @@ def heaters():
     return {"voltageV": volts, "heatersKw": 90 * (volts / 400) ** 2}
 
 
+# The questions about a day or a year
+
+BUILT_IN = HERE.parents[1] / "src/profiles/germany-2019-values.ts"
+QUARTERS = pd.date_range("2019-01-01", periods=35_040, freq="15min")
+
+
+@lru_cache
+def built_in(name):
+    """The values that come with powerlib, for every quarter hour of a year."""
+    if name == "solar":
+        return sum(built_in(f"solar {side}") for side in ("south", "east", "west")) / 3
+    code = BUILT_IN.read_text()
+    letters = json.loads(re.search('LEVELS = (".*");', code)[1])
+    lowest, highest, packed = re.search(rf'"?{name}"?: {{\s+lowest: (.*), highest: (.*),\s+levels: (".*"),', code).groups()
+    levels = np.array([letters.index(letter) for letter in json.loads(packed)])
+    return float(lowest) + (float(highest) - float(lowest)) * levels / (len(letters) - 1)
+
+
+def in_mw(name, mwh):
+    """The same for something that needs this much energy in a year."""
+    return built_in(name) / built_in(name).sum() * mwh * 4
+
+
+def busiest_month(quarters):
+    return QUARTERS[quarters].month_name().value_counts().idxmax()
+
+
+def behind_a_line(net, mw, mvar):
+    """Voltage in kV, loading in % and losses in MW for many loads at the end of the only line. There is a formula for this.
+
+    pandapower takes minutes for a year, so it only checks a few of them.
+    """
+    data, volts = net.line.iloc[0], kv(net, net.bus.name[net.line.from_bus[0]])
+    z = complex(data.r_ohm_per_km, data.x_ohm_per_km) * data.length_km / data.parallel
+    y = 2j * math.pi * net.f_hz * data.c_nf_per_km * 1e-9 * data.length_km * data.parallel / 2
+    seen, power = z / (1 + z * y), np.asarray(mw) - 1j * np.asarray(mvar)
+    middle = (volts / abs(1 + z * y)) ** 2 / 2 - (seen * power).real
+    end = np.sqrt(middle + np.sqrt(middle**2 - abs(seen * power) ** 2))
+    start = (end + seen * power / end) * (1 + z * y)
+    through = (start - end) / z
+    ends = np.array([abs(through + start * y), abs(through - end * y)]) / math.sqrt(3)
+    loading = 100 * (ends.min(axis=0) if way.get("line_end") is min else ends.max(axis=0)) / (data.max_i_ka * data.parallel)
+    losses = abs(through) ** 2 * z.real
+    for i in {0, int(np.argmax(loading)), *range(0, len(end), len(end) // 9)}:
+        net.load.loc[0, ["p_mw", "q_mvar"]] = np.asarray(mw)[i], np.asarray(mvar)[i]
+        solve(net)
+        found = [kv(net, net.bus.name[net.line.to_bus[0]]), heaviest(line_loadings(net))[1], losses_kw(net) / 1000]
+        assert np.allclose(found, [end[i], loading[i], losses[i]], rtol=1e-5, atol=1e-9), (found, end[i], loading[i], losses[i])
+    return end, loading, losses
+
+
+def village_year():
+    net = open_file("village")
+    homes, buses = net.load.index, list(net.load.bus)
+    kvar_per_kw = net.load.q_mvar / net.load.p_mw
+    pumps = [pp.create_load(net, bus, 0) for bus in buses[way.get("first_pump", 0) :: 2]]
+    for bus in buses:
+        pp.create_sgen(net, bus, 0)
+    home, pump, sun = in_mw("home", 3), in_mw("heat pump", 4), 0.01 * built_in("solar")
+    fed_in = len(homes) * (sun - home) - len(pumps) * pump
+    # Most is overloaded when most is fed in. Even in the coldest hour, the loads are far smaller than that.
+    assert -fed_in.min() < 0.4 * fed_in.max()
+    overloaded, highest, loading = [], 0, 0
+    for quarter in np.argsort(-fed_in)[:500]:
+        net.load.loc[homes, "p_mw"], net.load.loc[pumps, "p_mw"] = home[quarter], pump[quarter]
+        net.load.loc[homes, "q_mvar"], net.sgen["p_mw"] = home[quarter] * kvar_per_kw, sun[quarter]
+        solve(net)
+        loading = net.res_trafo.loading_percent[0]
+        highest = max(highest, net.res_bus.vm_pu[net.bus.vn_kv < 1].max())
+        overloaded += [quarter] if loading > 100 else []
+    assert loading < 98
+    return {"hours": len(overloaded) / 4, "month": busiest_month(overloaded), "highestV": 400 * highest}
+
+
+def cold_store():
+    used, made = pd.read_csv(HERE / "files/cold-store.csv", sep=";", decimal=",").dropna().iloc[:, 1:].to_numpy().T * 4 / 1000
+    net = grid(station=0.4, store=0.4)
+    supply(net, "station", 0.4)
+    line(net, "station", "store", 0.3, "NAYY 4x150 SE")
+    load(net, "store", 0, mvar=0)
+    solve(net)
+    volts, loading, losses = behind_a_line(net, used - made, used * math.tan(math.acos(0.95)))
+    return {"hours": (loading > 80).sum() / 4, "lowestV": 1000 * volts.min(), "lossesKwh": 1000 * losses.sum() / 4}
+
+
+def school_day():
+    def of_the_day(panels):
+        """Losses in kWh, voltage in the sports hall and highest loading for every hour."""
+        found = []
+        for _, school, hall, sun in tables("school-day")["Hour"]:
+            net = grid(line=20, station=0.4, school=0.4, hall=0.4)
+            supply(net, "line", 20.2)
+            transformer(net, "line", "station", "0.25 MVA 20/0.4 kV")
+            line(net, "station", "school", 0.24, "NAYY 4x150 SE")
+            line(net, "school", "hall", 0.16, "NAYY 4x150 SE")
+            load(net, "school", float(school) / 1000, 1)
+            load(net, "hall", (float(hall) - panels * float(sun)) / 1000, 1)
+            solve(net)
+            loading = max(heaviest(line_loadings(net))[1], net.res_trafo.loading_percent[0])
+            found.append([losses_kw(net) + 1000 * net.res_trafo.pl_mw[0], 1000 * kv(net, "hall"), loading])
+        return np.array(found).T
+
+    losses, volts, _ = of_the_day(1)
+    _, _, loading = of_the_day(3)
+    return {"lossesKwh": losses.sum(), "hour": int(volts.argmax()), "highestV": volts.max(), "hoursOverloaded": int((loading > 100).sum())}
+
+
+def barn_year():
+    # The rehearsal runs this file in a sandbox without the others, so only this question needs them.
+    sys.path.insert(0, str(HERE.parents[1] / "tools/reference"))
+    from inverters import Precise, model
+
+    sun = 0.15 * built_in("solar south")
+    net = grid(line=20, station=0.4, barn=0.4)
+    supply(net, "line", 20.2)
+    transformer(net, "line", "station", "0.4 MVA 20/0.4 kV")
+    line(net, "station", "barn", 0.45, "NAYY 4x150 SE")
+    panels = pp.create_sgen(net, at(net, "barn"), 0, sn_mva=0.165)
+    inverter = Precise(net, panels, q_model=model("Q(V)", 0.165))
+
+    def volts(mw, with_curve):
+        net.sgen.loc[panels, ["p_mw", "q_mvar"]] = mw, 0
+        inverter.p_mw = net.sgen.p_mw.loc[[panels]]
+        solve(net, run_control=with_curve)
+        return 1000 * kv(net, "barn")
+
+    # The more it feeds in, the higher the voltage. So all quarter hours count in which it feeds in more than what is just allowed.
+    hours = [(sun > boundary(lambda mw: volts(mw, with_curve) <= 424, 0, 0.2)).sum() / 4 for with_curve in (False, True)]
+    return {"hoursAtCosPhi1": hours[0], "hoursWithCurve": hours[1], "highestV": volts(sun.max(), True)}
+
+
+def wind_lines():
+    needed = 80 * built_in("German load")
+    mw, mvar = needed - 300 * built_in("German onshore wind"), needed * math.tan(math.acos(0.95))
+    found = []
+    for circuits in (2, 1):
+        net = grid(grid=110, region=110)
+        supply(net, "grid", 112.2)
+        line(net, "grid", "region", 35, "243-AL1/39-ST1A 110.0", circuits=circuits)
+        load(net, "region", 0, mvar=0)
+        solve(net)
+        found.append(behind_a_line(net, mw, mvar))
+    (_, _, before), (_, loading, losses) = found
+    return {"hours": (loading > 100).sum() / 4, "month": busiest_month(loading > 100), "loadingPercent": loading.max(),
+            "moreLossesMwh": (losses - before).sum() / 4}
+
+
+def wallboxes():
+    net = grid(station=0.4, homes=0.4)
+    supply(net, "station", 0.4)
+    line(net, "station", "homes", 0.38, "NAYY 4x50 SE")
+    # The values that come with powerlib are averages. In four homes, everything can well run at once.
+    load(net, "homes", 4 * (3 + 11 + 4) / 1000, 1)
+    solve(net)
+    volts = 1000 * kv(net, "homes")
+    return {"sure": bool(volts > 360), "lowestV": volts}
+
+
 QUESTIONS = [
     village_voltage, car_park_cable, barn_solar, ring_losses, bakery_typo,
     tap_position, data_centre, regional_table, transformer_outage, wind_voltage,
@@ -912,9 +1076,10 @@ QUESTIONS_ABOUT_SHORT_CIRCUITS = [
 QUESTIONS_FOR_VERSION_0_4 = [
     longest_cable, star_points, new_connection, earthing_resistor, transformer_failure, turbine_choice, heaters,
 ]
+QUESTIONS_OVER_TIME = [village_year, cold_store, school_day, barn_year, wind_lines, wallboxes]
 FAIR_FOR = [
     (QUESTIONS, FAIR), (QUESTIONS_ABOUT_FILES, FAIR_FOR_FILES), (QUESTIONS_ABOUT_SHORT_CIRCUITS, FAIR_FOR_SHORT_CIRCUITS),
-    (QUESTIONS_FOR_VERSION_0_4, FAIR_FOR_VERSION_0_4),
+    (QUESTIONS_FOR_VERSION_0_4, FAIR_FOR_VERSION_0_4), (QUESTIONS_OVER_TIME, FAIR_OVER_TIME),
 ]
 
 

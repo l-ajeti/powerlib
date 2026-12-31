@@ -1,4 +1,4 @@
-import { ANSWERS, ALL_TASKS, mayAsk, readQuestion, type Task, type Value } from "./tasks.ts";
+import { ANSWERS, ALL_TASKS, isOnlyForPowerlib, mayAsk, readQuestion, type Task, type Value } from "./tasks.ts";
 
 const DOUBTS = "names of anything in my data that looks like a mistake to you, as a list of texts. Leave it empty if nothing does";
 const MISSING = "what you still need to know from me, as a list of texts. Leave it empty if that is nothing";
@@ -8,8 +8,8 @@ const MISSING = "what you still need to know from me, as a list of texts. Leave 
  * or missing in it.
  */
 export function promptFor(id: string): string {
-  const { fields, file } = ALL_TASKS[id];
-  const orNull = file === undefined && !mayAsk(id) ? "" : ", or null for what you cannot find out";
+  const { fields } = ALL_TASKS[id];
+  const orNull = isOnlyForPowerlib(id) ? ", or null for what you cannot find out" : "";
   const last = mayAsk(id) ? { missing: { says: MISSING } } : { doubts: { says: DOUBTS } };
   return [
     readQuestion(id),

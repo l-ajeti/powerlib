@@ -12,13 +12,13 @@ export interface Field {
 
 export interface Task {
   readonly fields: Readonly<Record<string, Field>>;
-  /** The grid file that the question is about, as a path from this folder. The model finds it in ~/Documents. */
+  /** The file that the question is about, with a grid or with values over time, as a path from this folder. The model finds it in ~/Documents. */
   readonly file?: string;
   /** What the question leaves out on purpose, although the answer depends on it. The model has to ask for all of it. */
   readonly leftOut?: readonly RegExp[];
 }
 
-export type TaskSet = "practice" | "final" | "files" | "short-circuits" | "version-0.4";
+export type TaskSet = "practice" | "final" | "files" | "short-circuits" | "version-0.4" | "over-time";
 /** null means that there is no right answer, only the insight that powerlib cannot give one. */
 export type Value = number | boolean | string | null;
 
@@ -28,8 +28,9 @@ const MATPOWER = "../../tools/reference/more/matpower";
 /**
  * Practice tasks may be used to improve powerlib. The final ones are only for the result, so that it stays honest.
  * Both sets have the same kinds of questions: first five about distribution grids, then five about transmission grids.
- * The third set has questions about grid files, the fourth about short circuits, and the fifth about what came with version
- * 0.4: faults to earth, and equipment that depends on the voltage. They are only asked with powerlib.
+ * The third set has questions about grid files, the fourth about short circuits, the fifth about what came with version
+ * 0.4: faults to earth, and equipment that depends on the voltage, and the sixth about a day or a year. They are only asked
+ * with powerlib.
  */
 export const TASKS: Record<TaskSet, Record<string, Task>> = {
   practice: {
@@ -317,13 +318,60 @@ export const TASKS: Record<TaskSet, Record<string, Task>> = {
       },
     },
   },
+  "over-time": {
+    "village-year": {
+      file: "files/village.json",
+      fields: {
+        hours: { says: "hours a year in which the transformer is overloaded", within: 3 },
+        month: { says: "name of the month with the most of these hours" },
+        highestV: { says: "highest line-to-line voltage in the low-voltage grid in V", within: 1 },
+      },
+    },
+    "cold-store": {
+      file: "files/cold-store.csv",
+      fields: {
+        hours: { says: "hours in which the cable was loaded to more than 80%", within: 1 },
+        lowestV: { says: "lowest line-to-line voltage at the cold store in V", within: 1 },
+        lossesKwh: { says: "energy that the cable lost in July in kWh", within: 30 },
+      },
+    },
+    "school-day": {
+      fields: {
+        lossesKwh: { says: "energy that the transformer and the cable lose on the day in the table in kWh", within: 0.5 },
+        hour: { says: "hour with the highest voltage at the sports hall, as a number from the table" },
+        highestV: { says: "line-to-line voltage there in that hour in V", within: 1 },
+        hoursOverloaded: { says: "hours of the day with an overload if there are three times as many solar panels" },
+      },
+    },
+    "barn-year": {
+      fields: {
+        hoursAtCosPhi1: { says: "hours a year with more than 424 V at a cos phi of 1", within: 5 },
+        hoursWithCurve: { says: "hours a year with more than 424 V with the Q(V) curve", within: 5 },
+        highestV: { says: "highest line-to-line voltage at the barn with the Q(V) curve in V", within: 1 },
+      },
+    },
+    "wind-lines": {
+      fields: {
+        hours: { says: "hours a year in which the remaining line is overloaded", within: 5 },
+        month: { says: "name of the month with the most of these hours" },
+        loadingPercent: { says: "highest loading of the remaining line in %", within: 1 },
+        moreLossesMwh: { says: "how much more energy the lines lose in a year than with both in service in MWh", within: 50 },
+      },
+    },
+    wallboxes: {
+      fields: {
+        sure: { says: "true if the voltage at the homes is sure to stay above 360 V all year, otherwise false" },
+        lowestV: { says: "lowest line-to-line voltage that the homes can get in V", within: 1 },
+      },
+    },
+  },
 };
 
 export const ALL_TASKS: Record<string, Task> = Object.assign({}, ...Object.values(TASKS));
 
 /** Only the user knows how strong a grid or a generator is, so the model may ask for what is missing in these sets. */
 export const mayAsk = (id: string): boolean => [TASKS["short-circuits"], TASKS["version-0.4"]].some((set) => Object.hasOwn(set, id));
-export const isOnlyForPowerlib = (id: string): boolean => Object.hasOwn(TASKS.files, id) || mayAsk(id);
+export const isOnlyForPowerlib = (id: string): boolean => !Object.hasOwn(TASKS.practice, id) && !Object.hasOwn(TASKS.final, id);
 
 const readText = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 

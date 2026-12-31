@@ -2,7 +2,7 @@
 
 Twenty questions that people could ask about their grid, each with a known answer. Models answer them twice: once with powerlib's tools, and once by writing Python code with pandapower. What counts is the share of right answers, not whether a calculation finishes.
 
-Eight more questions are about grid files, another eight about short circuits, and seven about what came with version 0.4. These are only asked with powerlib.
+Eight more questions are about grid files, another eight about short circuits, seven about what came with version 0.4, and six about a day or a year. These are only asked with powerlib.
 
 ## The questions
 
@@ -13,16 +13,17 @@ They are in [questions](questions), exactly as the models get them. Half are abo
 - **Files:** eight questions about a grid in `~/Documents`, to find out what trips models up when they open files. In one of the files, a value is wrong. Another one has an SVC, which powerlib could not calculate before version 0.4. In the results below, the right answer was that there is none.
 - **Short circuits:** eight questions about switchgear, protection and power stations, for the same purpose. Two of them leave out data that the answer depends on. There, the right answer is to ask for it. A third one also needs faults to earth, which powerlib could not calculate before version 0.4. In the results below, the right answer was that it cannot tell.
 - **Version 0.4:** seven questions about faults to earth, tap changers, wind turbines and loads that depend on the voltage, for the same purpose. One of them leaves out how the grid is earthed.
+- **Over time:** six questions about a day or a year, for the same purpose. The values come from the year that is built in, from a file with a month of two meters, or from the question. One is about only four homes, where the built-in averages would hide the worst case.
 
 [tasks.ts](tasks.ts) says what each answer has to contain, and how far off a number may be.
 
 ## The right answers
 
-[answers.py](answers.py) works them out with pandapower and saves them in `answers.json`. `npm run answers` does all of them, and `npm run answers street-fuse` only one. [with-powerlib.ts](with-powerlib.ts) does it again with powerlib, written separately from the questions. The tests check that both agree within 0.01%, that other fair ways to calculate also count as right, and that typical slips do not. Currents to earth are worked out by hand, because pandapower has [known errors](../../docs/modelling.md#in-short-circuits) there.
+[answers.py](answers.py) works them out with pandapower and saves them in `answers.json`. `npm run answers` does all of them, and `npm run answers street-fuse` only one. [with-powerlib.ts](with-powerlib.ts) does it again with powerlib, written separately from the questions. The tests check that both agree within 0.01%, that other fair ways to calculate also count as right, and that typical slips do not. Currents to earth are worked out by hand, because pandapower has [known errors](../../docs/modelling.md#in-short-circuits) there. A whole year would take pandapower minutes, so it only calculates the quarter hours that matter, or checks a formula.
 
-## The grid files
+## The files
 
-[files.py](files.py) makes the six in [files](files). Five are example grids from pandapower, some of them changed, and covered by [its licence](../../tests/reference/PANDAPOWER-LICENSE).
+[files.py](files.py) makes the seven in [files](files). Five are example grids from pandapower, some of them changed, and covered by [its licence](../../tests/reference/PANDAPOWER-LICENSE). What the two meters recorded in `cold-store.csv` is made up.
 
 The questions worst-line and line-maintenance are about `case39.m` and `case1354pegase.m`, which [come with MATPOWER](https://github.com/MATPOWER/matpower/tree/master/data) and are not ours to share. They belong in `tools/reference/more/matpower/`. Without them, the tests leave these two questions out. Their right answers come from MATPOWER's equations.
 
@@ -56,7 +57,7 @@ node evals/run.ts first-try --budget 5 --plan pro
 - `--budget` is a limit in dollars at list prices. No conversation starts if it could exceed it.
 - `--plan` names the plan that pays: the one your `claude` command is signed in to, or `api` if `ANTHROPIC_API_KEY` is set. If it is another one, nothing starts.
 - To use another account than usual, give it a folder of its own and sign in there once with `CLAUDE_CONFIG_DIR=~/.claude-pro claude auth login`. Then put the same `CLAUDE_CONFIG_DIR=~/.claude-pro` in front of the command above.
-- `--set final`, `--set files`, `--set short-circuits` or `--set version-0.4`, `--models haiku,sonnet`, `--arms powerlib`, `--tasks ring-losses`, `--attempts 3` and `--parallel 2` choose what to run.
+- `--set final`, `--set files`, `--set short-circuits`, `--set version-0.4` or `--set over-time`, `--models haiku,sonnet`, `--arms powerlib`, `--tasks ring-losses`, `--attempts 3` and `--parallel 2` choose what to run.
 
 Conversations are saved in `evals/runs`, which stays out of git. The same command continues where it stopped, and `node evals/report.ts first-try` shows the results again.
 

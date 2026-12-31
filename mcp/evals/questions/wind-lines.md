@@ -1,0 +1,3 @@
+Two identical 110 kV lines connect our region to the rest of the German grid. Each of them is 35 km long and of the type 243-AL1/39-ST1A 110.0. At the other end, the voltage is always at 112.2 kV. Our region has wind farms on land with 300 MW in total, which feed in at cos phi 1. It draws up to 80 MW at cos phi 0.95 (inductive). We have no measurements at hand, so please assume that both go up and down as in all of Germany.
+
+What would it mean if one of the two lines were out of service for a whole year? How many hours would the other one be overloaded, and in which month the most? What's its highest loading, and how much more energy would we lose in the lines than with both in service?

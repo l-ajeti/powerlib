@@ -1,0 +1,3 @@
+We have a barn in Germany whose roof faces south, and we want to put 150 kW of solar panels on it. Their inverter is rated at 165 kVA. The barn is at the end of a 450 m cable of the type NAYY 4x150 SE, which comes from a transformer of the type 0.4 MVA 20/0.4 kV. Nothing else is connected there. The 20 kV side of the transformer is at 20.2 kV.
+
+The grid operator doesn't want more than 424 V at the barn. For how many hours a year would it be higher than that if the inverter always has a cos phi of 1? For how many if it follows the usual Q(V) curve for low voltage in Germany, and how high does the voltage get then?
