@@ -142,7 +142,7 @@ The table shows the largest difference from pandapower in each grid, and how lon
 | lv_schutterwald | 2,940 | 35,040 | 25.8 | 0.736 | 6.5 | 40 | 2e-8 |
 
 - Each grid had 30 seconds, as in AI apps. A whole year of case1354pegase would take about a minute, so powerlib went on with one quarter hour in five, and said so.
-- For a year of three grids with 44 to 179 buses, pandapower took about 6 minutes. power-grid-model took 0.2 to 2.2 seconds on one core of the processor, and about a tenth of that on all of them.
+- **Other programs:** for a year of a grid with 44 to 179 buses, pandapower would take about 6 minutes, or 1.4 to 2 minutes in its fast mode without losses. That is worked out from 1,500 quarter hours. power-grid-model took 0.2 to 2.2 seconds for grids with 15 to 179 buses on one core of the processor, and about a tenth of that on all of them.
 
 ### Short circuits
 
