@@ -109,13 +109,20 @@ function compareOverTime(
   // Loads may only get their profile in the variants. Then nothing is known about the grid without them.
   const all = [{ name: "0", changes: {} }, ...nameVariants(given)];
   const start = performance.now();
-  let every = 1;
+  let every: number | undefined;
   const run = (network: Network, i: number): TimeSeriesResult => {
-    const longestMs = Math.max(1, (LONGEST_MS - (performance.now() - start)) / (all.length - i));
-    const result = runTimeSeries(network, { ...settings, every, longestMs });
-    // Hours only compare well if all variants go through the same moments.
-    if (result.hours > 0) every = Math.max(every, result.every);
-    return result;
+    const [before, count] = [performance.now(), all.length - i];
+    const leftMs = (now: number): number => Math.max(1, LONGEST_MS - (now - start));
+    if (every === undefined) {
+      // The first one also shows how long a year takes. Hours only compare well if all variants go through the same moments.
+      const first = runTimeSeries(network, { ...settings, longestMs: leftMs(before) / 5 });
+      if (first.hours === 0) return first;
+      const after = performance.now();
+      every = strideFor(first, (after - before) / first.calculated, count, leftMs(after));
+      if (every === 1 && first.every === 1) return first;
+    }
+    // This only stops one that takes much longer than the first. The first moments of each take a little longer anyway.
+    return runTimeSeries(network, { ...settings, every, longestMs: leftMs(performance.now()) * Math.min(1, 5 / count) });
   };
   const { calculated, mistakes, unfinished } = calculateAll(kept.grid, all, run);
   const isStill = mistakes[0]?.startsWith("- 0: ") && mistakes[0].includes(NOTHING_FOLLOWS);
@@ -133,6 +140,15 @@ function compareOverTime(
     ...(unfinished.length === 0 ? [] : [`There was no time for the last ${unfinished.length}, from ${unfinished[0]} on. Send fewer at once.`]),
   ];
   return aroundTable(summarizeVariantsOverTime(calculated, { show: rows }), mistakes, [...more, ...data, ...moments]);
+}
+
+/** One step in how many there is time for, with this many variants and this time for each step. */
+function strideFor({ steps, stepMinutes }: TimeSeriesResult, msPerStep: number, variants: number, leftMs: number): number {
+  let every = Math.ceil((msPerStep * steps * variants) / (0.7 * leftMs));
+  // Every time of the day and every day of the week has to come up equally often.
+  const perWeek = (7 * MINUTES_PER_DAY) / stepMinutes;
+  while ([2, 3, 5, 7].some((prime) => perWeek % prime === 0 && every % prime === 0)) every++;
+  return every;
 }
 
 /** Such as "2025-07-09 12:00", "9 July 12:00", "day 2 12:00" or "12:00". */

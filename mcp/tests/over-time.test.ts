@@ -219,11 +219,11 @@ describe("variants over time", () => {
   });
 
   test("share the time, and go through the same moments", () => {
-    let now = 0;
-    const clock = (): number => (now += 5);
+    let [now, looks] = [0, 0];
+    // With 5 ms for each step, the three of them would take 131 seconds. The first steps take longer.
+    const clock = (): number => (now += looks++ < 50 ? 50 : 5);
     vi.spyOn(performance, "now").mockImplementation(clock);
     vi.spyOn(Date, "now").mockImplementation(clock);
-    // With 5 ms for each step, the three of them would take 131 seconds.
     const year = Object.fromEntries(Object.entries(DAY).map(([name, values]) => [name, Array.from({ length: 8760 }, (_, i) => values[i % 24])]));
     const text = run({ grid: STREET, variants, overTime: { profiles: year } });
     expect(now).toBeLessThan(35_000);
