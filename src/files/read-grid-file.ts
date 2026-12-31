@@ -1,6 +1,7 @@
 import type { GridInput } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import { isObject } from "../network/grid-json.ts";
+import type { Profiles } from "../profiles/profiles.ts";
 import { clean } from "./grid-draft.ts";
 import { isMatpower, readMatpower } from "./matpower.ts";
 import { readPandapower, TOO_OLD } from "./pandapower.ts";
@@ -9,6 +10,8 @@ import { parseJson } from "./parse-json.ts";
 export interface GridFile {
   /** For Network.fromJSON. */
   readonly grid: GridInput;
+  /** Values over time in the file, for runTimeSeries. The grid refers to them by name. Only pandapower files have some. */
+  readonly profiles: readonly Profiles[];
   /** What was converted or left out, and other things to know before using the results. */
   readonly notes: readonly string[];
 }
@@ -20,7 +23,7 @@ export function readGridFile(text: string): GridFile {
     const data = parseJson(content);
     if (isObject(data)) {
       if (data._class === "pandapowerNet") return readPandapower(data);
-      if (Array.isArray(data.buses)) return { grid: tidy(data) as GridInput, notes: [] };
+      if (Array.isArray(data.buses)) return { grid: tidy(data) as GridInput, profiles: [], notes: [] };
       if ("std_types" in data && "f_hz" in data) throw new NetworkError(TOO_OLD);
     }
   } else if (isMatpower(content)) {

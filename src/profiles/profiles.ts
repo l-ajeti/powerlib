@@ -4,7 +4,11 @@ import { Calendar, type ClockChange, readTime } from "./calendar.ts";
 
 /** Values over time, such as a year of measurements in steps of 15 minutes. */
 export interface Profiles {
-  /** The values, under the names that equipment refers to. All of them start at the same time. NaN where one is missing. */
+  /**
+   * The values, under the names that equipment refers to. They are factors that multiply pMw, unless the name ends with a
+   * unit: "Shop (kW)" is a power that takes the place of pMw, and "Shop (kWh)" the energy in each step. Equipment can
+   * leave the unit out. All values start at the same time. NaN where one is missing.
+   */
   readonly values: Readonly<Record<string, ArrayLike<number>>>;
   /** Time from one value to the next in whole minutes, such as 15 or 60. Each value counts for all of it. */
   readonly stepMinutes: number;
@@ -15,18 +19,16 @@ export interface Profiles {
   readonly start?: string | undefined;
   /** Where the clock changes from winter to summer time or back. */
   readonly clockChanges?: readonly ClockChange[] | undefined;
-  /** Names whose values are a power in MW. They take the place of pMw. All others are factors that multiply it. */
-  readonly inMw?: readonly string[] | undefined;
   /**
-   * Values for the reactive power, under the same names. They multiply qMvar, or take its place in Mvar if the name is
-   * in inMw. Without them, the ratio of qMvar to pMw stays the same.
+   * Factors for the reactive power, under the same names. They multiply qMvar. A name with a unit, such as "Shop (kvar)",
+   * can also be among the other values. Without any, the ratio of qMvar to pMw stays the same.
    */
   readonly reactive?: Readonly<Record<string, ArrayLike<number>>> | undefined;
   /**
-   * Names from a file that does not say what the values are. They are a power in kW for equipment with exactly this name,
-   * and factors for equipment that has the name as its profile.
+   * Whether values without a unit are a power in kW for equipment that has exactly their name, as in most files from
+   * meters. For equipment that names them as its profile, they are factors in any case.
    */
-  readonly withoutUnit?: readonly string[] | undefined;
+  readonly ownNamesInKw?: boolean | undefined;
   /** What to know about the values, such as where they come from. The results repeat it. */
   readonly notes?: readonly string[] | undefined;
 }

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { readGridFile } from "../../src/index.ts";
-import { compareCurrents, compareWithSaved } from "./saved-results.ts";
+import { compareCurrents, compareOverTime, compareWithSaved } from "./saved-results.ts";
 
 const FOLDER = new URL("./pandapower/", import.meta.url);
 const files = readdirSync(FOLDER).filter((file) => file.endsWith(".json"));
@@ -13,6 +13,15 @@ describe("files that pandapower has saved give the results that it has saved wit
     const { worst } = compareWithSaved(file, readGridFile(text), text, { moveTaps: file === "tap_controllers.json" });
     expect(worst.length).toBeGreaterThanOrEqual(6);
     expect(worst.filter(({ error, allowed }) => !(error <= allowed))).toEqual([]);
+  });
+});
+
+describe("values over time in files give what pandapower has calculated with them, at each step", () => {
+  test.each(files.filter((file) => read(file).includes("res_over_time_")))("%s", (file) => {
+    const { result, steps, worst } = compareOverTime(readGridFile(read(file)), read(file));
+    expect([result.calculated, result.hoursWithoutValues, result.hoursWithoutSolution]).toEqual([steps, 0, 0]);
+    expect(worst.bus).toBeLessThan(1e-9);
+    expect(worst.line).toBeLessThan(1e-6);
   });
 });
 

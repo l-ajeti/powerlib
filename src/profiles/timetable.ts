@@ -85,10 +85,20 @@ export function buildTimetable(
   };
 }
 
-function assumptionsIn(network: Network, { columns, constant, inKw }: Followers): string[] {
+function assumptionsIn(network: Network, { followers, columns, constant, inKw, calendarOf }: Followers): string[] {
   const assumptions: string[] = [];
   const quote = (names: readonly string[]): string => shortList(names.map((name) => `"${name}"`));
   if (inKw.length > 0) assumptions.push(`The values of ${quote(inKw)} come without a unit, so they count as kW.`);
+  const energies = columns.filter(({ unit }) => unit?.kind === "energy");
+  for (const minutes of new Set(energies.map(({ source }) => calendarOf(source).stepMinutes))) {
+    const names = energies.filter(({ source }) => calendarOf(source).stepMinutes === minutes).map(({ name }) => name);
+    assumptions.push(`The values of ${quote(names)} count as the energy in each step of ${minutes} minutes.`);
+  }
+  const replaced = followers.filter(({ item, size }) => size === "values" && item.profile !== undefined && item.pMw !== 0);
+  if (replaced.length > 0) {
+    const names = quote([...new Set(replaced.map(({ column }) => columns[column].name))]);
+    assumptions.push(`The values of ${names} are a power of their own, so pMw does not matter where they are the profile.`);
+  }
   const withGaps = columns.filter(({ filled }) => filled > 0);
   if (withGaps.length > 0) {
     const count = withGaps.reduce((sum, { filled }) => sum + filled, 0);

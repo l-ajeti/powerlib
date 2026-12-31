@@ -12,6 +12,8 @@ export interface TapControl {
 
 /** pandapower has many kinds of controllers. This one moves taps step by step, as real ones do. */
 export const isTapControl = (row: Row): boolean => objectIn(row)._class === "DiscreteTapControl";
+/** And this one sets values over time. */
+export const isConstControl = (row: Row): boolean => objectIn(row)._class === "ConstControl";
 
 /** Before version 2.2, the column had another name. */
 const objectIn = ({ object, controller }: Row): Record<string, unknown> => {
@@ -19,13 +21,18 @@ const objectIn = ({ object, controller }: Row): Record<string, unknown> => {
   return isObject(saved) ? saved : {};
 };
 
+/** The values that a controller holds. */
+export function stateOf(row: Row): Record<string, unknown> {
+  const saved = contentOf(objectIn(row));
+  return isObject(saved._state) ? saved._state : saved;
+}
+
 /** What the controllers in service do, by the table and number of the transformer, such as "trafo 3". */
 export function readTapControls(tables: Tables): ReadonlyMap<string, TapControl> {
   const found = new Map<string, TapControl>();
   for (const row of tables.rows("controller")) {
     if (row.in_service === false || !isTapControl(row)) continue;
-    const saved = contentOf(objectIn(row));
-    const values = isObject(saved._state) ? saved._state : saved;
+    const values = stateOf(row);
     /** The first of these that is there. Older versions have other names for the same. */
     const valueOf = (...names: string[]): unknown =>
       plain(names.map((name) => values[name] ?? undefined).find((value) => value !== undefined));
@@ -41,11 +48,12 @@ export function readTapControls(tables: Tables): ReadonlyMap<string, TapControl>
   return found;
 }
 
-/** Numbers and lists can be saved as objects of numpy. */
-function plain(value: unknown): unknown {
+/** Numbers and lists can be saved as objects of numpy or pandas, and a list of numpy can hold such objects as well. */
+export function plain(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(plain);
   if (!isObject(value) || !("_object" in value)) return value;
   const { _object: content } = value;
-  return typeof content === "string" ? parseJson(content) : content;
+  return plain(typeof content === "string" ? parseJson(content) : content);
 }
 
 /** Whether taps can move by themselves in powerlib. They need a range, and steps of the same size that change the voltage. */

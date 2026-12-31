@@ -1,5 +1,6 @@
 import {
   type ConvergedPowerFlow, type Fault, type GridFile, Network, type PowerFlowOptions, runPowerFlow, runShortCircuit,
+  runTimeSeries, type TimeSeriesResult,
 } from "../../src/index.ts";
 import { contentOf, Tables } from "../../src/files/pandapower-tables.ts";
 import { parseJson } from "../../src/files/parse-json.ts";
@@ -45,6 +46,30 @@ export function compareWithSaved(
   const ours = expected.buses.filter((_, i) => result.buses[i].energised).map(({ id }) => id);
   if (supplied.join() !== ours.join()) throw new Error(`${name}: other buses have a supply`);
   return { result, worst: worstDeviations({ name, expected }, actual) };
+}
+
+/**
+ * Compares voltages and loadings at each step with those that pandapower has calculated over time and saved in tables such
+ * as res_over_time_bus. Returns the largest differences in per unit and percent.
+ */
+export function compareOverTime(
+  { grid, profiles }: GridFile, saved: string,
+): { result: TimeSeriesResult; steps: number; worst: Record<"bus" | "line", number> } {
+  const net = contentOf(parseJson(saved) as Record<string, unknown>);
+  const rowsOf = (table: string): number[][] => contentOf(net[`res_over_time_${table}`] as Record<string, unknown>).data as number[][];
+  const expected = { bus: rowsOf("bus"), line: rowsOf("line") };
+  const worst = { bus: 0, line: 0 };
+  const result = runTimeSeries(Network.fromJSON(grid), {
+    profiles,
+    onMoment: ({ step, result: moment }) => {
+      if (!moment.converged) throw new Error(moment.reason);
+      const actual = { bus: moment.buses.map(({ vmPu }) => vmPu), line: moment.lines.map(({ loadingPercent }) => loadingPercent ?? NaN) };
+      for (const table of ["bus", "line"] as const) {
+        expected[table][step].forEach((value, i) => (worst[table] = Math.max(worst[table], Math.abs(actual[table][i] - value))));
+      }
+    },
+  });
+  return { result, steps: expected.bus.length, worst };
 }
 
 /** A current that powerlib calculates in another way than pandapower. */

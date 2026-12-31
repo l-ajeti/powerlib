@@ -553,8 +553,9 @@ describe("notes", () => {
     );
     expect(notes.slice(0, 2)).toEqual([
       'storage "Battery" and storage 1: calculated as a load, which is negative while it feeds in. Left out of short circuits.',
-      "controller 0: left out, because powerlib only knows controllers that move taps step by step (DiscreteTapControl). What " +
-        "this one controls stays as it is in the file.",
+      "controller 0: left out, because powerlib only knows controllers that move taps step by step (DiscreteTapControl), or " +
+        "that set the power of loads and generators over time (ConstControl with DFData). What this one controls stays as it " +
+        "is in the file.",
     ]);
   });
 

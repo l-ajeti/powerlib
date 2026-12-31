@@ -504,7 +504,7 @@ export const SOLUTIONS: Record<string, Solution> = {
         const changes = { staticGenerators: [off("Industry Generator")], loads: [{ name: "Industry Load", scaling }] };
         return run(changes).threeWindingTransformer("HV-MV-MV-Trafo").loadingPercent;
       };
-      const { pMw } = loads.find(({ name }) => name === "Industry Load")!;
+      const { pMw = 0 } = loads.find(({ name }) => name === "Industry Load")!;
       return { loadingPercent: loading(1), highestMw: pMw * largest(1, (share) => loading(share) <= 100) };
     },
   },

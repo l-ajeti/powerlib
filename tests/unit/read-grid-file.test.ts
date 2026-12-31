@@ -3,7 +3,7 @@ import { type GridInput, Network, readGridFile, runPowerFlow } from "../../src/i
 import { TOWN } from "../checks/town.ts";
 
 test("a file in the form of powerlib is taken as it is", () => {
-  expect(readGridFile(`\uFEFF\n${JSON.stringify(TOWN)}`)).toEqual({ grid: TOWN, notes: [] });
+  expect(readGridFile(`\uFEFF\n${JSON.stringify(TOWN)}`)).toEqual({ grid: TOWN, profiles: [], notes: [] });
   const network = Network.fromJSON(TOWN);
   expect(readGridFile(JSON.stringify(network, null, 2)).grid).toEqual(network.toJSON());
 });

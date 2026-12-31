@@ -48,7 +48,7 @@ export class Tables {
   }
 }
 
-const isTable = (value: unknown): value is Record<string, unknown> => isObject(value) && value._class === "DataFrame";
+export const isTable = (value: unknown): value is Record<string, unknown> => isObject(value) && value._class === "DataFrame";
 
 /** What an object in the file holds. Some of it is JSON inside of text. */
 export function contentOf({ _object: content }: Record<string, unknown>): Record<string, unknown> {

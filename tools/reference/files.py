@@ -23,8 +23,9 @@ import numpy as np
 import pandapower as pp
 import pandapower.networks as pn
 import pandas as pd
-from pandapower.control import DiscreteTapControl
+from pandapower.control import ConstControl, DiscreteTapControl
 from pandapower.shortcircuit import impedance
+from pandapower.timeseries import DFData, OutputWriter, run_timeseries
 from scipy.sparse.linalg import splu
 
 import generate  # also corrects the sign of i0_percent in pandapower
@@ -420,8 +421,73 @@ def pi_circuit():
     return net
 
 
+def over_time(net, controlled=None):
+    """Adds pandapower's own results over time, in tables such as res_over_time_bus. The rest stays as it is."""
+    controlled = controlled or copy.deepcopy(net)
+    steps = controlled.controller.object.iat[0].data_source.df.index
+    logged = {"bus": "vm_pu", "line": "loading_percent"}
+    writer = OutputWriter(controlled, steps, log_variables=[(f"res_{table}", column) for table, column in logged.items()])
+    run_timeseries(controlled, steps, verbose=False, tolerance_mva=1e-9)
+    for table, column in logged.items():
+        net[f"res_over_time_{table}"] = writer.output[f"res_{table}.{column}"]
+
+
+def values_for(names, index, seed):
+    rng = np.random.default_rng(seed)
+    return pd.DataFrame(np.round(rng.uniform(0, 1, (len(index), len(names))), 3), index=index, columns=names)
+
+
+def values_over_time():
+    """Controllers that set powers from a table, in all the ways that they can say what goes where."""
+    net, (_, b, c, d, e, f) = feeder(6)
+    more = [pp.create_load(net, bus, p_mw=0.4, q_mvar=0.1, scaling=scaling)
+            for bus, scaling in ((b, 1), (b, 0.8), (c, 1), (c, 0.5), (d, 0), (d, 1.2), (e, 0.7), (e, 1))]
+    solar = [pp.create_sgen(net, bus, p_mw=0.3, q_mvar=q, sn_mva=0.4, k=1.2) for bus, q in ((b, 0), (f, -0.05))]
+    battery = pp.create_storage(net, f, p_mw=0.1, max_e_mwh=1, scaling=0.9)
+    plant = pp.create_gen(net, d, p_mw=0.6, vm_pu=1.01, sn_mva=2, vn_kv=20, xdss_pu=0.2, rdss_ohm=4, cos_phi=0.9)
+    hours = pd.date_range("2025-03-29 12:00", periods=24, freq="h")
+    values = DFData(values_for(["H0", "H1 (kW)", "Q", "Sun", "Spare"], hours, 1))
+    ConstControl(net, "load", "p_mw", [0, more[0], more[1]], ["H0", "H1 (kW)", "H0"], values)
+    ConstControl(net, "load", "q_mvar", pd.Index([more[0], more[1]]), np.array(["Q", "Q"]), values, np.array([0.2, 0.3]))
+    ConstControl(net, "load", "scaling", more[2:5], ["H0", "H0", "Sun"], values, net.load.p_mw[more[2:5]])
+    ConstControl(net, "load", "p_mw", more[5], "H1 (kW)", values, 0.5)
+    ConstControl(net, "load", "scaling", more[5], "Sun", values)
+    ConstControl(net, "load", "q_mvar", [more[6]], ["Q"], values, 0.1)
+    ConstControl(net, "sgen", "p_mw", solar, ["Sun", "Sun"], values, 0.5)
+    ConstControl(net, "storage", "p_mw", battery, "H1 (kW)", values, -0.4)
+    ConstControl(net, "gen", "p_mw", plant, "H0", values)
+    ConstControl(net, "load", "p_mw", more[7], "Spare", values, in_service=False)
+    return net, over_time
+
+
+def values_like_simbench():
+    """Tables of shares, and a column that says what follows which of them. SimBench also turns them into controllers."""
+    net, (_, b, c, d, e) = feeder(5)
+    for bus, power in ((b, 0.4), (c, 0.2), (d, 0.6)):
+        pp.create_load(net, bus, p_mw=power, q_mvar=power / 4)
+    pp.create_sgen(net, e, p_mw=0.5, q_mvar=0, sn_mva=0.6, k=1.2)
+    pp.create_sgen(net, b, p_mw=0.3, q_mvar=0.1, sn_mva=0.6, k=1.2)
+    pp.create_storage(net, c, p_mw=0.2, max_e_mwh=1)
+    net.load["profile"], net.sgen["profile"], net.storage["profile"] = ["H0-A", "G1-B", "H0-A", "lost"], ["PV5", "BM2"], "ST1"
+    times = pd.date_range("2016-01-01", periods=24, freq="15min")
+    names = {"load": ["H0-A_pload", "H0-A_qload", "G1-B_pload", "G1-B_qload"], "renewables": ["PV5", "WP1"],
+             "powerplants": ["BM2"], "storage": ["ST1"]}
+    net["profiles"] = {kind: values_for(columns, range(24), seed) for seed, (kind, columns) in enumerate(names.items())}
+
+    controlled = copy.deepcopy(net)
+    for table, column, suffix in (("load", "p_mw", "_pload"), ("load", "q_mvar", "_qload"), ("sgen", "p_mw", ""), ("storage", "p_mw", "")):
+        shares = pd.concat(net.profiles.values(), axis=1)
+        follows = net[table].index[(net[table].profile + suffix).isin(shares.columns)]
+        absolute = shares[net[table].profile[follows] + suffix].set_axis(follows, axis=1) * net[table][column][follows]
+        ConstControl(controlled, table, column, follows, follows, DFData(absolute))
+    for shares in net.profiles.values():
+        shares.insert(0, "time", times.strftime("%d.%m.%Y %H:%M"))
+    return net, lambda net: over_time(net, controlled)
+
+
 SMALL_FILES = [loads, svc_and_statcom, wards, impedances, dc_lines, switches, slack_generator, short_circuits, faults_to_earth,
-               tap_changers, tap_controllers, shunt_steps, names, not_possible_but_off, pi_circuit]
+               tap_changers, tap_controllers, shunt_steps, names, not_possible_but_off, pi_circuit, values_over_time,
+               values_like_simbench]
 # Which currents go into the files, in tables such as res_bus_sc_3ph_max.
 FAULTS = [("3ph", "max"), ("2ph", "min")]
 

@@ -2,8 +2,10 @@ import type { GridInput } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import { isObject, type ListName } from "../network/grid-json.ts";
 import { listed } from "../network/names.ts";
+import type { Profiles } from "../profiles/profiles.ts";
 import { clean, GridDraft } from "./grid-draft.ts";
 import { canMove, isTapControl, readTapControls } from "./pandapower-controllers.ts";
+import { type FileProfiles, readFileProfiles } from "./pandapower-profiles.ts";
 import { ASYNC, DOUBLY_FED, forShortCircuits, impedanceToEarth } from "./pandapower-short-circuits.ts";
 import { readTaps } from "./pandapower-taps.ts";
 import { camel, contentOf, numberIn, type Row, Tables } from "./pandapower-tables.ts";
@@ -15,9 +17,10 @@ export function readPandapower(file: Record<string, unknown>): GridFile {
   if (isBefore(net.version, 2)) throw new NetworkError(TOO_OLD);
   const options = isObject(net.user_pf_options) ? net.user_pf_options : {};
   const [draft, tables] = [new GridDraft(), new Tables(net)];
-  const converters = convertersFor(net, tables, options, draft);
+  const followed = readFileProfiles(net, tables, draft);
+  const converters = convertersFor(net, tables, options, draft, followed);
   for (const [table, convert] of Object.entries(converters)) {
-    for (const row of tables.rows(table)) convert(row, itemOf(table, row, draft));
+    for (const row of tables.rows(table)) convert(row, itemOf(table, row, draft, followed.fields.get(`${table} ${row.index}`)));
   }
   for (const table of tables.names) {
     if (table in converters || /^(res)?_/.test(table)) continue;
@@ -31,8 +34,13 @@ export function readPandapower(file: Record<string, unknown>): GridFile {
     ...(options.trafo_model === "pi" && { transformerModel: "pi" }),
     ...lists,
   };
-  return { grid, notes: [...notes, ...notesOnOptions(options)] };
+  const { profiles, notes: more } = followed;
+  return { grid, profiles, notes: [...notes, ...more, ...profiles.map(inFile), ...notesOnOptions(options)] };
 }
+
+/** Tells whoever only calculates a single moment that the file has more. */
+const inFile = ({ stepMinutes, start }: Profiles): string =>
+  `The file also has values over time, in steps of ${stepMinutes} minutes${start === undefined ? "" : ` from ${start} on`}.`;
 
 /** Whether a version such as "2.14.11" or 2 comes before another one. */
 function isBefore(version: unknown, major: number, minor = 0): boolean {
@@ -69,11 +77,12 @@ const DEFAULTS: Record<string, unknown> = {
   shift_lv_degree: 0, va_degree: 0, tap_at_star_point: false, slack: false,
 };
 
-function itemOf(table: string, row: Row, draft: GridDraft): Item {
+/** The fields are added to everything that becomes of the row. */
+function itemOf(table: string, row: Row, draft: GridDraft, fields?: object): Item {
   const origin = { table, number: row.index, name: row.name };
   const item: Item = {
     add: (list, columns, values, suffix) =>
-      draft.add(list, origin, () => ({ ...pick(row, columns, draft), ...values?.() }), suffix),
+      draft.add(list, origin, () => ({ ...pick(row, columns, draft), ...values?.(), ...fields }), suffix),
     // At 20 degrees Celsius it has this resistance in every short circuit.
     addImpedance: (r, x, ends, toEarth = { r0OhmPerKm: r, x0OhmPerKm: x }) =>
       item.add("lines", "", () => {
@@ -98,6 +107,7 @@ type Convert = (row: Row, item: Item) => void;
 /** What becomes of a row in each table. For equipment that powerlib does not have, this is what pandapower does too. */
 function convertersFor(
   net: Record<string, unknown>, tables: Tables, options: Record<string, unknown>, draft: GridDraft,
+  { controllers }: FileProfiles,
 ): Record<string, Convert> {
   const kvOf = new Map(tables.rows("bus").map(({ index, vn_kv }) => [index, numberIn(vn_kv)]));
   const busName = (number: unknown): string => draft.nameOf("buses", "bus", number);
@@ -340,7 +350,7 @@ function convertersFor(
       });
     },
     controller: (row, item) => {
-      if (row.in_service === false) return;
+      if (row.in_service === false || controllers.has(row.index)) return;
       if (!isTapControl(row)) item.note(OTHER_CONTROLLER);
       else if (String(row.level) !== String(firstLevel)) item.note("moves taps together with the others here, not after them (level).");
     },
@@ -367,8 +377,8 @@ const OWN_SHARES =
   "the shares with a constant impedance or current only count for this load here. pandapower applies the average of all " +
   "loads at a bus to everything there.";
 const OTHER_CONTROLLER =
-  "left out, because powerlib only knows controllers that move taps step by step (DiscreteTapControl). What this one " +
-  "controls stays as it is in the file.";
+  "left out, because powerlib only knows controllers that move taps step by step (DiscreteTapControl), or that set the " +
+  "power of loads and generators over time (ConstControl with DFData). What this one controls stays as it is in the file.";
 
 /** Marks a transformer that has no rating. Grids from MATPOWER use the same number. */
 const NO_RATING = 9999;

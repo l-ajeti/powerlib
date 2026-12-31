@@ -1,5 +1,6 @@
 export { builtInEngine, type PowerFlowEngine, type PowerFlowOptions, runPowerFlow } from "./engine.ts";
 export { type GridFile, readGridFile } from "./files/read-grid-file.ts";
+export { readProfiles } from "./files/read-profiles.ts";
 export type {
   Bus, BusId, BusInput, BusRef, EarthingTransformer, EarthingTransformerId, EarthingTransformerInput, ExternalGrid,
   ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput, GridInput, Line, LineId, LineInput, LineRef,

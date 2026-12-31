@@ -31,7 +31,7 @@ export function checkProfiles(
   for (const { list, item, column, size, mwPerValue } of followers) {
     const { name, highest, values, source } = columns[column];
     const label = describe(network, KIND_OF[list], item);
-    if (size === "pMw" && highest > HIGHEST_FACTOR && item.pMw !== 0) {
+    if (size === "pMw" && Math.abs(mwPerValue * highest) > HIGHEST_FACTOR * Math.abs(item.pMw)) {
       const text = `the values of "${name}" multiply its pMw, but they go up to ${short(highest)}.`;
       unlikely.add(`factor ${column}`, label, `${text} If they are a power, their name has to say so, as in "${name} (kW)".`);
       tooLarge.push(label);

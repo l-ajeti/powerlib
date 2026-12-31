@@ -147,7 +147,7 @@ export function readMatpower(text: string): GridFile {
   const { lists, notes } = draft.finish();
   const name = /^[ \t]*function\b[^=\n]*=[ \t]*(\w+)/m.exec(text)?.[1];
   const grid: GridInput = { ...(name !== undefined && { name }), frequencyHz: FREQUENCY_HZ, transformerModel: "pi", ...lists };
-  return { grid, notes: [...notes, ...notesOnFile(file, prefix, buses, grid)] };
+  return { grid, profiles: [], notes: [...notes, ...notesOnFile(file, prefix, buses, grid)] };
 }
 
 /** Gives the second and all further ones with the same name a number, as in "line 5-6 (2)". */

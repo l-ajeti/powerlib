@@ -8,6 +8,7 @@ import { closestNames } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { Calendar } from "./calendar.ts";
 import { calendarOf, type Profiles, withoutGaps } from "./profiles.ts";
+import { KILOWATT, type NameAndUnit, powerOf, splitUnit, type Unit } from "./units.ts";
 
 /** What can follow values. If a load and a generator have the same name, values with this name belong to the load. */
 const LISTS = ["loads", "staticGenerators", "generators"] as const;
@@ -38,7 +39,9 @@ interface PowerPerValue {
 export interface Column {
   /** Which of the sources they are from. */
   readonly source: number;
+  /** Their name without the unit. */
   readonly name: string;
+  readonly unit: Unit | undefined;
   /** Without short gaps. NaN where a value is missing. */
   readonly values: Float64Array;
   /** How many values stand in for missing ones. */
@@ -70,36 +73,43 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
     if (!calendars.has(source)) calendars.set(source, calendarOf(sources[source]));
     return calendars.get(source)!;
   };
-  const columnFor = (source: number, name: string, field: "values" | "reactive"): number => {
-    const label = field === "values" ? name : `${name} (reactive power)`;
-    const known = columns.findIndex((column) => column.source === source && column.name === label);
-    if (known >= 0) return known;
-    const { values, filled } = withoutGaps(sources[source][field]![name], calendarFor(source).stepMinutes);
-    return columns.push({ source, name: label, values, filled, ...averageAndHighest(values) }) - 1;
+  const placeOf = new Map<ArrayLike<number>, number>();
+  const columnFor = (source: number, name: string, { values: given, unit }: Series): number => {
+    if (!placeOf.has(given)) {
+      const { values, filled } = withoutGaps(given, calendarFor(source).stepMinutes);
+      placeOf.set(given, columns.push({ source, name, unit, values, filled, ...averageAndHighest(values) }) - 1);
+    }
+    return placeOf.get(given)!;
   };
 
-  /** The names of equipment that has values of its own, by source. */
-  const ownNames = new Map<number, Set<string>>();
+  const series = sources.map(seriesIn);
+  const [ownNames, inKw] = [new Map<number, Set<string>>(), new Set<string>()];
   for (const list of LISTS) {
     for (const item of network[list]) {
       if (!item.inService || ("slack" in item && item.slack)) continue;
       const { name, profile } = item;
       const isTaken = [...ownNames.values()].some((names) => names.has(name ?? ""));
       const wanted = profile ?? (isTaken ? undefined : name);
-      const source = sources.findIndex(({ values }) => wanted !== undefined && Object.hasOwn(values, wanted));
+      const found = wanted === undefined ? undefined : find(series, wanted);
       const label = (): string => describe(network, KIND_OF[list], item);
-      if (source < 0) {
+      if (found === undefined) {
         if (profile === undefined) constant.push({ list, item });
         else wrong.add(`profile ${profile}`, label(), `there are no values named "${profile}".${closestNames(profile, namesIn(sources))}`);
         continue;
       }
-      const column = columnFor(source, wanted!, "values");
-      const hasReactive = Object.hasOwn(sources[source].reactive ?? {}, wanted!);
-      const power = powerPerValue(item, wanted!, sources[source], columns[column].mean, hasReactive);
-      if (power.size === "mwhPerYear" && !(columns[column].mean > 0)) {
-        wrong.add(`mean ${column}`, label(), `mwhPerYear cannot set its size, because the values of "${wanted}" do not add up to more than 0.`);
+      const { source, active, reactive } = found;
+      const { stepMinutes } = calendarFor(source);
+      const isInKw = profile === undefined && active.unit === undefined && sources[source].ownNamesInKw === true;
+      if (isInKw) inKw.add(active.name);
+      const column = columnFor(source, active.name, active);
+      const { mean } = columns[column];
+      const unit = isInKw ? KILOWATT : active.unit;
+      const power = powerPerValue(item, { ...active, unit }, reactive, mean, stepMinutes);
+      if (power.size === "mwhPerYear" && !(mean > 0)) {
+        wrong.add(`mean ${column}`, label(), `mwhPerYear cannot set its size, because the values of "${active.name}" do not add up to more than 0.`);
       }
-      followers.push({ list, item, column, reactiveColumn: hasReactive ? columnFor(source, wanted!, "reactive") : column, ...power });
+      const reactiveColumn = reactive ? columnFor(source, `${active.name} (reactive power)`, reactive) : column;
+      followers.push({ list, item, column, reactiveColumn, ...power });
       if (profile === undefined) ownNames.set(source, (ownNames.get(source) ?? new Set()).add(wanted!));
     }
   }
@@ -110,13 +120,50 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
     throw new NetworkError(`No load or generator follows any values. It needs their name as its profile, or as its own name. ${hint}`);
   }
 
-  const isUsed = (source: number, name: string): boolean => columns.some((column) => column.source === source && column.name === name);
-  const unused = [...ownNames.keys()].flatMap((source) => Object.keys(sources[source].values).filter((name) => !isUsed(source, name)));
-  const inKw = [...ownNames].flatMap(([source, names]) => sources[source].withoutUnit?.filter((name) => names.has(name)) ?? []);
-  return { followers, columns, constant, calendarOf: calendarFor, unused, inKw };
+  const unused = [...ownNames.keys()].flatMap((source) =>
+    Object.entries(sources[source].values).filter(([, values]) => !placeOf.has(values)).map(([name]) => name));
+  return { followers, columns, constant, calendarOf: calendarFor, unused, inKw: [...inKw] };
 }
 
 const namesIn = (sources: readonly Profiles[]): string[] => [...new Set(sources.flatMap(({ values }) => Object.keys(values)))];
+
+/** Values with their name and unit. */
+interface Series extends NameAndUnit {
+  readonly values: ArrayLike<number>;
+}
+
+interface PairOfSeries {
+  readonly active: Series;
+  readonly reactive: Series | undefined;
+}
+
+/** The values of a source by all names that equipment can use for them: in full, and without the unit. */
+function seriesIn({ values, reactive = {} }: Profiles): Map<string, PairOfSeries> {
+  const all = Object.entries(values).map(([full, given]) => ({ full, values: given, ...splitUnit(full) }));
+  const reactiveByName = new Map([
+    ...all.filter(({ unit }) => unit?.isReactive).map((item) => [item.name, item] as const),
+    ...Object.entries(reactive).map(([full, given]) => {
+      const { name, unit } = splitUnit(full);
+      return [name, { name, unit, values: given }] as const;
+    }),
+  ]);
+  const pairs = all.filter(({ unit }) => !unit?.isReactive).map((active) => ({ active, reactive: reactiveByName.get(active.name) }));
+  // If several have the same name with different units, the first one counts.
+  return new Map([
+    ...[...pairs].reverse().map((pair) => [pair.active.name, pair] as const),
+    ...pairs.map((pair) => [pair.active.full, pair] as const),
+  ]);
+}
+
+/** Finds the first source with values under this name. A name can say what the unit is, if the source does not. */
+function find(series: ReadonlyArray<Map<string, PairOfSeries>>, wanted: string): (PairOfSeries & { source: number }) | undefined {
+  const { name, unit } = splitUnit(wanted);
+  for (const [source, byName] of series.entries()) {
+    const pair = byName.get(wanted) ?? byName.get(name);
+    if (pair) return { source, ...pair, active: { ...pair.active, unit: pair.active.unit ?? unit } };
+  }
+  return undefined;
+}
 
 function averageAndHighest(values: Float64Array): Pick<Column, "mean" | "highest"> {
   let [sum, count, highest] = [0, 0, 0];
@@ -129,20 +176,26 @@ function averageAndHighest(values: Float64Array): Pick<Column, "mean" | "highest
   return { mean: sum / count, highest };
 }
 
-/** Finds out how the values with this name become the power of one load or generator. */
+/** Finds out how values become the power of one load or generator. */
 function powerPerValue(
-  item: Follower["item"], name: string, { inMw = [], withoutUnit = [] }: Profiles, mean: number, hasReactive: boolean,
+  item: Follower["item"], active: Series, reactive: Series | undefined, mean: number, stepMinutes: number,
 ): PowerPerValue {
   const { pMw, qMvar, mwhPerYear } = { qMvar: 0, mwhPerYear: undefined, ...item };
-  const isOwn = item.profile === undefined;
-  const unit = inMw.includes(name) ? 1 : isOwn && withoutUnit.includes(name) ? 0.001 : undefined;
+  const given = powerOf(active.unit, stepMinutes);
   // What somebody has measured for this equipment counts more than its energy.
-  const size = mwhPerYear !== undefined && !(isOwn && unit !== undefined) ? "mwhPerYear" : unit === undefined ? "pMw" : "values";
-  const mwPerValue = { pMw, mwhPerYear: averageMw(mwhPerYear ?? 0) / mean, values: unit ?? 0 }[size];
+  const isMeasured = item.profile === undefined && given !== undefined;
+  const size = mwhPerYear !== undefined && !isMeasured ? "mwhPerYear" : given === undefined ? "pMw" : "values";
+  const share = active.unit?.kind === "share" ? active.unit.size : 1;
+  const mwPerValue = { pMw: pMw * share, mwhPerYear: averageMw(mwhPerYear ?? 0) / mean, values: given ?? 0 }[size];
   const power = { size, mwPerValue, mvarPerValue: 0, mvarAlways: 0 } as const;
-  if (hasReactive) return { ...power, mvarPerValue: unit === undefined ? qMvar : mwPerValue };
+  if (reactive !== undefined) {
+    const mvar = powerOf(reactive.unit, stepMinutes);
+    // If the energy sets the size of a measured power, that goes for both of its parts.
+    if (mvar !== undefined) return { ...power, mvarPerValue: given === undefined ? mvar : (mvar * mwPerValue) / given };
+    return { ...power, mvarPerValue: qMvar * (reactive.unit?.size ?? 1) };
+  }
   if (pMw !== 0) return { ...power, mvarPerValue: (mwPerValue * qMvar) / pMw };
   // Without active power there is no ratio to keep.
-  if (unit !== undefined) return { ...power, mvarAlways: qMvar };
-  return { ...power, mvarPerValue: size === "pMw" ? qMvar : qMvar / mean };
+  if (given !== undefined) return { ...power, mvarAlways: qMvar };
+  return { ...power, mvarPerValue: size === "pMw" ? qMvar * share : qMvar / mean };
 }

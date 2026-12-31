@@ -22,24 +22,31 @@ describe("how values become power", () => {
     const { pMw, qMvar } = runTimeSeries(withLoad(load), { profiles, checks: false }).networkAt("00:00").loads.get("Homes");
     return [pMw, qMvar];
   };
-  const own = { ...HALF_DAYS, values: { Homes: [0.25, 0.75] } };
+  /** The same values under another name, and maybe more. */
+  const named = (name: string, more = {}): Profiles => ({ ...HALF_DAYS, values: { [name]: [0.25, 0.75], ...more } });
 
   test.each<[string, object, Profiles, number[]]>([
     ["factors multiply pMw, and qMvar with it", { pMw: 4, qMvar: 1, profile: "v" }, HALF_DAYS, [1, 0.25]],
     ["scaling stays apart", { pMw: 4, qMvar: 1, scaling: 0.5, profile: "v" }, HALF_DAYS, [1, 0.25]],
-    ["values with the name of the load", { pMw: 4, qMvar: 1 }, own, [1, 0.25]],
+    ["values with the name of the load", { pMw: 4, qMvar: 1 }, named("Homes"), [1, 0.25]],
     ["mwhPerYear sets the mean, here to 1 MW", { mwhPerYear: 8760, profile: "v" }, HALF_DAYS, [0.5, 0]],
     ["then pMw only matters for the share of reactive power", { pMw: 4, qMvar: 1, mwhPerYear: 8760, profile: "v" }, HALF_DAYS, [0.5, 0.125]],
     ["without pMw, qMvar belongs to the mean", { qMvar: 0.2, mwhPerYear: 8760, profile: "v" }, HALF_DAYS, [0.5, 0.1]],
-    ["a power in MW takes the place of pMw", { pMw: 4, qMvar: 1, profile: "v" }, { ...HALF_DAYS, inMw: ["v"] }, [0.25, 0.0625]],
-    ["with mwhPerYear, only its form matters", { mwhPerYear: 8760, profile: "v" }, { ...HALF_DAYS, inMw: ["v"] }, [0.5, 0]],
-    ["but a measured power of the load itself stays", { mwhPerYear: 8760 }, { ...own, inMw: ["Homes"] }, [0.25, 0]],
-    ["without a unit, values with its own name are kW", { pMw: 4 }, { ...own, withoutUnit: ["Homes"] }, [0.00025, 0]],
-    ["and all others are factors", { pMw: 4, profile: "v" }, { ...HALF_DAYS, withoutUnit: ["v"] }, [1, 0]],
-    ["reactive power with values of its own", { pMw: 4, qMvar: 1, profile: "v" }, { ...HALF_DAYS, reactive: { v: [0.1, 0.2] } }, [1, 0.1]],
-    ["the same in Mvar", { pMw: 4, qMvar: 1, profile: "v" }, { ...HALF_DAYS, inMw: ["v"], reactive: { v: [0.1, 0.2] } }, [0.25, 0.1]],
+    ["a power takes the place of pMw", { pMw: 4, qMvar: 1, profile: "v" }, named("v (MW)"), [0.25, 0.0625]],
+    ["the unit can be part of the profile as well", { pMw: 4, qMvar: 1, profile: "v (kW)" }, named("v [kW]"), [0.00025, 0.0000625]],
+    ["or only there", { pMw: 4, qMvar: 1, profile: "v (kW)" }, HALF_DAYS, [0.00025, 0.0000625]],
+    ["an energy counts for its step of 12 hours", { pMw: 4, qMvar: 1, profile: "v" }, named("v_kWh"), [0.25 / 12_000, 0.0625 / 12_000]],
+    ["a share in percent", { pMw: 4, qMvar: 1, profile: "v" }, named("v (%)"), [0.01, 0.0025]],
+    ["with mwhPerYear, only the form of a power matters", { mwhPerYear: 8760, profile: "v" }, named("v (kW)"), [0.5, 0]],
+    ["but a measured power of the load itself stays", { mwhPerYear: 8760 }, named("Homes (MW)"), [0.25, 0]],
+    ["from a meter, values with its own name are kW", { pMw: 4 }, { ...named("Homes"), ownNamesInKw: true }, [0.00025, 0]],
+    ["and all others are factors", { pMw: 4, profile: "v" }, { ...HALF_DAYS, ownNamesInKw: true }, [1, 0]],
+    ["reactive power with factors of its own", { pMw: 4, qMvar: 1, profile: "v" }, { ...HALF_DAYS, reactive: { v: [0.1, 0.2] } }, [1, 0.1]],
+    ["next to a power", { pMw: 4, qMvar: 1, profile: "v" }, { ...named("v (MW)"), reactive: { v: [0.1, 0.2] } }, [0.25, 0.1]],
+    ["reactive power with a unit", { pMw: 4, qMvar: 1, profile: "v" }, named("v (MW)", { "v (kvar)": [100, 200] }), [0.25, 0.1]],
+    ["mwhPerYear sets the size of both", { mwhPerYear: 8760, profile: "v" }, named("v (kW)", { "v (kvar)": [0.1, 0.2] }), [0.5, 0.2]],
     ["reactive power only", { pMw: 0, qMvar: 1, profile: "v" }, HALF_DAYS, [0, 0.25]],
-    ["a power in MW for a load without pMw leaves its qMvar as it is", { pMw: 0, qMvar: 1, profile: "v" }, { ...HALF_DAYS, inMw: ["v"] }, [0.25, 1]],
+    ["a power for a load without pMw leaves its qMvar as it is", { pMw: 0, qMvar: 1, profile: "v" }, named("v (MW)"), [0.25, 1]],
   ])("%s", (_case, load, profiles, expected) => {
     expect(powerOf(load, profiles)).toEqual(expected.map((value) => expect.closeTo(value, 12)));
   });
@@ -169,7 +176,7 @@ describe("problems with the values", () => {
     expect(run(FOLLOWS, [{ values: { x: [1] }, stepMinutes: 60 }, values(24)]).warnings).toEqual([
       'Nothing in the grid has the name of these values as its own name or profile: "x".',
     ]);
-    expect(run({ pMw: 1 }, { values: { Homes: [1] }, stepMinutes: 60, withoutUnit: ["Homes"], notes: ["From a meter."] }).assumptions).toEqual([
+    expect(run({ pMw: 1 }, { values: { Homes: [1] }, stepMinutes: 60, ownNamesInKw: true, notes: ["From a meter."] }).assumptions).toEqual([
       "From a meter.", 'The values of "Homes" come without a unit, so they count as kW.',
     ]);
   });
