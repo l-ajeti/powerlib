@@ -56,6 +56,15 @@ export type HighestPower = {
   readonly [Field in keyof Energy as Field extends `${infer Name}Mwh` ? `${Name}Mw` : never]: Extreme | undefined;
 };
 
+/** Steps one after the other for which some values are missing. */
+export interface Gap {
+  /** Start of the first step and of the last one. */
+  readonly from: string;
+  readonly to: string;
+  /** Names of the values that are missing in some or all of them. */
+  readonly names: readonly string[];
+}
+
 /** A month, or all of the time that was calculated. */
 export interface Period {
   /** Hours with a result. */
@@ -89,6 +98,8 @@ export interface TimeSeriesResult extends Period {
   readonly every: number;
   /** Hours for which some of the values are missing. They count nowhere else. */
   readonly hoursWithoutValues: number;
+  /** When that is, and which values are missing then. */
+  readonly gaps: readonly Gap[];
   readonly hoursWithoutSolution: number;
   /** The first step without a solution. */
   readonly firstFailure: { readonly step: number; readonly time: string; readonly reason: string } | undefined;

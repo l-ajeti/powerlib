@@ -180,6 +180,21 @@ describe("which values something follows", () => {
     ]);
   });
 
+  test("a warning if a small grid follows the mean of a whole country", () => {
+    const warningsAt = (vnKv: number, ...names: string[]): readonly string[] => {
+      const staticGenerators = names.map((profile, i) => ({ name: `Plant ${i + 1}`, bus: "Region", pMw: 0.01, profile }));
+      const grid = { buses: [{ name: "Region", vnKv }], externalGrids: [{ name: "Grid", bus: "Region" }], staticGenerators };
+      return runTimeSeries(Network.fromJSON(grid as GridInput), { profiles: germany2019, every: 1000 }).warnings;
+    };
+    const warning = '"German solar" is the mean of a whole country, so its peaks are too low for a single place. These fit better: "solar", ' +
+      '"solar south", "solar east" and "solar west".';
+    expect(warningsAt(0.4, "German solar")).toEqual([`Static generator "Plant 1": ${warning}`]);
+    expect(warningsAt(20, "German solar", "German solar")).toEqual([`Static generator "Plant 1": ${warning} The same goes for Static generator "Plant 2".`]);
+    expect(warningsAt(110, "German solar")).toEqual([]);
+    // There is nothing better for wind.
+    expect(warningsAt(0.4, "solar", "solar south", "German onshore wind")).toEqual([]);
+  });
+
   test("equipment without values stays constant, with mwhPerYear at its average", () => {
     const loads = [{ name: "A", bus: "Village", pMw: 1, profile: "v" }, { name: "B", bus: "Village", mwhPerYear: 876 }];
     const { networkAt, assumptions } = runTimeSeries(Network.fromJSON({ ...VILLAGE, loads }), { profiles: HALF_DAYS });
@@ -214,14 +229,27 @@ describe("missing values", () => {
   const network = withLoad({ pMw: 0.1, profile: "v" });
 
   test("a gap of up to an hour is filled, and longer ones are left out", () => {
-    const { networkAt, hours, hoursWithoutValues, steps, calculated, energy, assumptions } = runTimeSeries(network, { profiles });
+    const { networkAt, hours, hoursWithoutValues, gaps, steps, calculated, energy, assumptions } = runTimeSeries(network, { profiles });
     expect(networkAt("05:00").loads.get("Homes").pMw).toBeCloseTo(0.5, 12);
     expect({ hours, hoursWithoutValues, steps, calculated }).toEqual({ hours: 21, hoursWithoutValues: 3, steps: 24, calculated: 21 });
+    expect(gaps).toEqual([{ from: "12:00", to: "13:00", names: ["v"] }, { from: "23:00", to: "23:00", names: ["v"] }]);
     expect(energy.loadsMwh).toBeCloseTo(0.1 * (276 - 12 - 13 - 23), 9);
     expect(assumptions).toEqual(['1 missing value is filled in from those around it, in "v".']);
     expect(() => networkAt("12:00")).toThrow('There are no values for "12:00". They go from 00:00 to 23:00, but some are missing.');
     expect(() => networkAt("noon")).toThrow('There are no values for "noon". They go from 00:00 to 23:00.');
     expect(() => networkAt(24)).toThrow("There are no values for 24. They go from 00:00 to 23:00.");
+  });
+
+  test("a gap has the names of all values that are missing in it, within the part that is calculated", () => {
+    const without = (...missing: number[]): number[] => hourly((hour) => (missing.includes(hour) ? NaN : 1), 48);
+    const values = { v: without(3, 4, 23, 24), w: without(24, 25, 40, 41), x: without(6, 7) };
+    const grid = withLoad({ pMw: 0.1, profile: "v" }, { staticGenerators: [{ name: "Solar", bus: "Village", pMw: 0.1, profile: "w" }] });
+    const { gaps, hoursWithoutValues } = runTimeSeries(grid, { profiles: { values, stepMinutes: 60, start: "2025-07-08 00:00" }, from: "2025-07-08 04:00" });
+    expect(gaps).toEqual([
+      { from: "2025-07-08 04:00", to: "2025-07-08 04:00", names: ["v"] }, { from: "2025-07-08 23:00", to: "2025-07-09 01:00", names: ["v", "w"] },
+      { from: "2025-07-09 16:00", to: "2025-07-09 17:00", names: ["w"] },
+    ]);
+    expect(hoursWithoutValues).toBe(6);
   });
 
   test("null and text from a file count as missing", () => {

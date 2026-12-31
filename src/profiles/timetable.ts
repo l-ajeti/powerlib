@@ -6,6 +6,7 @@ import type { StaticGenerator } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import { KIND_OF, tableOf } from "../network/grid-json.ts";
 import type { Network } from "../network/network.ts";
+import type { Gap } from "../results/time-series-types.ts";
 import { type Calendar, greatestCommonDivisor, placesIn, usesAnotherYear } from "./calendar.ts";
 import { type Follower, type Followers, findFollowers } from "./followers.ts";
 import type { Profiles } from "./profiles.ts";
@@ -102,6 +103,20 @@ export function buildTimetable(
       ...assumptionsIn(network, found, inverters),
     ],
   };
+}
+
+/** Finds out when values are missing, and which ones. */
+export function gapsIn({ calendar, columns, first, end, hasValues, valuesAt }: Timetable): Gap[] {
+  const gaps: Array<{ from: number; to: number; names: Set<string> }> = [];
+  for (let step = first; step < end; step++) {
+    if (hasValues(step)) continue;
+    if (gaps.at(-1)?.to !== step - 1) gaps.push({ from: step, to: step, names: new Set() });
+    const gap = gaps.at(-1)!;
+    gap.to = step;
+    const values = valuesAt(step);
+    for (const [i, { name }] of columns.entries()) if (Number.isNaN(values[i])) gap.names.add(name);
+  }
+  return gaps.map(({ from, to, names }) => ({ from: calendar.timeAt(from), to: calendar.timeAt(to), names: [...names] }));
 }
 
 interface Inverter {

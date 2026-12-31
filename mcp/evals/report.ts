@@ -46,7 +46,10 @@ export function report(folder: string): string {
   ]);
 
   const wrong = results.filter(({ correct }) => !correct).map((result) => `- ${nameOf(result)}: ${result.mistakes.join("; ")}`);
-  const falseAlarms = results.filter(({ task, doubts }) => doubts.length > 0 && ANSWERS[task].right.doubts === undefined);
+  const falseAlarms = results.filter(({ task }) => ANSWERS[task].right.doubts === undefined).flatMap((result) => {
+    const doubts = result.doubts.filter((doubt) => !ALL_TASKS[result.task].fairDoubt?.test(doubt));
+    return doubts.length === 0 ? [] : [`- ${nameOf(result)}: ${doubts.join("; ")}`];
+  });
   const needless = results.filter(({ task, missing }) => missing.length > 0 && ALL_TASKS[task].leftOut === undefined);
   const replaced = results.filter(({ model, answeredBy }) => String(answeredBy) !== MODELS[model].id);
   const total = results.reduce((sum, { cost }) => sum + cost, 0);
@@ -57,8 +60,7 @@ export function report(folder: string): string {
     "",
     `Total: $${total.toFixed(2)} at list prices for ${results.length} conversations.`,
     ...(wrong.length === 0 ? [] : ["", "Wrong answers:", ...wrong]),
-    ...(falseAlarms.length === 0 ? [] : ["", "Doubts about data that is fine:"]),
-    ...falseAlarms.map((result) => `- ${nameOf(result)}: ${result.doubts.join("; ")}`),
+    ...(falseAlarms.length === 0 ? [] : ["", "Doubts about data that is fine:", ...falseAlarms]),
     ...(needless.length === 0 ? [] : ["", "Asked for something, although nothing was left out:"]),
     ...needless.map((result) => `- ${nameOf(result)}: ${result.missing.join("; ")}`),
     ...(replaced.length === 0 ? [] : ["", "Not answered by the model that was asked, or not only:"]),

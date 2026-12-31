@@ -9,7 +9,7 @@ import { lookupIn, quoted, unknownFields } from "./network/names.ts";
 import type { Network } from "./network/network.ts";
 import { greatestCommonDivisor } from "./profiles/calendar.ts";
 import type { Profiles } from "./profiles/profiles.ts";
-import { buildTimetable, type Timetable } from "./profiles/timetable.ts";
+import { buildTimetable, gapsIn, type Timetable } from "./profiles/timetable.ts";
 import { Collector, emptyMoment, type MomentValues } from "./results/collect-over-time.ts";
 import type { PowerFlowResult } from "./results/result-types.ts";
 import type { Moment, TimeSeriesLimits, TimeSeriesResult } from "./results/time-series-types.ts";
@@ -25,9 +25,9 @@ export interface TimeSeriesOptions extends PowerFlowOptions {
   limits?: Partial<TimeSeriesLimits> | undefined;
   /** Calculates only one step in this many. It then also stands for the ones after it. Default 1. */
   every?: number | undefined;
-  /** If all steps would take longer than this, it goes on with only one step in a few, evenly spread. */
+  /** If all steps would take longer than this, it goes on with only one step in a few, evenly spread. Default: no limit. */
   longestMs?: number | undefined;
-  /** Gets every moment that is calculated. This is the way to all results, because only the most important ones are kept. */
+  /** Gets every moment that is calculated. This is the way to all results, because only the most important ones are kept. Default: nothing. */
   onMoment?: ((moment: Moment) => void) | undefined;
 }
 
@@ -91,7 +91,7 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
   }
   return {
     ...all, ...counts, network: grid, limits, from: calendar.timeAt(first), to: calendar.timeAt(end - 1),
-    stepMinutes: calendar.stepMinutes, steps: end - first,
+    stepMinutes: calendar.stepMinutes, steps: end - first, gaps: counts.hoursWithoutValues > 0 ? gapsIn(timetable) : [],
     firstFailure: failure && { step: failedAt, time: calendar.timeAt(failedAt), reason },
     buses, lines, transformers, threeWindingTransformers, months, warnings, assumptions: timetable.assumptions,
     bus: lookupIn("bus", buses),

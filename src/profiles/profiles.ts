@@ -40,6 +40,11 @@ export interface TypicalValues {
   readonly about: string;
   /** How much energy a usual one uses in a year. The results warn if a load needs more than three times as much. */
   readonly mwhPerYear?: number | undefined;
+  /**
+   * For the mean of a whole country: names of values that fit a single place better. The results warn if something at less
+   * than 60 kV follows the mean.
+   */
+  readonly local?: readonly string[] | undefined;
 }
 
 /** Checks the values and works out when each of them starts. */

@@ -31,7 +31,7 @@ const TYPICAL: Record<Name, TypicalValues> = {
   "solar east": { about: "a nearly flat plant in Germany that faces east, measured in 2019, with about 910 MWh per MW of its panels." },
   "solar west": { about: "a nearly flat plant in Germany that faces west, measured in 2019, with about 930 MWh per MW of its panels." },
   "German load": { about: `${SMARD}.` },
-  "German solar": { about: `${SMARD}, per installed MW. A single plant has higher peaks.` },
+  "German solar": { about: `${SMARD}, per installed MW. A single plant has higher peaks.`, local: ["solar", ...MIX] },
   "German onshore wind": { about: `${SMARD}, per installed MW. A single wind farm varies more.` },
   "German offshore wind": { about: `${SMARD}, per installed MW. A single wind farm varies more.` },
 };

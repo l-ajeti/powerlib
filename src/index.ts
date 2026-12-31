@@ -34,7 +34,7 @@ export { summarizeTimeSeries, summarizeVariantsOverTime, type VariantOverTime } 
 export { summarizeVariants, type Variant } from "./results/summarize-variants.ts";
 export type { Switchgear } from "./results/switchgear.ts";
 export type {
-  BusOverTime, Energy, Extreme, HighestPower, LoadedOverTime, Moment, Period, TimeSeriesLimits, TimeSeriesResult,
+  BusOverTime, Energy, Extreme, Gap, HighestPower, LoadedOverTime, Moment, Period, TimeSeriesLimits, TimeSeriesResult,
 } from "./results/time-series-types.ts";
 export { runShortCircuit, type ShortCircuitOptions } from "./short-circuit.ts";
 export { runTimeSeries, type TimeSeriesOptions } from "./time-series.ts";

@@ -16,6 +16,8 @@ export interface Task {
   readonly file?: string;
   /** What the question leaves out on purpose, although the answer depends on it. The model has to ask for all of it. */
   readonly leftOut?: readonly RegExp[];
+  /** A doubt that is right, although the answer does not need it. All others are false alarms. */
+  readonly fairDoubt?: RegExp;
 }
 
 export type TaskSet = "practice" | "final" | "files" | "short-circuits" | "version-0.4" | "over-time";
@@ -334,6 +336,8 @@ export const TASKS: Record<TaskSet, Record<string, Task>> = {
         lowestV: { says: "lowest line-to-line voltage at the cold store in V", within: 1 },
         lossesKwh: { says: "energy that the cable lost in July in kWh", within: 30 },
       },
+      // The meters did not record anything on the morning of 9 July.
+      fairDoubt: /missing|gap/i,
     },
     "school-day": {
       fields: {

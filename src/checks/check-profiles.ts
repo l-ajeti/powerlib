@@ -14,6 +14,8 @@ const HIGHEST_FACTOR = 2;
 const UNITS_MW: readonly number[] = [0.001, 0.000001];
 /** Loads that need this many times as much energy as a usual one probably have their connected power as pMw. */
 const MUCH_MORE = 3;
+/** Grids with less than this are too small for the mean of a whole country. */
+const REGION_KV = 60;
 const MINUTES_PER_DAY = 1440;
 
 export interface ProfileWarnings {
@@ -44,7 +46,11 @@ export function checkProfiles(
       unlikely.add(`factor ${column}`, label, `${text} If they are a power, their name has to say so, as in "${name} (kW)".`);
       tooLarge.push(label);
     }
-    const usual = sources[source].typical?.[name]?.mwhPerYear;
+    const { mwhPerYear: usual, local } = sources[source].typical?.[name] ?? {};
+    if (local !== undefined && network.buses.get(item.bus).vnKv < REGION_KV) {
+      const text = `"${name}" is the mean of a whole country, so its peaks are too low for a single place.`;
+      unlikely.add(`country ${name}`, label, `${text} These fit better: ${shortList(local.map((better) => `"${better}"`))}.`);
+    }
     const mwh = mwhPerYearOf(mwPerValue * columns[column].mean * item.scaling);
     if (list === "loads" && size === "pMw" && usual !== undefined && mwh > MUCH_MORE * usual) {
       const text = `with "${name}" and pMw ${short(item.pMw)}, it uses ${short(mwh)} MWh a year. A usual one needs about ${usual}.`;

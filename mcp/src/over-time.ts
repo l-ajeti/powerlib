@@ -21,8 +21,9 @@ const CSV_FILE = {
   example: "~/Documents/year.csv",
 };
 const MINUTES_PER_DAY = 1440;
-/** What powerlib says about a grid without a profile. */
+/** What powerlib says about a grid without a profile, and about a profile that is not there. */
 const NOTHING_FOLLOWS = "No load or generator follows any values";
+const UNKNOWN_PROFILE = "there are no values named";
 
 export function readOverTime(value: unknown): OverTime | undefined {
   if (value === undefined || value === null || value === false) return undefined;
@@ -79,20 +80,22 @@ function fromNumbers(given: Record<string, unknown>): Profiles[] {
 
 /** The answer about a grid over time. A time in show also gets everything about that moment. */
 export function answerOverTime(kept: KeptGrid, variants: readonly GridChanges[], overTime: OverTime, show: readonly string[]): string {
-  // What people have measured themselves comes first.
-  const settings = { ...OPTIONS, ...overTime, profiles: [...overTime.profiles, ...kept.profiles, germany2019] };
   const times = show.filter((name) => isTime(name) && !isNameIn(kept.grid, name));
   const others = show.filter((name) => !times.includes(name) && name !== "months");
   // Whoever asks for one moment wants to see these there, and not over the whole time.
   const names = [...show.filter((name) => name === "months"), ...(times.length > 0 ? [] : others)];
-  if (variants.length > 0) return compareOverTime(kept, variants, settings, { names, times, others });
+  if (variants.length > 0) return compareOverTime(kept, variants, overTime, { names, times, others });
 
-  const refuse = refusalWith(overTime.profiles);
-  const { result } = calculate(kept, (network) => runTimeSeries(network, { ...settings, longestMs: LONGEST_MS }), refuse);
+  const settings = { ...settingsFor(kept, overTime), longestMs: LONGEST_MS };
+  const { result } = calculate(kept, (network) => runTimeSeries(network, settings), refusalWith(overTime.profiles));
   const { data, others: rows } = detailsOf(result.network, names, { results: result.hours > 0 ? "over time" : "none" });
   const moments = times.map((time) => at(time, () => summarizeWithData(result.networkAt(time), result.resultAt(time), others)));
   return [summarizeTimeSeries(result, { show: rows }), ...data, ...moments].join("\n\n");
 }
+
+/** What people have measured themselves comes first. */
+const settingsFor = (kept: KeptGrid, overTime: OverTime): TimeSeriesOptions =>
+  ({ ...OPTIONS, ...overTime, profiles: [...overTime.profiles, ...kept.profiles, germany2019] });
 
 interface Wanted {
   /** What to show about the whole time. */
@@ -103,9 +106,10 @@ interface Wanted {
 }
 
 function compareOverTime(
-  kept: KeptGrid, given: readonly GridChanges[], settings: TimeSeriesOptions, { names, times, others }: Wanted,
+  kept: KeptGrid, given: readonly GridChanges[], overTime: OverTime, { names, times, others }: Wanted,
 ): string {
   calculate(kept, () => undefined);
+  const settings = settingsFor(kept, overTime);
   // Loads may only get their profile in the variants. Then nothing is known about the grid without them.
   const all = [{ name: "0", changes: {} }, ...nameVariants(given)];
   const start = performance.now();
@@ -127,7 +131,9 @@ function compareOverTime(
   const { calculated, mistakes, unfinished } = calculateAll(kept.grid, all, run);
   const isStill = mistakes[0]?.startsWith("- 0: ") && mistakes[0].includes(NOTHING_FOLLOWS);
   if (isStill) mistakes.shift();
-  if (calculated.length === 0) throw new ToolError(["Every variant has a mistake:", ...mistakes].join("\n"));
+  if (calculated.length === 0) {
+    throw new ToolError(["Every variant has a mistake:", ...mistakes, ...hintAt(overTime.profiles, mistakes.join())].join("\n"));
+  }
   const [{ network, result }] = calculated;
   const where = "in the grid that all variants start from";
   const { data, others: rows } = detailsOf(network, names, { results: result.hours > 0 ? "over time" : "none", where, isBrief: true });
@@ -170,8 +176,12 @@ function at(time: string, answer: () => string): string {
 const refusalWith = (ownProfiles: readonly Profiles[]) => (mistakes: string): Refusal => {
   const example = 'Send its gridId with changes, such as loads [{"name": "*", "profile": "home", "mwhPerYear": 3}], and overTime.';
   const nothingFollows = ownProfiles.length === 0 ? example : "Send its gridId with overTime, and with changes that give loads and generators a profile.";
-  return {
-    because: "mistakes in the grid or in overTime",
-    advice: mistakes.includes(NOTHING_FOLLOWS) ? nothingFollows : "Send its gridId with overTime, and only the corrections as changes.",
-  };
+  const advice = mistakes.includes(NOTHING_FOLLOWS) ? nothingFollows : "Send its gridId with overTime, and only the corrections as changes.";
+  return { because: "mistakes in the grid or in overTime", advice: [advice, ...hintAt(ownProfiles, mistakes)].join(" ") };
 };
+
+/** A gridId keeps the names of the values, but not the file that they are from. */
+const hintAt = (ownProfiles: readonly Profiles[], mistakes: string): string[] =>
+  ownProfiles.length === 0 && mistakes.includes(UNKNOWN_PROFILE)
+    ? ["If the values are in a file, every call needs it in overTime.profiles."]
+    : [];

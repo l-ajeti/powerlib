@@ -66,8 +66,8 @@ const INPUT_SCHEMA = {
           description:
             "Values over time: the path of a CSV file, as the user gave it (columns named after profiles, or in kW after " +
             'equipment), or the values of one day, such as {"shop": [0.1, 0.1, 0.3]}. Built in, a year in Germany: "home", ' +
-            '"heat pump", "electric car", "solar", "solar south" (or east, west), "German load", "German solar", ' +
-            '"German onshore wind", "German offshore wind".',
+            '"heat pump", "electric car", "solar", "solar south" (or east, west), and for the whole country "German load", ' +
+            '"German solar", "German onshore wind" (or offshore).',
         },
         from: { type: "string", description: 'Such as "2025-07-01", to calculate a part.' },
         to: { type: "string" },

@@ -6,7 +6,7 @@ import {
   branchName, limitedIn, loadedName, number, showTables, type SummaryOptions, type Table, whyUnknown,
 } from "./summarize.ts";
 import { type Compared, sayWho, sideBySide, whatIsDifferent } from "./summarize-variants.ts";
-import type { BusOverTime, Energy, Extreme, LoadedOverTime, Period, TimeSeriesResult } from "./time-series-types.ts";
+import type { BusOverTime, Energy, Extreme, Gap, LoadedOverTime, Period, TimeSeriesResult } from "./time-series-types.ts";
 
 /** A grid over time, as one of several variants. */
 export interface VariantOverTime {
@@ -116,8 +116,9 @@ function overview({ name, notes, result }: VariantOverTime): string {
   ].join(" | ");
 }
 
-/** Hours without more digits than they need. */
+/** Hours without more digits than they need, for a table and for a sentence. */
 const inHours = (hours: number): string => String(Number(hours.toFixed(2)));
+const countHours = (hours: number): string => `${inHours(hours)} ${inHours(hours) === "1" ? "hour" : "hours"}`;
 /** Energy that only comes from rounding is none. */
 const inMwh = (mwh: number): string => (isSome(mwh) ? number(mwh) : "0");
 const isSome = (mwh: number): boolean => Math.abs(mwh) > 1e-9;
@@ -135,9 +136,9 @@ const branchOf = ({ network }: TimeSeriesResult, { list, id }: NonNullable<Perio
   return loadedName(network, { list, item });
 };
 
-function withoutResults({ from, to, firstFailure, warnings }: TimeSeriesResult): string[] {
+function withoutResults({ from, to, firstFailure, warnings, gaps }: TimeSeriesResult): string[] {
   const span = `from ${from} to ${to}`;
-  if (firstFailure === undefined) return [`Nothing was calculated, because ${span} there are always some values missing.`];
+  if (firstFailure === undefined) return [`Nothing was calculated, because ${span} there are always some values missing, in ${namesIn(gaps)}.`];
   const { reason } = firstFailure;
   const others = notIn(reason, warnings).map((warning) => `- ${warning}`);
   return [`No solution at any time ${span}. ${reason}`, ...(others.length > 0 ? ["Also check:", ...others] : [])];
@@ -159,13 +160,24 @@ function problemsIn({ firstFailure, hoursWithoutSolution, hours, warnings }: Tim
   ];
 }
 
-function spanLine({ from, to, steps, stepMinutes, every, hoursWithoutValues }: TimeSeriesResult): string {
-  const all = `${inHours((steps * stepMinutes) / 60)} hours from ${from} to ${to}, in steps of ${stepMinutes} minutes.`;
+const namesIn = (gaps: readonly Gap[]): string =>
+  shortList([...new Set(gaps.flatMap(({ names }) => names))].map((name) => `"${name}"`));
+
+/** Such as "2025-07-09 01:00 to 06:45". The day only comes twice if it is another one. */
+function timesOf({ from, to }: Gap): string {
+  if (from === to) return from;
+  const clock = "00:00".length;
+  return `${from} to ${from.slice(0, -clock) === to.slice(0, -clock) ? to.slice(-clock) : to}`;
+}
+
+function spanLine({ from, to, steps, stepMinutes, every, hoursWithoutValues, gaps }: TimeSeriesResult): string {
+  const all = `${countHours((steps * stepMinutes) / 60)} from ${from} to ${to}, in steps of ${stepMinutes} minutes.`;
   const spread = every === 1
     ? ""
     : ` To save time, only one step in ${every} is calculated, evenly spread. So the hours are estimates, and a peak can be missed.`;
-  const missing = hoursWithoutValues === 0 ? "" : ` ${inHours(hoursWithoutValues)} hours are left out, because values are missing.`;
-  return `${all}${spread}${missing}`;
+  if (hoursWithoutValues === 0) return `${all}${spread}`;
+  const missing = `because values are missing in ${namesIn(gaps)}: ${shortList(gaps.map(timesOf))}`;
+  return `${all}${spread} This leaves out ${countHours(hoursWithoutValues)}, ${missing}.`;
 }
 
 /** Everything whose limit is known, and how much of it is used. */
@@ -183,10 +195,10 @@ function loadingLine(result: TimeSeriesResult): string {
   const above = `above ${result.limits.loadingPercent}%`;
   const over = items.filter(({ hours }) => hours > 0).sort((a, b) => b.hours - a.hours || b.highest.value - a.highest.value);
   const peak = (highest: Extreme): string => `${percent(highest)}% ${on(highest)}`;
-  const each = over.map(({ name, hours, highest }) => `${name} (${inHours(hours)} hours, highest ${peak(highest)})`);
+  const each = over.map(({ name, hours, highest }) => `${name} (${countHours(hours)}, highest ${peak(highest)})`);
   const next = items.sort((a, b) => b.highest.value - a.highest.value).slice(0, 3);
   const text = over.length > 0
-    ? `${above} in ${inHours(result.hoursOverloaded)} hours: ${shortList(each)}`
+    ? `${above} in ${countHours(result.hoursOverloaded)}: ${shortList(each)}`
     : `never ${above}, highest ${listed(next.map(({ name, highest }) => `${name} ${peak(highest)}`))}`;
   return `Loading: ${text}.${why === undefined ? "" : ` Unknown${why}.`}`;
 }
@@ -202,8 +214,8 @@ function voltageLine(result: TimeSeriesResult): string {
     if (hours === 0) return "";
     const furthest = ({ lowest, highest }: BusOverTime): number => (field === "hoursBelow" ? -lowest!.value : highest!.value);
     const worst = buses.filter((bus) => bus[field] > 0).sort((a, b) => b[field] - a[field] || furthest(b) - furthest(a));
-    const names = worst.map((bus) => `${busName(network, bus.id)} (${inHours(bus[field])} hours)`);
-    return ` ${what} pu in ${inHours(hours)} hours: ${shortList(names)}.`;
+    const names = worst.map((bus) => `${busName(network, bus.id)} (${countHours(bus[field])})`);
+    return ` ${what} pu in ${countHours(hours)}: ${shortList(names)}.`;
   };
   const verdict = hoursBelow + hoursAbove === 0
     ? ` Always within ${vmLowerPu} to ${vmUpperPu} pu.`

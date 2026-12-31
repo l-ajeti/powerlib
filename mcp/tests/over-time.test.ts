@@ -335,6 +335,15 @@ describe("the built-in year", () => {
     expect(text).toContain('- Load "load 0": with "home" and pMw 0.006, it uses 16.4 MWh a year. A usual one needs about 3.');
   });
 
+  test("warns if a single roof follows all of Germany", () => {
+    const loads = STREET.loads!.map((load) => ({ ...load, mwhPerYear: 3 }));
+    const grid = { ...STREET, loads, staticGenerators: [{ name: "Solar", bus: "House 3", pMw: 0.01, profile: "German solar" }] };
+    const warning = 'Static generator "Solar": "German solar" is the mean of a whole country, so its peaks are too low for a single place.';
+    expect(run({ grid, overTime: {} })).toContain(`\nSolved, but check this before you trust the numbers:\n- ${warning}`);
+    const variants = [{ staticGenerators: [{ name: "Solar", profile: "solar south" }] }];
+    expect(run({ grid, variants, overTime: {} })).toContain(`\nCheck this before you trust the numbers:\n- Variant 0: ${warning}`);
+  });
+
   test("comes after the values of the user", () => {
     const grid = { ...STREET, staticGenerators: [{ name: "Solar", bus: "House 3", pMw: 0.01, profile: "solar south" }] };
     const text = run({ grid, overTime: { profiles: { home: DAY.home } } });
@@ -350,8 +359,9 @@ describe("the built-in year", () => {
     const { description } = (tool.inputSchema.properties.overTime as { properties: { profiles: { description: string } } }).properties.profiles;
     const named = [...description.split("Built in")[1].matchAll(/"([^"]+)"/g)].map(([, name]) => name);
     const all = Object.keys(germany2019.values);
-    expect(named).toEqual(all.filter((name) => !["solar east", "solar west"].includes(name)));
-    expect(description).toContain('"solar south" (or east, west)');
+    expect(named).toEqual(all.filter((name) => !["solar east", "solar west", "German offshore wind"].includes(name)));
+    expect(description).toContain('"solar south" (or east, west), and for the whole country "German load"');
+    expect(description).toContain('"German onshore wind" (or offshore)');
   });
 });
 
@@ -384,5 +394,18 @@ describe("mistakes in overTime", () => {
     expect(message).toContain("Send its gridId with overTime, and only the corrections as changes.");
     const changes = { loads: [{ name: "*", profile: "Home" }] };
     expect(run({ gridId: idIn(message), changes, overTime: { profiles: { Home: DAY.home } } })).toContain("Solved, no warnings.");
+  });
+
+  test("a gridId does not keep the values from a file", () => {
+    const hint = "If the values are in a file, every call needs it in overTime.profiles.";
+    const grid = { ...STREET, loads: STREET.loads!.map((load) => ({ ...load, profile: "Shop (kW)" })) };
+    const profiles = save("shop.csv", ["Time,Shop (kW)", ...DAY.home.map((share, hour) => `2025-07-09 ${String(hour).padStart(2, "0")}:00,${20 * share}`)].join("\n"));
+    const gridId = idIn(run({ grid, overTime: { profiles } }));
+    const message = refusal({ gridId, overTime: {} });
+    expect(message).toContain('Load "Home at House 1": there are no values named "Shop (kW)".');
+    expect(message.endsWith(`Send its gridId with overTime, and only the corrections as changes. ${hint}`)).toBe(true);
+    expect(refusal({ gridId, overTime: {}, variants: [{ lines: [{ name: "*", parallel: 2 }] }] }).endsWith(`\n${hint}`)).toBe(true);
+    // Whoever sends it has another problem.
+    expect(refusal({ gridId, changes: { loads: [{ name: "*", profile: "Shops" }] }, overTime: { profiles } })).not.toContain(hint);
   });
 });

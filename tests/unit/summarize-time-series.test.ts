@@ -159,16 +159,34 @@ describe("the short answer about a time", () => {
   });
 
   test("says what is left out", () => {
-    const gaps = { ...DAY, values: { ...DAY.values, home: HOURS.map((hour) => (hour > 1 && hour < 6 ? NaN : DAY.values.home[hour])) } };
+    const without = (values: ArrayLike<number>, ...hours: number[]): number[] =>
+      Array.from(values, (value, hour) => (hours.includes(hour) ? NaN : value));
+    const { home, solar } = DAY.values;
+    const gaps = { ...DAY, values: { home: without(home, 2, 3, 4, 5), solar } };
     expect(line(summarizeTimeSeries(run(VILLAGE, { profiles: gaps })), "24 hours")).toBe(
-      "24 hours from 00:00 to 23:00, in steps of 60 minutes. 4 hours are left out, because values are missing.",
+      '24 hours from 00:00 to 23:00, in steps of 60 minutes. This leaves out 4 hours, because values are missing in "home": 02:00 to 05:00.',
     );
+    const more = { home: without(home, 2, 3, 23), solar: without(solar, 6, 7, 8) };
+    expect(line(summarizeTimeSeries(run(VILLAGE, { profiles: { ...DAY, values: more } })), "24 hours")).toContain(
+      'This leaves out 6 hours, because values are missing in "home" and "solar": 02:00 to 03:00, 06:00 to 08:00 and 23:00.',
+    );
+    const limits = { loadingPercent: 135 };
+    const oneHour = summarizeTimeSeries(run(VILLAGE, { profiles: { ...DAY, values: { home, solar: without(solar, 0) } }, limits }));
+    expect(oneHour).toContain('This leaves out 1 hour, because values are missing in "solar": 00:00.');
+    expect(line(oneHour, "Loading")).toMatch(/^Loading: above 135% in 1 hour: Line "Cable" \(1 hour, highest /);
+    // From 22:00 on one day to 02:00 on the next, and then every fourth night.
+    const nights = without(YEAR.values.home, ...Array.from({ length: 90 }, (_, i) => [22, 23, 24, 25, 26].map((hour) => 96 * i + hour)).flat());
+    const long = run(VILLAGE, { profiles: { ...YEAR, values: { ...YEAR.values, home: nights } }, every: 5 });
+    expect(line(summarizeTimeSeries(long), "8760 hours")).toContain(
+      ' This leaves out 450 hours, because values are missing in "home": 2025-01-01 22:00 to 2025-01-02 02:00, 2025-01-05 22:00 to 2025-01-06 02:00, ',
+    );
+    expect(line(summarizeTimeSeries(long), "8760 hours")).toMatch(/, 2025-01-17 22:00 to 2025-01-18 02:00 and 85 more\.$/);
     expect(line(summarizeTimeSeries(run(VILLAGE, { every: 5 })), "24 hours")).toBe(
       "24 hours from 00:00 to 23:00, in steps of 60 minutes. To save time, only one step in 5 is calculated, evenly spread. " +
         "So the hours are estimates, and a peak can be missed.",
     );
     expect(summarizeTimeSeries(run(VILLAGE, { profiles: gaps, from: "02:00", to: "05:00" }))).toBe(
-      "Nothing was calculated, because from 02:00 to 05:00 there are always some values missing.",
+      'Nothing was calculated, because from 02:00 to 05:00 there are always some values missing, in "home".',
     );
   });
 
