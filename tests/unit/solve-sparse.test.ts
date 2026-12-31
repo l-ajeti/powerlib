@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { solveSparse } from "../../src/linalg/solve-sparse.ts";
 import { fromEntries, type SparseMatrix } from "../../src/linalg/sparse.ts";
+import { randomNumbers } from "./random-numbers.ts";
 import { solveDense } from "./solve-dense.ts";
 
 /** A full matrix, given by its columns. */
@@ -28,11 +29,6 @@ test.each([
 ])("reports a matrix without a unique solution: %s", (_case, a) => {
   expect(solveSparse(a, Float64Array.of(1, 1))).toBeUndefined();
 });
-
-/** Always the same numbers from 0 to 1, so that a failure can be repeated. */
-function randomNumbers(seed: number): () => number {
-  return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-}
 
 test("agrees with a simple solver on random matrices", () => {
   const random = randomNumbers(1);

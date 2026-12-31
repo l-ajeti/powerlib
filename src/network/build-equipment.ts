@@ -1,3 +1,4 @@
+import { averageMw } from "./average-power.ts";
 import type { Checker } from "./checker.ts";
 import type {
   Bus, BusId, BusInput, Common, CommonInput, EarthingTransformer, EarthingTransformerId, EarthingTransformerInput,
@@ -271,13 +272,21 @@ function checkControl(
   }
 }
 
-const fixedPower = (input: LoadInput | StaticGeneratorInput, check: Checker): FixedPower => ({
-  ...common(input, check),
-  bus: check.bus("bus", input.bus),
-  pMw: check.number("pMw", input.pMw),
-  qMvar: check.number("qMvar", input.qMvar ?? 0),
-  scaling: check.number("scaling", input.scaling ?? 1),
-});
+const profileIn = ({ profile }: { profile?: string | undefined }, check: Checker): string | undefined =>
+  profile === undefined ? undefined : check.text("profile", profile);
+
+function fixedPower(input: LoadInput | StaticGeneratorInput, check: Checker): FixedPower {
+  const { mwhPerYear } = ifGiven(check.notNegative, input, "mwhPerYear");
+  return {
+    ...common(input, check),
+    bus: check.bus("bus", input.bus),
+    pMw: check.number("pMw", input.pMw ?? (mwhPerYear === undefined ? undefined : averageMw(mwhPerYear))),
+    qMvar: check.number("qMvar", input.qMvar ?? 0),
+    scaling: check.number("scaling", input.scaling ?? 1),
+    profile: profileIn(input, check),
+    mwhPerYear,
+  };
+}
 
 export const buildLoad = (id: number, input: LoadInput, check: Checker): Load => ({
   id: id as LoadId,
@@ -336,6 +345,7 @@ export function buildGenerator(id: number, input: GeneratorInput, check: Checker
     ...ifGiven(check.number, input, "minQMvar", "maxQMvar"),
     slack: check.flag("slack", input.slack ?? false),
     scaling: check.number("scaling", input.scaling ?? 1),
+    profile: profileIn(input, check),
     ...ifGiven(check.positive, input, "snMva", "vnKv", "xdssPu"),
     ...ifGiven(check.notNegative, input, "rdssOhm", "k"),
     ...ifGiven(check.powerFactor, input, "cosPhi"),

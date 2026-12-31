@@ -2,7 +2,7 @@ import type { Load, Motor } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 
 /** Something that draws power, such as a load or a running motor. */
-export type Consumer = Omit<Load, "id">;
+export type Consumer = Omit<Load, "id" | "profile" | "mwhPerYear">;
 
 const ALWAYS_THE_SAME = { constZPPercent: 0, constIPPercent: 0, constZQPercent: 0, constIQPercent: 0 };
 
@@ -22,7 +22,7 @@ const split = (power: number, constI: number, constZ: number): PowerParts =>
   [power * (1 - (constI + constZ) / 100), (power * constI) / 100, (power * constZ) / 100];
 
 /** The active and the reactive power that something draws, in MW and Mvar. */
-export function drawnParts(load: Consumer): { p: PowerParts; q: PowerParts } {
+export function drawnParts(load: Omit<Consumer, "name" | "inService" | "bus">): { p: PowerParts; q: PowerParts } {
   const { pMw, qMvar, scaling, constZPPercent, constIPPercent, constZQPercent, constIQPercent } = load;
   return {
     p: split(pMw * scaling, constIPPercent, constZPPercent),

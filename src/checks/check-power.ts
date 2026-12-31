@@ -1,30 +1,35 @@
 import { motorAsLoad } from "../model/loads.ts";
 import { isConnected, type Supply } from "../model/supply.ts";
 import { firstPairOf } from "../model/three-windings.ts";
+import { isAverage } from "../network/average-power.ts";
 import { busName, describe } from "../network/describe.ts";
 import type { BusId, Line, Load, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
+import { KIND_OF } from "../network/grid-json.ts";
 import type { Named } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { checkFactor, checkPercent, isLimitInAmps, isPercentage, isShare, type Warn } from "./check-line.ts";
 import { ratingsInKva, windingsOf } from "./check-transformer.ts";
-import { converted, type Findings, short } from "./findings.ts";
+import { converted, Findings, short } from "./findings.ts";
+
+/** Names loads and generators that only have the average power of a year, which hardly says anything about one moment. */
+export function averagesIn(network: Network): string[] {
+  const averages = new Findings();
+  for (const list of ["loads", "staticGenerators"] as const) {
+    for (const item of network[list]) {
+      if (!item.inService || !isAverage(item)) continue;
+      const text = "it has no pMw, so its power is the average of a year, from mwhPerYear. The highest power is usually several times that.";
+      averages.add(list, describe(network, KIND_OF[list], item), text);
+    }
+  }
+  return averages.messages;
+}
 
 /** Warns about loads and generation that do not fit what they are connected to, which is usually kW given as MW. */
 export function checkPower(
   network: Network, supply: Supply, lines: readonly Line[], transformers: readonly Transformer[],
   threeWindings: readonly ThreeWindingTransformer[], warnings: Findings,
 ): void {
-  const capacityMva = capacityAtNodes(network, supply, lines, transformers, threeWindings);
-  /** Says why this much power cannot be right at a bus, if it cannot. */
-  const tooMuch = (bus: BusId, mva: number, highestKa: number): string | undefined => {
-    const kv = network.buses.get(bus).vnKv;
-    const capacity = capacityMva[supply.nodeOfBus[bus]] ?? 0;
-    const isKnown = capacity > 0 && capacity < Infinity;
-    if (mva <= (isKnown ? 3 * capacity : Math.sqrt(3) * kv * highestKa)) return undefined;
-    return isKnown
-      ? `${short(mva / capacity)} times what the lines and transformers at ${busName(network, bus)} can carry`
-      : `a current of ${short(mva / (Math.sqrt(3) * kv))} kA at ${kv} kV`;
-  };
+  const tooMuch = powerLimits(network, supply, lines, transformers, threeWindings);
   const check = (kind: string, item: Power, highestKa: number): void => {
     const { pMw, qMvar = 0, scaling = 1, step = 1, pnMechMw } = item;
     const label = describe(network, kind, item);
@@ -38,7 +43,7 @@ export function checkPower(
     const [field, value, unit, smallUnit] =
       pnMechMw !== undefined ? ["pnMechMw", pnMechMw, "MW", "kW"] : mostlyP ? ["pMw", pMw, "MW", "kW"] : ["qMvar", qMvar, "Mvar", "kvar"];
     const [factor, perStep] = item.step === undefined ? ["scaling", ""] : ["step", " per step"];
-    const given = `${field} is ${value}${times === 1 ? "" : ` and ${factor} ${times}`}`;
+    const given = `${field} is ${converted(value, 1)}${times === 1 ? "" : ` and ${factor} ${times}`}`;
     warnings.add(`${kind} size`, label, `${given}, ${problem}. ${unitHint(field, value, unit + perStep, smallUnit)}`);
   };
 
@@ -78,6 +83,23 @@ export function checkPower(
   for (const shunt of network.shunts) if (shunt.inService) check("Shunt", shunt, 6);
 }
 
+/** Returns a function that says why this much power cannot be right at a bus, if it cannot. */
+export function powerLimits(
+  network: Network, supply: Supply, lines: readonly Line[], transformers: readonly Transformer[],
+  threeWindings: readonly ThreeWindingTransformer[],
+): (bus: BusId, mva: number, highestKa: number) => string | undefined {
+  const capacityMva = capacityAtNodes(network, supply, lines, transformers, threeWindings);
+  return (bus, mva, highestKa) => {
+    const kv = network.buses.get(bus).vnKv;
+    const capacity = capacityMva[supply.nodeOfBus[bus]] ?? 0;
+    const isKnown = capacity > 0 && capacity < Infinity;
+    if (mva <= (isKnown ? 3 * capacity : Math.sqrt(3) * kv * highestKa)) return undefined;
+    return isKnown
+      ? `${short(mva / capacity)} times what the lines and transformers at ${busName(network, bus)} can carry`
+      : `a current of ${short(mva / (Math.sqrt(3) * kv))} kA at ${kv} kV`;
+  };
+}
+
 /** Warns about shares of a load that change with the voltage if they do not add up. */
 function checkShares(load: Load, warn: Warn): void {
   for (const [z, i] of [["constZPPercent", "constIPPercent"], ["constZQPercent", "constIQPercent"]] as const) {
@@ -99,7 +121,7 @@ export const LARGEST_GENERATOR_KA = 60;
 const isStandIn = (limit: number): boolean => /^(9{3,}|10{3,})$/.test(String(Math.abs(limit)));
 
 export const unitHint = (field: string, value: number, unit: string, smallUnit: string): string =>
-  `${field} is in ${unit}, so ${Math.abs(value)} ${smallUnit} is ${converted(Math.abs(value), 0.001)}.`;
+  `${field} is in ${unit}, so ${converted(Math.abs(value), 1)} ${smallUnit} is ${converted(Math.abs(value), 0.001)}.`;
 
 /** The highest current that a single load could draw at the voltage of its bus. */
 export function highestLoadKa(network: Network, bus: BusId): number {

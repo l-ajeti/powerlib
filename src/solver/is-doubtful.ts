@@ -12,7 +12,9 @@ const LOWEST = 0.7;
  * than a quarter turn away from its value without load. In 0.9 million solutions of random feeders with 50 to 98% of the
  * highest load, 3,312 were wrong, and this noticed all of them. It also doubted 1 in 450 right ones.
  */
-export function isDoubtful({ admittance, vaUnloaded }: GridModel, { vm, va, signs }: Solution, last?: Solution): boolean {
+export function isDoubtful(
+  { admittance, vaUnloaded }: GridModel, { vm, va, signs }: Pick<Solution, "vm" | "va" | "signs">, last?: Pick<Solution, "signs">,
+): boolean {
   // Next to a branch with a negative reactance, the sign can be below zero in any usable solution.
   if (signs.some((sign, i) => sign * (last?.signs[i] ?? 1) <= 0)) return true;
   const { start, column } = admittance;

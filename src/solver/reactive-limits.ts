@@ -114,10 +114,46 @@ const MOST_ROUNDS = 100;
 type Correction = { readonly node: number; readonly limit: number; readonly by: number };
 
 /**
- * Finds out which generators have to run at a limit. It starts from the voltages and limits of another solution.
+ * Finds the generators that run at the wrong limit in a solution, or wrongly at none.
  *
  * At the upper limit the voltage has to end up below the one that the generator should hold, and at the lower limit
  * above it. Otherwise the generator could still hold it, so it goes back to that.
+ */
+export function correctionsFor(
+  model: GridModel, limit: Int8Array, { vm, q: flowing }: Pick<Solution, "vm" | "q">, tolerance: number,
+): Correction[] {
+  const { type, vmStart: held, qMin, qMax } = model;
+  const corrections: Correction[] = [];
+  type.forEach((kind, node) => {
+    if (kind !== PV) return;
+    if (limit[node] !== 0) {
+      // Holding a voltage 0.01 pu away takes in the order of 0.1 pu of reactive power, hence the factor.
+      const off = (vm[node] - held[node]) * limit[node];
+      if (off > VOLTAGE_MARGIN) corrections.push({ node, limit: 0, by: 10 * off });
+      return;
+    }
+    const needed = flowing[node] - knownQ(model, node, vm[node]);
+    const [above, below] = [needed - qMax[node], qMin[node] - needed];
+    if (above > 10 * tolerance) corrections.push({ node, limit: 1, by: above });
+    else if (below > 10 * tolerance) corrections.push({ node, limit: -1, by: below });
+  });
+  return corrections;
+}
+
+/** Makes corrections that are at least this large. */
+export function correct(limit: Int8Array, corrections: readonly Correction[], least: number): void {
+  for (const { node, limit: newLimit, by } of corrections) if (by >= least) limit[node] = newLimit;
+}
+
+/**
+ * Far from the solution, changing all generators at once can go too far. Correcting those that are at least half as far
+ * off as the worst often settles the others.
+ */
+export const halfOfWorst = (corrections: readonly Correction[]): number =>
+  corrections.reduce((largest, { by }) => Math.max(largest, by), 0) / 2;
+
+/**
+ * Finds out which generators have to run at a limit. It starts from the voltages and limits of another solution.
  *
  * If the start is close to the solution, a single step already shows which generators have to change, which takes about
  * a third fewer steps in all. That can go round in circles, though, so only the first rounds can be quick.
@@ -129,24 +165,6 @@ export function settle(
   const { type, q, vmStart: held, qMin, qMax } = model;
   const isLarge = model.nodeCount > LARGE;
   const limit = start.limit.slice();
-  const correctionsFor = ({ vm, q: flowing }: Solution): Correction[] => {
-    const corrections: Correction[] = [];
-    type.forEach((kind, node) => {
-      if (kind !== PV) return;
-      if (limit[node] !== 0) {
-        // Holding a voltage 0.01 pu away takes in the order of 0.1 pu of reactive power, hence the factor.
-        const off = (vm[node] - held[node]) * limit[node];
-        if (off > VOLTAGE_MARGIN) corrections.push({ node, limit: 0, by: 10 * off });
-        return;
-      }
-      const needed = flowing[node] - knownQ(model, node, vm[node]);
-      const [above, below] = [needed - qMax[node], qMin[node] - needed];
-      if (above > 10 * tolerance) corrections.push({ node, limit: 1, by: above });
-      else if (below > 10 * tolerance) corrections.push({ node, limit: -1, by: below });
-    });
-    return corrections;
-  };
-
   let { vm, va, iterations } = start;
   let isQuick = quickRounds > 0;
   const seen = new Set<string>();
@@ -166,15 +184,13 @@ export function settle(
       if (share === 1) solution = raised;
     }
     if (solution.status !== "converged" && !isUnderWay) return { ...solution, iterations, limit };
-    const corrections = correctionsFor(solution);
+    const corrections = correctionsFor(model, limit, solution, tolerance);
     if (corrections.length === 0 && !isUnderWay) return { ...solution, iterations, limit };
     // The same limits lead to the same solution, so from here on it would only go round in circles.
     const isCircle = !isQuick && seen.size === seen.add(limit.join()).size;
     if (isCircle || round === MOST_ROUNDS) return { ...solution, status: "max-iterations", iterations, limit };
 
-    // Far from the solution, changing all of them at once can go too far. Correcting the worst often settles the others.
-    const least = isQuick ? 0 : corrections.reduce((largest, { by }) => Math.max(largest, by), 0) / 2;
-    for (const { node, limit: newLimit, by } of corrections) if (by >= least) limit[node] = newLimit;
+    correct(limit, corrections, isQuick ? 0 : halfOfWorst(corrections));
     // Once nothing changes any more, it goes straight to the solution.
     isQuick = round < quickRounds && corrections.length > 0;
     ({ vm, va } = solution);

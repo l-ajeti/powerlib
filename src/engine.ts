@@ -1,5 +1,6 @@
 import { biggestStep } from "./checks/biggest-step.ts";
 import { checkGrid } from "./checks/check-grid.ts";
+import { averagesIn } from "./checks/check-power.ts";
 import { checkResult } from "./checks/check-result.ts";
 import { checkTapChangers } from "./checks/check-tap-changers.ts";
 import { short, shortList } from "./checks/findings.ts";
@@ -12,13 +13,10 @@ import type { BusId } from "./network/equipment.ts";
 import type { Network } from "./network/network.ts";
 import { buildResult } from "./results/build-result.ts";
 import type { EngineResult, PowerFlowResult } from "./results/result-types.ts";
+import { findSolution, HIGH_PU, highest, type NoSolution } from "./solver/find-solution.ts";
 import { isDoubtful, isNoWorse } from "./solver/is-doubtful.ts";
-import { type Solution, solveNewtonRaphson } from "./solver/newton-raphson.ts";
-import { type OperatingPoint, raiseLoad, weakestNode } from "./solver/raise-load.ts";
-import {
-  applyLimits, hasLimits, highestWithLimits, type LimitedSolution, settle, withoutLimited,
-} from "./solver/reactive-limits.ts";
-import { solveCarefully } from "./solver/solve-carefully.ts";
+import { weakestNode } from "./solver/raise-load.ts";
+import { type LimitedSolution, settle, withoutLimited } from "./solver/reactive-limits.ts";
 import { automaticTaps, movedTaps, settleTaps } from "./tap-changers.ts";
 
 export interface PowerFlowOptions {
@@ -55,7 +53,7 @@ interface SolvedGrid {
   readonly solution: LimitedSolution;
 }
 
-type FailedGrid = Extract<EngineResult, { converged: false }>;
+export type FailedGrid = Extract<EngineResult, { converged: false }>;
 
 export const builtInEngine: PowerFlowEngine = {
   solve(network, options) {
@@ -64,49 +62,18 @@ export const builtInEngine: PowerFlowEngine = {
   },
 };
 
-const settingsFor = ({ baseMva }: Network, { toleranceMva = 1e-8, maxIterations = 30 }: PowerFlowOptions) =>
+export const settingsFor = ({ baseMva }: Network, { toleranceMva = 1e-8, maxIterations = 30 }: PowerFlowOptions) =>
   ({ tolerance: toleranceMva / baseMva, maxIterations });
 
-const modelOf = (network: Network, { transformerModel, enforceReactiveLimits }: PowerFlowOptions): GridModel =>
+export const modelOf = (network: Network, { transformerModel, enforceReactiveLimits }: PowerFlowOptions): GridModel =>
   buildGridModel(network, transformerModel ?? network.transformerModel, enforceReactiveLimits);
 
 function solveGrid(network: Network, options: PowerFlowOptions): SolvedGrid | FailedGrid {
   const model = modelOf(network, options);
   const { tolerance, maxIterations } = settingsFor(network, options);
-  const limited = (free: Solution): LimitedSolution => applyLimits(model, free, tolerance, maxIterations);
-  /** Whether a real grid could run like that. */
-  const isUsable = (solution: LimitedSolution): boolean => solution.status === "converged" && !isDoubtful(model, solution);
-  const free = solveNewtonRaphson(model, tolerance, maxIterations);
-  const direct = limited(free);
-  if (isUsable(direct)) return { model, solution: direct };
-  if (hasLimits(model)) {
-    // Generators that stop at their limits from the first step on can lead to a solution that is hard to reach otherwise.
-    const { vmStart: vm, vaStart: va, nodeCount } = model;
-    const solution = settle(model, { vm, va, limit: new Int8Array(nodeCount), iterations: 0 }, tolerance, maxIterations, 20);
-    if (isUsable(solution) && highest(solution) < HIGH_PU) return { model, solution };
-  }
-
-  const mostIterations = Math.min(maxIterations, 10);
-  const path = raiseLoad(model, tolerance, mostIterations);
-  if (path.at(-1)!.share < 1) {
-    const careful = limited(solveCarefully(model, tolerance, maxIterations));
-    if (isUsable(careful)) return { model, solution: careful };
-  }
-  const { share, solution } = path.at(-1)!;
-  const isSame = share === 1 && free.status === "converged" && isClose(free.vm, solution.vm) && isClose(free.va, solution.va);
-  const top = highestWithLimits(model, path, tolerance, mostIterations, isSame ? direct : undefined);
-  if (top.share === 1 && top.solution.status === "converged") return { model, solution: top.solution };
-  return explainFailure(network, model, top, share);
+  const found = findSolution(model, tolerance, maxIterations);
+  return "solution" in found ? { model, solution: found.solution } : explainFailure(network, model, found);
 }
-
-const isClose = (a: Float64Array, b: Float64Array): boolean => a.every((value, i) => Math.abs(value - b[i]) < 1e-6);
-
-/**
- * No real grid runs above this voltage, in per unit. With all generators at their lower limits, the equations can still
- * have a solution up there, next to a normal one.
- */
-const HIGH_PU = 1.2;
-const highest = ({ vm }: Solution): number => vm.reduce((most, value) => Math.max(most, value), 0);
 
 /** An engine for many grids that differ only a little, such as by a line that fails or by one tap. */
 export interface EngineWithMemory extends PowerFlowEngine {
@@ -157,7 +124,8 @@ function solveNear(known: SolvedGrid, network: Network, options: PowerFlowOption
  */
 export function runPowerFlow(network: Network, options: PowerFlowOptions = {}): PowerFlowResult {
   const { checks = true, moveTaps = true } = options;
-  const { causes, others, isConverted } = checks ? checkGrid(network) : { causes: [], others: [], isConverted: false };
+  const { causes, isConverted, ...found } = checks ? checkGrid(network) : { causes: [], others: [], isConverted: false };
+  const others = [...found.others, ...(checks ? averagesIn(network) : [])];
   const canMove = moveTaps && automaticTaps(network).length > 0;
   const engine = options.engine ?? (canMove ? engineWithMemory() : builtInEngine);
   const solve = (grid: Network): EngineResult => engine.solve(grid, options);
@@ -179,9 +147,8 @@ export function runPowerFlow(network: Network, options: PowerFlowOptions = {}): 
 }
 
 /** Says how much of the load the grid can carry and where it gives out. */
-function explainFailure(
-  network: Network, model: GridModel, { share, solution }: OperatingPoint<LimitedSolution>, shareWithoutLimits: number,
-): FailedGrid {
+export function explainFailure(network: Network, model: GridModel, { top, shareWithoutLimits }: NoSolution): FailedGrid {
+  const { share, solution } = top;
   const busAt = (node: number): string =>
     describe(network, "bus", network.buses.get(model.nodeOfBus.indexOf(node) as BusId));
   // The search stops within 1 percent of the limit, so more digits would mean nothing.

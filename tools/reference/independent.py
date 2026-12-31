@@ -43,19 +43,22 @@ class Equipment:
         self.count += 1
         return self.count - 1
 
-    def solve(self, frequency):
-        """The result of each piece of equipment, by its number."""
+    def model(self, frequency):
         data = {}
         for kind, rows in self.rows.items():
             data[kind] = initialize_array(DatasetType.input, kind, len(rows))
             for field in rows[0]:
                 data[kind][field] = [row[field] for row in rows]
-        model = PowerGridModel(data, system_frequency=frequency)
-        result = model.calculate_power_flow(error_tolerance=1e-12, max_iterations=50)
+        return PowerGridModel(data, system_frequency=frequency)
+
+    def solve(self, frequency):
+        """The result of each piece of equipment, by its number."""
+        result = self.model(frequency).calculate_power_flow(error_tolerance=1e-12, max_iterations=50)
         return {int(row["id"]): row for rows in result.values() for row in rows}
 
 
-def solve(grid, circuit):
+def equipment_of(grid, circuit):
+    """All equipment of a grid, and the numbers of what the results need."""
     equipment = Equipment()
     add = equipment.add
     volt = {bus["id"]: bus["vnKv"] * 1e3 for bus in grid["buses"]}
@@ -160,10 +163,12 @@ def solve(grid, circuit):
                  (LoadGenType.const_current, pi, qi)]
         loads[item["id"]] = [appliance(Kind.sym_load, item, type=kind, p_specified=p * of_p, q_specified=q * of_q)
                              for kind, of_p, of_q in parts if of_p or of_q]
+    static_generators = {}
     for item in grid["staticGenerators"]:
         factor = item["scaling"] * 1e6
-        appliance(Kind.sym_gen, item, type=LoadGenType.const_power, p_specified=item["pMw"] * factor,
-                  q_specified=item["qMvar"] * factor)
+        static_generators[item["id"]] = [
+            appliance(Kind.sym_gen, item, type=LoadGenType.const_power, p_specified=item["pMw"] * factor,
+                      q_specified=item["qMvar"] * factor)]
     for item in grid["generators"]:
         generator = appliance(Kind.sym_gen, item, type=LoadGenType.const_power,
                               p_specified=item["pMw"] * item["scaling"] * 1e6, q_specified=0)
@@ -176,6 +181,13 @@ def solve(grid, circuit):
         sources[item["id"]] = appliance(Kind.source, item, u_ref=item["vmPu"], sk=math.inf,
                                         u_ref_angle=math.radians(item["vaDegree"]))
 
+    return equipment, {"buses": node, "lines": lines, "transformers": transformers, "externalGrids": sources,
+                       "threeWindingTransformers": three_windings, "loads": loads, "staticGenerators": static_generators}
+
+
+def solve(grid, circuit):
+    equipment, numbers = equipment_of(grid, circuit)
+    transformers, three_windings = numbers["transformers"], numbers["threeWindingTransformers"]
     found = equipment.solve(grid["frequencyHz"])
 
     def ends(first, last, names):
@@ -193,21 +205,22 @@ def solve(grid, circuit):
 
     results = {
         "buses": [{"id": bus, "vmPu": found[n]["u_pu"], "vaDegree": math.degrees(found[n]["u_angle"])}
-                  if found[n]["energized"] else {"id": bus, "vmPu": None, "vaDegree": None} for bus, n in node.items()],
+                  if found[n]["energized"] else {"id": bus, "vmPu": None, "vaDegree": None}
+                  for bus, n in numbers["buses"].items()],
         "lines": [{"id": line, **ends(n, n, LINE_ENDS), "loadingPercent": found[n]["loading"] * 100}
-                  for line, n in lines.items()],
+                  for line, n in numbers["lines"].items()],
         "transformers": [{"id": item["id"], **(ends(*transformers[item["id"]], TRANSFORMER_ENDS)
                                                if item["id"] in transformers else dict.fromkeys(TRANSFORMER_ENDS, 0))}
                          for item in grid["transformers"]],
         "externalGrids": [{"id": item, "pMw": found[n]["p"] / 1e6, "qMvar": found[n]["q"] / 1e6}
-                          for item, n in sources.items()],
+                          for item, n in numbers["externalGrids"].items()],
     }
     if "threeWindingTransformers" in grid:
         results["threeWindingTransformers"] = [
             {"id": item["id"], **windings(item)} for item in grid["threeWindingTransformers"]]
     if any(field in item for item in grid["loads"] for field in OUR_SHARES):
         results["loads"] = [{"id": item, "pMw": sum(found[n]["p"] for n in parts) / 1e6,
-                             "qMvar": sum(found[n]["q"] for n in parts) / 1e6} for item, parts in loads.items()]
+                             "qMvar": sum(found[n]["q"] for n in parts) / 1e6} for item, parts in numbers["loads"].items()]
     return results
 
 

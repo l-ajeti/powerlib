@@ -71,7 +71,7 @@ export function solveNewtonRaphson(
 }
 
 /** A step can carry a magnitude below zero or an angle past half a turn. This writes the same voltages the usual way. */
-function makeStandard(vm: Float64Array, va: Float64Array): void {
+export function makeStandard(vm: Float64Array, va: Float64Array): void {
   for (let i = 0; i < vm.length; i++) {
     if (vm[i] < 0) {
       vm[i] = -vm[i];

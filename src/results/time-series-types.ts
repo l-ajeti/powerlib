@@ -1,0 +1,115 @@
+import type { BusId, LineId, ThreeWindingTransformerId, TransformerId } from "../network/equipment.ts";
+import type { Network } from "../network/network.ts";
+import type { PowerFlowResult } from "./result-types.ts";
+
+/** Limits for counting hours. */
+export interface TimeSeriesLimits {
+  readonly loadingPercent: number;
+  readonly vmLowerPu: number;
+  readonly vmUpperPu: number;
+}
+
+/** A highest or lowest value, and when it came up first. */
+export interface Extreme {
+  readonly value: number;
+  /** Start of the step, such as "2025-07-09 12:00". */
+  readonly time: string;
+  readonly step: number;
+}
+
+export interface BusOverTime {
+  readonly id: BusId;
+  readonly name: string | undefined;
+  /** Voltages in per unit. Undefined for a bus that never has any. */
+  readonly lowest: Extreme | undefined;
+  readonly highest: Extreme | undefined;
+  /** Hours with a voltage below vmLowerPu, and above vmUpperPu. */
+  readonly hoursBelow: number;
+  readonly hoursAbove: number;
+}
+
+export interface LoadedOverTime<Id> {
+  readonly id: Id;
+  readonly name: string | undefined;
+  /** Highest loading in percent. Undefined when nobody knows how much a line can carry. */
+  readonly highest: Extreme | undefined;
+  /** Hours with more than the limit. */
+  readonly hoursOverloaded: number;
+  readonly lossesMwh: number;
+}
+
+/** Energy in MWh. What generators and external grids feed in equals all the rest. */
+export interface Energy {
+  readonly loadsMwh: number;
+  /** What loads at buses without supply would have drawn. It is not part of loadsMwh. */
+  readonly unsuppliedMwh: number;
+  readonly staticGeneratorsMwh: number;
+  readonly generatorsMwh: number;
+  readonly fromExternalGridsMwh: number;
+  readonly toExternalGridsMwh: number;
+  readonly shuntsMwh: number;
+  readonly lossesMwh: number;
+}
+
+/** A month, or all of the time that was calculated. */
+export interface Period {
+  /** Hours with a result. */
+  readonly hours: number;
+  /** The highest loading of any line or transformer in percent. Those whose limit is only a placeholder do not count. */
+  readonly highestLoading:
+    | (Extreme & { readonly list: "lines" | "transformers" | "threeWindingTransformers"; readonly id: number })
+    | undefined;
+  /** Hours in which at least one of them has more than the limit. */
+  readonly hoursOverloaded: number;
+  readonly lowestVoltage: (Extreme & { readonly id: BusId }) | undefined;
+  readonly highestVoltage: (Extreme & { readonly id: BusId }) | undefined;
+  /** Hours in which at least one bus has a voltage below vmLowerPu, and above vmUpperPu. */
+  readonly hoursBelow: number;
+  readonly hoursAbove: number;
+  readonly energy: Energy;
+}
+
+export interface TimeSeriesResult extends Period {
+  readonly network: Network;
+  readonly limits: TimeSeriesLimits;
+  /** Start of the first step and of the last one. */
+  readonly from: string;
+  readonly to: string;
+  readonly stepMinutes: number;
+  /** How many steps this time has, and how many of them were calculated. */
+  readonly steps: number;
+  readonly calculated: number;
+  /** At the end, only one step in this many was calculated. It also stands for the ones after it. */
+  readonly every: number;
+  /** Hours for which some of the values are missing. They count nowhere else. */
+  readonly hoursWithoutValues: number;
+  readonly hoursWithoutSolution: number;
+  /** The first step without a solution. */
+  readonly firstFailure: { readonly step: number; readonly time: string; readonly reason: string } | undefined;
+  readonly buses: readonly BusOverTime[];
+  readonly lines: ReadonlyArray<LoadedOverTime<LineId>>;
+  readonly transformers: ReadonlyArray<LoadedOverTime<TransformerId>>;
+  readonly threeWindingTransformers: ReadonlyArray<LoadedOverTime<ThreeWindingTransformerId>>;
+  /** Each month on its own, if the values have dates or cover a whole year. */
+  readonly months: ReadonlyArray<Period & { readonly month: string }>;
+  /** Values and results that are unlikely in a real grid, each with the equipment and the probable cause. */
+  readonly warnings: readonly string[];
+  /** How the values were read, and what stays constant because there are none for it. */
+  readonly assumptions: readonly string[];
+  /** Results of one item, by id or by name. */
+  bus(ref: BusId | string): BusOverTime;
+  line(ref: LineId | string): LoadedOverTime<LineId>;
+  transformer(ref: TransformerId | string): LoadedOverTime<TransformerId>;
+  threeWindingTransformer(ref: ThreeWindingTransformerId | string): LoadedOverTime<ThreeWindingTransformerId>;
+  /** The grid as it was at one moment, with the power of everything and the positions of all taps. */
+  networkAt(time: string | number): Network;
+}
+
+/** One step of a time series. */
+export interface Moment {
+  readonly step: number;
+  /** Such as "2025-07-09 12:00". */
+  readonly time: string;
+  /** Everything about this moment, without the checks. It has to be read before the next moment begins. */
+  readonly result: PowerFlowResult;
+}

@@ -80,8 +80,10 @@ describe("the description of the tools", () => {
       const others = fields.filter((field) => !inFirst.includes(field) && !isNamed(field, inWords) && !isNamed(field, described));
       return others.map((field) => `${list}.${field}`);
     });
+    // Fields for values over time do nothing here yet.
+    const now = missing.filter((field) => !/profile|mwhPerYear/.test(field));
     // Most of these are the same in every list, and an external grid does the same as slack.
-    expect(missing).toEqual([
+    expect(now).toEqual([
       "threeWindingTransformers.name", "motors.inService", "motors.scaling", "generators.slack", "earthingTransformers.inService",
     ]);
   });

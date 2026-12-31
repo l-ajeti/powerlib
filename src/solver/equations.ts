@@ -15,12 +15,12 @@ export class PowerFlowEquations {
   readonly jacobian: SparseMatrix;
   readonly angleIndex: Int32Array;
   readonly voltageIndex: Int32Array;
+  /** The mismatch that rounding can leave at each node, per unit. */
+  readonly rounding: Float64Array;
 
   readonly #model: GridModel;
   /** For each admittance entry, where its four derivatives sit in the Jacobian, or -1. */
   readonly #slots: Int32Array;
-  /** The mismatch that rounding can leave at each node, per unit. */
-  readonly #rounding: Float64Array;
 
   constructor(model: GridModel) {
     const { nodeCount, type, admittance, order } = model;
@@ -66,7 +66,7 @@ export class PowerFlowEquations {
     // Every power is a sum of large numbers that nearly cancel out, so it can be off by their size times the precision of
     // a number, for each of them. In 4,000 grids with very short lines, it was off by at most twice that size in all.
     const { g, b } = admittance;
-    this.#rounding = Float64Array.from({ length: nodeCount }, (_, i) => {
+    this.rounding = Float64Array.from({ length: nodeCount }, (_, i) => {
       let size = 0;
       for (let k = start[i]; k < start[i + 1]; k++) size += Math.abs(g[k]) + Math.abs(b[k]);
       return size * Number.EPSILON * (10 + start[i + 1] - start[i]);
@@ -129,7 +129,7 @@ export class PowerFlowEquations {
    */
   isBalanced(tolerance: number): boolean {
     for (let i = 0; i < this.#model.nodeCount; i++) {
-      const allowed = Math.max(tolerance, this.#rounding[i]);
+      const allowed = Math.max(tolerance, this.rounding[i]);
       for (const index of [this.angleIndex[i], this.voltageIndex[i]]) {
         if (index >= 0 && !(Math.abs(this.mismatch[index]) <= allowed)) return false;
       }

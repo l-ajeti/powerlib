@@ -601,7 +601,7 @@ export const gridSchema = {
           },
           pMw: {
             type: "number",
-            description: "Active power drawn in MW, so 0.05 for 50 kW."
+            description: "Active power drawn in MW, so 0.05 for 50 kW. Only optional with mwhPerYear."
           },
           qMvar: {
             type: "number",
@@ -610,6 +610,14 @@ export const gridSchema = {
           scaling: {
             type: "number",
             description: "Multiplies both powers. Default 1."
+          },
+          profile: {
+            type: "string",
+            description: "Name of the values that it follows in a time series, such as \"home\". They multiply both powers."
+          },
+          mwhPerYear: {
+            type: "number",
+            description: "Energy that it draws in a year. In a time series, it sets the size instead of pMw. For a single moment without pMw, the power is the average of the year."
           },
           constZPPercent: {
             type: "number",
@@ -629,8 +637,7 @@ export const gridSchema = {
           }
         },
         required: [
-          "bus",
-          "pMw"
+          "bus"
         ],
         additionalProperties: false
       },
@@ -722,7 +729,7 @@ export const gridSchema = {
           },
           pMw: {
             type: "number",
-            description: "Active power fed in, as a positive number in MW."
+            description: "Active power fed in, as a positive number in MW. Only optional with mwhPerYear."
           },
           qMvar: {
             type: "number",
@@ -731,6 +738,14 @@ export const gridSchema = {
           scaling: {
             type: "number",
             description: "Multiplies both powers. Default 1."
+          },
+          profile: {
+            type: "string",
+            description: "Name of the values that it follows in a time series, such as \"solar south\". They multiply both powers."
+          },
+          mwhPerYear: {
+            type: "number",
+            description: "Energy that it feeds in during a year. In a time series, it sets the size instead of pMw. For a single moment without pMw, the power is the average of the year."
           },
           snMva: {
             type: "number",
@@ -767,8 +782,7 @@ export const gridSchema = {
           }
         },
         required: [
-          "bus",
-          "pMw"
+          "bus"
         ],
         additionalProperties: false
       },
@@ -814,6 +828,10 @@ export const gridSchema = {
           scaling: {
             type: "number",
             description: "Multiplies the active power. Default 1."
+          },
+          profile: {
+            type: "string",
+            description: "Name of the values that it follows in a time series. They multiply pMw."
           },
           snMva: {
             type: "number",

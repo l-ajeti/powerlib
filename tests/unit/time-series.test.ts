@@ -1,0 +1,466 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import {
+  builtInEngine, type ConvergedPowerFlow, type GridInput, Network, NetworkError, type PowerFlowResult, type Profiles, runPowerFlow,
+  runShortCircuit, runTimeSeries, type TimeSeriesOptions,
+} from "../../src/index.ts";
+
+const VILLAGE = {
+  buses: [{ name: "Station", vnKv: 20 }, { name: "Village", vnKv: 20 }],
+  externalGrids: [{ name: "Grid", bus: "Station" }],
+  lines: [{ name: "Cable", fromBus: "Station", toBus: "Village", lengthKm: 10, rOhmPerKm: 0.2, xOhmPerKm: 0.1, cNfPerKm: 250, maxIKa: 0.2 }],
+} satisfies GridInput;
+const withLoad = (load: object, more: Partial<GridInput> = {}): Network =>
+  Network.fromJSON({ ...VILLAGE, loads: [{ name: "Homes", bus: "Village", ...load }], ...more } as GridInput);
+
+/** Values for a day, in steps of 12 hours unless there are more of them. Their mean is 0.5. */
+const HALF_DAYS = { values: { v: [0.25, 0.75] }, stepMinutes: 720 };
+const hourly = (values: (hour: number) => number, hours = 24): number[] => Array.from({ length: hours }, (_, hour) => values(hour));
+
+describe("how values become power", () => {
+  /** Active and reactive power in the first half of the day. */
+  const powerOf = (load: object, profiles: Profiles = HALF_DAYS): number[] => {
+    const { pMw, qMvar } = runTimeSeries(withLoad(load), { profiles, checks: false }).networkAt("00:00").loads.get("Homes");
+    return [pMw, qMvar];
+  };
+  const own = { ...HALF_DAYS, values: { Homes: [0.25, 0.75] } };
+
+  test.each<[string, object, Profiles, number[]]>([
+    ["factors multiply pMw, and qMvar with it", { pMw: 4, qMvar: 1, profile: "v" }, HALF_DAYS, [1, 0.25]],
+    ["scaling stays apart", { pMw: 4, qMvar: 1, scaling: 0.5, profile: "v" }, HALF_DAYS, [1, 0.25]],
+    ["values with the name of the load", { pMw: 4, qMvar: 1 }, own, [1, 0.25]],
+    ["mwhPerYear sets the mean, here to 1 MW", { mwhPerYear: 8760, profile: "v" }, HALF_DAYS, [0.5, 0]],
+    ["then pMw only matters for the share of reactive power", { pMw: 4, qMvar: 1, mwhPerYear: 8760, profile: "v" }, HALF_DAYS, [0.5, 0.125]],
+    ["without pMw, qMvar belongs to the mean", { qMvar: 0.2, mwhPerYear: 8760, profile: "v" }, HALF_DAYS, [0.5, 0.1]],
+    ["a power in MW takes the place of pMw", { pMw: 4, qMvar: 1, profile: "v" }, { ...HALF_DAYS, inMw: ["v"] }, [0.25, 0.0625]],
+    ["with mwhPerYear, only its form matters", { mwhPerYear: 8760, profile: "v" }, { ...HALF_DAYS, inMw: ["v"] }, [0.5, 0]],
+    ["but a measured power of the load itself stays", { mwhPerYear: 8760 }, { ...own, inMw: ["Homes"] }, [0.25, 0]],
+    ["without a unit, values with its own name are kW", { pMw: 4 }, { ...own, withoutUnit: ["Homes"] }, [0.00025, 0]],
+    ["and all others are factors", { pMw: 4, profile: "v" }, { ...HALF_DAYS, withoutUnit: ["v"] }, [1, 0]],
+    ["reactive power with values of its own", { pMw: 4, qMvar: 1, profile: "v" }, { ...HALF_DAYS, reactive: { v: [0.1, 0.2] } }, [1, 0.1]],
+    ["the same in Mvar", { pMw: 4, qMvar: 1, profile: "v" }, { ...HALF_DAYS, inMw: ["v"], reactive: { v: [0.1, 0.2] } }, [0.25, 0.1]],
+    ["reactive power only", { pMw: 0, qMvar: 1, profile: "v" }, HALF_DAYS, [0, 0.25]],
+    ["a power in MW for a load without pMw leaves its qMvar as it is", { pMw: 0, qMvar: 1, profile: "v" }, { ...HALF_DAYS, inMw: ["v"] }, [0.25, 1]],
+  ])("%s", (_case, load, profiles, expected) => {
+    expect(powerOf(load, profiles)).toEqual(expected.map((value) => expect.closeTo(value, 12)));
+  });
+
+  test("the energy of a year is mwhPerYear", () => {
+    const profiles = { values: { v: hourly((hour) => 1 + Math.sin(hour), 8760) }, stepMinutes: 60 };
+    const { energy, months } = runTimeSeries(withLoad({ mwhPerYear: 3.5, profile: "v" }), { profiles });
+    expect(energy.loadsMwh).toBeCloseTo(3.5, 9);
+    expect(months.reduce((sum, month) => sum + month.energy.loadsMwh, 0)).toBeCloseTo(3.5, 9);
+  });
+
+  test("generation follows values too, but a slack generator and what is out of service do not", () => {
+    const network = Network.fromJSON({
+      ...VILLAGE,
+      staticGenerators: [
+        { name: "Solar", bus: "Village", pMw: 2, qMvar: 0.4, profile: "v" }, { name: "Old", bus: "Village", pMw: 2, inService: false, profile: "?" },
+      ],
+      generators: [{ name: "Plant", bus: "Village", pMw: 1, profile: "v" }, { name: "Slack", bus: "Station", pMw: 1, slack: true, profile: "v" }],
+    });
+    const { networkAt, energy } = runTimeSeries(network, { profiles: HALF_DAYS });
+    const now = networkAt("12:00");
+    expect(now.staticGenerators.get("Solar")).toMatchObject({ pMw: 1.5, qMvar: expect.closeTo(0.3, 12) });
+    expect([now.staticGenerators.get("Old").pMw, now.generators.get("Plant").pMw, now.generators.get("Slack").pMw]).toEqual([2, 0.75, 1]);
+    expect([energy.staticGeneratorsMwh, energy.loadsMwh]).toEqual([expect.closeTo(24, 9), 0]);
+    // The network itself stays as it was.
+    expect(network.staticGenerators.get("Solar").pMw).toBe(2);
+  });
+});
+
+describe("which values something follows", () => {
+  const day = (value: number): number[] => [value, value];
+
+  test("its profile, then its own name, and the first source that has it", () => {
+    const network = Network.fromJSON({
+      ...VILLAGE,
+      loads: [{ name: "A", bus: "Village", pMw: 1, profile: "x" }, { name: "B", bus: "Village", pMw: 1 }, { name: "C", bus: "Village", pMw: 1 }],
+      staticGenerators: [{ name: "B", bus: "Village", pMw: 1 }],
+    });
+    const profiles = [
+      { values: { x: day(0.1), A: day(0.2), B: day(0.3) }, stepMinutes: 720 }, { values: { B: day(0.4), x: day(0.5) }, stepMinutes: 720 },
+    ];
+    const { networkAt, warnings, assumptions } = runTimeSeries(network, { profiles });
+    const now = networkAt(0);
+    expect([...now.loads].map(({ pMw }) => pMw)).toEqual([0.1, 0.3, 1]);
+    // The values already belong to the load with this name.
+    expect(now.staticGenerators.get("B").pMw).toBe(1);
+    expect(assumptions).toEqual(['There are no values for Load "C" and Static generator "B", so the power stays the same all the time.']);
+    expect(warnings).toEqual(['Nothing in the grid has the name of these values, so they are not used: "A".']);
+  });
+
+  test("shorter steps and other years fit together", () => {
+    const network = withLoad({ pMw: 1, profile: "quarter hours" }, { staticGenerators: [{ name: "Solar", bus: "Village", pMw: 1, profile: "hours" }] });
+    const { networkAt, stepMinutes, steps, from, to } = runTimeSeries(network, {
+      profiles: [
+        { values: { "quarter hours": Array.from({ length: 96 }, (_, i) => i / 96) }, stepMinutes: 15, start: "2025-07-09 00:00" },
+        { values: { hours: hourly((hour) => (Math.floor(hour / 24) === 189 ? (hour % 24) / 24 : 0), 8760) }, stepMinutes: 60 },
+      ],
+    });
+    expect([stepMinutes, steps, from, to]).toEqual([15, 96, "2025-07-09 00:00", "2025-07-09 23:45"]);
+    const now = networkAt("2025-07-09 13:45");
+    expect([now.loads.get("Homes").pMw, now.staticGenerators.get("Solar").pMw]).toEqual([55 / 96, 13 / 24]);
+  });
+
+  test("equipment without values stays constant, with mwhPerYear at its average", () => {
+    const loads = [{ name: "A", bus: "Village", pMw: 1, profile: "v" }, { name: "B", bus: "Village", mwhPerYear: 876 }];
+    const { networkAt, assumptions } = runTimeSeries(Network.fromJSON({ ...VILLAGE, loads }), { profiles: HALF_DAYS });
+    expect([...networkAt("12:00").loads].map(({ pMw }) => pMw)).toEqual([0.75, 0.1]);
+    expect(assumptions).toEqual(['There are no values for Load "B", so the power stays the same all the time.']);
+  });
+});
+
+describe("missing values", () => {
+  const profiles = { values: { v: hourly((hour) => ([5, 12, 13, 23].includes(hour) ? NaN : hour)) }, stepMinutes: 60 };
+  const network = withLoad({ pMw: 0.1, profile: "v" });
+
+  test("a gap of up to an hour is filled, and longer ones are left out", () => {
+    const { networkAt, hours, hoursWithoutValues, steps, calculated, energy, assumptions } = runTimeSeries(network, { profiles });
+    expect(networkAt("05:00").loads.get("Homes").pMw).toBeCloseTo(0.5, 12);
+    expect({ hours, hoursWithoutValues, steps, calculated }).toEqual({ hours: 21, hoursWithoutValues: 3, steps: 24, calculated: 21 });
+    expect(energy.loadsMwh).toBeCloseTo(0.1 * (276 - 12 - 13 - 23), 9);
+    expect(assumptions).toEqual(['1 missing value is filled in from those around it, in "v".']);
+    expect(() => networkAt("12:00")).toThrow('There are no values for "12:00". They go from 00:00 to 23:00, but some are missing.');
+    expect(() => networkAt("noon")).toThrow('There are no values for "noon". They go from 00:00 to 23:00.');
+    expect(() => networkAt(24)).toThrow("There are no values for 24. They go from 00:00 to 23:00.");
+  });
+
+  test("null and text from a file count as missing", () => {
+    const values = { v: [1, null, 1, "x", 1, 1] as unknown as number[] };
+    const { assumptions, hours } = runTimeSeries(network, { profiles: { values, stepMinutes: 15 } });
+    expect([assumptions, hours]).toEqual([['2 missing values are filled in from those around them, in "v".'], 1.5]);
+  });
+});
+
+describe("problems with the values", () => {
+  const run = (load: object, profiles: Profiles | Profiles[], options: Partial<TimeSeriesOptions> = {}) =>
+    runTimeSeries(withLoad(load), { profiles, ...options });
+  const FOLLOWS = { pMw: 1, profile: "v" };
+  const values = (count: number, value = 1): Profiles => ({ values: { v: Array(count).fill(value) as number[] }, stepMinutes: 60 });
+
+  test.each<[string, () => unknown, string]>([
+    ["an unknown profile", () => run({ pMw: 1, profile: "hme" }, { values: { home: [1] }, stepMinutes: 60 }), 'Load "Homes": there are no values named "hme". Closest names: "home".'],
+    ["nothing that follows values", () => run({ pMw: 1 }, HALF_DAYS), 'No load or generator follows any values. It needs their name as its profile, or as its own name. There are values for "v".'],
+    ["no values", () => run(FOLLOWS, { values: { v: [] }, stepMinutes: 60 }), "There are no values over time."],
+    ["another number of values", () => run(FOLLOWS, { values: { v: [1, 2], w: [1] }, stepMinutes: 60 }), 'All values need the same steps, but "v" has 2 and "w" 1.'],
+    ["no whole minutes", () => run(FOLLOWS, { ...values(24), stepMinutes: 0.5 }), "stepMinutes must be a whole number of minutes, got 0.5."],
+    ["a start that is no time", () => run(FOLLOWS, { ...values(24), start: "1.1.2025" }), 'start must be a time such as "2025-01-01 00:00", got "1.1.2025".'],
+    ["a mean of 0", () => run({ mwhPerYear: 1, profile: "v" }, values(24, 0)), 'Load "Homes": mwhPerYear cannot set its size, because the values of "v" do not add up to more than 0.'],
+    ["no whole number of steps", () => run(FOLLOWS, values(24), { every: 1.5 }), "every must be a whole number above 0, got 1.5."],
+    ["nothing at this time", () => run(FOLLOWS, values(24), { from: "24:00" }), "There are no values from 24:00 to the end. They go from 00:00 to 23:00."],
+    ["a limit as a share", () => run(FOLLOWS, values(24), { limits: { loadingPercent: 0.8 } }), "limits: loadingPercent is 0.8. It is in percent, so a share of 0.8 is 80."],
+    ["a limit in percent", () => run(FOLLOWS, values(24), { limits: { vmUpperPu: 105 } }), "limits: vmUpperPu is 105. It is a share of the nominal voltage, so 105% is 1.05."],
+    ["a mistyped limit", () => run(FOLLOWS, values(24), { limits: { vmUpper: 1.05 } as object }), 'limits: "vmUpper" is not a field here. Did you mean "vmUpperPu"?'],
+    ["swapped limits", () => run(FOLLOWS, values(24), { limits: { vmLowerPu: 1.05, vmUpperPu: 0.95 } }), "limits: vmLowerPu (1.05) is above vmUpperPu (0.95)."],
+  ])("%s", (_case, action, message) => {
+    expect(action).toThrow(new NetworkError(message));
+  });
+
+  test("warnings about values that are probably something else", () => {
+    expect(run(FOLLOWS, values(24, 3)).warnings).toEqual([
+      'Load "Homes": the values of "v" multiply its pMw, but they go up to 3. If they are a power, their name has to say so, as in "v (kW)".',
+    ]);
+    expect(run({ mwhPerYear: 1, profile: "v" }, values(48)).warnings).toEqual([
+      'Load "Homes": mwhPerYear counts the average of "v" as the average of a year, but the values only cover 2 days.',
+    ]);
+    // A typical day can stand for the whole year.
+    expect(run({ mwhPerYear: 1, profile: "v" }, values(24)).warnings).toEqual([]);
+    expect(run(FOLLOWS, [{ values: { x: [1] }, stepMinutes: 60 }, values(24)]).warnings).toEqual([
+      'Nothing in the grid has the name of these values as its own name or profile: "x".',
+    ]);
+    expect(run({ pMw: 1 }, { values: { Homes: [1] }, stepMinutes: 60, withoutUnit: ["Homes"], notes: ["From a meter."] }).assumptions).toEqual([
+      "From a meter.", 'The values of "Homes" come without a unit, so they count as kW.',
+    ]);
+  });
+});
+
+describe("results", () => {
+  const network = withLoad({ pMw: 4, qMvar: 1, profile: "home" }, { staticGenerators: [{ name: "Solar", bus: "Village", pMw: 10, profile: "sun" }] });
+  const profiles = {
+    values: { home: hourly((hour) => 0.5 + 0.5 * Math.sin(hour) ** 2, 72), sun: hourly((hour) => Math.max(0, Math.sin(((hour % 24) - 6) / 4)), 72) },
+    stepMinutes: 60, start: "2025-06-30 00:00",
+  };
+  const limits = { loadingPercent: 90, vmLowerPu: 0.99, vmUpperPu: 1.02 };
+
+  test("hours, peaks and energy add up from the single moments", () => {
+    const result = runTimeSeries(network, { profiles, limits });
+    const moments = Array.from({ length: 72 }, (_, hour): ConvergedPowerFlow => {
+      const moment = runPowerFlow(result.networkAt(hour));
+      if (!moment.converged) throw new Error(moment.reason);
+      return moment;
+    });
+    const hoursWith = (isWrong: (moment: ConvergedPowerFlow) => boolean): number => moments.filter(isWrong).length;
+    const sum = (of: (moment: ConvergedPowerFlow) => number): unknown =>
+      expect.closeTo(moments.reduce((total, moment) => total + of(moment), 0), 6);
+    const extreme = (values: number[], value: number) => {
+      const step = values.indexOf(value);
+      const time = `${["2025-06-30", "2025-07-01", "2025-07-02"][Math.floor(step / 24)]} ${String(step % 24).padStart(2, "0")}:00`;
+      return { value: expect.closeTo(value, 6) as number, step, time };
+    };
+    const [loadings, voltages] = [moments.map((moment) => moment.line("Cable").loadingPercent!), moments.map((moment) => moment.bus("Village").vmPu)];
+    expect(result).toMatchObject({
+      from: "2025-06-30 00:00", to: "2025-07-02 23:00", stepMinutes: 60, steps: 72, calculated: 72, every: 1, hours: 72,
+      hoursWithoutSolution: 0, hoursWithoutValues: 0, firstFailure: undefined, limits, warnings: [], assumptions: [],
+      highestLoading: { list: "lines", id: 0, ...extreme(loadings, Math.max(...loadings)) },
+      lowestVoltage: { id: 1, ...extreme(voltages, Math.min(...voltages)) },
+      highestVoltage: { id: 1, ...extreme(voltages, Math.max(...voltages)) },
+      hoursOverloaded: hoursWith((moment) => moment.line("Cable").loadingPercent! > 90),
+      hoursBelow: hoursWith((moment) => moment.bus("Village").vmPu < 0.99),
+      hoursAbove: hoursWith((moment) => moment.bus("Village").vmPu > 1.02),
+      energy: {
+        loadsMwh: sum((moment) => moment.totals.loadMw), lossesMwh: sum((moment) => moment.totals.lossesMw),
+        staticGeneratorsMwh: sum((moment) => moment.totals.generationMw - moment.externalGrid("Grid").pMw),
+        fromExternalGridsMwh: sum((moment) => Math.max(0, moment.externalGrid("Grid").pMw)),
+        toExternalGridsMwh: sum((moment) => Math.max(0, -moment.externalGrid("Grid").pMw)),
+        generatorsMwh: 0, shuntsMwh: 0, unsuppliedMwh: 0,
+      },
+    });
+    for (const hours of [result.hoursOverloaded, result.hoursBelow, result.hoursAbove]) expect(hours).toBeGreaterThan(5);
+    expect(result.line("Cable")).toMatchObject({ hoursOverloaded: result.hoursOverloaded, lossesMwh: expect.closeTo(result.energy.lossesMwh, 9) });
+    expect(result.bus("Village")).toMatchObject({ hoursBelow: result.hoursBelow, hoursAbove: result.hoursAbove });
+    expect(result.bus("Station")).toMatchObject({ hoursBelow: 0, hoursAbove: 0, highest: { value: 1 } });
+
+    expect(result.months.map(({ month, hours }) => [month, hours])).toEqual([["2025-06", 24], ["2025-07", 48]]);
+    const [june, july] = result.months;
+    expect(june.hoursOverloaded + july.hoursOverloaded).toBe(result.hoursOverloaded);
+    expect(june.energy.lossesMwh + july.energy.lossesMwh).toBeCloseTo(result.energy.lossesMwh, 9);
+    expect(Math.max(june.highestLoading!.value, july.highestLoading!.value)).toBe(result.highestLoading!.value);
+    const { fromExternalGridsMwh, toExternalGridsMwh, staticGeneratorsMwh, loadsMwh, lossesMwh } = july.energy;
+    expect(fromExternalGridsMwh + staticGeneratorsMwh).toBeCloseTo(toExternalGridsMwh + loadsMwh + lossesMwh, 6);
+  });
+
+  test("a part of the time", () => {
+    const part = runTimeSeries(network, { profiles, from: "2025-07-01", to: "2025-07-01" });
+    expect(part).toMatchObject({ from: "2025-07-01 00:00", to: "2025-07-01 23:00", steps: 24, hours: 24 });
+    expect(part.months.map(({ month }) => month)).toEqual(["2025-07"]);
+    // A moment outside of that part can still be looked at.
+    expect(part.networkAt("2025-06-30 12:00").staticGenerators.get("Solar").pMw).toBeCloseTo(10 * Math.sin(1.5), 12);
+  });
+
+  test("steps of 15 minutes count as a quarter of an hour", () => {
+    const { hours, energy } = runTimeSeries(withLoad({ pMw: 1, profile: "v" }), { profiles: { values: { v: Array(96).fill(1) as number[] }, stepMinutes: 15 } });
+    expect([hours, energy.loadsMwh]).toEqual([24, expect.closeTo(24, 9)]);
+  });
+
+  test("nothing at a bus without supply, and what its loads would have drawn", () => {
+    const { bus, energy, highestVoltage } = runTimeSeries(
+      withLoad({ pMw: 1, profile: "v" }, { buses: [...VILLAGE.buses, { name: "Farm", vnKv: 20 }], loads: [
+        { name: "Homes", bus: "Village", pMw: 1, profile: "v" }, { name: "Barn", bus: "Farm", pMw: 2, profile: "v" },
+      ] }),
+      { profiles: HALF_DAYS },
+    );
+    expect(bus("Farm")).toEqual({ id: 2, name: "Farm", lowest: undefined, highest: undefined, hoursBelow: 0, hoursAbove: 0 });
+    expect([energy.loadsMwh, energy.unsuppliedMwh]).toEqual([expect.closeTo(12, 9), expect.closeTo(24, 9)]);
+    expect(highestVoltage!.id).toBe(0);
+  });
+
+  test("an unknown limit gives no loading, and a placeholder does not count for the grid", () => {
+    const line = VILLAGE.lines[0];
+    const lines = [
+      { ...line, maxIKa: undefined }, { ...line, name: "Second", maxIKa: 9900 / Math.sqrt(3) / 20 }, { ...line, name: "Third" },
+    ];
+    const result = runTimeSeries(withLoad({ pMw: 1, profile: "v" }, { lines }), { profiles: HALF_DAYS });
+    expect([result.line("Cable").highest, result.line("Second").highest?.time, result.highestLoading?.id]).toEqual([undefined, "12:00", 2]);
+  });
+});
+
+describe("taps that move by themselves", () => {
+  const network = Network.fromJSON({
+    buses: [{ name: "High", vnKv: 110 }, { name: "Low", vnKv: 20 }],
+    externalGrids: [{ name: "Grid", bus: "High" }],
+    transformers: [{
+      name: "T1", hvBus: "High", lvBus: "Low", snMva: 25, vnHvKv: 110, vnLvKv: 20, vkPercent: 12, vkrPercent: 0.4, tapSide: "hv", tapMin: -9,
+      tapMax: 9, tapStepPercent: 1.5, controlSide: "lv", vmLowerPu: 0.99, vmUpperPu: 1.02,
+    }],
+    loads: [{ name: "Town", bus: "Low", pMw: 20, qMvar: 8, profile: "town" }],
+  });
+  const profiles = { values: { town: hourly((hour) => 0.5 + 0.5 * Math.sin(hour / 4), 48) }, stepMinutes: 60 };
+
+  test.each([["the fast way", {}], ["an engine of your own", { engine: builtInEngine }]])("start where the moment before has left them, with %s", (_case, engine) => {
+    const moments: Array<{ tapPos: number; vmPu: number }> = [];
+    const result = runTimeSeries(network, { profiles, ...engine, onMoment: ({ result: moment }) => {
+      if (moment.converged) moments.push({ tapPos: moment.transformers[0].tapPos, vmPu: moment.bus("Low").vmPu });
+    } });
+    let tapPos = 0;
+    let fromStart = 0;
+    moments.forEach((moment, step) => {
+      const now = network.copy();
+      now.loads.update("Town", { pMw: 20 * profiles.values.town[step], qMvar: 8 * profiles.values.town[step] });
+      const first = runPowerFlow(now);
+      now.transformers.update("T1", { tapPos });
+      const alone = runPowerFlow(now);
+      if (!alone.converged || !first.converged) throw new Error("should converge");
+      ({ tapPos } = alone.transformers[0]);
+      if (first.transformers[0].tapPos !== tapPos) fromStart++;
+      expect(moment).toEqual({ tapPos, vmPu: expect.closeTo(alone.bus("Low").vmPu, 7) });
+      expect(result.networkAt(step).transformers.get("T1").tapPos).toBe(tapPos);
+    });
+    expect(moments.length).toBe(48);
+    expect(new Set(moments.map((moment) => moment.tapPos)).size).toBeGreaterThan(2);
+    // Where they come from matters.
+    expect(fromStart).toBeGreaterThan(5);
+    expect(result.bus("Low")).toMatchObject({ lowest: { value: expect.closeTo(Math.min(...moments.map(({ vmPu }) => vmPu)), 9) } });
+  });
+
+  test("stay where they are with moveTaps: false", () => {
+    const { networkAt, bus } = runTimeSeries(network, { profiles, moveTaps: false });
+    expect(networkAt(47).transformers.get("T1").tapPos).toBe(0);
+    expect(bus("Low").lowest!.value).toBeLessThan(0.98);
+  });
+});
+
+describe("moments without a solution", () => {
+  /** The line can carry roughly 50 MW. */
+  const network = withLoad({ pMw: 100, profile: "v" });
+  const limits = { loadingPercent: 1e6, vmLowerPu: 0, vmUpperPu: 2 };
+
+  test.each([["the fast way", {}], ["an engine of your own", { engine: builtInEngine }]])("are counted, and do not disturb the others, with %s", (_case, engine) => {
+    const v = hourly((hour) => (hour === 7 || (hour > 16 && hour < 20) ? 1 : 0.02 * (1 + (hour % 5))));
+    const moments: PowerFlowResult[] = [];
+    const result = runTimeSeries(network, {
+      profiles: { values: { v }, stepMinutes: 60 }, limits, ...engine, checks: false, onMoment: ({ result: moment }) => moments.push(moment),
+    });
+    expect(result).toMatchObject({ hours: 20, hoursWithoutSolution: 4, calculated: 24, firstFailure: { step: 7, time: "07:00" } });
+    expect(result.firstFailure!.reason).toMatch(/^The grid can carry only about \d+% of this load/);
+    const alone = moments.map((_, step) => runPowerFlow(result.networkAt(step), { checks: false }));
+    moments.forEach((moment, step) => {
+      const same = alone[step];
+      expect(moment.converged).toBe(v[step] < 1);
+      if (!moment.converged || !same.converged) expect(moment).toMatchObject({ reason: (same as { reason: string }).reason });
+      else expect(moment.bus("Village").vmPu).toBeCloseTo(same.bus("Village").vmPu, 8);
+    });
+    // These hours count nowhere else.
+    expect(result.energy.loadsMwh).toBeCloseTo(100 * v.filter((value) => value < 1).reduce((sum, value) => sum + value), 6);
+  });
+
+  test("if there are no others, it does not go on for long", () => {
+    const result = runTimeSeries(network, { profiles: { values: { v: hourly(() => 1, 8760) }, stepMinutes: 60 }, checks: false });
+    expect(result).toMatchObject({ steps: 8760, calculated: 21, hours: 0, hoursWithoutSolution: 8760, firstFailure: { step: 0 } });
+    expect([result.highestLoading, result.lowestVoltage, result.months]).toEqual([undefined, undefined, []]);
+  });
+
+  test("if there are others later on, every step counts", () => {
+    const result = runTimeSeries(network, { profiles: { values: { v: hourly((hour) => (hour < 30 ? 1 : 0.02), 8760) }, stepMinutes: 60 }, checks: false });
+    expect(result).toMatchObject({ calculated: 8760, hours: 8730, hoursWithoutSolution: 30 });
+  });
+});
+
+describe("fewer steps", () => {
+  const network = withLoad({ pMw: 1, profile: "v" });
+
+  test("each one also stands for those after it", () => {
+    const v = [1, 2, 3, 4, NaN, NaN, 7, 8, NaN, NaN, NaN, NaN, 13];
+    const steps: number[] = [];
+    const result = runTimeSeries(network, { profiles: { values: { v }, stepMinutes: 60 }, every: 4, checks: false, onMoment: ({ step }) => steps.push(step) });
+    // The first step with values counts, but only for steps that have some too.
+    expect(steps).toEqual([0, 6, 12]);
+    expect(result).toMatchObject({ steps: 13, calculated: 3, every: 4, hours: 7, hoursWithoutValues: 6 });
+    expect(result.energy.loadsMwh).toBeCloseTo(4 * 1 + 2 * 7 + 13, 9);
+  });
+
+  afterEach(() => void vi.restoreAllMocks());
+  test("with longestMs, they are spread evenly over the rest", () => {
+    // Every look at the clock takes 5 ms, and there is one for each moment.
+    let now = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => (now += 5));
+    const profiles = { values: { v: hourly((hour) => hour % 24, 8760) }, stepMinutes: 60 };
+    const steps: number[] = [];
+    const result = runTimeSeries(network, { profiles, longestMs: 5000, checks: false, onMoment: ({ step }) => steps.push(step) });
+    expect(now).toBeLessThan(5100);
+    expect(result.calculated).toBe(steps.length);
+    expect(result.every).toBe(steps.at(-1)! - steps.at(-2)!);
+    expect(result.every).toBeGreaterThan(8);
+    // So every hour of the day and every day of the week comes up equally often.
+    for (const factor of [2, 3, 7]) expect(result.every % factor).not.toBe(0);
+    expect(result.hours).toBe(8760);
+    expect(result.energy.loadsMwh / (8760 * 11.5)).toBeCloseTo(1, 1);
+    expect(runTimeSeries(network, { profiles, longestMs: 60_000, checks: false })).toMatchObject({ calculated: 8760, every: 1 });
+  });
+});
+
+describe("onMoment", () => {
+  const network = withLoad({ pMw: 4, profile: "v" });
+
+  test("gets everything about each moment", () => {
+    const seen: string[] = [];
+    runTimeSeries(network, { profiles: HALF_DAYS, onMoment: ({ step, time, result }) => {
+      if (!result.converged) throw new Error(result.reason);
+      seen.push(`${step} ${time} ${result.totals.loadMw.toFixed(3)} ${result.line("Cable").loadingPercent!.toFixed(1)} ${result.warnings.length}`);
+    } });
+    expect(seen).toEqual(["0 00:00 1.000 15.2 0", "1 12:00 3.000 44.2 0"]);
+  });
+
+  test("a result has to be read before the next moment begins", () => {
+    const moments: Array<{ readonly result: PowerFlowResult }> = [];
+    runTimeSeries(network, { profiles: HALF_DAYS, onMoment: (moment) => {
+      if (moment.step === 0) void moment.result;
+      moments.push(moment);
+    } });
+    expect(moments[0].result.converged).toBe(true);
+    expect(() => moments[1].result).toThrow("The result of a moment has to be read inside of onMoment.");
+  });
+});
+
+describe("warnings", () => {
+  const profiles = { values: { v: hourly((hour) => (hour === 18 ? 1 : 0.1)) }, stepMinutes: 60, start: "2025-01-06 00:00" };
+  const TOO_MUCH = 'Load "Homes": pMw is 30, 4.33 times what the lines and transformers at Village can carry. pMw is in MW, so 30 kW is 0.03.';
+  const OVERLOADED = 'Line "Cable": 534% loaded. Check its rating and the power that flows through it.';
+
+  test("about a moment come with its time", () => {
+    const network = withLoad({ pMw: 30, profile: "v" });
+    expect(runPowerFlow(network).warnings).toEqual([TOO_MUCH, OVERLOADED]);
+    expect(runTimeSeries(network, { profiles }).warnings).toEqual([TOO_MUCH, OVERLOADED].map((text) => `At 2025-01-06 18:00: ${text}`));
+    expect(runTimeSeries(network, { profiles, checks: false }).warnings).toEqual([]);
+    // pMw is large, but the values keep the power small all the time.
+    const small = { ...profiles, values: { v: hourly((hour) => 0.01 * (hour % 5)) } };
+    expect(runTimeSeries(network, { profiles: small }).warnings).toEqual([]);
+  });
+
+  test("about the grid itself come once, without a time", () => {
+    const network = withLoad({ pMw: 3, profile: "v" }, { lines: [{ ...VILLAGE.lines[0], maxIKa: 200 }] });
+    const warnings = ['Line "Cable": maxIKa is 200. It is in kA, so 200 A is 0.2.'];
+    expect([runPowerFlow(network).warnings, runTimeSeries(network, { profiles }).warnings]).toEqual([warnings, warnings]);
+  });
+
+  test("explain an energy in the wrong unit, also if there is no solution", () => {
+    const start = 'Load "Homes": mwhPerYear is 60000, which takes up to 49.8 MW, 7.19 times what the lines and transformers at Village can carry.';
+    const warning = `${start} It is in MWh, so 60000 kWh is 60.`;
+    const { warnings, firstFailure } = runTimeSeries(withLoad({ mwhPerYear: 60_000, profile: "v" }), { profiles });
+    expect(warnings).toEqual([warning]);
+    expect(firstFailure).toMatchObject({ time: "2025-01-06 18:00", reason: expect.stringMatching(/^The grid can carry only about 94% of this load/) });
+    expect(firstFailure!.reason.endsWith(` Probable cause: ${warning}`)).toBe(true);
+  });
+});
+
+describe("a single moment of equipment that only has the energy of a year", () => {
+  test("counts with its average, and says so", () => {
+    const result = runPowerFlow(withLoad({ mwhPerYear: 8760, profile: "home" }));
+    if (!result.converged) throw new Error(result.reason);
+    expect(result.totals.loadMw).toBeCloseTo(1, 9);
+    expect(result.warnings).toEqual([
+      'Load "Homes": it has no pMw, so its power is the average of a year, from mwhPerYear. The highest power is usually several times that.',
+    ]);
+    for (const load of [{ pMw: 2, mwhPerYear: 8760 }, { mwhPerYear: 0 }]) expect(runPowerFlow(withLoad(load)).warnings).toEqual([]);
+  });
+
+  test("a short circuit needs its rated power", () => {
+    const solar = { name: "Solar", bus: "Village", mwhPerYear: 10 };
+    const network = (more: object) => Network.fromJSON({
+      ...VILLAGE, externalGrids: [{ bus: "Station", sScMaxMva: 500 }], staticGenerators: [{ ...solar, ...more }],
+    });
+    expect(() => runShortCircuit(network({}))).toThrow('Static generator "Solar": snMva is missing, its rated power in MVA. Its nameplate has it.');
+    expect(runShortCircuit(network({ snMva: 0.01 })).bus("Village").ikssKa).toBeGreaterThan(1);
+  });
+
+  test("pMw or mwhPerYear has to be there", () => {
+    expect(() => withLoad({})).toThrow('Load "Homes": pMw is missing.');
+    expect(() => withLoad({ mwhPerYear: -1 })).toThrow('Load "Homes": mwhPerYear must be 0 or more, got -1.');
+    expect(() => withLoad({ pMw: 1, profile: "" })).toThrow('Load "Homes": profile must be some text, got "".');
+    // The average is not written down, so it follows if the energy changes.
+    const network = withLoad({ mwhPerYear: 8760, profile: "home" });
+    expect(network.toJSON().loads).toEqual([{ name: "Homes", bus: "Village", mwhPerYear: 8760, profile: "home" }]);
+    network.loads.update("Homes", { mwhPerYear: 17_520 });
+    expect(network.loads.get("Homes").pMw).toBe(2);
+  });
+});

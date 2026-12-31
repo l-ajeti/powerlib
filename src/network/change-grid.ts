@@ -2,7 +2,7 @@ import { shortList } from "../checks/findings.ts";
 import type { GridInput } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
 import {
-  fieldsOf, GRID_FIELDS, isList, isNumberField, isObject, KIND_OF, type ListName, LISTS, readItem, requiredFieldsOf,
+  fieldsOf, GRID_FIELDS, isList, isNumberField, isObject, KIND_OF, type ListName, LISTS, missingFieldsOf, readItem,
   unknownGridField,
 } from "./grid-json.ts";
 import { closestNames, labelOf, listed, probablyMeant, quoted, unknownFields } from "./names.ts";
@@ -104,7 +104,7 @@ function changeList(list: ListName, old: unknown, changes: unknown[], report: Re
     }
     const label = labelOf(kind, i, name);
     const unknown = unknownFields(change, fieldsOf(list));
-    const missing = requiredFieldsOf(list).filter((field) => change[field] === undefined);
+    const missing = missingFieldsOf(list, change);
     const isNew = name !== EVERYTHING && !placeOf.has(name);
     const others = isNew && unknown.length + missing.length > 0 ? listsFor(change) : [];
     const twin = others.find((other) => other === TWIN_OF[list]);

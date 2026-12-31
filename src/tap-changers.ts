@@ -83,24 +83,27 @@ interface Round {
   readonly outside: readonly number[];
 }
 
+/** Those that can bring the voltage into its band by moving. */
+export const movableTaps = (network: Network): TapChanger[] =>
+  findTapChangers(network).filter(({ isConnected, fixedBy }) => isConnected && fixedBy === undefined);
+
 /**
- * Calculates a grid whose taps move by themselves. All of them move one step at a time, as in pandapower, until each
- * voltage is in its band or the tap changer is at its end. Returns the grid with the new positions too.
+ * Moves taps one step at a time, all of them at once as in pandapower, until each voltage is in its band or the tap changer
+ * is at its end. Returns the last positions that solve got.
  *
  * With a band that is narrower than one step, the taps could go back and forth forever. They stop at the best position.
  */
-export function settleTaps(
-  network: Network, solve: (network: Network) => EngineResult,
-): { network: Network; result: EngineResult } {
-  const tapChangers = findTapChangers(network).filter(({ isConnected, fixedBy }) => isConnected && fixedBy === undefined);
+export function moveTaps(
+  tapChangers: readonly AutomaticTaps[], start: readonly number[],
+  /** Calculates the grid with these positions. Returns the voltage of each bus, or undefined if there is no solution. */
+  solve: (positions: readonly number[]) => ((bus: BusId) => number) | undefined,
+): readonly number[] {
   const stopped = new Set<number>();
-  let positions = tapChangers.map(({ item }) => item.tapPos);
+  let positions = start;
   let rounds: Round[] = [];
-  let settled = network;
-  let result = solve(network);
-  for (let count = 1; tapChangers.length > 0 && result.converged && count < MOST_ROUNDS; count++) {
-    const { buses } = result;
-    const outside = tapChangers.map(({ item, bus }) => outsideBand(item, buses[bus].vmPu));
+  let voltageAt = solve(positions);
+  for (let count = 1; tapChangers.length > 0 && voltageAt !== undefined && count < MOST_ROUNDS; count++) {
+    const outside = tapChangers.map(({ item, bus }) => outsideBand(item, voltageAt!(bus)));
     let next = positions.map((position, i) => {
       if (stopped.has(i)) return position;
       const { item } = tapChangers[i];
@@ -108,10 +111,10 @@ export function settleTaps(
       return Math.min(item.tapMax!, Math.max(item.tapMin!, moved));
     });
     if (isSame(next, positions)) break;
-    const start = rounds.findIndex((round) => isSame(round.positions, positions));
-    if (start < 0) rounds.push({ positions, outside });
+    const first = rounds.findIndex((round) => isSame(round.positions, positions));
+    if (first < 0) rounds.push({ positions, outside });
     else {
-      const circle = rounds.slice(start);
+      const circle = rounds.slice(first);
       next = positions.map((position, i) => {
         if (circle.every((round) => round.positions[i] === position)) return position;
         stopped.add(i);
@@ -120,19 +123,38 @@ export function settleTaps(
       rounds = [];
     }
     positions = next;
-    settled = withPositions(settled, tapChangers.map(({ list, item }, i) => ({ list, id: item.id, tapPos: positions[i] })));
-    result = solve(settled);
+    voltageAt = solve(positions);
   }
+  return positions;
+}
+
+/** Calculates a grid whose taps move by themselves. Returns the grid with the new positions too. */
+export function settleTaps(
+  network: Network, solve: (network: Network) => EngineResult,
+): { network: Network; result: EngineResult } {
+  const tapChangers = movableTaps(network);
+  let settled = network;
+  let result!: EngineResult;
+  moveTaps(tapChangers, tapChangers.map(({ item }) => item.tapPos), (positions) => {
+    settled = withPositions(settled, tapChangers, positions);
+    result = solve(settled);
+    return result.converged ? voltagesIn(result) : undefined;
+  });
   return { network: settled, result };
 }
+
+/** The voltage of each bus in a result, in per unit. */
+export const voltagesIn = ({ buses }: Extract<EngineResult, { converged: true }>) => (bus: BusId): number => buses[bus].vmPu;
 
 const isSame = (a: readonly number[], b: readonly number[]): boolean => a.every((value, i) => value === b[i]);
 
 /** A copy of the network with other tap positions, or the network itself if they are all the same. */
-function withPositions(
-  network: Network, positions: ReadonlyArray<Pick<AutomaticTaps, "list"> & { id: number; tapPos: number }>,
+export function withPositions(
+  network: Network, tapChangers: readonly AutomaticTaps[], positions: readonly number[],
 ): Network {
-  const moved = positions.filter(({ list, id, tapPos }) => network[list].get(id as never).tapPos !== tapPos);
+  const moved = tapChangers.flatMap(({ list, item: { id } }, i) => {
+    return network[list].get(id as never).tapPos === positions[i] ? [] : [{ list, id, tapPos: positions[i] }];
+  });
   if (moved.length === 0) return network;
   const copy = network.copy();
   for (const { list, id, tapPos } of moved) tableOf(copy, list).update(id, { tapPos });
@@ -142,12 +164,10 @@ function withPositions(
 /** The network with its automatic tap changers where they are in a result. */
 export function withTapsOf(network: Network, result: EngineResult): Network {
   if (!result.converged) return network;
-  const positions = automaticTaps(network).map(({ list, item: { id, tapPos } }) => {
-    // Engines from before powerlib 0.4 return no positions.
-    const ended = result[list][id].tapPos as number | undefined;
-    return { list, id, tapPos: ended ?? tapPos };
-  });
-  return withPositions(network, positions);
+  const tapChangers = automaticTaps(network);
+  // Engines from before powerlib 0.4 return no positions.
+  const ended = ({ list, item }: AutomaticTaps): number => (result[list][item.id].tapPos as number | undefined) ?? item.tapPos;
+  return withPositions(network, tapChangers, tapChangers.map(ended));
 }
 
 /** Says which taps have moved, such as 'Transformer "T1" from 0 to -3'. */

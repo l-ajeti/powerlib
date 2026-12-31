@@ -276,12 +276,19 @@ export interface ThreeWindingTransformerInput extends CommonInput {
 /** Power drawn from the grid, the same at any voltage unless its shares say otherwise. */
 export interface LoadInput extends CommonInput {
   bus: BusRef;
-  /** Active power drawn in MW, so 0.05 for 50 kW. */
-  pMw: number;
+  /** Active power drawn in MW, so 0.05 for 50 kW. Only optional with mwhPerYear. */
+  pMw?: number | undefined;
   /** Reactive power drawn. Default 0. */
   qMvar?: number | undefined;
   /** Multiplies both powers. Default 1. */
   scaling?: number | undefined;
+  /** Name of the values that it follows in a time series, such as "home". They multiply both powers. */
+  profile?: string | undefined;
+  /**
+   * Energy that it draws in a year. In a time series, it sets the size instead of pMw. For a single moment without pMw, the
+   * power is the average of the year.
+   */
+  mwhPerYear?: number | undefined;
   /**
    * Share of pMw with a constant impedance in percent, such as 100 for a heater. It changes with the square of the voltage,
    * and pMw is what it draws at 1 pu. Default 0.
@@ -323,12 +330,19 @@ export interface MotorInput extends CommonInput {
 /** Constant power fed into the grid, without voltage control. Suits solar and wind. */
 export interface StaticGeneratorInput extends CommonInput {
   bus: BusRef;
-  /** Active power fed in, as a positive number in MW. */
-  pMw: number;
+  /** Active power fed in, as a positive number in MW. Only optional with mwhPerYear. */
+  pMw?: number | undefined;
   /** Reactive power fed in. Default 0. */
   qMvar?: number | undefined;
   /** Multiplies both powers. Default 1. */
   scaling?: number | undefined;
+  /** Name of the values that it follows in a time series, such as "solar south". They multiply both powers. */
+  profile?: string | undefined;
+  /**
+   * Energy that it feeds in during a year. In a time series, it sets the size instead of pMw. For a single moment without
+   * pMw, the power is the average of the year.
+   */
+  mwhPerYear?: number | undefined;
   /** Rated power in MVA, for the highest short-circuit currents. Default: the power it feeds in. */
   snMva?: number | undefined;
   /** Its short-circuit current divided by the rated current. Default 1.2, as usual for inverters. */
@@ -364,6 +378,8 @@ export interface GeneratorInput extends CommonInput {
   slack?: boolean | undefined;
   /** Multiplies the active power. Default 1. */
   scaling?: number | undefined;
+  /** Name of the values that it follows in a time series. They multiply pMw. */
+  profile?: string | undefined;
   /** Rated power in MVA. Short circuits need it, and xdssPu. */
   snMva?: number | undefined;
   /** Rated voltage. Default: the nominal voltage of the bus. */
@@ -583,6 +599,8 @@ export type FixedPower = Common & {
   readonly pMw: number;
   readonly qMvar: number;
   readonly scaling: number;
+  readonly profile: string | undefined;
+  readonly mwhPerYear: number | undefined;
 };
 export type Load = FixedPower & {
   readonly id: LoadId;
@@ -624,6 +642,7 @@ export type Generator = Common & {
   readonly maxQMvar: number | undefined;
   readonly slack: boolean;
   readonly scaling: number;
+  readonly profile: string | undefined;
   readonly snMva: number | undefined;
   readonly vnKv: number | undefined;
   readonly xdssPu: number | undefined;

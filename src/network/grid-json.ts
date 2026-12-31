@@ -38,8 +38,13 @@ export function isNumberField(list: ListName, field: string): boolean {
   const { properties } = gridSchema.properties[list].items as { properties: Record<string, { type: string }> };
   return properties[field]?.type === "number";
 }
-/** The fields that equipment in this list needs. */
-export const requiredFieldsOf = (list: ListName): readonly string[] => gridSchema.properties[list].items.required;
+/** The fields that equipment in this list needs, but this item does not have. */
+export function missingFieldsOf(list: ListName, item: Readonly<Record<string, unknown>>): string[] {
+  const required: readonly string[] = gridSchema.properties[list].items.required;
+  // The size of a load or static generator can be in one of two fields, which the schema only says in words.
+  const hasSize = !["loads", "staticGenerators"].includes(list) || (item.pMw ?? item.mwhPerYear) !== undefined;
+  return [...required.filter((field) => item[field] === undefined), ...(hasSize ? [] : ["pMw"])];
+}
 export const GRID_FIELDS = Object.keys(gridSchema.properties);
 
 export function unknownGridField(field: string): string {

@@ -1,0 +1,104 @@
+import { shortList } from "../checks/findings.ts";
+import { averageMw } from "../network/average-power.ts";
+import { describe } from "../network/describe.ts";
+import { KIND_OF, tableOf } from "../network/grid-json.ts";
+import type { Network } from "../network/network.ts";
+import { type Calendar, greatestCommonDivisor, placesIn } from "./calendar.ts";
+import { type Follower, type Followers, findFollowers } from "./followers.ts";
+import type { Profiles } from "./profiles.ts";
+
+/** How much every load and generator draws or feeds in at each step. */
+export interface Timetable extends Pick<Followers, "followers" | "columns" | "unused"> {
+  readonly calendar: Calendar;
+  /** The first step to calculate, and the one after the last. */
+  readonly first: number;
+  readonly end: number;
+  /** The grid without the power of the followers. */
+  readonly rest: Network;
+  /** Whether there is a value for everything. */
+  hasValues(step: number): boolean;
+  /** The value in each column. The next call overwrites the array. */
+  valuesAt(step: number): Float64Array;
+  /** The grid as it is at this step. */
+  networkAt(step: number): Network;
+  /** What all loads that follow values draw together at this step in MW, and what all generators that do feed in. */
+  loadAt(step: number): number;
+  feedInAt(step: number): number;
+  /** How the values were read, and what stays constant. */
+  readonly assumptions: readonly string[];
+}
+
+/** Matches loads and generators with values over time. If several sources have the same name, the first one counts. */
+export function buildTimetable(
+  network: Network, sources: readonly Profiles[], { from, to }: { from?: string | undefined; to?: string | undefined } = {},
+): Timetable {
+  const found = findFollowers(network, sources);
+  const { followers, columns, constant, calendarOf } = found;
+  const used = [...new Set(columns.map(({ source }) => source))].sort((a, b) => a - b);
+  const main = calendarOf(used.find((source) => calendarOf(source).kind !== "undated") ?? used[0]);
+  const calendar = main.inStepsOf(used.map((source) => calendarOf(source).stepMinutes).reduce(greatestCommonDivisor));
+
+  const placesOf = new Map(used.map((source) => [source, placesIn(calendarOf(source), calendar)]));
+  const places = columns.map(({ source }) => placesOf.get(source)!);
+  const current = new Float64Array(columns.length);
+  let currentStep = -1;
+  const valuesAt = (step: number): Float64Array => {
+    if (step === currentStep) return current;
+    for (let i = 0; i < columns.length; i++) current[i] = places[i][step] < 0 ? NaN : columns[i].values[places[i][step]];
+    currentStep = step;
+    return current;
+  };
+  const sumOf = (wanted: (list: Follower["list"]) => boolean): ((step: number) => number) => {
+    const mw = new Float64Array(columns.length);
+    for (const { list, item, column, mwPerValue } of followers) if (wanted(list)) mw[column] += mwPerValue * item.scaling;
+    return (step) => valuesAt(step).reduce((sum, value, i) => sum + value * mw[i], 0);
+  };
+
+  // The energy of a year also sets the size of what has no values. It is spread evenly then.
+  const [whole, rest] = [network.copy(), network.copy()];
+  for (const { list, item } of constant) {
+    if (!("mwhPerYear" in item) || item.mwhPerYear === undefined) continue;
+    const pMw = averageMw(item.mwhPerYear);
+    const change = { pMw, qMvar: item.pMw === 0 ? item.qMvar : (item.qMvar * pMw) / item.pMw, mwhPerYear: undefined };
+    for (const grid of [whole, rest]) tableOf(grid, list).update(item.id, change);
+  }
+  const setPower = (grid: Network, { list, item }: Follower, pMw: number, qMvar: number): void => {
+    const others = list === "generators" ? {} : { qMvar, mwhPerYear: undefined };
+    tableOf(grid, list).update(item.id, { pMw, ...others, profile: undefined });
+  };
+  for (const follower of followers) setPower(rest, follower, 0, follower.mvarAlways);
+  const networkAt = (step: number): Network => {
+    const values = valuesAt(step);
+    const now = whole.copy();
+    for (const follower of followers) {
+      const { column, mwPerValue, reactiveColumn, mvarPerValue, mvarAlways } = follower;
+      setPower(now, follower, values[column] * mwPerValue, values[reactiveColumn] * mvarPerValue + mvarAlways);
+    }
+    return now;
+  };
+  return {
+    ...found, calendar, ...calendar.between(from, to), rest, valuesAt, networkAt,
+    hasValues: (step) => !valuesAt(step).some(Number.isNaN),
+    loadAt: sumOf((list) => list === "loads"),
+    feedInAt: sumOf((list) => list !== "loads"),
+    assumptions: [...used.flatMap((source) => sources[source].notes ?? []), ...assumptionsIn(network, found)],
+  };
+}
+
+function assumptionsIn(network: Network, { columns, constant, inKw }: Followers): string[] {
+  const assumptions: string[] = [];
+  const quote = (names: readonly string[]): string => shortList(names.map((name) => `"${name}"`));
+  if (inKw.length > 0) assumptions.push(`The values of ${quote(inKw)} come without a unit, so they count as kW.`);
+  const withGaps = columns.filter(({ filled }) => filled > 0);
+  if (withGaps.length > 0) {
+    const count = withGaps.reduce((sum, { filled }) => sum + filled, 0);
+    const [what, whose] = count === 1 ? ["1 missing value is", "it"] : [`${count} missing values are`, "them"];
+    assumptions.push(`${what} filled in from those around ${whose}, in ${quote(withGaps.map(({ name }) => name))}.`);
+  }
+  const still = constant.filter(({ item }) => item.pMw !== 0);
+  if (still.length > 0) {
+    const labels = shortList(still.map(({ list, item }) => describe(network, KIND_OF[list], item)));
+    assumptions.push(`There are no values for ${labels}, so the power stays the same all the time.`);
+  }
+  return assumptions;
+}

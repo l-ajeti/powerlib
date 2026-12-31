@@ -59,14 +59,20 @@ const IN_SHORT: Record<string, Item> = {
   constIQPercent: { type: "number" },
 };
 
+/** Fields that only count over time, which this tool does not calculate. Without them, pMw is always needed. */
+const OVER_TIME = ["profile", "mwhPerYear"];
+
 /** Names are optional in powerlib itself. Here every item needs one, because changes refer to equipment by name. */
 function describeList(name: string, { items, ...list }: { items: ItemSchema }): object {
   const left = Object.entries(items.properties)
-    .filter(([field]) => !FOR_SHORT_CIRCUITS[name]?.includes(field))
+    .filter(([field]) => !FOR_SHORT_CIRCUITS[name]?.includes(field) && !OVER_TIME.includes(field))
     // The grid says once which fields hold the name of a bus.
     .map(([field, schema]) => [field, IN_SHORT[field] ?? (schema.description === "Name of a bus." ? TEXT : schema)]);
   const properties = Object.fromEntries(left);
-  return { ...list, items: { ...items, properties, required: [...new Set(["name", ...items.required])] } };
+  const { pMw } = properties;
+  if (pMw) properties.pMw = { ...pMw, description: (pMw.description as string).replace(" Only optional with mwhPerYear.", "") };
+  const required = ["name", ...items.required, ...(pMw && name !== "shunts" ? ["pMw"] : [])];
+  return { ...list, items: { ...items, properties, required: [...new Set(required)] } };
 }
 
 /**

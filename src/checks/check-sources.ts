@@ -1,6 +1,7 @@
 import { type Extreme, isLowVoltage, type ShortCircuitCase, USUAL } from "../model/short-circuit-case.ts";
 import { feedsMva, isInverter, ratedMvaOfMotor, usualMotorRx } from "../model/short-circuit-sources.ts";
 import { isMachine } from "../model/supply.ts";
+import { isAverage } from "../network/average-power.ts";
 import { busName, describe } from "../network/describe.ts";
 import type { BusId, ExternalGrid, Generator, Motor, StaticGenerator, Transformer } from "../network/equipment.ts";
 import { hasLimit } from "../network/has-limit.ts";
@@ -186,8 +187,8 @@ function checkAsynchronous(network: Network, generator: StaticGenerator, notes: 
       const which = "its current with a locked rotor divided by its rated current, which is usually 4 to 8";
       problems.add("generator lrcPu", label, `lrcPu is missing, ${which}. Its data sheet has it.`);
     }
-    if (ratedMva === 0) problems.add("generator snMva", label, "snMva is missing, its rated power in MVA. Its nameplate has it.");
-    else if (snMva === undefined) assume(FED_IN_AS_RATED, label);
+    if (ratedMva === 0) problems.add("generator snMva", label, NO_RATING);
+    else assumeRating(generator, label, notes);
     checkStartingCurrent(lrcPu, warn);
   } else {
     if (maxIkKa === undefined) {
@@ -212,15 +213,25 @@ function checkHighestCurrent(maxIkKa: number | undefined, ratedKa: number, vnKv:
   warn("maxIkKa", `maxIkKa is ${maxIkKa}, ${problem}. ${hint}`);
 }
 
-const FED_IN_AS_RATED = "the power it feeds in as snMva, the rated power,";
+const NO_RATING = "snMva is missing, its rated power in MVA. Its nameplate has it.";
+
+/** What a generator feeds in can stand for its rated power, but not if that is only the average of a year. */
+function assumeRating(
+  generator: StaticGenerator | Generator, label: string, { problems, assume }: Pick<ShortCircuitNotes, "problems" | "assume">,
+): void {
+  if (generator.snMva !== undefined) return;
+  if (isAverage(generator)) problems.add("generator snMva", label, NO_RATING);
+  else assume("the power it feeds in as snMva, the rated power,", label);
+}
 
 function checkInverter(
-  network: Network, kind: string, inverter: StaticGenerator | Generator, { unlikely, assume }: ShortCircuitNotes,
+  network: Network, kind: string, inverter: StaticGenerator | Generator, notes: ShortCircuitNotes,
 ): void {
-  const { snMva, k } = inverter;
+  const { k } = inverter;
   if (k === 0) return;
+  const { unlikely, assume } = notes;
   const label = describe(network, kind, inverter);
-  if (snMva === undefined) assume(FED_IN_AS_RATED, label);
+  assumeRating(inverter, label, notes);
   if (k === undefined) assume(`${USUAL.k} as k, the short-circuit current divided by the rated one,`, label);
 
   const warn: Warn = (rule, text) => unlikely.add(`${kind} ${rule}`, label, text);

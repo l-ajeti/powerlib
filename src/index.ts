@@ -18,6 +18,8 @@ export {
 } from "./network/standard-types.ts";
 export type { EquipmentTable } from "./network/table.ts";
 export { type Outage, type OutageKind, type OutageOptions, type Outages, runOutages } from "./outages.ts";
+export type { ClockChange } from "./profiles/calendar.ts";
+export type { Profiles } from "./profiles/profiles.ts";
 export type {
   BusResult, ConvergedPowerFlow, EngineResult, ExternalGridResult, FailedPowerFlow, Fault, GeneratorResult, LineResult,
   LoadResult, PowerFlowResult, ShortCircuitBusResult, ShortCircuitOpenEndResult, ShortCircuitResult, ShuntResult,
@@ -28,4 +30,8 @@ export { type OutageSummaryOptions, summarizeOutages } from "./results/summarize
 export { type ShortCircuitSummaryOptions, summarizeShortCircuit } from "./results/summarize-short-circuit.ts";
 export { summarizeVariants, type Variant } from "./results/summarize-variants.ts";
 export type { Switchgear } from "./results/switchgear.ts";
+export type {
+  BusOverTime, Energy, Extreme, LoadedOverTime, Moment, Period, TimeSeriesLimits, TimeSeriesResult,
+} from "./results/time-series-types.ts";
 export { runShortCircuit, type ShortCircuitOptions } from "./short-circuit.ts";
+export { runTimeSeries, type TimeSeriesOptions } from "./time-series.ts";

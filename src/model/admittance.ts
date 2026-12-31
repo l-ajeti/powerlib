@@ -115,3 +115,17 @@ export function buildAdmittance(
   }
   return { size, start, column: column.slice(0, used), g: g.slice(0, used), b: b.slice(0, used) };
 }
+
+/** Gives one branch other values, in the branches and in the matrix. */
+export function changeBranch(
+  { start, column, g, b }: AdmittanceMatrix, { from, to, y }: Branches, branch: number, values: Float64Array,
+): void {
+  const ends = [[from[branch], from[branch]], [from[branch], to[branch]], [to[branch], from[branch]], [to[branch], to[branch]]];
+  ends.forEach(([row, wanted], part) => {
+    let at = start[row];
+    while (column[at] !== wanted) at++;
+    g[at] += values[2 * part] - y[8 * branch + 2 * part];
+    b[at] += values[2 * part + 1] - y[8 * branch + 2 * part + 1];
+  });
+  y.set(values, 8 * branch);
+}
