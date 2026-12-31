@@ -76,7 +76,8 @@ const INPUT_SCHEMA = {
       description:
         "Calculates every step of a day or year: hours above limits, worst moments, energy and losses in MWh. {} is enough " +
         "if the values are built in or in gridFile. A load or generator with a profile gets pMw times its values, or with " +
-        "mwhPerYear the size that adds up to that. Others stay constant. Ask the user for measured values first.",
+        "mwhPerYear the size that adds up to that. Others stay constant. If the user has no " +
+        "measured values, use the built-in ones and say so.",
     },
     show: {
       type: "array",
