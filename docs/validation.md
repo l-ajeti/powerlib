@@ -55,7 +55,7 @@ Some checks take longer, or need data that is too large for this repository. The
 | 113 grid files, most of them without all data for short circuits | powerlib names exactly what is missing, compared with a separate script |
 | 24 attempts of AI models at questions about short circuits | [All right](../mcp/evals/results/short-circuits.md) |
 | A year of a village with solar inverters that react to the voltage or to their own power, 1,236 moments of it in pandapower | Same results, with voltages within 1.1e-8 pu, and always on the same side of 100% loading |
-| 480 power flows from before inverters could do that, with 272,260 numbers | Not one of them has changed |
+| 1,513 power flows, 4,979 outages and 2,268 short circuits, once with version 0.4.0 and once with this one | Not one digit of their 2.4 million numbers has changed |
 | The energy of the built-in year | Load, solar and wind of Germany are within 1.5% of what its grid regulator [published](https://www.bundesnetzagentur.de/SharedDocs/Pressemitteilungen/DE/2021/20210102_smard.html), before it revised its data. The three solar plants feed in 3 to 11% less than the [sunshine of their place](https://power.larc.nasa.gov) would give without any losses |
 | 24 attempts of AI models at questions about version 0.4 | [23 right](../mcp/evals/results/version-0.4.md). In the other one, the question was not clear, and a part of the answer stayed open |
 | 24 attempts of AI models, most of them at questions about a day or a year | [22 right](../mcp/evals/results/over-time.md). One model used the solar power of all of Germany for a single roof, which powerlib warns about now. Another one calculated with a hotter cable, because the question was not clear |

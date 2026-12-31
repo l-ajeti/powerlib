@@ -47,7 +47,8 @@ describe("lines with so little impedance that rounding exceeds the usual toleran
   });
 });
 
-describe("a grid with 30,000 buses", () => {
+// This takes a few seconds, and longer on a computer that has other work to do.
+describe("a grid with 30,000 buses", { timeout: 60_000 }, () => {
   /** 500 cables with 60 villages each. */
   function country(villageMw: number): Network {
     const network = new Network({ frequencyHz: 50 });
