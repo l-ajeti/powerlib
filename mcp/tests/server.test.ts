@@ -74,17 +74,16 @@ describe("the description of the tools", () => {
     };
     const missing = Object.keys(gridSchema.properties).flatMap((list) => {
       const [fields, inFirst] = [gridSchema.properties as Lists, first.properties].map((lists) => fieldsOf(lists, list));
-      // The first tool describes transformers with three windings in words.
-      const inWords = list === "threeWindingTransformers" ? (first.properties[list].description ?? "") : "";
+      // The first tool describes what few grids have in words.
+      const inWords = first.properties[list]?.description ?? "";
       const [, described = ""] = new RegExp(`\\b${list}\\b([^]*?)\\. `).exec(`${second.description} `) ?? [];
       const others = fields.filter((field) => !inFirst.includes(field) && !isNamed(field, inWords) && !isNamed(field, described));
       return others.map((field) => `${list}.${field}`);
     });
-    // Fields for values over time do nothing here yet.
-    const now = missing.filter((field) => !/profile|mwhPerYear/.test(field));
     // Most of these are the same in every list, and an external grid does the same as slack.
-    expect(now).toEqual([
-      "threeWindingTransformers.name", "motors.inService", "motors.scaling", "generators.slack", "earthingTransformers.inService",
+    expect(missing).toEqual([
+      "threeWindingTransformers.name", "motors.inService", "motors.scaling", "generators.slack", "shunts.name", "shunts.inService",
+      "earthingTransformers.inService",
     ]);
   });
 
@@ -94,7 +93,12 @@ describe("the description of the tools", () => {
     expect(validate({ grid: TOWN, show: ["buses"] })).toMatchObject({ valid: true });
     expect(valid({ gridId: "grid-1", changes: { loads: [{ name: "Mill load", pMw: 1 }], frequencyHz: 60 } })).toBe(true);
     expect(valid({ grid: { ...TOWN, loads: [{ bus: "Mill", pMw: 1 }] } })).toBe(false);
-    expect(valid({ grid: { ...TOWN, loads: [{ name: "L", bus: "Mill", p_mw: 1 }] } })).toBe(false);
+    expect(valid({ grid: { ...TOWN, staticGenerators: [{ name: "S", bus: "Mill", p_mw: 1 }] } })).toBe(false);
+    expect(valid({ grid: { ...TOWN, loads: [{ name: "Heater", bus: "Mill", pMw: 1, constZPPercent: 100 }] } })).toBe(true);
+    expect(valid({ grid: { ...TOWN, loads: [{ name: "Home", bus: "Mill", profile: "home", mwhPerYear: 3.5 }] } })).toBe(true);
+    for (const overTime of [{}, { profiles: "year.csv", from: "2025-07-01" }, { profiles: { shop: [0.1, 0.3] }, limits: { loadingPercent: 80 } }]) {
+      expect(valid({ gridId: "grid-1", overTime })).toBe(true);
+    }
     expect(valid({ gridId: "grid-1", change: {} })).toBe(false);
     expect(valid({ gridFile: "~/grid.json", changes: { loads: [{ name: "*", scaling: 1.2 }] } })).toBe(true);
     expect(valid({ gridTables: TOWN_IN_TABLES })).toBe(true);
@@ -380,6 +384,17 @@ describe("a conversation", () => {
     rmSync(folder, { recursive: true });
   });
 
+  test("calculates a day with the values in a file, also for variants and with the gridId", async () => {
+    const text = await run({ gridFile: "pandapower/values_over_time.json", overTime: {} });
+    expect(text).toContain("\n24 hours from 2025-03-29 12:00 to 2025-03-30 11:00, in steps of 60 minutes.\n");
+    const [, highest] = /highest (Line "line 2" [\d.]+)%/.exec(text)!;
+    const variants = [{ name: "Shops", loads: [{ name: "Shop *", every: 2, pMw: 0.1, profile: "H0" }] }];
+    const compared = await run({ gridId: idIn(text), overTime: {}, variants });
+    const [name, percent] = [highest.slice(0, highest.lastIndexOf(" ")), highest.slice(highest.lastIndexOf(" ") + 1)];
+    expect(compared).toContain(`\n0 | nothing | 0 | ${percent} ${name} on `);
+    expect(compared).toContain('\nShops | Loads "Shop *" added at ');
+  });
+
   test("raises all loads by a fifth, whatever they are now", async () => {
     const id = idIn(await run({ grid: { ...TOWN, loads: [{ ...TOWN.loads[0], scaling: 0.6 }, TOWN.loads[1]] } }));
     const more = await run({ gridId: id, changes: { loads: [{ name: "*", scaling: "+20%" }] } });
@@ -578,7 +593,7 @@ describe("a conversation", () => {
   });
 
   test("hears about arguments that do not exist or do not fit together", async () => {
-    expect(await refusal({ network: TOWN })).toBe("run_power_flow has no argument network. The arguments are grid, gridTables, gridFile, gridId, changes, variants, outages, show.");
+    expect(await refusal({ network: TOWN })).toBe("run_power_flow has no argument network. The arguments are grid, gridTables, gridFile, gridId, changes, variants, outages, overTime, show.");
     for (const nothing of [{}, undefined, { changes: {} }, { gridId: "", gridFile: "", grid: null }]) {
       expect(await refusal(nothing)).toBe("Send a grid, the path of a grid file as gridFile, or the gridId of an earlier answer.");
     }

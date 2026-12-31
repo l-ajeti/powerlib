@@ -1,39 +1,26 @@
-import { readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, resolve } from "node:path";
-import { type GridInput, gridSchema, readGridFile } from "powerlib";
+import { type GridInput, gridSchema, type Profiles, readGridFile } from "powerlib";
 import { withoutTables } from "./grid-tables.ts";
-import { correctable, ToolError } from "./tool.ts";
+import { openFile } from "./open-file.ts";
+import { correctable } from "./tool.ts";
 
-const LARGEST_MB = 100;
+const GRID_FILE = {
+  field: "gridFile",
+  ending: /\.(json|m)$/i,
+  explained:
+    "must end with .json or .m. powerlib reads grids that pandapower saved with to_json, MATPOWER cases, and JSON in the " +
+    "form of grid.",
+  example: "~/Documents/grid.json",
+};
 const MOST_LEVELS = 5;
 
-/**
- * Reads the one file that a model asks for, and says what is in it. A web page could trick the model into asking for a
- * file that is private. So this only opens grid files, and if something else is in there, the answer never repeats it.
- */
-export function openGridFile(given: string): { grid: GridInput; about: string[] } {
-  // Windows puts quotation marks around a path that somebody copies.
-  const wanted = given.trim().replace(/^(["'])(.*)\1$/, "$2");
-  // Opening a network path on Windows would sign in to that computer.
-  if (/^\s*[\\/]{2}/.test(wanted)) throw new ToolError("gridFile cannot be a network path. Copy the file to this computer first.");
-  const path = resolve(wanted.replace(/^~(?=[\\/])/, () => homedir()));
-  if (!/\.(json|m)$/i.test(path)) {
-    throw new ToolError(
-      "gridFile must end with .json or .m. powerlib reads grids that pandapower saved with to_json, MATPOWER cases, and " +
-        "JSON in the form of grid.",
-    );
-  }
-  const found = attempt(path, () => statSync(path));
-  if (!found.isFile()) throw new ToolError(`${path} is not a file.`);
-  if (found.size > LARGEST_MB * 1e6) throw new ToolError(`${path} is larger than ${LARGEST_MB} MB.`);
-  const text = attempt(path, () => readFileSync(path, "utf8"));
-  const name = basename(path);
-  const { grid, notes } = correctable(
+/** Reads the grid in a file and the values over time next to it, and says what is in there. */
+export function openGridFile(given: string): { grid: GridInput; profiles: readonly Profiles[]; about: string[] } {
+  const { text, name } = openFile(given, GRID_FILE);
+  const { grid, notes, profiles } = correctable(
     () => readGridFile(withLists(text)),
     (reasons) => `Nothing was calculated, because powerlib cannot use ${name}:\n${reasons}`,
   );
-  return { grid, about: [`From ${name}: ${contentsOf(grid)}.`, ...notes.map((note) => `- ${note}`)] };
+  return { grid, profiles, about: [`From ${name}: ${contentsOf(grid)}.`, ...notes.map((note) => `- ${note}`)] };
 }
 
 /** An app may have saved the grid in the form of gridTables. All other text stays as it is. */
@@ -47,23 +34,6 @@ function withLists(text: string): string {
   }
   const isGrid = Array.isArray(grid.buses?.columns) && Array.isArray(grid.buses.rows);
   return isGrid ? JSON.stringify(withoutTables(grid)) : text;
-}
-
-function attempt<T>(path: string, action: () => T): T {
-  try {
-    return action();
-  } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    if (code === "ENOENT" || code === "ENOTDIR") {
-      throw new ToolError(`There is no file ${path}. Use the path as the user gave it, such as ~/Documents/grid.json.`);
-    }
-    if (code === "EACCES" || code === "EPERM") {
-      const where = "System Settings, Privacy & Security, Files and Folders";
-      const hint = process.platform === "darwin" ? ` On a Mac, the user can allow this app to use the folder in ${where}.` : "";
-      throw new ToolError(`This app is not allowed to open ${path}.${hint}`);
-    }
-    throw new ToolError(`${path} cannot be opened (${code}).`);
-  }
 }
 
 /** Such as "179 buses (110 and 20 kV), 2 external grids, 181 lines and 147 loads". The grid is not checked yet. */

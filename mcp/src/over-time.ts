@@ -1,0 +1,160 @@
+import {
+  type GridChanges, type GridInput, type Network, NetworkError, type Profiles, readProfiles, runTimeSeries,
+  summarizeTimeSeries, summarizeVariants, summarizeVariantsOverTime, type TimeSeriesOptions, type TimeSeriesResult,
+} from "powerlib";
+import { aroundTable, calculateAll, LONGEST_MS, nameVariants, OPTIONS } from "./compare.ts";
+import { detailsOf, summarizeWithData } from "./grid-details.ts";
+import { calculate, type KeptGrid, type Refusal } from "./kept-grid.ts";
+import { openFile } from "./open-file.ts";
+import { isObject, readJson, readObject, withoutNulls } from "./read-arguments.ts";
+import { correctable, ToolError } from "./tool.ts";
+
+/** What to calculate over time, with the values from the file that it names. */
+export type OverTime = Pick<TimeSeriesOptions, "from" | "to" | "limits"> & { readonly profiles: readonly Profiles[] };
+
+const FORM = 'such as {"profiles": "~/Documents/year.csv"}';
+const CSV_FILE = {
+  field: "overTime.profiles",
+  ending: /\.(csv|tsv)$/i,
+  explained: "must be the path of a file that ends with .csv. From Excel, save the sheet as CSV first.",
+  example: "~/Documents/year.csv",
+};
+const MINUTES_PER_DAY = 1440;
+/** What powerlib says about a grid without a profile. */
+const NOTHING_FOLLOWS = "No load or generator follows any values";
+
+export function readOverTime(value: unknown): OverTime | undefined {
+  if (value === undefined || value === null || value === false) return undefined;
+  // Some models only say that they want it.
+  const { profiles, from, to, limits, ...others } = withoutNulls(value === true ? {} : readObject<Record<string, unknown>>(value, "overTime", FORM));
+  const unknown = Object.keys(others);
+  if (unknown.length > 0) throw new ToolError(`overTime has no ${unknown.join(", ")}. It can have profiles, from, to and limits.`);
+  for (const [field, time] of Object.entries({ from, to })) {
+    if (time !== undefined && typeof time !== "string") throw new ToolError(`overTime.${field} must be a time, such as "2025-07-01".`);
+  }
+  const wanted = limits === undefined ? {} : withoutNulls(readObject(limits, "overTime.limits", 'such as {"loadingPercent": 80}'));
+  return { profiles: readSources(profiles), from, to, limits: wanted } as OverTime;
+}
+
+function readSources(value: unknown): Profiles[] {
+  if (value === undefined) return [];
+  const given = typeof value === "string" && /^\s*[[{]/.test(value) ? readJson(value, "overTime.profiles") : value;
+  const paths = [given].flat();
+  if (paths.every((path) => typeof path === "string")) return paths.map(openProfiles);
+  if (isObject(given)) return fromNumbers(given);
+  throw new ToolError('overTime.profiles must be the path of a CSV file, or the values of one day, such as {"shop": [0.1, 0.1, 0.3]}.');
+}
+
+function openProfiles(path: string): Profiles {
+  const { text, name } = openFile(path, CSV_FILE);
+  return correctable(
+    () => readProfiles(text),
+    (reasons) => `Nothing was calculated, because powerlib cannot use ${name}:\n${reasons}`,
+  );
+}
+
+/** Values that come with the question. Each list has those of a day, or maybe of a week or year. */
+function fromNumbers(given: Record<string, unknown>): Profiles[] {
+  const byLength = new Map<number, Record<string, number[]>>();
+  for (const [name, values] of Object.entries(given)) {
+    const isList = Array.isArray(values) && values.length > 0 && values.every((value) => value === null || Number.isFinite(value));
+    if (!isList) throw new ToolError(`overTime.profiles: "${name}" must be a list of numbers.`);
+    if (!byLength.has(values.length)) byLength.set(values.length, {});
+    byLength.get(values.length)![name] = values.map((value) => value ?? NaN);
+  }
+  return Array.from(byLength, ([count, values]) => {
+    const fits = (days: number): boolean => {
+      const minutes = (days * MINUTES_PER_DAY) / count;
+      return Number.isInteger(minutes) && (days === 1 || minutes <= 60);
+    };
+    const days = [1, 7, 365, 366].find(fits);
+    if (days === undefined) {
+      const name = Object.keys(values)[0];
+      throw new ToolError(`overTime.profiles: "${name}" has ${count} values. Give those of one day, such as 24 for every hour.`);
+    }
+    return { values, stepMinutes: (days * MINUTES_PER_DAY) / count };
+  });
+}
+
+/** The answer about a grid over time. A time in show also gets everything about that moment. */
+export function answerOverTime(kept: KeptGrid, variants: readonly GridChanges[], overTime: OverTime, show: readonly string[]): string {
+  const settings = { ...OPTIONS, ...overTime, profiles: [...overTime.profiles, ...kept.profiles] };
+  if (settings.profiles.length === 0) {
+    throw new ToolError("There are no values over time. Send them as overTime.profiles: the path of a CSV file, or the values of one day.");
+  }
+  const times = show.filter((name) => isTime(name) && !isNameIn(kept.grid, name));
+  const others = show.filter((name) => !times.includes(name) && name !== "months");
+  // Whoever asks for one moment wants to see these there, and not over the whole time.
+  const names = [...show.filter((name) => name === "months"), ...(times.length > 0 ? [] : others)];
+  if (variants.length > 0) return compareOverTime(kept, variants, settings, { names, times, others });
+
+  const { result } = calculate(kept, (network) => runTimeSeries(network, { ...settings, longestMs: LONGEST_MS }), refuse);
+  const { data, others: rows } = detailsOf(result.network, names, { results: result.hours > 0 ? "over time" : "none" });
+  const moments = times.map((time) => at(time, () => summarizeWithData(result.networkAt(time), result.resultAt(time), others)));
+  return [summarizeTimeSeries(result, { show: rows }), ...data, ...moments].join("\n\n");
+}
+
+interface Wanted {
+  /** What to show about the whole time. */
+  readonly names: readonly string[];
+  readonly times: readonly string[];
+  /** What to show at these times. */
+  readonly others: readonly string[];
+}
+
+function compareOverTime(
+  kept: KeptGrid, given: readonly GridChanges[], settings: TimeSeriesOptions, { names, times, others }: Wanted,
+): string {
+  calculate(kept, () => undefined);
+  // Loads may only get their profile in the variants. Then nothing is known about the grid without them.
+  const all = [{ name: "0", changes: {} }, ...nameVariants(given)];
+  const start = performance.now();
+  let every = 1;
+  const run = (network: Network, i: number): TimeSeriesResult => {
+    const longestMs = Math.max(1, (LONGEST_MS - (performance.now() - start)) / (all.length - i));
+    const result = runTimeSeries(network, { ...settings, every, longestMs });
+    // Hours only compare well if all variants go through the same moments.
+    if (result.hours > 0) every = Math.max(every, result.every);
+    return result;
+  };
+  const { calculated, mistakes, unfinished } = calculateAll(kept.grid, all, run);
+  const isStill = mistakes[0]?.startsWith("- 0: ") && mistakes[0].includes(NOTHING_FOLLOWS);
+  if (isStill) mistakes.shift();
+  if (calculated.length === 0) throw new ToolError(["Every variant has a mistake:", ...mistakes].join("\n"));
+  const [{ network, result }] = calculated;
+  const where = "in the grid that all variants start from";
+  const { data, others: rows } = detailsOf(network, names, { results: result.hours > 0 ? "over time" : "none", where, isBrief: true });
+  const moments = times.map((time) => at(time, () => {
+    const then = calculated.map(({ name, notes, result: year }) => ({ name, notes, network: year.networkAt(time), result: year.resultAt(time) }));
+    return summarizeVariants(then, { show: others });
+  }));
+  const more = [
+    ...(isStill ? ["The grid without changes has no row, because no load or generator in it follows any values."] : []),
+    ...(unfinished.length === 0 ? [] : [`There was no time for the last ${unfinished.length}, from ${unfinished[0]} on. Send fewer at once.`]),
+  ];
+  return aroundTable(summarizeVariantsOverTime(calculated, { show: rows }), mistakes, [...more, ...data, ...moments]);
+}
+
+/** Such as "2025-07-09 12:00", "9 July 12:00", "day 2 12:00" or "12:00". */
+const isTime = (text: string): boolean => /^\d{4}-\d\d-\d\d|(^| )\d\d?:\d\d$/.test(text);
+const isNameIn = (grid: GridInput, name: string): boolean =>
+  Object.values(grid).some((list) => Array.isArray(list) && list.some((item) => item?.name === name));
+
+function at(time: string, answer: () => string): string {
+  if (!time.includes(":")) return `${time} is a whole day. Add a time, such as "${time} 12:00", or use from and to for the day.`;
+  try {
+    return `Everything at ${time}:\n${answer()}`;
+  } catch (error) {
+    if (!(error instanceof NetworkError)) throw error;
+    return error.message;
+  }
+}
+
+function refuse(mistakes: string): Refusal {
+  return {
+    because: "mistakes in the grid or in overTime",
+    advice: mistakes.includes(NOTHING_FOLLOWS)
+      ? 'Send its gridId with changes, such as loads [{"name": "*", "profile": "home"}], and overTime.'
+      : "Send its gridId with overTime, and only the corrections as changes.",
+  };
+}

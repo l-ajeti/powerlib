@@ -1,4 +1,4 @@
-import { type Network, type PowerFlowResult, summarize } from "powerlib";
+import { type GridInput, Network, type PowerFlowResult, summarize } from "powerlib";
 import { shorter, tableOf, toTables } from "./grid-tables.ts";
 
 type Item = Record<string, unknown>;
@@ -31,6 +31,11 @@ const WITHOUT_SOLUTION: Readonly<Record<string, Order>> = {
   generators: { order: "largest first", weight: power },
 };
 const { buses: _buses, ...WITHOUT_CURRENTS } = WITHOUT_SOLUTION;
+const { externalGrids, generators } = WITHOUT_SOLUTION;
+const ORDERS = {
+  most: WITHOUT_RESULTS, "over time": { ...WITHOUT_RESULTS, externalGrids, generators }, buses: WITHOUT_CURRENTS,
+  none: WITHOUT_SOLUTION,
+};
 const LONGEST_TABLE = 100;
 /** With more switches than this, only the open ones get a row. */
 const MOST_SWITCHES = 20;
@@ -48,8 +53,11 @@ export interface Details {
 }
 
 export interface DetailOptions {
-  /** What has results that say more than the data: most lists in a power flow, but only buses in a short circuit. */
-  readonly results: "most" | "buses" | "none";
+  /**
+   * What has results that say more than the data: most lists in a power flow, but only buses in a short circuit. Over time,
+   * there are none for single external grids and generators.
+   */
+  readonly results: keyof typeof ORDERS;
   /** Which grid it is, if there are several. */
   readonly where?: string;
   /** Leaves out what is connected to the names. Comparisons are long enough. */
@@ -71,7 +79,7 @@ export function detailsOf(
     return ["transformers", ...(network.threeWindingTransformers.size > 0 ? ["threeWindingTransformers"] : [])];
   };
   const wanted = results === "most" ? show : show.flatMap(listsIn);
-  const orders = { most: WITHOUT_RESULTS, buses: WITHOUT_CURRENTS, none: WITHOUT_SOLUTION }[results];
+  const orders: Readonly<Record<string, Order>> = ORDERS[results];
   const tables = wanted.filter((name) => Object.hasOwn(orders, name));
   const names = wanted.filter((name) => !tables.includes(name));
 
@@ -94,10 +102,14 @@ export function detailsOf(
     for (const { list, item } of shown.slice(0, MOST_ITEMS)) (byList[list] ??= []).push(item);
     const which = shown.length > MOST_ITEMS ? `, the first ${MOST_ITEMS} of ${shown.length} items` : "";
     const short = Object.entries(byList).map(([list, items]) => [list, items.length > MOST_OBJECTS ? tableOf(items) : items]);
-    data.push(`${where[0].toUpperCase()}${where.slice(1)}${which}:\n${JSON.stringify(Object.fromEntries(short))}`);
+    data.push(`${where[0].toUpperCase()}${where.slice(1)}${which}:\n${JSON.stringify(Object.fromEntries(short), withoutRest)}`);
   }
   return { data, others };
 }
+
+/** Nobody types more than ten digits. Values over time that multiply a power have up to 17. */
+const withoutRest = (_field: string, value: unknown): unknown =>
+  typeof value === "number" ? Number(value.toPrecision(10)) : value;
 
 /** The results, and what the grid itself says about the names in show, with everything that is connected to them. */
 export function summarizeWithData(network: Network, result: PowerFlowResult, show: readonly string[]): string {
@@ -121,8 +133,8 @@ function write(list: string, items: readonly Item[], { order, weight }: Order, w
 }
 
 /** The whole grid in the form of gridTables, so that a model can use it again. */
-export function gridAsTables(network: Network): string {
-  const json = JSON.stringify(toTables(network.toJSON()));
+export function gridAsTables(grid: GridInput): string {
+  const json = JSON.stringify(toTables(Network.fromJSON(grid).toJSON()));
   return json.length <= MOST_CHARACTERS
     ? `\nThe grid in the form of gridTables:\n${json}`
     : '\nThe grid is too large to show in full. Put "loads", "motors", "staticGenerators", "shunts" or "switches" in show for ' +

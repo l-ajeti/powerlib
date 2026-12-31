@@ -6,9 +6,10 @@ const GRID: GridInput = TOWN;
 const item = (grid: GridInput, list: keyof typeof TOWN, name: string) =>
   (grid[list] as unknown as Array<Record<string, unknown>>).find((candidate) => candidate.name === name);
 
-function problemsWith(changes: unknown): readonly string[] {
+const problemsWith = (changes: unknown): readonly string[] => problemsIn(GRID, changes);
+function problemsIn(grid: GridInput, changes: unknown): readonly string[] {
   try {
-    changeGrid(GRID, changes as GridChanges);
+    changeGrid(grid, changes as GridChanges);
   } catch (error) {
     if (error instanceof NetworkError) return error.problems;
     throw error;
@@ -59,6 +60,25 @@ describe("changes to a grid", () => {
     // Another number is another item.
     const more = changeGrid(GRID, { buses: [{ name: "Bus 7", vnKv: 20 }, { name: "Bus 8", vnKv: 20 }] });
     expect(more.notes).toEqual(['Bus "Bus 7" added (vnKv 20).', 'Bus "Bus 8" added (vnKv 20).']);
+  });
+
+  test("change everything with a name of some form", () => {
+    const { grid, notes } = changeGrid(GRID, { loads: [{ name: "M*", scaling: 0.5 }] });
+    const names = GRID.loads!.map(({ name }) => name!);
+    const fitting = names.filter((name) => name.startsWith("M"));
+    expect(fitting.length).toBeGreaterThan(0);
+    expect(fitting.length).toBeLessThan(names.length);
+    expect(notes).toEqual([`Every load "M*" (${fitting.length}): scaling unset -> 0.5.`]);
+    for (const name of names) expect(item(grid, "loads", name)?.scaling).toBe(fitting.includes(name) ? 0.5 : undefined);
+    // Without a "*" around them, other signs only stand for themselves.
+    const odd = changeGrid({ ...GRID, loads: [{ name: "A.1", bus: "Mill", pMw: 1 }, { name: "AB1", bus: "Mill", pMw: 1 }] }, { loads: [{ name: "A.*", pMw: 2 }] });
+    expect(odd.grid.loads!.map(({ pMw }) => pMw)).toEqual([2, 1]);
+    // A name that really has a star in it comes first.
+    const stars = changeGrid({ ...GRID, loads: [{ name: "A*", bus: "Mill", pMw: 1 }, { name: "A1", bus: "Mill", pMw: 1 }] }, { loads: [{ name: "A*", pMw: 2 }] });
+    expect(stars.grid.loads!.map(({ pMw }) => pMw)).toEqual([2, 1]);
+    expect(problemsWith({ loads: [{ name: "Heat pump *", pMw: 0.003 }] })).toEqual([
+      expect.stringMatching(/^There is no load named "Heat pump \*"\. Closest names: .* To add one at each bus with a load, give every: 1 as well\.$/),
+    ]);
   });
 
   test("find generators and transformers in the other list for them", () => {
@@ -253,5 +273,69 @@ describe("mistakes in the changes", () => {
   test("in values are left to Network.fromJSON", () => {
     const { grid } = changeGrid(GRID, { loads: [{ name: "Mill load", bus: "Mil" }] });
     expect(() => Network.fromJSON(grid)).toThrow('Load "Mill load": bus must be an existing bus, got "Mil". Closest names: "Mill"');
+  });
+});
+
+describe("one short line for something at many loads", () => {
+  /** A street with one bus for each house. */
+  const street = (houses: number, more: object[] = []): GridInput => ({
+    buses: [{ name: "Station", vnKv: 0.4 }, ...Array.from({ length: houses }, (_, i) => ({ name: `House ${i + 1}`, vnKv: 0.4 }))],
+    externalGrids: [{ name: "Grid", bus: "Station" }],
+    loads: [...Array.from({ length: houses }, (_, i) => ({ name: `Home ${i + 1}`, bus: `House ${i + 1}`, pMw: 0.001 })), ...(more as never[])],
+  });
+  const added = (grid: GridInput, list: "loads" | "staticGenerators" = "loads"): string[] =>
+    grid[list]!.filter(({ name }) => !name!.startsWith("Home")).map(({ bus }) => String(bus).split(" ")[1]);
+
+  test.each<[number, string]>([[1, "1 2 3 4 5 6 7"], [2, "1 3 5 7"], [3, "1 4 7"], [2.5, "1 3 6"], [100, "1"]])("every %d", (every, houses) => {
+    const { grid, notes } = changeGrid(street(7), { loads: [{ name: "Heat pump *", every, pMw: 0.003, profile: "heat pump" }] });
+    expect(added(grid).join(" ")).toBe(houses);
+    expect(grid.loads![7]).toEqual({ name: "Heat pump House 1", bus: "House 1", pMw: 0.003, profile: "heat pump" });
+    const count = houses.split(" ").length;
+    expect(notes).toEqual([`Loads "Heat pump *" added at ${count} of 7 buses with a load (pMw 0.003, profile "heat pump").`]);
+    expect(Network.fromJSON(grid).loads.size).toBe(7 + count);
+  });
+
+  test("goes by buses, so that what is at a home already does not count as another home", () => {
+    const more = [{ name: "Garage", bus: "House 2", pMw: 0.001 }, { name: "Empty", bus: "Station", pMw: 0.001, inService: false }];
+    const { grid, notes } = changeGrid(street(5, more), {
+      loads: [{ name: "Heat pump *", every: 2, pMw: 0.003 }, { name: "Car *", every: 1, pMw: 0.011 }],
+      staticGenerators: [{ name: "Solar", every: 1, pMw: 0.01 }],
+    });
+    expect(notes).toEqual([
+      'Loads "Heat pump *" added at 3 of 5 buses with a load (pMw 0.003).', 'Loads "Car *" added at 5 of 5 buses with a load (pMw 0.011).',
+      'Static generators "Solar" added at 5 of 5 buses with a load (pMw 0.01).',
+    ]);
+    expect(added(grid, "staticGenerators")).toEqual(["1", "2", "3", "4", "5"]);
+    expect(grid.staticGenerators![0].name).toBe("Solar House 1");
+  });
+
+  test("changes those that are there, and adds the others", () => {
+    const { grid } = changeGrid(street(4), { loads: [{ name: "Heat pump *", every: 2, pMw: 0.003 }] });
+    const { grid: more, notes } = changeGrid(grid, { loads: [{ name: "Heat pump *", every: 1, pMw: 0.004 }] });
+    expect(notes).toEqual([
+      'Loads "Heat pump *" added at 2 of 4 buses with a load (pMw 0.004).', 'Loads "Heat pump *" that were there already (2): pMw 0.003 -> 0.004.',
+    ]);
+    expect(more.loads!.filter(({ pMw }) => pMw === 0.004).map(({ name }) => name).sort()).toEqual([1, 2, 3, 4].map((i) => `Heat pump House ${i}`));
+    expect(changeGrid(more, { loads: [{ name: "Heat pump *", pMw: "+50%" }] }).notes).toEqual(['Every load "Heat pump *" (4): pMw 0.004 -> 0.006.']);
+  });
+
+  test.each<[string, object, string]>([
+    ["no number", { every: "2" }, 'every must be a number from 1 on, such as 2 for every second bus with a load, got "2".'],
+    ["a share", { every: 0.5 }, "every must be a number from 1 on, such as 2 for every second bus with a load, got 0.5."],
+    ["a bus of its own", { every: 2, bus: "House 1" }, "every chooses the buses, so leave bus out."],
+    ["no size", { every: 2, pMw: undefined }, "to add these, give pMw as well."],
+    ["every load", { every: 2, name: "*" }, 'every adds something new, so it needs a name such as "Heat pump *".'],
+    ["a wrong field", { every: 2, power: 3 }, '"power" is not a field here.'],
+  ])("explains %s", (_case, change, problem) => {
+    expect(problemsIn(street(3), { loads: [{ name: "Heat pump *", pMw: 0.003, ...change }] })[0]).toContain(problem);
+  });
+
+  test("explains where it does not work", () => {
+    expect(problemsIn(street(3), { lines: [{ name: "Line *", every: 2, fromBus: "Station", toBus: "House 1", lengthKm: 1 }] })).toEqual([
+      'Line "Line *": every only works for what is at one bus, such as loads.',
+    ]);
+    expect(problemsIn({ ...street(3), loads: [] }, { staticGenerators: [{ name: "Solar *", every: 1, pMw: 0.01 }] })).toEqual([
+      'Static generator "Solar *": every goes by the buses with a load, but the grid has no loads.',
+    ]);
   });
 });

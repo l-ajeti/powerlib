@@ -1,4 +1,4 @@
-import type { GridChanges, GridInput, OutageKind, Switchgear } from "powerlib";
+import type { GridChanges, GridInput, OutageKind, Profiles, Switchgear } from "powerlib";
 import { openGridFile } from "./grid-file.ts";
 import type { GridStore } from "./grid-store.ts";
 import { withoutTables } from "./grid-tables.ts";
@@ -10,8 +10,16 @@ const WAYS = ["grid", "gridTables", "gridFile", "gridId"] as const;
 
 type Item = Record<string, unknown>;
 
-/** The grid that everything starts from. For a file, about says what is in it. */
-export function readStart(store: GridStore, args: Item): { start: GridInput; about: readonly string[] } {
+interface Start {
+  readonly start: GridInput;
+  /** Values over time from the same file. */
+  readonly profiles: readonly Profiles[];
+  /** What is in the file. */
+  readonly about: readonly string[];
+}
+
+/** The grid that everything starts from. */
+export function readStart(store: GridStore, args: Item): Start {
   const given = WAYS.filter((way) => isGiven(args[way]) && args[way] !== "");
   if (given.length === 0) {
     throw new ToolError("Send a grid, the path of a grid file as gridFile, or the gridId of an earlier answer.");
@@ -21,11 +29,16 @@ export function readStart(store: GridStore, args: Item): { start: GridInput; abo
   }
   const [way] = given;
   const value = args[way];
-  if (way === "grid" || way === "gridTables") return { start: withDefaultNames(withoutTables(readObject(value, way))), about: [] };
+  if (way === "grid" || way === "gridTables") {
+    return { start: withDefaultNames(withoutTables(readObject(value, way))), profiles: [], about: [] };
+  }
   if (typeof value !== "string") throw new ToolError(`${way} must be text.`);
-  if (way === "gridId") return { start: store.get(value), about: [] };
-  const { grid, about } = openGridFile(value);
-  return { start: withDefaultNames(grid), about };
+  if (way === "gridId") {
+    const { grid, profiles } = store.get(value);
+    return { start: grid, profiles, about: [] };
+  }
+  const { grid, profiles, about } = openGridFile(value);
+  return { start: withDefaultNames(grid), profiles, about };
 }
 
 export const readChanges = (value: unknown): GridChanges => (isGiven(value) ? readObject(value, "changes") : {});
@@ -70,7 +83,7 @@ export function readOutages(value: unknown): OutageKind[] {
 }
 
 /** Models sometimes send JSON as text. */
-function readJson(value: unknown, name: string): unknown {
+export function readJson(value: unknown, name: string): unknown {
   if (typeof value !== "string") return value;
   try {
     return JSON.parse(value);
@@ -79,11 +92,13 @@ function readJson(value: unknown, name: string): unknown {
   }
 }
 
-function readObject<T extends object>(value: unknown, name: string, form = "with lists such as buses and lines"): T {
+export function readObject<T extends object>(value: unknown, name: string, form = "with lists such as buses and lines"): T {
   const data = readJson(value, name);
-  if (typeof data !== "object" || data === null || Array.isArray(data)) throw new ToolError(`${name} must be an object ${form}.`);
+  if (!isObject(data)) throw new ToolError(`${name} must be an object ${form}.`);
   return data as T;
 }
+
+export const isObject = (value: unknown): value is Item => typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isGiven = (value: unknown): boolean => value !== undefined && value !== null;
 

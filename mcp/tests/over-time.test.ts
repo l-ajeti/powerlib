@@ -1,0 +1,319 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  changeGrid, type GridChanges, type GridInput, Network, type Profiles, readGridFile, runTimeSeries, summarizeTimeSeries,
+  summarizeVariantsOverTime,
+} from "powerlib";
+import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
+import { GridStore } from "../src/grid-store.ts";
+import { runPowerFlowTool } from "../src/run-power-flow.ts";
+import { ToolError } from "../src/tool.ts";
+
+const folder = mkdtempSync(join(tmpdir(), "over-time-"));
+afterAll(() => rmSync(folder, { recursive: true }));
+afterEach(() => vi.restoreAllMocks());
+const save = (name: string, content: string | Uint8Array): string => {
+  const path = join(folder, name);
+  writeFileSync(path, content);
+  return path;
+};
+const PANDAPOWER = fileURLToPath(new URL("../../tests/files/pandapower/values_over_time.json", import.meta.url));
+const OPTIONS = { enforceReactiveLimits: true };
+
+const tool = runPowerFlowTool(new GridStore());
+const run = (args: Record<string, unknown>): string => tool.run(args);
+const refusal = (args: Record<string, unknown>): string => {
+  try {
+    run(args);
+  } catch (error) {
+    if (error instanceof ToolError) return error.message;
+    throw error;
+  }
+  throw new Error("should be refused");
+};
+const idIn = (text: string): string => /grid-[0-9a-f]{10}/.exec(text)![0];
+/** The answer without the lines about the grid. */
+const about = (text: string, first: RegExp = /^(Solved|No solution|Every variant)/m): string => text.slice(text.search(first));
+
+/** A street with a transformer and a home at each of its houses. */
+const STREET: GridInput = {
+  buses: [{ name: "Grid", vnKv: 20 }, ...["Station", "House 1", "House 2", "House 3"].map((name) => ({ name, vnKv: 0.4 }))],
+  externalGrids: [{ name: "Net", bus: "Grid" }],
+  transformers: [{ name: "Trafo", hvBus: "Grid", lvBus: "Station", stdType: "0.25 MVA 20/0.4 kV" }],
+  lines: ["House 1", "House 2", "House 3"].map((bus, i, all) => ({
+    name: `Cable ${i + 1}`, fromBus: i === 0 ? "Station" : all[i - 1], toBus: bus, lengthKm: 0.1, stdType: "NAYY 4x150 SE",
+  })),
+  loads: ["House 1", "House 2", "House 3"].map((bus) => ({ name: `Home at ${bus}`, bus, pMw: 0.01, qMvar: 0.002, profile: "home" })),
+};
+const DAY = {
+  home: [3, 2, 2, 2, 2, 3, 5, 6, 5, 4, 4, 5, 6, 5, 4, 4, 5, 7, 9, 10, 9, 8, 6, 4].map((value) => value / 10),
+  sun: [0, 0, 0, 0, 0, 0, 5, 20, 40, 60, 75, 85, 90, 90, 80, 65, 45, 25, 8, 0, 0, 0, 0, 0].map((value) => value / 100),
+};
+const SOLAR: GridChanges = { staticGenerators: [{ name: "Solar *", every: 1, pMw: 0.03, profile: "sun" }] };
+
+const inLibrary = (grid: GridInput, profiles: Profiles | readonly Profiles[], more = {}) =>
+  runTimeSeries(Network.fromJSON(grid), { ...OPTIONS, profiles, ...more });
+
+describe("a day in the question", () => {
+  test("gets the answer of powerlib itself, with the changes", () => {
+    const text = run({ grid: STREET, changes: SOLAR, overTime: { profiles: DAY } });
+    const { grid, notes } = changeGrid(STREET, SOLAR);
+    const result = inLibrary(grid, { values: DAY, stepMinutes: 60 });
+    expect(text).toBe([`gridId: ${idIn(text)}`, "Changes:", `- ${notes[0]}`, summarizeTimeSeries(result)].join("\n"));
+    expect(notes[0]).toContain("added at 3 of 3 buses with a load");
+    expect(text).toContain("24 hours from 00:00 to 23:00, in steps of 60 minutes.");
+    // Three roofs with 90% of 30 kW, for homes with 60% of 10 kW.
+    expect(text).toMatch(/static generators [\d.]+ MWh \(at most 0\.081 MW, at 12:00\)/);
+    expect(text).toMatch(/loads [\d.]+ MWh \(at most 0\.03 MW, at 19:00\)/);
+  });
+
+  test("can come in other forms", () => {
+    const id = idIn(run({ grid: STREET }));
+    const { sun: _, ...home } = DAY;
+    const right = run({ gridId: id, overTime: { profiles: home } });
+    expect(right).toContain("Solved, no warnings.");
+    for (const overTime of [
+      JSON.stringify({ profiles: home }), { profiles: JSON.stringify(home) }, { profiles: home, from: null, to: null, limits: null },
+      { profiles: home, limits: { vmLowerPu: null } }, { profiles: home, limits: "{}" },
+    ]) {
+      expect(run({ gridId: id, overTime })).toBe(right);
+    }
+    for (const nothing of [null, false]) expect(run({ gridId: id, overTime: nothing })).toBe(run({ gridId: id }));
+  });
+
+  test.each([[24, 60], [48, 30], [96, 15], [168, 60], [8760, 60], [8784, 60], [35_040, 15]])("%d values", (count, minutes) => {
+    const text = run({ grid: STREET, overTime: { profiles: { home: Array.from({ length: count }, (_, i) => 0.5 + (i % 2) / 4) } } });
+    expect(text).toContain(`\n${(count * minutes) / 60} hours from `);
+    expect(text).toContain(`, in steps of ${minutes} minutes.`);
+  });
+
+  test("may have values of several lengths, and gaps", () => {
+    const { home, sun } = DAY;
+    const profiles = { home: home.map((value, hour) => (hour === 3 ? null : value)), sun: sun.flatMap((value) => [value, value]) };
+    const text = run({ grid: STREET, changes: SOLAR, overTime: { profiles } });
+    expect(text).toContain("24 hours from 00:00 to 23:30, in steps of 30 minutes.");
+    expect(text).toContain('- 1 missing value is filled in from those around it, in "home".');
+  });
+});
+
+describe("a file with values over time", () => {
+  const csv = ["Time;home;sun (%)", ...DAY.home.map((value, hour) => `09.07.2025 ${hour}:00;${String(value).replace(".", ",")};${DAY.sun[hour] * 100}`)];
+
+  test("is read by its path, and the grid goes on with its gridId", () => {
+    const path = save("July.csv", csv.join("\n"));
+    const text = run({ grid: STREET, changes: SOLAR, overTime: { profiles: path } });
+    const { grid } = changeGrid(STREET, SOLAR);
+    const right = summarizeTimeSeries(inLibrary(grid, { values: DAY, stepMinutes: 60, start: "2025-07-09 00:00" }));
+    expect(about(text)).toBe(right);
+    expect(run({ gridId: idIn(text), overTime: { profiles: ` "${path}" ` } })).toBe(`gridId: ${idIn(text)}\n${right}`);
+    const morning = run({ gridId: idIn(text), overTime: { profiles: path, from: "2025-07-09 06:00", to: "2025-07-09 11:00" } });
+    expect(morning).toContain("\n6 hours from 2025-07-09 06:00 to 2025-07-09 11:00, ");
+  });
+
+  test("can come from Windows and from Excel", () => {
+    const heating = csv.join("\r\n").replace("home", "Wärme");
+    const grid = { ...STREET, loads: STREET.loads!.map((load) => ({ ...load, profile: "Wärme" })) };
+    const utf16 = (isBig: boolean): Buffer => {
+      const bytes = Buffer.from(`\ufeff${heating}`, "utf16le");
+      return isBig ? bytes.swap16() : bytes;
+    };
+    const forms = [heating, `\ufeff${heating}`, Buffer.from(heating, "latin1"), utf16(false), utf16(true)];
+    const answers = forms.map((form, i) => run({ grid, overTime: { profiles: save(`form ${i}.csv`, form) } }));
+    expect(answers[0]).toContain("Solved, no warnings.");
+    expect(new Set(answers).size).toBe(1);
+  });
+
+  test("can be one of several", () => {
+    const [homes, sun] = [[0, 1], [0, 2]].map((columns, i) => {
+      return save(`${i}.csv`, csv.map((line) => columns.map((column) => line.split(";")[column]).join(";")).join("\n"));
+    });
+    const apart = run({ grid: STREET, changes: SOLAR, overTime: { profiles: [homes, sun] } });
+    expect(apart).toBe(run({ grid: STREET, changes: SOLAR, overTime: { profiles: save("Both.csv", csv.join("\n")) } }));
+  });
+
+  test("says why it cannot be used, and nothing about what is in it", () => {
+    for (const secret of ["user;password\nanna;secret\n", "secret", '{"token": "secret"}', "secret,1\nsecret,2"]) {
+      const message = refusal({ grid: STREET, overTime: { profiles: save("other.csv", secret) } });
+      expect(message).toMatch(/^Nothing was calculated, because powerlib cannot use other\.csv:\n- /);
+      expect(message).not.toMatch(/secret|anna|password/);
+    }
+    const start = { grid: STREET };
+    expect(refusal({ ...start, overTime: { profiles: "~/year.xlsx" } })).toBe(
+      "overTime.profiles must be the path of a file that ends with .csv. From Excel, save the sheet as CSV first.",
+    );
+    expect(refusal({ ...start, overTime: { profiles: "//server/year.csv" } })).toBe(
+      "overTime.profiles cannot be a network path. Copy the file to this computer first.",
+    );
+    expect(refusal({ ...start, overTime: { profiles: join(folder, "none.csv") } })).toMatch(
+      /^There is no file .*none\.csv\. Use the path as the user gave it, such as ~\/Documents\/year\.csv\.$/,
+    );
+  });
+});
+
+describe("a pandapower file with values inside", () => {
+  const { grid, profiles } = readGridFile(readFileSync(PANDAPOWER, "utf8"));
+
+  test("needs nothing else, and its grid keeps the values", () => {
+    const first = run({ gridFile: PANDAPOWER });
+    expect(first).toContain("- The file also has values over time, in steps of 60 minutes from 2025-03-29 12:00 on.");
+    const right = summarizeTimeSeries(inLibrary(grid, profiles));
+    for (const overTime of [{}, true, "{}"]) expect(run({ gridId: idIn(first), overTime })).toBe(`gridId: ${idIn(first)}\n${right}`);
+
+    const changes: GridChanges = { loads: [{ name: "*", scaling: "+20%" }] };
+    const more = run({ gridId: idIn(first), changes });
+    const { grid: changed } = changeGrid(grid, changes);
+    expect(about(run({ gridId: idIn(more), overTime: {} }))).toBe(summarizeTimeSeries(inLibrary(changed, profiles)));
+  });
+
+  test("own values come first", () => {
+    const { from, to } = inLibrary(grid, profiles);
+    const name = Object.keys(profiles[0].values)[0];
+    const answer = run({ gridFile: PANDAPOWER, overTime: { profiles: { [name]: DAY.sun } } });
+    expect(answer).toContain(`24 hours from ${from} to ${to}`);
+    expect(answer).not.toContain(about(run({ gridFile: PANDAPOWER, overTime: {} })));
+  });
+});
+
+describe("variants over time", () => {
+  const roofs = (pMw: number) => ({ staticGenerators: [{ name: "Solar *", every: 1, pMw, profile: "sun" }] });
+  const variants = [{ name: "Solar", ...roofs(0.03) }, { name: "More solar", ...roofs(0.15) }];
+  const overTime = { profiles: DAY };
+
+  test("get a row each, with the same numbers as on their own", () => {
+    const { home, ...others } = DAY;
+    const text = run({ grid: STREET, variants, overTime: { profiles: { ...others, home } } });
+    const all = [{ name: "0", changes: {} }, ...variants.map(({ name, ...changes }) => ({ name, changes }))];
+    const rows = all.map(({ name, changes }) => {
+      const { grid, notes } = changeGrid(STREET, changes);
+      return { name, notes, result: inLibrary(grid, { values: DAY, stepMinutes: 60 }) };
+    });
+    expect(text).toBe(
+      `gridId: ${idIn(text)}\nEvery variant is made to the same grid on its own, so they do not add up. To go on with one, ` +
+        `send its changes again.\n\n${summarizeVariantsOverTime(rows)}`,
+    );
+    expect(text).toMatch(/\nMore solar \| [^|]* \| 7 \| 192\.\d Line "Cable 1" at 13:00 \| /);
+  });
+
+  test("with mistakes are named, and the others are calculated", () => {
+    const wrong = { name: "Wrong", loads: [{ name: "*", profile: "homes" }] };
+    const text = run({ grid: STREET, variants: [...variants, wrong], overTime });
+    expect(text).toMatch(/\n\nNot calculated, because of mistakes:\n- Wrong: Load "Home at House 1": there are no values named "homes"\. Closest names: "home"/);
+    expect(text).toContain("\nMore solar | ");
+    expect(refusal({ grid: STREET, changes: wrong, variants: [wrong], overTime })).toMatch(/^Every variant has a mistake:\n- 0: .*\n- Wrong: /);
+    const broken = { ...STREET, externalGrids: [{ name: "Net", bus: "Gird" }] };
+    expect(refusal({ grid: broken, variants, overTime })).toContain('Nothing was calculated, because of mistakes in the grid:\n- External grid "Net": ');
+  });
+
+  test("can be the only ones that follow values", () => {
+    const still = { ...STREET, loads: STREET.loads!.map(({ profile: _, ...load }) => load) };
+    const text = run({ grid: still, variants, overTime });
+    expect(text).toContain("The grid without changes has no row, because no load or generator in it follows any values.");
+    expect(text).not.toMatch(/^0 \| |mistake/m);
+    expect(text).toContain("Check this before you trust the numbers:\n- All variants: No load has values, so all of them draw the same power");
+    expect(text).toContain("\nSolar | ");
+    expect(refusal({ grid: still, overTime })).toMatch(
+      /in overTime:\n- No load or generator follows any values\..* with overTime|Send its gridId with changes, such as loads \[\{"name": "\*", "profile": "home"\}\], and overTime\.$/,
+    );
+  });
+
+  test("share the time, and go through the same moments", () => {
+    let now = 0;
+    const clock = (): number => (now += 5);
+    vi.spyOn(performance, "now").mockImplementation(clock);
+    vi.spyOn(Date, "now").mockImplementation(clock);
+    // With 5 ms for each step, the three of them would take 131 seconds.
+    const year = Object.fromEntries(Object.entries(DAY).map(([name, values]) => [name, Array.from({ length: 8760 }, (_, i) => values[i % 24])]));
+    const text = run({ grid: STREET, variants, overTime: { profiles: year } });
+    expect(now).toBeLessThan(35_000);
+    expect(text).toMatch(/\n\nAll variants: 8760 hours .* To save time, only one step in \d+ is calculated, evenly spread\./);
+    expect(text).toMatch(/\nSolar \| [^|]* \| 0 \| 34\.8 Line "Cable 1" on /);
+  });
+
+  test("that would take too long are named", () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
+    const many = Array.from({ length: 40 }, (_, i) => ({ name: `Number ${i + 1}`, ...SOLAR }));
+    const text = run({ grid: STREET, variants: many, overTime });
+    const done = text.match(/^Number \d+ \| Static generators /gm)!.length;
+    expect(done).toBeGreaterThan(5);
+    expect(text).toContain(`\n\nThere was no time for the last ${40 - done}, from Number ${done + 1} on. Send fewer at once.`);
+  });
+});
+
+describe("details on request", () => {
+  const start = { grid: STREET, changes: SOLAR, overTime: { profiles: DAY } };
+
+  test("everything about one moment, as if it was calculated alone", () => {
+    const text = run({ ...start, show: ["12:00", "House 3"] });
+    const [year, moment] = text.split("\n\nEverything at 12:00:\n");
+    expect(about(year)).toBe(about(run(start)));
+    const now = inLibrary(changeGrid(STREET, SOLAR).grid, { values: DAY, stepMinutes: 60 }).networkAt("12:00");
+    expect(moment).toBe(about(run({ grid: now.toJSON(), show: ["House 3"] })));
+    expect(moment).toContain('{"name":"Solar House 3","pMw":0.027,"bus":"House 3"');
+  });
+
+  test("one moment of every variant", () => {
+    const text = run({ grid: STREET, variants: [{ name: "Solar", ...SOLAR }], overTime: { profiles: DAY }, show: ["12:00", "House 3"] });
+    const [, moment] = text.split("\n\nEverything at 12:00:\n");
+    expect(moment).toMatch(/^variant \| what is different \| voltage pu \| highest loading % \| losses MW\n0 \| nothing \| .*\nSolar \| /);
+    expect(moment).toMatch(/\n\nvoltage pu \| .* \| House 3\n0 \| .* \| 0\.99\d+\nSolar \| .* \| 1\.01\d+\n/);
+  });
+
+  test("months, names and lists", () => {
+    const year = { home: Array.from({ length: 8760 }, (_, hour) => DAY.home[hour % 24]) };
+    const text = run({ grid: STREET, overTime: { profiles: year }, show: ["months", "House 3", "Trafo", "Home at House 3", "sources"] });
+    expect(text.match(/\n(January|February|December), 0, /g)).toHaveLength(3);
+    expect(text).toMatch(/\nHouse 3, 0\.\d+, 1 January 19:00, 0\.\d+, 1 January 01:00, 0, 0\n/);
+    expect(text).toMatch(/\nTrafo, 0, \d/);
+    expect(text).toContain("externalGrids in the grid, in the given order:\nname, bus\nNet, Grid");
+    expect(text).toContain('"loads":[{"name":"Home at House 3"');
+    expect(run({ ...start, show: ["Haus 3"] })).toContain('There is no month, bus, line or transformer named "Haus 3". Closest names: "House 3"');
+  });
+
+  test("a time that does not exist, a whole day, and a name that looks like a time", () => {
+    expect(run({ ...start, show: ["25:00"] })).toContain('There are no values for "25:00". They go from 00:00 to 23:00.');
+    expect(run({ ...start, show: ["2025-07-09"] })).toContain('2025-07-09 is a whole day. Add a time, such as "2025-07-09 12:00"');
+    const grid = { ...STREET, buses: [...STREET.buses, { name: "Bus 12:00", vnKv: 0.4 }] };
+    expect(run({ ...start, grid, show: ["Bus 12:00"] })).toContain("\nBus 12:00, no voltage");
+  });
+
+  test("the grid itself", () => {
+    const text = run({ ...start, show: ["grid"] });
+    expect(text).toContain('\n\nThe grid in the form of gridTables:\n{"frequencyHz":50,"buses":{"columns":["name","vnKv"]');
+    expect(text).toContain('"sun"');
+  });
+});
+
+describe("mistakes in overTime", () => {
+  test.each<[string, unknown, string]>([
+    ["no values", {}, "There are no values over time. Send them as overTime.profiles: the path of a CSV file, or the values of one day."],
+    ["an unknown field", { profile: DAY }, "overTime has no profile. It can have profiles, from, to and limits."],
+    ["text in place of values", { profiles: { home: "a lot" } }, 'overTime.profiles: "home" must be a list of numbers.'],
+    ["text among values", { profiles: { home: [1, "x"] } }, 'overTime.profiles: "home" must be a list of numbers.'],
+    ["no names", { profiles: [0.1, 0.2] }, "overTime.profiles must be the path of a CSV file, or the values of one day, such as "],
+    ["seven values", { profiles: { home: [1, 2, 3, 4, 5, 6, 7] } }, '"home" has 7 values. Give those of one day, such as 24 for every hour.'],
+    ["25 values", { profiles: { home: Array(25).fill(1) } }, '"home" has 25 values. Give those of one day, such as 24 for every hour.'],
+    ["a number as a time", { profiles: DAY, from: 6 }, 'overTime.from must be a time, such as "2025-07-01".'],
+    ["a time that does not exist", { profiles: DAY, from: "noon" }, "noon"],
+    ["an unknown limit", { profiles: DAY, limits: { loading: 80 } }, 'limits: "loading" is not a field here. Did you mean "loadingPercent"?'],
+    ["a list", [DAY], "overTime must be an object such as "],
+    ["values that do not fit", { profiles: { sun: DAY.sun } }, 'Load "Home at House 1": there are no values named "home".'],
+  ])("%s", (_case, overTime, message) => {
+    expect(refusal({ grid: STREET, overTime })).toContain(message);
+  });
+
+  test("outages belong to one moment", () => {
+    expect(refusal({ grid: STREET, outages: ["lines"], overTime: { profiles: DAY } })).toBe(
+      "Outages are only calculated for one moment, so send them without overTime.",
+    );
+  });
+
+  test("the grid is kept, so that only the corrections have to be sent", () => {
+    const message = refusal({ grid: STREET, overTime: { profiles: { Home: DAY.home } } });
+    expect(message).toContain("Send its gridId with overTime, and only the corrections as changes.");
+    const changes = { loads: [{ name: "*", profile: "Home" }] };
+    expect(run({ gridId: idIn(message), changes, overTime: { profiles: { Home: DAY.home } } })).toContain("Solved, no warnings.");
+  });
+});

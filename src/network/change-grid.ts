@@ -15,14 +15,22 @@ export type RelativeChange = `+${number}%` | `-${number}%`;
 /** Null takes a value away, so that the default applies again. */
 type ChangeTo<Item> = { name: string } & {
   [Field in keyof Item]?: Item[Field] | null | (number extends Item[Field] ? RelativeChange : never);
-};
+} & (Item extends { bus: unknown } ? AtLoads : unknown);
+
+interface AtLoads {
+  /**
+   * Adds one at every second bus with a load if this is 2, or at each one if it is 1. 2.5 stands for two in five. The name
+   * needs a "*", such as "Heat pump *", which becomes the name of the bus.
+   */
+  every?: number;
+}
 
 /**
  * Changes to a grid. An item changes the equipment that has its name. With a new name it adds equipment. The name "*"
- * changes everything in the list, such as the scaling of all loads. A number can also change relative to what it is, so
- * a scaling of "+20%" raises all loads by a fifth, even if each has a scaling of its own. Generators and static
- * generators are easy to mix up, so a change finds its item in either list. So it does for loads and motors, and for
- * transformers with two and three windings.
+ * changes everything in the list, such as the scaling of all loads, and "Heat pump *" everything with such a name. A number
+ * can also change relative to what it is, so a scaling of "+20%" raises all loads by a fifth, even if each has a scaling of
+ * its own. Generators and static generators are easy to mix up, so a change finds its item in either list. So it does for
+ * loads and motors, and for transformers with two and three windings.
  */
 export type GridChanges = {
   [Field in keyof GridInput]?: NonNullable<GridInput[Field]> extends ReadonlyArray<infer Item>
@@ -62,7 +70,7 @@ export function changeGrid(grid: GridInput, changes: GridChanges): ChangedGrid {
     return items.some((item) => isObject(item) && readItem(item).name === change.name);
   });
   const change = (list: ListName, given: unknown[]): void => {
-    copy[list] = changeList(list, copy[list], given, { notes, problems, misplaced, listsFor });
+    copy[list] = changeList(list, copy[list], given, { notes, problems, misplaced, listsFor, loads: () => copy.loads });
   };
   for (const [field, value] of Object.entries(changes)) {
     if (value === undefined || value === null) continue;
@@ -88,15 +96,17 @@ interface Report {
   readonly misplaced: Array<readonly [ListName, unknown]>;
   /** The lists in which there is something with the name and the fields of a change. */
   readonly listsFor: (change: Item) => ListName[];
+  /** The loads with the changes so far. */
+  readonly loads: () => unknown;
 }
 
 function changeList(list: ListName, old: unknown, changes: unknown[], report: Report): unknown[] {
-  const { notes, problems, misplaced, listsFor } = report;
+  const { notes, problems, misplaced, listsFor, loads } = report;
   const kind = KIND_OF[list];
   const items = Array.isArray(old) ? [...old] : [];
   const placeOf = new Map(items.map((item, i) => [isObject(item) ? readItem(item).name : undefined, i]));
   changes.forEach((given, i) => {
-    const change = isObject(given) ? readItem(given) : {};
+    const { every, ...change } = isObject(given) ? readItem(given) : {};
     const { name } = change;
     if (typeof name !== "string") {
       problems.push(`${list}[${i}] needs a name. An existing one changes that ${kind.toLowerCase()}, a new one adds it.`);
@@ -104,8 +114,8 @@ function changeList(list: ListName, old: unknown, changes: unknown[], report: Re
     }
     const label = labelOf(kind, i, name);
     const unknown = unknownFields(change, fieldsOf(list));
-    const missing = missingFieldsOf(list, change);
-    const isNew = name !== EVERYTHING && !placeOf.has(name);
+    const missing = missingFieldsOf(list, every === undefined ? change : { ...change, bus: "" });
+    const isNew = name !== EVERYTHING && !placeOf.has(name) && every === undefined;
     const others = isNew && unknown.length + missing.length > 0 ? listsFor(change) : [];
     const twin = others.find((other) => other === TWIN_OF[list]);
     if (twin !== undefined) {
@@ -117,7 +127,7 @@ function changeList(list: ListName, old: unknown, changes: unknown[], report: Re
       return;
     }
     const names = [...placeOf.keys()].filter((other) => other !== undefined);
-    const { name: _, ...fields } = given as Item;
+    const { name: _name, every: _every, ...fields } = given as Item;
     const entries = Object.entries(fields);
     const unclear = entries.find(([field, value]) => isNumberField(list, field) && isPercentWithoutSign(value));
     if (unclear !== undefined) {
@@ -150,6 +160,22 @@ function changeList(list: ListName, old: unknown, changes: unknown[], report: Re
       if (unset !== undefined) problems.push(`${what}: ${unset} is not set, so ${quoted(fields[unset])} has nothing to start from. Give a number.`);
       else notes.push(`${what}: ${together(results, relative.map(([field, value]) => `${field} ${value}`))}.`);
     };
+    if (every !== undefined) {
+      const buses = busesWithLoad(list === "loads" ? items : loads());
+      const problem = problemWithEvery(list, { ...change, every }, missing, buses);
+      if (problem !== undefined) {
+        problems.push(`${label}: ${problem}`);
+        return;
+      }
+      const wanted = oneInSo(buses, every as number).map((bus) => ({ name: nameAt(bus, name), bus }));
+      const added = wanted.filter((item) => !placeOf.has(item.name));
+      const others = wanted.flatMap((item) => placeOf.get(item.name) ?? []);
+      for (const item of added) placeOf.set(item.name, items.push({ ...change, ...item }) - 1);
+      const where = `${added.length} of ${buses.length} buses with a load`;
+      if (added.length > 0) notes.push(`${kind}s "${name}" added at ${where}${valuesIn(change)}.`);
+      if (others.length > 0) applyTo(others, `${kind}s "${name}" that were there already (${others.length})`);
+      return;
+    }
     const place = placeOf.get(name);
     if (place !== undefined) {
       applyTo([place], label);
@@ -160,19 +186,59 @@ function changeList(list: ListName, old: unknown, changes: unknown[], report: Re
       else applyTo([...items.keys()], `Every ${kind.toLowerCase()} (${items.length})`);
       return;
     }
+    const hasForm = name.includes("*") ? formOf(name) : undefined;
+    const fitting = hasForm ? [...placeOf].flatMap(([other, at]) => (typeof other === "string" && hasForm.test(other) ? at : [])) : [];
+    if (fitting.length > 0) {
+      applyTo(fitting, `Every ${kind.toLowerCase()} "${name}" (${fitting.length})`);
+      return;
+    }
     if (missing.length > 0) {
       const hint = others.length > 0
         ? ` There is one in ${listed(others)}, so put this change there.`
-        : `${closestNames(name, names)} To add a new one, give ${listed(missing)} as well.`;
+        : `${closestNames(name, names)} To add ${hasForm ? "one at each bus with a load, give every: 1" : `a new one, give ${listed(missing)}`} as well.`;
       problems.push(`There is no ${kind.toLowerCase()} named "${name}".${hint}`);
       return;
     }
     placeOf.set(name, items.push(change) - 1);
     const similar = probablyMeant(name, names.filter((other) => !differsInNumber(name, other)));
-    const values = Object.entries(change).filter(([field]) => field !== "name").map(([field, value]) => `${field} ${quoted(value)}`);
-    notes.push(`${label} added (${values.join(", ")})${similar === undefined ? "" : `, although there is "${similar}" already`}.`);
+    notes.push(`${label} added${valuesIn(change)}${similar === undefined ? "" : `, although there is "${similar}" already`}.`);
   });
   return items;
+}
+
+/** ' (bus "Mill", pMw 0.2)' */
+function valuesIn({ name: _, ...fields }: Item): string {
+  const values = Object.entries(fields).map(([field, value]) => `${field} ${quoted(value)}`);
+  return values.length === 0 ? "" : ` (${values.join(", ")})`;
+}
+
+/** Fits all names of this form, in which "*" stands for anything. */
+const formOf = (name: string): RegExp =>
+  new RegExp(`^${name.split("*").map((part) => part.replace(/[^\w\s]/g, "\\$&")).join(".*")}$`, "s");
+const nameAt = (bus: string, form: string): string => (form.includes("*") ? form.replace("*", () => bus) : `${form} ${bus}`);
+
+/** Every second item if the number is 2, and two in five if it is 2.5. */
+const oneInSo = <T>(items: readonly T[], every: number): T[] =>
+  Array.from({ length: Math.ceil(items.length / every) }, (_, i) => items[Math.floor(i * every)]);
+
+/** Every bus with a load in service, in the order of the loads. */
+function busesWithLoad(loads: unknown): string[] {
+  const inService = (Array.isArray(loads) ? loads : []).filter(isObject).map(readItem).filter((load) => load.inService !== false);
+  return [...new Set(inService.flatMap(({ bus }) => (typeof bus === "string" ? bus : [])))];
+}
+
+/** Says what is wrong with a change that adds something at every second bus with a load. */
+function problemWithEvery(
+  list: ListName, { every, name, bus }: Item, missing: readonly string[], buses: readonly string[],
+): string | undefined {
+  if (!(typeof every === "number" && every >= 1 && Number.isFinite(every))) {
+    return `every must be a number from 1 on, such as 2 for every second bus with a load, got ${quoted(every)}.`;
+  }
+  if (!fieldsOf(list).includes("bus") || list === "switches") return "every only works for what is at one bus, such as loads.";
+  if (name === EVERYTHING) return 'every adds something new, so it needs a name such as "Heat pump *".';
+  if (bus !== undefined) return "every chooses the buses, so leave bus out.";
+  if (missing.length > 0) return `to add these, give ${listed(missing)} as well.`;
+  return buses.length === 0 ? "every goes by the buses with a load, but the grid has no loads." : undefined;
 }
 
 /** "Bus 12" is another bus than "Bus 11", and not a slip. */
