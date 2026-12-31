@@ -26,6 +26,10 @@ interface Case {
     /** Hours with something above its limit, and with a voltage that is too low or too high somewhere. */
     readonly hours?: number[];
     readonly energy: number[];
+    /** In MW, in the order of the energies. */
+    readonly highestPower: number[];
+    /** Steps with the highest loading, the lowest and highest voltage, and each highest power. Null if that is not clear. */
+    readonly peaks: Array<number | null>;
     /** For each transformer the steps at which its tap moved, and where to. */
     readonly taps?: number[][][];
   };
@@ -65,11 +69,18 @@ test.each(cases.map((item) => [item.name, item] as const))("%s: the same as in a
   const theirs = {
     lowestVmPu: buses[0], highestVmPu: buses[1], hoursBelow: buses[2], hoursAbove: buses[3],
     loadingPercent: branches[0], hoursOverloaded: branches[1], lossesMwh: branches[2], energyMwh: expected.energy,
+    highestMw: expected.highestPower.map((mw) => Math.max(0, mw)),
     ...(expected.hours && { hours: expected.hours }), ...(buses[4] && { meanVmPu: buses[4] }),
   };
   expect(result.calculated).toBe(steps);
   expect(differences({ ...summaryOf(result, lists), meanVmPu: Array.from(sums, (sum) => sum / steps) }, theirs)).toEqual([]);
   if (expected.taps) expect(taps).toEqual(expected.taps);
+
+  const { highestLoading, lowestVoltage, highestVoltage, highestPower } = result;
+  const peaks = [highestLoading, lowestVoltage, highestVoltage, ...Object.values(highestPower)].map((peak) => peak?.step);
+  // Transformers of a grid in power-grid-model are left out there, and one of them can have the highest loading.
+  const isKnown = (i: number): boolean => expected.peaks[i] !== null && (i > 0 || expected.hours !== undefined);
+  expect(peaks.filter((_, i) => isKnown(i))).toEqual(expected.peaks.filter((_, i) => isKnown(i)));
 });
 
 test("these grids cover what matters over time", () => {
@@ -77,6 +88,8 @@ test("these grids cover what matters over time", () => {
   expect(moves).toBeGreaterThan(400);
   expect(cases.filter(({ settings }) => settings.enforceReactiveLimits)).toHaveLength(3);
   expect(cases.filter(({ steps }) => steps === 35_040)).toHaveLength(3);
+  const known = cases.flatMap(({ expected }) => expected.peaks.filter((step) => step !== null));
+  expect(known.length).toBeGreaterThan(60);
   // Each limit applies for some hours, but not for all of them.
   const hours = cases.flatMap(({ expected }) => (expected.hours ? [expected.hours] : []));
   for (const kind of [0, 1, 2]) expect(hours.some((counted) => counted[kind] > 0 && counted[kind] < 1500 / 4)).toBe(true);

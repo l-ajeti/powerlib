@@ -38,6 +38,12 @@ export class Assumptions {
   }
 }
 
+/** The first sentence of a warning without its numbers. If that is the same, the warnings say the same. */
+export const gistOf = (warning: string): string => withoutNumbers(/^(?:"[^"]*"|[^".]|\.(?! ))*/.exec(warning)![0]);
+/** Numbers inside of names stay. */
+export const withoutNumbers = (text: string): string =>
+  text.replace(/"[^"]*"|\d+(?:[.,]\d+)*/g, (part) => (part.startsWith('"') ? part : "#"));
+
 export const andOthers = (labels: readonly string[]): string =>
   labels.length === 0 ? "" : ` The same goes for ${shortList(labels)}.`;
 

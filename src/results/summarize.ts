@@ -36,16 +36,6 @@ export function summarize(network: Network, result: PowerFlowResult, options: Su
     const others = warnings.filter((warning) => !result.reason.includes(warning)).map((warning) => `- ${warning}`);
     return [`No solution. ${result.reason}`, ...(others.length > 0 ? ["Also check:", ...others] : [])].join("\n");
   }
-  const tables = tablesOf(network, result);
-  const wanted = options.show ?? [];
-  const shown = Object.entries(tables).filter(
-    ([name, { rows }]) => {
-      const isShort = rows.length > 0 && rows.length <= SHORT_TABLE && !IN_WORDS.includes(name);
-      return isShort || isWanted(name, wanted, rows.length);
-    },
-  );
-  const inFull = shown.flatMap(([, { rows }]) => (rows.length <= LONGEST_TABLE ? rows.map(({ cells }) => cells[0]) : []));
-  const names = wanted.filter((name) => !Object.hasOwn(tables, name) && !inFull.includes(name));
   return [
     ...(warnings.length === 0
       ? ["Solved, no warnings."]
@@ -57,9 +47,21 @@ export function summarize(network: Network, result: PowerFlowResult, options: Su
     ...sourceLines(network, result),
     ...limitLine(network, result),
     ...tapLine(network, result),
-    ...shown.flatMap(([, table]) => ["", ...write(table)]),
-    ...lookUp(Object.values(tables), names),
+    ...showTables(tablesOf(network, result), options.show ?? [], IN_WORDS),
   ].join("\n");
+}
+
+/** Tables that are short or asked for, and single rows from the others. Some only come if they are asked for. */
+export function showTables(
+  tables: Readonly<Record<string, Table>>, wanted: readonly string[], onlyOnRequest: readonly string[],
+): string[] {
+  const shown = Object.entries(tables).filter(([name, { rows }]) => {
+    const isShort = rows.length > 0 && rows.length <= SHORT_TABLE && !onlyOnRequest.includes(name);
+    return isShort || isWanted(name, wanted, rows.length);
+  });
+  const inFull = shown.flatMap(([, { rows }]) => (rows.length <= LONGEST_TABLE ? rows.map(({ cells }) => cells[0]) : []));
+  const names = wanted.filter((name) => !Object.hasOwn(tables, name) && !inFull.includes(name));
+  return [...shown.flatMap(([, table]) => ["", ...write(table)]), ...lookUp(tables, names)];
 }
 
 /** Whether this table was asked for. Transformers with three windings come with all others, if there are any. */
@@ -83,21 +85,25 @@ export interface Loaded {
   readonly loading: number;
 }
 
-/** The loading of everything that is in service and has a limit. */
-export function loadingsOf(network: Network, result: ConvergedPowerFlow): Loaded[] {
-  const loaded: Loaded[] = [];
+/** Every line and transformer that is in service and has a limit. */
+export function limitedIn(network: Network): Array<Omit<Loaded, "loading">> {
+  const limited: Array<Omit<Loaded, "loading">> = [];
   const add = (list: Loaded["list"], item: Loaded["item"], isKnown: boolean): void => {
-    if (item.inService && isKnown) loaded.push({ list, item, loading: result[list][item.id].loadingPercent! });
+    if (item.inService && isKnown) limited.push({ list, item });
   };
   for (const line of network.lines) add("lines", line, lineHasLimit(network, line));
   for (const item of network.transformers) add("transformers", item, hasLimit(item));
   for (const item of network.threeWindingTransformers) add("threeWindingTransformers", item, hasLimit(item));
-  return loaded;
+  return limited;
 }
 
-export const loadedName = (network: Network, { list, item }: Loaded): string => describe(network, KIND_OF[list], item);
+export const loadingsOf = (network: Network, result: ConvergedPowerFlow): Loaded[] =>
+  limitedIn(network).map(({ list, item }) => ({ list, item, loading: result[list][item.id].loadingPercent! }));
 
-/** Goes after "unknown" if loadingsOf leaves out some lines, or knows none at all. */
+export const loadedName = (network: Network, { list, item }: Omit<Loaded, "loading">): string =>
+  describe(network, KIND_OF[list], item);
+
+/** Goes after "unknown" if limitedIn leaves out some lines, or knows none at all. */
 export function whyUnknown(network: Network, known: number): string | undefined {
   if (known === 0) return ", because nothing has a limit (maxIKa of lines, snMva of transformers)";
   const left = [...network.lines].filter((line) => line.inService && !lineHasLimit(network, line)).length;
@@ -194,7 +200,7 @@ function sourcesOf(network: Network, result: ConvergedPowerFlow): { grids: Sourc
   };
 }
 
-interface Table {
+export interface Table {
   readonly title: string;
   /** What has the most weight, such as "furthest from 1 pu". */
   readonly order: string;
@@ -205,6 +211,14 @@ interface Table {
 /** A calculated number with four digits. */
 export const number = (value: number): string => String(Number(value.toPrecision(4)));
 
+/** The name of a line or transformer, or else what it connects. */
+export function branchName(network: Network, item: Loaded["item"]): string {
+  if (item.name !== undefined) return item.name;
+  const buses = "fromBus" in item ? [item.fromBus, item.toBus] : [item.hvBus, ...("mvBus" in item ? [item.mvBus] : []), item.lvBus];
+  const [first, ...others] = buses.map((bus) => busName(network, bus));
+  return `${first} to ${listed(others)}`;
+}
+
 type TableName = "buses" | "lines" | "transformers" | "threeWindingTransformers" | "sources" | "tapChangers";
 
 /**
@@ -214,21 +228,17 @@ type TableName = "buses" | "lines" | "transformers" | "threeWindingTransformers"
 export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<TableName, Table> {
   const { from, to } = findSupply(network);
   const byLoading = "with the highest loading";
-  const nameOf = (item: Line | Transformer | ThreeWindingTransformer, buses: readonly BusId[]): string => {
-    const [first, ...others] = buses.map((bus) => busName(network, bus));
-    return item.name ?? `${first} to ${listed(others)}`;
-  };
   /** The row of a line or transformer. The node at each of its ends says whether it is open there. */
   const branch = (
-    item: Line | Transformer | ThreeWindingTransformer, ends: ReadonlyArray<readonly [bus: BusId, node: number]>,
-    loading: number | undefined, values: ReadonlyArray<number | string>,
+    item: Loaded["item"], ends: ReadonlyArray<readonly [bus: BusId, node: number]>, loading: number | undefined,
+    values: ReadonlyArray<number | string>,
   ) => {
     const open = ends.filter(([, node]) => node < 0).map(([bus]) => busName(network, bus));
     let cells = [loading?.toFixed(1) ?? "unknown", ...values.map((value) => (typeof value === "string" ? value : number(value)))];
     if (!item.inService) cells = ["out of service"];
     else if (open.length === ends.length) cells = ["no voltage"];
     else if (open.length > 0) cells.push(`open at ${listed(open)}`);
-    return { cells: [nameOf(item, ends.map(([bus]) => bus)), ...cells], weight: loading ?? 0 };
+    return { cells: [branchName(network, item), ...cells], weight: loading ?? 0 };
   };
   return {
     buses: {
@@ -289,9 +299,9 @@ export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<T
       order: "that moved furthest",
       rows: automaticTaps(network).map(({ list, item, bus }) => {
         const { tapPos } = result[list][item.id];
-        const name = nameOf(item, "mvBus" in item ? [item.hvBus, item.mvBus, item.lvBus] : [item.hvBus, item.lvBus]);
         const voltage = result.buses[bus].vmPu.toFixed(4);
-        return { cells: [name, String(tapPos), String(item.tapPos), voltage, busName(network, bus)], weight: Math.abs(tapPos - item.tapPos) };
+        const cells = [branchName(network, item), String(tapPos), String(item.tapPos), voltage, busName(network, bus)];
+        return { cells, weight: Math.abs(tapPos - item.tapPos) };
       }),
     },
   };
@@ -304,15 +314,21 @@ function write({ title, order, rows }: Table): string[] {
   return [note, title, ...first.map(({ cells }) => cells.join(", "))];
 }
 
+const ONE_OF: Readonly<Record<string, string>> = {
+  months: "month", buses: "bus", lines: "line", transformers: "transformer", sources: "source",
+};
+
 /** The rows with these names, table by table. */
-function lookUp(tables: readonly Table[], wanted: readonly string[]): string[] {
+function lookUp(byName: Readonly<Record<string, Table>>, wanted: readonly string[]): string[] {
+  const tables = Object.values(byName);
   const found = tables.flatMap(({ title, rows }) => {
     const asked = rows.filter(({ cells: [name] }) => wanted.includes(name));
     return asked.length === 0 ? [] : ["", title, ...asked.map(({ cells }) => cells.join(", "))];
   });
   const names = tables.flatMap(({ rows }) => rows.map(({ cells }) => cells[0]));
+  const kinds = Object.keys(byName).flatMap((name) => ONE_OF[name] ?? []);
   const unknown = [...new Set(wanted)].filter((name) => !names.includes(name)).map((name) => {
-    return `There is no bus, line, transformer or source named "${name}".${closestNames(name, names)}`;
+    return `There is no ${kinds.slice(0, -1).join(", ")} or ${kinds.at(-1)} named "${name}".${closestNames(name, names)}`;
   });
   return [...found, ...(unknown.length === 0 ? [] : ["", ...unknown])];
 }

@@ -5,7 +5,9 @@ import { busName } from "../network/describe.ts";
 import { closestNames } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
-import { isWanted, loadedName, loadingsOf, number, SHORT_TABLE, type SummaryOptions, tablesOf } from "./summarize.ts";
+import {
+  isWanted, loadedName, loadingsOf, number, SHORT_TABLE, type SummaryOptions, type Table, tablesOf,
+} from "./summarize.ts";
 
 /** One of several versions of a grid. */
 export interface Variant {
@@ -27,26 +29,62 @@ const MOST_NOTES = 3;
 /** Compares variants of a grid in a few tables, for an AI model or a log. */
 export function summarizeVariants(variants: readonly Variant[], options: SummaryOptions = {}): string {
   const solved = variants.flatMap(({ name, network, result }) => {
-    return result.converged ? [{ name, network, values: valuesOf(network, result) }] : [];
+    return result.converged ? [{ name, values: valuesOf(network, result) }] : [];
   });
-  const wanted = options.show ?? [];
+  const warnings = variants.map(({ name, result }) => {
+    // The table itself says which buses have no supply.
+    const isSaid = (warning: string): boolean =>
+      warning.includes(NO_SUPPLY) || (!result.converged && result.reason.includes(warning));
+    return { name, texts: result.warnings.filter((warning) => !isSaid(warning)) };
+  });
+  return [
+    ...sayWho("Check this before you trust the numbers:", warnings, variants.length),
+    "variant | what is different | voltage pu | highest loading % | losses MW",
+    ...variants.map(overview),
+    // Taps are only worth a table if some of them end at different positions.
+    ...sideBySide(solved, options.show ?? [], { ifDifferent: ["tapChangers"] }),
+  ].join("\n");
+}
+
+/** A table of one variant. Next to other variants, there is only room for one value from each row. */
+export interface Compared extends Table {
+  readonly textOf: (cells: readonly string[]) => string;
+  /** What to say about a name that only has a row in other variants. */
+  readonly otherwise?: ((name: string) => string | undefined) | undefined;
+}
+
+interface WhenToShow {
+  /** Tables that only come if somebody asks for them. */
+  readonly onRequest?: readonly string[];
+  /** Tables that only come unasked if their values differ. */
+  readonly ifDifferent?: readonly string[];
+}
+
+/** Turns the tables of all variants around: each variant gets a row, and each name a column. */
+export function sideBySide<Kind extends string>(
+  variants: ReadonlyArray<{ readonly name: string; readonly values: Readonly<Record<Kind, Compared>> }>, wanted: readonly string[],
+  { onRequest = [], ifDifferent = [] }: WhenToShow = {},
+): string[] {
+  if (variants.length === 0) return [];
   const known = new Set<string>();
-  const tables = (Object.keys(TITLES) as Array<keyof typeof TITLES>).flatMap((kind) => {
+  const tables = (Object.keys(variants[0].values) as Kind[]).flatMap((kind) => {
     /** How much each name matters in the variant where it matters most. */
     const weights = new Map<string, number>();
-    for (const { values } of solved) {
-      for (const [name, { weight }] of values[kind].cells) weights.set(name, Math.max(weight, weights.get(name) ?? 0));
-    }
+    const cells = variants.map(({ values }) => {
+      const { rows, textOf } = values[kind];
+      for (const { cells: [name], weight } of rows) weights.set(name, Math.max(weight, weights.get(name) ?? 0));
+      return new Map(rows.map((row) => [row.cells[0], textOf(row.cells)]));
+    });
     const names = [...weights.keys()];
     for (const name of [kind, ...names]) known.add(name);
-    const textOf = ({ network, values }: (typeof solved)[number], name: string): string | undefined =>
-      values[kind].cells.get(name)?.text ?? (kind === "tapChangers" ? fixedTap(network, name) : undefined);
-    // Taps are only worth a table if some of them end at different positions.
-    const positionsOf = (name: string) => new Set(solved.flatMap((variant) => textOf(variant, name) ?? []));
-    const isNews = kind !== "tapChangers" || names.some((name) => positionsOf(name).size > 1);
-    const isShort = isNews && names.length <= SHORT_TABLE && names.length * solved.length <= MOST_UNASKED;
+    const textIn = (variant: number, name: string): string | undefined =>
+      cells[variant].get(name) ?? variants[variant].values[kind].otherwise?.(name);
+    const isDifferent = (name: string): boolean => new Set(variants.flatMap((_, i) => textIn(i, name) ?? [])).size > 1;
+    const isNews = !onRequest.includes(kind) && (!ifDifferent.includes(kind) || names.some(isDifferent));
+    const isShort = isNews && names.length <= SHORT_TABLE && names.length * variants.length <= MOST_UNASKED;
     const asked = names.filter((name) => wanted.includes(name));
-    const most = Math.max(FEWEST_COLUMNS, Math.floor(MOST_NUMBERS / solved.length));
+    const most = Math.max(FEWEST_COLUMNS, Math.floor(MOST_NUMBERS / variants.length));
+    const { title, order } = variants[0].values[kind];
     const note = [""];
     let columns = asked;
     if (isShort || (isWanted(kind, wanted, names.length) && names.length <= most)) columns = names;
@@ -54,50 +92,27 @@ export function summarizeVariants(variants: readonly Variant[], options: Summary
       const others = names.filter((name) => !asked.includes(name)).sort((a, b) => weights.get(b)! - weights.get(a)!);
       columns = [...asked, ...others.slice(0, most)];
       const what = kind.replace("threeW", "three-w").replace("gT", "g t");
-      note.push(`The ${most} of ${names.length} ${what} ${solved[0].values[kind].order} in any variant. Ask for others by name.`);
+      note.push(`The ${most} of ${names.length} ${what} ${order} in any variant. Ask for others by name.`);
     }
     if (columns.length === 0) return [];
-    const rows = solved.map((variant) => [variant.name, ...columns.map((column) => textOf(variant, column) ?? "-")]);
-    return [...note, ...[[TITLES[kind], ...columns], ...rows].map((cells) => cells.join(" | "))];
+    const rows = variants.map(({ name }, i) => [name, ...columns.map((column) => textIn(i, column) ?? "-")]);
+    return [...note, ...[[title, ...columns], ...rows].map((row) => row.join(" | "))];
   });
-  const unknown = solved.length === 0 ? [] : wanted.filter((name) => !known.has(name));
-  return [
-    ...warningsOf(variants),
-    "variant | what is different | voltage pu | highest loading % | losses MW",
-    ...variants.map(overview),
-    ...tables,
-    ...unknown.map((name) => `There are no results for "${name}".${closestNames(name, [...known])}`),
-  ].join("\n");
+  const unknown = wanted.filter((name) => !known.has(name));
+  return [...tables, ...unknown.map((name) => `There are no results for "${name}".${closestNames(name, [...known])}`)];
 }
 
-const TITLES = {
-  buses: "voltage pu",
-  lines: "line loading %",
-  transformers: "transformer loading %",
-  threeWindingTransformers: "three-winding transformer loading %",
-  sources: "supplies MW / Mvar",
-  tapChangers: "tap position",
-};
-
-/** The one value of a table that gets compared, for each name in it. */
-interface Values {
-  readonly order: string;
-  readonly cells: ReadonlyMap<string, { readonly text: string; readonly weight: number }>;
-}
-
-function valuesOf(network: Network, result: ConvergedPowerFlow): Record<keyof typeof TITLES, Values> {
-  const { sources, ...others } = tablesOf(network, result);
-  const values = ({ order, rows }: typeof sources, textOf: (cells: readonly string[]) => string): Values => {
-    return { order, cells: new Map(rows.map(({ cells, weight }) => [cells[0], { text: textOf(cells), weight }])) };
-  };
-  const second = (table: typeof sources): Values => values(table, ([, value]) => value);
+/** The one value of each table that gets compared. */
+function valuesOf(network: Network, result: ConvergedPowerFlow): Record<keyof ReturnType<typeof tablesOf>, Compared> {
+  const { buses, lines, transformers, threeWindingTransformers, sources, tapChangers } = tablesOf(network, result);
+  const textOf = ([, value]: readonly string[]): string => value;
   return {
-    buses: second(others.buses),
-    lines: second(others.lines),
-    transformers: second(others.transformers),
-    threeWindingTransformers: second(others.threeWindingTransformers),
-    sources: values(sources, ([, p, q, limit]) => `${p} / ${q}${limit ? ` ${limit}` : ""}`),
-    tapChangers: second(others.tapChangers),
+    buses: { ...buses, title: "voltage pu", textOf },
+    lines: { ...lines, title: "line loading %", textOf },
+    transformers: { ...transformers, title: "transformer loading %", textOf },
+    threeWindingTransformers: { ...threeWindingTransformers, title: "three-winding transformer loading %", textOf },
+    sources: { ...sources, title: "supplies MW / Mvar", textOf: ([, p, q, limit]) => `${p} / ${q}${limit ? ` ${limit}` : ""}` },
+    tapChangers: { ...tapChangers, title: "tap position", textOf, otherwise: (name) => fixedTap(network, name) },
   };
 }
 
@@ -109,13 +124,18 @@ function fixedTap(network: Network, name: string): string | undefined {
 }
 
 function overview({ name, notes, network, result }: Variant): string {
+  const start = [name, whatIsDifferent(notes)];
+  if (!result.converged) return [...start, `no solution. ${result.reason}`].join(" | ");
+  return [...start, voltageCell(network, result), loadingCell(network, result), number(result.totals.lossesMw)].join(" | ");
+}
+
+/** The first few changes, or "nothing". */
+export function whatIsDifferent(notes: readonly string[]): string {
   const plain = realChanges(notes).map((note) => note.replace(/\.$/, ""));
   if (plain.length === 0) plain.push("nothing");
   const inFull = plain.length > MOST_NOTES ? plain.slice(0, MOST_NOTES - 1) : plain;
   const left = plain.length - inFull.length;
-  const start = [name, [...inFull, ...(left > 0 ? [`${left} more changes`] : [])].join("; ")];
-  if (!result.converged) return [...start, `no solution. ${result.reason}`].join(" | ");
-  return [...start, voltageCell(network, result), loadingCell(network, result), number(result.totals.lossesMw)].join(" | ");
+  return [...inFull, ...(left > 0 ? [`${left} more changes`] : [])].join("; ");
 }
 
 /** "0.8712 Village to 1.0200 Station and 3 more outside 0.9 to 1.1, none at Mill (0.05 MW of load cut off)" */
@@ -140,21 +160,14 @@ function loadingCell(network: Network, result: ConvergedPowerFlow): string {
   return `${highest.loading.toFixed(1)} ${loadedName(network, highest)}${over > 1 ? ` and ${over - 1} more above 100` : ""}`;
 }
 
-/** Every warning once, with the variants it is about. The table itself says which buses have no supply. */
-function warningsOf(variants: readonly Variant[]): string[] {
+/** Lists every text once, with the names of the variants it is about. Without a heading, it is no list. */
+export function sayWho(
+  heading: string, variants: ReadonlyArray<{ readonly name: string; readonly texts: readonly string[] }>, count: number,
+): string[] {
   const about = new Map<string, string[]>();
-  for (const { name, result } of variants) {
-    for (const warning of result.warnings) {
-      if (warning.includes(NO_SUPPLY) || (!result.converged && result.reason.includes(warning))) continue;
-      about.set(warning, [...(about.get(warning) ?? []), name]);
-    }
-  }
+  for (const { name, texts } of variants) for (const text of texts) about.set(text, [...(about.get(text) ?? []), name]);
   if (about.size === 0) return [];
-  const whose = (names: readonly string[]): string =>
-    names.length === variants.length ? "All variants" : `Variant ${shortList(names)}`;
-  return [
-    "Check this before you trust the numbers:",
-    ...[...about].map(([warning, names]) => `- ${whose(names)}: ${warning}`),
-    "",
-  ];
+  const whose = (names: readonly string[]): string => (names.length === count ? "All variants" : `Variant ${shortList(names)}`);
+  const lines = [...about].map(([text, names]) => `${whose(names)}: ${text}`);
+  return heading === "" ? [...lines, ""] : [heading, ...lines.map((line) => `- ${line}`), ""];
 }

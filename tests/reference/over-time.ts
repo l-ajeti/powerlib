@@ -14,7 +14,7 @@ export const columns = (steps: number, valueAt: (step: number, column: number) =
 /** What sums up results over time, as numbers in a fixed order. */
 export type Summary = Partial<Record<
   | "lowestVmPu" | "highestVmPu" | "meanVmPu" | "hoursBelow" | "hoursAbove" | "loadingPercent" | "hoursOverloaded" | "lossesMwh"
-  | "hours" | "energyMwh", readonly number[]
+  | "hours" | "energyMwh" | "highestMw", readonly number[]
 >>;
 
 export function summaryOf(result: TimeSeriesResult, lists: ReadonlyArray<(typeof BRANCHES)[number]> = BRANCHES): Summary {
@@ -30,6 +30,7 @@ export function summaryOf(result: TimeSeriesResult, lists: ReadonlyArray<(typeof
     lossesMwh: branches.map((branch) => branch.lossesMwh),
     hours: [result.hoursOverloaded, result.hoursBelow, result.hoursAbove],
     energyMwh: Object.values(result.energy),
+    highestMw: Object.values(result.highestPower).map((peak) => peak?.value ?? 0),
   };
 }
 

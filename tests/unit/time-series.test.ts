@@ -94,7 +94,7 @@ describe("which values something follows", () => {
     // The values already belong to the load with this name.
     expect(now.staticGenerators.get("B").pMw).toBe(1);
     expect(assumptions).toEqual(['There are no values for Load "C" and Static generator "B", so the power stays the same all the time.']);
-    expect(warnings).toEqual(['Nothing in the grid has the name of these values, so they are not used: "A".']);
+    expect(warnings).toEqual(['Nothing in the grid has the name of these values, so they are not used: "A".', expect.stringContaining("71.4%")]);
   });
 
   test("shorter steps and other years fit together", () => {
@@ -115,6 +115,27 @@ describe("which values something follows", () => {
     const { networkAt, assumptions } = runTimeSeries(Network.fromJSON({ ...VILLAGE, loads }), { profiles: HALF_DAYS });
     expect([...networkAt("12:00").loads].map(({ pMw }) => pMw)).toEqual([0.75, 0.1]);
     expect(assumptions).toEqual(['There are no values for Load "B", so the power stays the same all the time.']);
+  });
+
+  test("a warning if that is most of the load, because the values of homes are easy to forget", () => {
+    const warningsWith = (...loads: object[]): readonly string[] => {
+      const staticGenerators = [{ name: "Solar", bus: "Village", pMw: 1, profile: "v" }];
+      const named = loads.map((load, i) => ({ name: `Load ${i}`, bus: "Village", ...load }));
+      return runTimeSeries(Network.fromJSON({ ...VILLAGE, loads: named, staticGenerators } as GridInput), { profiles: HALF_DAYS }).warnings;
+    };
+    const advice = "the same power day and night. If that should change over time, give them a profile.";
+    // On average, the values are 0.5.
+    expect(warningsWith({ pMw: 1, profile: "v" }, { pMw: 0.5 })).toEqual([]);
+    expect(warningsWith({ mwhPerYear: 876, profile: "v" }, { mwhPerYear: 800 })).toEqual([]);
+    expect(warningsWith({ pMw: 1, profile: "v" }, { pMw: 1, scaling: 1.5 })).toEqual([
+      `Loads without values draw 75% of the energy of all loads, with ${advice}`,
+    ]);
+    expect(warningsWith({ mwhPerYear: 876, profile: "v" }, { mwhPerYear: 876 * 4 })).toEqual([
+      `Loads without values draw 80% of the energy of all loads, with ${advice}`,
+    ]);
+    expect(warningsWith({ pMw: 1 })).toEqual([`No load has values, so all of them draw ${advice}`]);
+    expect(warningsWith({ pMw: 0 })).toEqual([]);
+    expect(warningsWith()).toEqual([]);
   });
 });
 

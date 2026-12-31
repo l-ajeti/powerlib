@@ -1,7 +1,7 @@
 import { checkGrid } from "./checks/check-grid.ts";
 import { checkPercent } from "./checks/check-line.ts";
 import { checkProfiles } from "./checks/check-profiles.ts";
-import { converted } from "./checks/findings.ts";
+import { converted, gistOf } from "./checks/findings.ts";
 import { type PowerFlowOptions, runPowerFlow } from "./engine.ts";
 import { type MomentCalculator, quickly, withEngine } from "./moments.ts";
 import { NetworkError } from "./network/errors.ts";
@@ -67,10 +67,10 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
     }
     return withPositions(timetable.networkAt(step), tapChangers, positionsAt(step));
   };
-  const alone = (step: number): PowerFlowResult => runPowerFlow(networkAt(step), single);
+  const resultAt = (time: string | number): PowerFlowResult => runPowerFlow(networkAt(time), single);
 
   const { all, months, buses, lines, transformers, threeWindingTransformers } = collector;
-  const failure = failedAt < 0 ? undefined : alone(failedAt);
+  const failure = failedAt < 0 ? undefined : resultAt(failedAt);
   let reason = failure?.converged === false ? failure.reason : "It has no solution that follows from the moment before.";
   const warnings: string[] = [];
   if (known) {
@@ -78,15 +78,15 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
     const cause = messages.find((message) => tooLarge.some((label) => message.startsWith(`${label}: `)));
     if (cause !== undefined) reason = `${reason.split(" Probable cause: ")[0]} Probable cause: ${cause}`;
     warnings.push(...(known.isConverted ? [] : known.causes), ...known.others, ...messages);
-    const said = new Set(warnings.map(withoutNumbers));
+    const said = new Set(warnings.map(gistOf));
     // What is wrong with the values shows best where they, or the results, are the furthest from normal.
     const furthest = [...peaks, ...[all.lowestVoltage, all.highestVoltage, all.highestLoading].map((peak) => peak?.step ?? -1)];
     for (const step of new Set(furthest.filter((step) => step >= 0))) {
-      const more = (step === failedAt ? failure! : alone(step)).warnings.filter((warning) => {
-        return !said.has(withoutNumbers(warning)) && !tooLarge.some((label) => warning.startsWith(`${label}: pMw `));
+      const more = (step === failedAt ? failure! : resultAt(step)).warnings.filter((warning) => {
+        return !said.has(gistOf(warning)) && !tooLarge.some((label) => warning.startsWith(`${label}: pMw `));
       });
       warnings.push(...more.map((warning) => `At ${calendar.timeAt(step)}: ${warning}`));
-      for (const warning of more) said.add(withoutNumbers(warning));
+      for (const warning of more) said.add(gistOf(warning));
     }
   }
   return {
@@ -98,7 +98,7 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
     line: lookupIn("line", lines),
     transformer: lookupIn("transformer", transformers),
     threeWindingTransformer: lookupIn("three-winding transformer", threeWindingTransformers),
-    networkAt,
+    networkAt, resultAt,
   };
 }
 
@@ -167,10 +167,6 @@ function goThrough(
     positionsAt: (step) => (taps.filter((entry) => entry.step <= step).at(-1) ?? taps[0]).positions,
   };
 }
-
-/** The first sentence of a warning without its numbers. If that is the same, the warning says the same. */
-const withoutNumbers = (warning: string): string =>
-  /^(?:"[^"]*"|[^".]|\.(?! ))*/.exec(warning)![0].replace(/"[^"]*"|\d+(?:[.,]\d+)*/g, (part) => (part.startsWith('"') ? part : "#"));
 
 function readLimits(given: Partial<TimeSeriesLimits> = {}): TimeSeriesLimits {
   const limits = { ...DEFAULT_LIMITS, ...given };

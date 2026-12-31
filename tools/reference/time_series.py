@@ -92,6 +92,15 @@ def limit_between(values, share, otherwise):
     return limit if np.abs(ordered - limit).min() > 1e-7 else otherwise
 
 
+def steps_of_peaks(loading, vm, power):
+    """When the highest loading, the lowest and highest voltage, and the highest power came up. None if that is not clear."""
+    def step_of(values):
+        ordered = np.sort(values)
+        return int(values.argmax()) if ordered[-1] - ordered[-2] > 1e-7 else None
+
+    return [step_of(loading), step_of(-np.nanmin(vm, axis=1)), step_of(np.nanmax(vm, axis=1)), *map(step_of, power.T)]
+
+
 def calculate(name):
     change, lowest, reactive_limits = CASES[name]
     grid = name.split(" with ")[0]
@@ -141,6 +150,8 @@ def calculate(name):
         **{BRANCHES[table]: of_branch(table) for table in branches},
         "hours": [float(count * HOURS) for count in hours],
         "energy": list(seen["power"].sum(axis=0) * HOURS),
+        "highestPower": list(seen["power"].max(axis=0)),
+        "peaks": steps_of_peaks(highest, seen["vm"], seen["power"]),
         "taps": moves,
     }
     print(f"{name:28} {limits} hours {expected['hours']} taps moved {sum(map(len, moves)) - len(moves)} times", flush=True)
@@ -187,14 +198,18 @@ def calculate_year(name):
               "vmLowerPu": limit_between(vm.min(axis=1), 0.1, 0.9), "vmUpperPu": limit_between(vm.max(axis=1), 0.9, 1.1)}
     grids, loads, feed_in = (found[kind]["p"] / 1e6 if kind in found else np.zeros((YEAR, 1))
                              for kind in (Kind.source, Kind.sym_load, Kind.sym_gen))
-    supplied, taken = np.maximum(grids, 0).sum(), np.maximum(-grids, 0).sum()
     assert not grid["shunts"] and not grid["generators"]
-    energy = [loads.sum(), 0, feed_in.sum(), 0, supplied, taken, 0, supplied - taken + feed_in.sum() - loads.sum()]
+    nothing = np.zeros(YEAR)
+    drawn, fed_in = loads.sum(axis=1), feed_in.sum(axis=1)
+    supplied, taken = np.maximum(grids, 0).sum(axis=1), np.maximum(-grids, 0).sum(axis=1)
+    power = np.stack([drawn, nothing, fed_in, nothing, supplied, taken, nothing, supplied - taken + fed_in - drawn], axis=1)
     expected = {
         "buses": of_buses(vm, limits),
         "lines": [list(row) for row in zip(loading.max(axis=0), (loading > limits["loadingPercent"]).sum(axis=0) * HOURS,
                                            losses.sum(axis=0) * HOURS)],
-        "energy": [value * HOURS for value in energy],
+        "energy": list(power.sum(axis=0) * HOURS),
+        "highestPower": list(power.max(axis=0)),
+        "peaks": steps_of_peaks(loading.max(axis=1), vm, power),
     }
     print(f"{name:28} {limits} a year", flush=True)
     return {"name": f"{name}, a year in power-grid-model", "grid": grid["name"], "steps": YEAR, "lowest": 0, "changes": changes,
@@ -216,7 +231,7 @@ def plain(value):
         return {key: plain(item) for key, item in value.items()}
     if isinstance(value, list):
         return [plain(item) for item in value]
-    if isinstance(value, (int, str)):
+    if value is None or isinstance(value, (int, str)):
         return value
     return float(value) if math.isfinite(value) else None
 

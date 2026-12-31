@@ -1,4 +1,5 @@
 import { findSupply } from "../model/supply.ts";
+import { averageMw } from "../network/average-power.ts";
 import { describe } from "../network/describe.ts";
 import { KIND_OF } from "../network/grid-json.ts";
 import type { Network } from "../network/network.ts";
@@ -19,7 +20,7 @@ export interface ProfileWarnings {
 
 /** Warns about values over time that are probably something else than what they count as. */
 export function checkProfiles(
-  network: Network, sources: readonly Profiles[], { followers, columns, unused }: Timetable,
+  network: Network, sources: readonly Profiles[], { followers, columns, constant, unused }: Timetable,
 ): ProfileWarnings {
   const unlikely = new Findings();
   const tooLarge: string[] = [];
@@ -55,5 +56,20 @@ export function checkProfiles(
   if (!columns.some(({ source }) => source === 0)) {
     messages.push(`Nothing in the grid has the name of these values as its own name or profile: ${quote(Object.keys(sources[0].values))}.`);
   }
+
+  // Whoever adds heat pumps to a village easily forgets that its homes need values as well.
+  const powers = [
+    ...constant.map(({ list, item }) => ({ list, changes: false, mw: meanWithoutValues(item) })),
+    ...followers.map(({ list, item, column, mwPerValue }) => ({ list, changes: true, mw: columns[column].mean * mwPerValue * item.scaling })),
+  ].filter(({ list }) => list === "loads");
+  const sum = (some: typeof powers): number => some.reduce((total, { mw }) => total + Math.abs(mw), 0);
+  const share = sum(powers.filter(({ changes }) => !changes)) / sum(powers);
+  if (share > 0.5) {
+    const what = share === 1 ? "No load has values, so all of them draw" : `Loads without values draw ${short(share * 100)}% of the energy of all loads, with`;
+    messages.push(`${what} the same power day and night. If that should change over time, give them a profile.`);
+  }
   return { messages, tooLarge };
 }
+
+const meanWithoutValues = (item: Timetable["constant"][number]["item"]): number =>
+  item.scaling * ("mwhPerYear" in item && item.mwhPerYear !== undefined ? averageMw(item.mwhPerYear) : item.pMw);

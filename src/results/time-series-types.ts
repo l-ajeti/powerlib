@@ -51,6 +51,11 @@ export interface Energy {
   readonly lossesMwh: number;
 }
 
+/** The highest power behind each energy in MW, such as highestPower.loadsMw. Undefined if there never is any. */
+export type HighestPower = {
+  readonly [Field in keyof Energy as Field extends `${infer Name}Mwh` ? `${Name}Mw` : never]: Extreme | undefined;
+};
+
 /** A month, or all of the time that was calculated. */
 export interface Period {
   /** Hours with a result. */
@@ -67,6 +72,7 @@ export interface Period {
   readonly hoursBelow: number;
   readonly hoursAbove: number;
   readonly energy: Energy;
+  readonly highestPower: HighestPower;
 }
 
 export interface TimeSeriesResult extends Period {
@@ -103,6 +109,8 @@ export interface TimeSeriesResult extends Period {
   threeWindingTransformer(ref: ThreeWindingTransformerId | string): LoadedOverTime<ThreeWindingTransformerId>;
   /** The grid as it was at one moment, with the power of everything and the positions of all taps. */
   networkAt(time: string | number): Network;
+  /** All results of one moment, with the same options. */
+  resultAt(time: string | number): PowerFlowResult;
 }
 
 /** One step of a time series. */

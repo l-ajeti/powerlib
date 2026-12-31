@@ -8,7 +8,7 @@ import { type Follower, type Followers, findFollowers } from "./followers.ts";
 import type { Profiles } from "./profiles.ts";
 
 /** How much every load and generator draws or feeds in at each step. */
-export interface Timetable extends Pick<Followers, "followers" | "columns" | "unused"> {
+export interface Timetable extends Pick<Followers, "followers" | "columns" | "constant" | "unused"> {
   readonly calendar: Calendar;
   /** The first step to calculate, and the one after the last. */
   readonly first: number;

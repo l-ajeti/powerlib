@@ -29,10 +29,11 @@ export type {
 export { summarize, type SummaryOptions } from "./results/summarize.ts";
 export { type OutageSummaryOptions, summarizeOutages } from "./results/summarize-outages.ts";
 export { type ShortCircuitSummaryOptions, summarizeShortCircuit } from "./results/summarize-short-circuit.ts";
+export { summarizeTimeSeries, summarizeVariantsOverTime, type VariantOverTime } from "./results/summarize-time-series.ts";
 export { summarizeVariants, type Variant } from "./results/summarize-variants.ts";
 export type { Switchgear } from "./results/switchgear.ts";
 export type {
-  BusOverTime, Energy, Extreme, LoadedOverTime, Moment, Period, TimeSeriesLimits, TimeSeriesResult,
+  BusOverTime, Energy, Extreme, HighestPower, LoadedOverTime, Moment, Period, TimeSeriesLimits, TimeSeriesResult,
 } from "./results/time-series-types.ts";
 export { runShortCircuit, type ShortCircuitOptions } from "./short-circuit.ts";
 export { runTimeSeries, type TimeSeriesOptions } from "./time-series.ts";

@@ -2,7 +2,9 @@ import type { BusId, LineId, ThreeWindingTransformerId, TransformerId } from "..
 import { hasLimit } from "../network/has-limit.ts";
 import type { Network } from "../network/network.ts";
 import type { Calendar } from "../profiles/calendar.ts";
-import type { BusOverTime, Energy, Extreme, LoadedOverTime, Period, TimeSeriesLimits } from "./time-series-types.ts";
+import type {
+  BusOverTime, Energy, Extreme, HighestPower, LoadedOverTime, Period, TimeSeriesLimits,
+} from "./time-series-types.ts";
 
 export const ENERGIES = [
   "loadsMwh", "unsuppliedMwh", "staticGeneratorsMwh", "generatorsMwh", "fromExternalGridsMwh", "toExternalGridsMwh",
@@ -28,6 +30,14 @@ export function emptyMoment({ buses, lines, transformers, threeWindingTransforme
   };
 }
 
+/**
+ * Two moments with the same power can differ by this share, because each one starts from the one before. Then the first
+ * one counts as the peak.
+ */
+const SAME = 1e-7;
+const isAbove = (value: number, highest: number): boolean => value > highest * (1 + SAME);
+const isBelow = (value: number, lowest: number): boolean => value < lowest * (1 - SAME);
+
 /** Finds the highest or lowest value, and where and when it came up. */
 class Peak {
   value: number;
@@ -47,6 +57,7 @@ class PeriodSums {
   readonly lowest = new Peak(Infinity);
   readonly highest = new Peak(-Infinity);
   readonly energy = new Float64Array(ENERGIES.length);
+  readonly power = ENERGIES.map(() => new Peak(0));
 }
 
 /** Collects peaks, hours and energy from one moment after the other. */
@@ -100,8 +111,8 @@ export class Collector {
     // Comparing with NaN is always false, so buses without supply and lines without a limit take no part.
     for (let bus = 0; bus < vmPu.length; bus++) {
       const vm = vmPu[bus];
-      if (vm < this.#lowest[bus]) [this.#lowest[bus], this.#lowestAt[bus]] = [vm, step];
-      if (vm > this.#highest[bus]) [this.#highest[bus], this.#highestAt[bus]] = [vm, step];
+      if (isBelow(vm, this.#lowest[bus])) [this.#lowest[bus], this.#lowestAt[bus]] = [vm, step];
+      if (isAbove(vm, this.#highest[bus])) [this.#highest[bus], this.#highestAt[bus]] = [vm, step];
       if (vm < vmLowerPu) this.#hoursBelow[bus] += hours;
       if (vm > vmUpperPu) this.#hoursAbove[bus] += hours;
       if (vm < lowest.value) [lowest.value, lowest.place] = [vm, bus];
@@ -110,7 +121,7 @@ export class Collector {
     for (let i = 0; i < loadingPercent.length; i++) {
       const percent = loadingPercent[i];
       this.#losses[i] += lossesMw[i] * hours;
-      if (percent > this.#loading[i]) [this.#loading[i], this.#loadingAt[i]] = [percent, step];
+      if (isAbove(percent, this.#loading[i])) [this.#loading[i], this.#loadingAt[i]] = [percent, step];
       if (percent > highestLoading) this.#hoursOverloaded[i] += hours;
       if (percent > loading.value && this.#isLimited[i] === 1) [loading.value, loading.place] = [percent, i];
     }
@@ -120,10 +131,13 @@ export class Collector {
       if (loading.value > highestLoading) sums.hoursOverloaded += hours;
       if (lowest.value < vmLowerPu) sums.hoursBelow += hours;
       if (highest.value > vmUpperPu) sums.hoursAbove += hours;
-      if (loading.value > sums.loading.value) Object.assign(sums.loading, loading, { step });
-      if (lowest.value < sums.lowest.value) Object.assign(sums.lowest, lowest, { step });
-      if (highest.value > sums.highest.value) Object.assign(sums.highest, highest, { step });
-      for (let i = 0; i < powerMw.length; i++) sums.energy[i] += powerMw[i] * hours;
+      if (isAbove(loading.value, sums.loading.value)) Object.assign(sums.loading, loading, { step });
+      if (isBelow(lowest.value, sums.lowest.value)) Object.assign(sums.lowest, lowest, { step });
+      if (isAbove(highest.value, sums.highest.value)) Object.assign(sums.highest, highest, { step });
+      for (let i = 0; i < powerMw.length; i++) {
+        sums.energy[i] += powerMw[i] * hours;
+        if (isAbove(powerMw[i], sums.power[i].value)) Object.assign(sums.power[i], { value: powerMw[i], step });
+      }
     }
   }
 
@@ -173,7 +187,7 @@ export class Collector {
     return { id, name, highest, hoursOverloaded: this.#hoursOverloaded[i], lossesMwh: this.#losses[i] };
   }
 
-  #periodOf({ hours, hoursOverloaded, hoursBelow, hoursAbove, loading, lowest, highest, energy }: PeriodSums): Period {
+  #periodOf({ hours, hoursOverloaded, hoursBelow, hoursAbove, loading, lowest, highest, energy, power }: PeriodSums): Period {
     const { lines, transformers } = this.#network;
     const voltage = ({ value, step, place }: Peak): Period["lowestVoltage"] => {
       const extreme = this.#extreme(value, step);
@@ -190,6 +204,9 @@ export class Collector {
       highestLoading: top && { ...top, list, id: loading.place - first },
       lowestVoltage: voltage(lowest), highestVoltage: voltage(highest),
       energy: Object.fromEntries(ENERGIES.map((name, i) => [name, energy[i]])) as Record<(typeof ENERGIES)[number], number>,
+      highestPower: Object.fromEntries(
+        ENERGIES.map((name, i) => [name.slice(0, -1), this.#extreme(power[i].value, power[i].step)]),
+      ) as HighestPower,
     };
   }
 }
