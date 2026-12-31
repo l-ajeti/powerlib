@@ -34,7 +34,7 @@ function pack(folder: string, staging: string, version: string): string {
   return join(RELEASE, run(staging, "npm", "pack", "--silent", "--pack-destination", RELEASE).trim());
 }
 
-/** Installs the packages where nothing else is, runs the first example of the README, and asks the server two questions. */
+/** Installs the packages where nothing else is, runs two examples of the README, and asks the server two questions. */
 async function tryOut(files: readonly string[], project: string): Promise<void> {
   mkdirSync(project);
   writeFileSync(join(project, "package.json"), '{ "private": true, "type": "module" }\n');
@@ -55,9 +55,15 @@ async function tryOut(files: readonly string[], project: string): Promise<void> 
   const withFile = names.filter((_, i) => programs[i].includes('from "node:'));
   compile(names.filter((name) => !withFile.includes(name)));
   compile(withFile, "--types", "node", "--typeRoots", join(ROOT, "node_modules/@types"));
-  const [, expected] = /```text\n([^]*?)```/.exec(readme)!;
-  const printed = run(project, process.execPath, "example-1.js");
-  if (!printed.startsWith(expected)) throw new Error(`The first example in the README prints something else:\n${printed}`);
+  // The first one, and the one with the built-in year.
+  cpSync(join(ROOT, "mcp/evals/files/village.json"), join(project, "village.json"));
+  const outputs = [...readme.matchAll(/```text\n([^]*?)```/g)].map(([, output]) => output);
+  for (const i of [0, programs.findIndex((code) => code.includes('"powerlib/profiles"'))]) {
+    const printed = run(project, process.execPath, `example-${i + 1}.js`);
+    if (!outputs.some((output) => printed.startsWith(output))) {
+      throw new Error(`Example ${i + 1} in the README prints something else:\n${printed}`);
+    }
+  }
 
   const client = await Client.start("2025-11-25", join(project, "node_modules/.bin/powerlib-mcp"), []);
   const { text } = await client.call("run_power_flow", QUESTION);

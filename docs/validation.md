@@ -6,10 +6,20 @@ powerlib should give the results that people already trust from other tools, and
 
 Every run of the tests compares powerlib with four other sources:
 
-- **pandapower 3.5.6:** 40 grids with 2 to 1,354 buses and 200 random ones with every kind of equipment, in every voltage, angle, power, current and loading. A voltage may differ by 1e-6 pu and an angle by 1e-4 degrees. Everything else may differ by 1e-6 or by a millionth of its value, whichever is larger. The admittance matrix has to match too. So do 145 outages, grids whose generators can no longer hold their voltage, and 17 small files with everything that powerlib converts. In 200 more random grids, taps move by themselves. Every one of them ends at the same position. Another 193 have loads that depend on the voltage, and 184 an SVC or a STATCOM. One mistake in pandapower is corrected for this, see [below](#accuracy-and-time).
+- **pandapower 3.5.6:** 40 grids with 2 to 1,354 buses and 200 random ones with every kind of equipment, in every voltage, angle, power, current and loading. A voltage may differ by 1e-6 pu and an angle by 1e-4 degrees. Everything else may differ by 1e-6 or by a millionth of its value, whichever is larger. The admittance matrix has to match too. So do 145 outages, grids whose generators can no longer hold their voltage, and 17 small files with everything that powerlib converts. In 200 more random grids, taps move by themselves. Every one of them ends at the same position. Another 193 have loads that depend on the voltage, 191 have inverters that react to the voltage or to their own power, and 184 an SVC or a STATCOM. One mistake in pandapower is corrected for this, see [below](#accuracy-and-time).
 - **power-grid-model 1.13:** 34 of these grids, with the circuits for transformers that it supports. This is a separate program with its own equations, so it would show a mistake that powerlib shares with pandapower. The same grids are compared once more with loads that depend on the voltage. No voltage differs by more than 4e-9 pu.
 - **MATPOWER's own equations:** six small case files with everything that such a file can hold, and the power at both ends of each line and transformer.
 - **The published solutions of the IEEE test cases** with 14, 30, 57 and 118 buses, built straight from the original files. They were calculated decades ago and have only three digits, so this is a coarse check. All voltages are within 0.0014 pu and 0.44 degrees, apart from [two misprints](../tests/reference/README.md#misprints-in-the-ieee-files), and the same generators reach their limits.
+
+[Calculations over time](modelling.md#over-time) are compared in every run too:
+
+- **pandapower 3.5.6:** 1,500 quarter hours in each of ten cases, among them taps that move by themselves, generators at their limits, and heaters.
+- **power-grid-model 1.13:** three grids with all 35,040 quarter hours of a year.
+- **What pandapower itself calculates over time,** for two files that have the values inside.
+- **powerlib without time:** in 40 grids, six of them also with reactive limits, every moment has the same results as when it is calculated alone.
+- **The sources of the built-in year:** samples of all its values, and the energy of each month.
+
+Hours above and below a limit, the highest and lowest values and when they come up, energy, losses, and every move of a tap have to match.
 
 [Short circuits](modelling.md#short-circuits) are compared with four sources, also in every run:
 
@@ -23,7 +33,7 @@ The tests also check what has to be true in any grid, without a reference:
 - The power balance at every bus, generation equal to load plus losses, and the solver's derivatives against numerical ones.
 - That the voltages are the ones a real grid would reach. The equations can have other solutions too. So almost 500 random feeders are compared with the voltages that follow when their load grows from zero in small steps.
 
-Some checks take longer, or need data that is too large for this repository. They last ran on 29 and 30 December 2026:
+Some checks take longer, or need data that is too large for this repository. They last ran on 29 to 31 December 2026:
 
 | Check | Result |
 |---|---|
@@ -44,7 +54,11 @@ Some checks take longer, or need data that is too large for this repository. The
 | Short circuits in these grids, between phases, to earth and with wind turbines | All currents match pandapower's, within 1.1e-9 of their value. In six of the grids, pandapower finds none |
 | 113 grid files, most of them without all data for short circuits | powerlib names exactly what is missing, compared with a separate script |
 | 24 attempts of AI models at questions about short circuits | [All right](../mcp/evals/results/short-circuits.md) |
+| A year of a village with solar inverters that react to the voltage or to their own power, 1,236 moments of it in pandapower | Same results, with voltages within 1.1e-8 pu, and always on the same side of 100% loading |
+| 480 power flows from before inverters could do that, with 272,260 numbers | Not one of them has changed |
+| The energy of the built-in year | Load, solar and wind of Germany are within 1.5% of what its grid regulator [published](https://www.bundesnetzagentur.de/SharedDocs/Pressemitteilungen/DE/2021/20210102_smard.html), before it revised its data. The three solar plants feed in 3 to 11% less than the [sunshine of their place](https://power.larc.nasa.gov) would give without any losses |
 | 24 attempts of AI models at questions about version 0.4 | [23 right](../mcp/evals/results/version-0.4.md). In the other one, the question was not clear, and a part of the answer stayed open |
+| 24 attempts of AI models, most of them at questions about a day or a year | [22 right](../mcp/evals/results/over-time.md). One model used the solar power of all of Germany for a single roof, which powerlib warns about now. Another one calculated with a hotter cable, because the question was not clear |
 
 ## Accuracy and time
 
@@ -113,6 +127,22 @@ The table shows the largest difference from pandapower in each grid, and how lon
 
 - **Together** is the average time of an outage in `runOutages`, and **alone** that of `runPowerFlow` for the same grid.
 - Each grid had 8 seconds, which is not enough for all outages in the larger ones. One in 20 was calculated both ways.
+
+### Over time
+
+`runTimeSeries` starts each moment from the one before. This table compares that with calculating the same moments on their own, for a year in steps of 15 minutes. All loads and generators follow made-up values, and generators stop at their reactive limits.
+
+| Grid | Buses | Moments | Year (s) | Each (ms) | Alone (ms) | Compared | Largest difference (pu) |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| cigre_mv | 15 | 35,040 | 0.2 | 0.006 | 0.1 | 40 | 4e-10 |
+| cigre_lv | 44 | 35,040 | 0.5 | 0.013 | 0.2 | 40 | 1e-8 |
+| mv_oberrhein | 179 | 35,040 | 1.9 | 0.055 | 0.6 | 40 | 2e-10 |
+| case118 | 118 | 35,040 | 1.8 | 0.050 | 1.3 | 40 | 5e-12 |
+| case1354pegase | 1,354 | 7,307 | 12.6 | 1.720 | 20.5 | 40 | 6e-12 |
+| lv_schutterwald | 2,940 | 35,040 | 25.8 | 0.736 | 6.5 | 40 | 2e-8 |
+
+- Each grid had 30 seconds, as in AI apps. A whole year of case1354pegase would take about a minute, so powerlib went on with one quarter hour in five, and said so.
+- For a year of three grids with 44 to 179 buses, pandapower took about 6 minutes. power-grid-model took 0.2 to 2.2 seconds on one core of the processor, and about a tenth of that on all of them.
 
 ### Short circuits
 
@@ -203,4 +233,6 @@ To repeat these tables and the comparison of files, run `npm run bench`. For all
 - **Short circuits depend on data that many grids do not have.** powerlib asks for what matters most, and assumes usual values for the rest. The answer lists them, and some matter: with cables at 160 °C in place of 80 °C, the lowest current is up to 20% lower. If the wider grid has less resistance than assumed, the first peak is up to 15% higher.
 - **Faults to earth depend on data that is often missing.** For low-voltage cables, powerlib then assumes a fourth conductor as thick as the others. In a published 400 V example, this gives 2% to 22% less current than the real values, which is on the safe side for fuses. Behind older cables with a thinner fourth conductor, the current can be lower than powerlib says, so they need their own values.
 - **Some parts of short circuits have fewer checks.** power-grid-model has no peak and no heat, and leaves out inverters. For faults to earth, pandapower has neither of the two, and the published example only has the peak. If several kinds of sources share a bus, pandapower mixes them up, so only examples worked out by hand check that.
+- **Results over time are only as good as the values.** The built-in ones are averages from one region of Germany, or from all of it, and from a single year. A few homes have higher peaks together, and a sunnier year has more hours with too much solar power.
+- **At the end of a street, voltages look better than they are,** because powerlib spreads all power evenly over the three phases. In a trial with solar panels and cars on one phase each, voltages were [up to 0.03 pu worse](modelling.md#what-a-calculation-over-time-leaves-out).
 - **The equations leave things out,** see [how equipment is modelled](modelling.md).

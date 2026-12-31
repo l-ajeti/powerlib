@@ -1,7 +1,7 @@
 {
   "name": "powerlib-mcp",
-  "version": "0.4.0",
-  "description": "Lets AI apps calculate voltages, loadings, losses and short-circuit currents in electricity grids, over the Model Context Protocol",
+  "version": "0.5.0",
+  "description": "Lets AI apps calculate voltages, loadings, losses and short-circuit currents in electricity grids, at one moment or over a whole year, through the Model Context Protocol",
   "keywords": [
     "mcp",
     "mcp-server",
@@ -10,6 +10,7 @@
     "load-flow",
     "short-circuit",
     "iec-60909",
+    "time-series",
     "electricity-grid",
     "pandapower",
     "matpower"

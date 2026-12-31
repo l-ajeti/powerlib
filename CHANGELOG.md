@@ -1,5 +1,21 @@
 # Changes
 
+## 0.5.0
+
+New:
+
+- **A day or a year.** `runTimeSeries` calculates a grid over time, such as every quarter hour of a year. It says how many hours something is overloaded, when the worst moments are, and how much energy gets lost. For a village, a year takes about a second. In an AI app, just ask, also about several options at once.
+- **Values over time** come from CSV files, with `readProfiles`, from pandapower files, or from your own numbers. Loads and generators follow them with `profile`, and `mwhPerYear` sets the size by the energy of a year.
+- **A built-in year** for homes, heat pumps, electric cars, solar and wind, for when there are no measurements: `germany2019` from `powerlib/profiles`.
+- **Solar inverters that react to the voltage,** or to their own power, with `qCurve`. This also works for a single moment. `result.staticGenerator(name)` says what they feed in.
+- **Changes in many places at once.** In `changeGrid`, `{ name: "Heat pump *", every: 2, pMw: 0.003 }` adds one at every second bus with a load. A `*` in a name also changes everything whose name fits.
+
+Different, if you use powerlib in code:
+
+- In the types `LoadInput` and `StaticGeneratorInput`, `pMw` is optional, because `mwhPerYear` can take its place. One of the two still has to be there.
+- `readGridFile` also returns `profiles`, the values over time in a file. Such a file no longer has a note that they are left out.
+- An engine of your own also has to return `staticGenerators` and `staticGenerator()`. It gets grids with a `qCurve` too.
+
 ## 0.4.0
 
 New:

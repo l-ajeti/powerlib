@@ -95,7 +95,22 @@ To copy the path of a file on a Mac, select it in Finder and press Option+Comman
 
 The first time, macOS may ask whether the app can open files in that folder. If you said no by mistake, you can change it in System Settings under Privacy & Security, Files and Folders.
 
-The file stays on your computer, and powerlib never changes it. The AI only sees the answers. They begin with what is in the file, and name everything that was converted or left out. powerlib only opens files that end with `.json` or `.m`, and if one of them is something else, the answer does not repeat what is in it.
+The file stays on your computer, and powerlib never changes it. The AI only sees the answers. They begin with what is in the file, and name everything that was converted or left out. powerlib only opens files that end with `.json`, `.m`, `.csv` or `.tsv`, and if one of them is something else, the answer does not repeat what is in it.
+
+## Ask about a day or a year
+
+> The grid of our village is in ~/Documents/village.json. How many hours a year is the transformer overloaded if every second home gets a heat pump, and how high does the voltage rise on sunny days? Every roof will have 10 kW of solar.
+
+powerlib calculates every quarter hour of a year, and the AI gets the hours above a limit, the worst moments, and the energy that gets lost. For this village, that takes about a second. One question can also compare several options, such as other cables or more solar panels.
+
+The values over time can come from:
+
+- **A CSV file,** from a meter or a spreadsheet. Give its path in your question, as with grid files. The first column has the times, and each other one a title such as "Shop (kW)". Excel can save a sheet as CSV. The AI never sees the values themselves, only the results.
+- **The question.** For a typical day, a few numbers are enough.
+- **The grid file,** if pandapower has saved values over time in it.
+- **A built-in year.** Without anything else, powerlib takes measured values of homes, heat pumps and solar plants in Germany in 2019, and simulated ones of electric cars. The answer always says so. They are averages, so the peaks of a single home are much higher. [How equipment is modelled](../docs/modelling.md#the-built-in-year) says how much.
+
+An answer never takes longer than about 30 seconds. In very large grids, powerlib only calculates one quarter hour in a few for that, and says so.
 
 ## Ask about short circuits
 
@@ -120,13 +135,13 @@ If something is missing, powerlib names it, so that the AI can ask you for it. I
 
 | Tool | What it does |
 |---|---|
-| `run_power_flow` | Calculates a grid, from the question or from a file. It remembers the grid, so the next question only has to send what changes. One call can compare up to 100 variants, or take out every line, transformer or generator in turn. |
+| `run_power_flow` | Calculates a grid, from the question or from a file, at one moment or over a day or year. It remembers the grid, so the next question only has to send what changes. One call can compare up to 100 variants, or take out every line, transformer or generator in turn. |
 | `run_short_circuit` | Calculates the short-circuit current at every bus after IEC 60909, between phases and to earth, and whether switchgear can take it. The grid needs some more data for that. If any is missing, the answer names all of it. |
 | `find_standard_types` | Lists standard cables, overhead lines and transformers with their data. |
 
 The answers are short on purpose. They start with warnings about values that are probably wrong. If there is no solution, they say how much of the load the grid can carry, and the probable cause.
 
-Grids can have switches, so an AI can open or close one and see what changes. Transformers can have taps that move by themselves to keep the voltage in a band, and the answer says where they end. Generators stop at `minQMvar` and `maxQMvar` if a grid gives them, and the answer names those that can no longer hold their voltage. The library itself only does that with the option `enforceReactiveLimits`.
+Grids can have switches, so an AI can open or close one and see what changes. Transformers can have taps that move by themselves to keep the voltage in a band, and the answer says where they end. Solar inverters can react to the voltage, as many of them have to today. Generators stop at `minQMvar` and `maxQMvar` if a grid gives them, and the answer names those that can no longer hold their voltage. The library itself only does that with the option `enforceReactiveLimits`.
 
 Taking out every line and transformer takes about 0.1 seconds in a grid with 118 buses, and 8 seconds with 1,354 buses. What carries the most power comes first. In much larger grids it stops after about 30 seconds, and the answer says how many are missing.
 
@@ -139,6 +154,8 @@ They also answered eight questions about grid files. In a [first round](evals/re
 Eight questions about short circuits were [answered right](evals/results/short-circuits.md) in 24 of 24 cases. Two of them left out data that the answer depends on, and no model made it up.
 
 Eight questions about version 0.4, such as faults to earth and tap changers, got [23 of 24](evals/results/version-0.4.md) right answers. In the other one, the question was not clear, and a model left a part of the answer open.
+
+Six questions about a day or a year, and two older ones, got [22 of 24](evals/results/over-time.md) right answers. One model used the solar power of all of Germany for a single roof, which powerlib warns about now. Another one calculated with a hotter cable, because the question was not clear.
 
 ## Licence
 

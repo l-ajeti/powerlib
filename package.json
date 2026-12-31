@@ -1,12 +1,13 @@
 {
   "name": "powerlib",
-  "version": "0.4.0",
-  "description": "Power flow and short circuits for electricity grids: voltages, loadings, losses and fault currents. For AI apps, Node and the browser.",
+  "version": "0.5.0",
+  "description": "Power flow and short circuits for electricity grids, at one moment or over a whole year: voltages, loadings, losses and fault currents. For AI apps, Node and the browser.",
   "keywords": [
     "power-flow",
     "load-flow",
     "short-circuit",
     "iec-60909",
+    "time-series",
     "power-systems",
     "electricity-grid",
     "electrical-engineering",

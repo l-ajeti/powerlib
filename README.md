@@ -4,9 +4,10 @@ powerlib calculates voltages, loadings, losses and short-circuit currents in ele
 
 - **Real equipment.** Cables have a type and a length, transformers a nameplate, and loads are in MW. 51 standard lines and 16 standard transformers are built in.
 - **It opens grid files** from [pandapower](https://www.pandapower.org) and [MATPOWER](https://matpower.org), and says what it converted or left out.
+- **It calculates a whole year.** You learn how many hours something is overloaded, when the worst moment is, and how much energy gets lost. The values come from your own files, or from a real year that is built in, with homes, heat pumps, electric cars, solar and wind.
 - **It notices mistakes,** such as kW in place of MW, or a transformer connected the wrong way round. It names the equipment and the probable cause.
-- **It is checked.** Results match pandapower in more than 250 grids with up to 9,241 buses, and MATPOWER's equations in 76 grids with up to 13,659. Short circuits, also to earth, match the published examples for their standard. In the last rounds of its tests, three AI models gave [90 of 90](mcp/evals/results/final.md) right answers to questions about grids, [24 of 24](mcp/evals/results/files-2.md) about grid files, [24 of 24](mcp/evals/results/short-circuits.md) about short circuits, and [23 of 24](mcp/evals/results/version-0.4.md) about faults to earth, tap changers and other new things in version 0.4.
-- **It is small and fast.** It has no dependencies, runs in Node and in the browser, and takes milliseconds.
+- **It is checked.** Results match pandapower in more than 250 grids with up to 9,241 buses, and MATPOWER's equations in 76 grids with up to 13,659. Calculations over time match both pandapower and power-grid-model, and short circuits the published examples for their standard. In its tests, three AI models gave [90 of 90](mcp/evals/results/final.md) right answers to questions about grids, [24 of 24](mcp/evals/results/files-2.md) about grid files, [24 of 24](mcp/evals/results/short-circuits.md) about short circuits, [23 of 24](mcp/evals/results/version-0.4.md) about faults to earth and tap changers, and [22 of 24](mcp/evals/results/over-time.md) in the latest round, mostly about a day or a year.
+- **It is small and fast.** It has no dependencies, runs in Node and in the browser, and takes milliseconds, or about a second for a whole year.
 
 ## Ask an AI about a grid
 
@@ -22,9 +23,13 @@ Or about a grid that you have in a file:
 
 > Take the grid in ~/Documents/oberrhein.json. Which lines are overloaded if one of the two transformers fails?
 
-Or about short circuits in that grid:
+Or about a whole year:
 
-> The 110 kV grid has a short-circuit power of 5,000 MVA. How high is the short-circuit current at each bus, and can 20 kV switchgear for 16 kA and a peak of 40 kA take it?
+> The grid of our village is in ~/Documents/village.json. How many hours a year is the transformer overloaded if every second home gets a heat pump, and how high does the voltage rise on sunny days? Every roof will have 10 kW of solar.
+
+Or about short circuits:
+
+> The grid in ~/Documents/oberrhein.json gets its power from a 110 kV grid with a short-circuit power of 5,000 MVA. How high is the short-circuit current at each bus, and can 20 kV switchgear for 16 kA and a peak of 40 kA take it?
 
 ## Use it in code
 
@@ -89,7 +94,7 @@ for (const pMw of [0.35, 0.4, 0.45]) {
 In a web page without a build step, import it from a CDN, inside `<script type="module">`:
 
 ```js
-import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.4/dist/index.js";
+import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.5/dist/index.js";
 ```
 
 ## Read a grid file
@@ -189,6 +194,66 @@ Cable, 59.5, 0.1897, 6.219, 1.821, 0.2194
 ```
 
 `summarize` puts a result into words for an AI model or a log.
+
+## A day or a year
+
+`runTimeSeries` calculates a grid over time, such as every quarter hour of a year. For a village, that takes about a second. Loads and generators follow the values that their `profile` names. Here, [village.json](mcp/evals/files/village.json) gets a heat pump in every second home and 10 kW of solar on every roof, and all of it follows a year that comes with powerlib:
+
+```ts
+import { readFileSync } from "node:fs";
+import { changeGrid, Network, readGridFile, runTimeSeries } from "powerlib";
+import { germany2019 } from "powerlib/profiles";
+
+const village = readGridFile(readFileSync("village.json", "utf8")).grid;
+const { grid } = changeGrid(village, {
+  loads: [
+    { name: "*", profile: "home", mwhPerYear: 3 },
+    { name: "Heat pump *", every: 2, profile: "heat pump", mwhPerYear: 4.5 },
+  ],
+  staticGenerators: [{ name: "Solar *", every: 1, pMw: 0.01, profile: "solar" }],
+});
+const year = runTimeSeries(Network.fromJSON(grid), { profiles: germany2019 });
+
+console.log("Overloaded:", year.hoursOverloaded, "hours");
+console.log("Highest loading:", year.highestLoading?.value.toFixed(1), "%, on", year.highestLoading?.time);
+console.log("Highest voltage:", year.highestVoltage?.value.toFixed(3), "pu, on", year.highestVoltage?.time);
+console.log("Losses:", year.energy.lossesMwh.toFixed(1), "MWh");
+```
+
+```text
+Overloaded: 23 hours
+Highest loading: 119.4 %, on 2019-05-29 13:30
+Highest voltage: 1.058 pu, on 2019-05-29 13:30
+Losses: 16.3 MWh
+```
+
+At 400 V, 1.058 pu are 423 V. `summarizeTimeSeries(year)` says the same in words, with the hours of each month and everything that was assumed. Without solar, the transformer never gets above 31%, so it is not the heat pumps that overload it.
+
+The values can come from here:
+
+| Source | How |
+|---|---|
+| A CSV file, from a meter or a spreadsheet | `readProfiles(text)`. The first column has the times, and the title of each other one is the name of its values, maybe with a unit: `"Shop (kWh)"` |
+| A pandapower file that has some inside | `readGridFile(text)` returns them as `profiles` |
+| Your own numbers | `{ values: { shop: [0.1, 0.1, 0.3] }, stepMinutes: 480 }`. Those of a single day count for every day |
+| The built-in year | `germany2019` from `powerlib/profiles`: "home", "heat pump", "electric car", "solar", and wind, solar and load of all of Germany. [What these averages hide](docs/modelling.md#the-built-in-year) matters most for single homes |
+
+- **Values without a unit** multiply `pMw`. With `mwhPerYear` instead, they are scaled so that a year adds up to that energy.
+- **Values in kW, MW, kWh or MWh** take the place of `pMw`.
+- **What follows no values** stays the same all the time, and the result says so.
+- **With several sources,** such as `profiles: [own, germany2019]`, the first one that has the name counts.
+
+[Over time](docs/modelling.md#over-time) has the details, such as what happens with gaps, and when the clock changes. Besides those [below](#options), `runTimeSeries` takes these options:
+
+| Over time | Default | |
+|---|---|---|
+| `from`, `to` | all steps | Calculates only a part, such as from `"2025-07-01"` to `"2025-07-31"` |
+| `limits` | a loading above 100%, and voltages below 0.9 or above 1.1 pu | What counts as too much: `loadingPercent`, `vmLowerPu`, `vmUpperPu` |
+| `every` | 1 | Calculates only one step in this many, which stands for the ones after it |
+| `longestMs` | no limit | If it would take longer than this, it goes on with one step in a few |
+| `onMoment` | nothing | Gets every moment with all of its results. Only the most important ones are kept |
+
+The result has `hoursOverloaded`, `hoursAbove`, `hoursBelow` and `energy`. `highestLoading`, `highestVoltage` and `lowestVoltage` have a `value` and a `time`, and are `undefined` if nothing could be calculated. `months` has the same for every month. `year.line(name)`, `year.bus(name)` and so on have it for one piece of equipment, and `year.resultAt("2019-05-29 13:30")` everything about one moment.
 
 ## Short circuits
 
@@ -341,12 +406,12 @@ Start from the [MCP server](mcp/src/run-power-flow.ts). What it uses is part of 
 
 - `gridSchema` describes a grid for an AI model.
 - `readGridFile` reads a file, and `changeGrid(grid, changes)` changes a grid by name. `{ loads: [{ name: "*", pMw: "+20%" }] }` raises the active power of all loads by 20%.
-- `runPowerFlow`, `runOutages` and `runShortCircuit` calculate.
-- `summarize`, `summarizeVariants`, `summarizeOutages` and `summarizeShortCircuit` put the results into words, with the worst first.
+- `runPowerFlow`, `runOutages`, `runTimeSeries` and `runShortCircuit` calculate.
+- `summarize`, `summarizeVariants`, `summarizeOutages`, `summarizeTimeSeries`, `summarizeVariantsOverTime` and `summarizeShortCircuit` put the results into words, with the worst first.
 
 ## What it leaves out
 
-Unbalanced grids and optimisation. For a time series, change the loads and solve again for each step.
+Unbalanced grids, optimisation, and rules for when a battery charges. [Over time](docs/modelling.md#what-a-calculation-over-time-leaves-out) says what that means for a street with solar panels and chargers on a single phase.
 
 ## More
 
@@ -359,4 +424,4 @@ To work on powerlib itself, use Node 24, then `npm ci`, `npm test` and `npm run 
 
 ## Licence
 
-[MIT](LICENSE). The standard lines and transformers come from pandapower, under [its own licence](THIRD-PARTY-NOTICES).
+[MIT](LICENSE). The standard lines and transformers come from pandapower, and the built-in year from measurements, a simulation and SMARD, all under [their own licences](THIRD-PARTY-NOTICES).

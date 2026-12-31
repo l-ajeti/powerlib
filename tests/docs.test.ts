@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import * as powerlib from "../src/index.ts";
 import { gridSchema, Network, runPowerFlow, runShortCircuit } from "../src/index.ts";
+import * as profiles from "../src/profiles/germany-2019.ts";
 
 const ROOT = new URL("..", import.meta.url);
 const read = (path: string): string => readFileSync(new URL(path, ROOT), "utf8");
@@ -26,6 +27,7 @@ describe("the examples in the README print what it says", () => {
   /** The modules that the examples import. The grid files they open are those of the questions for AI models. */
   const modules: Record<string, object> = {
     powerlib,
+    "powerlib/profiles": profiles,
     "node:fs": { readFileSync: (file: string, encoding: "utf8") => readFileSync(new URL(`mcp/evals/files/${file}`, ROOT), encoding) },
   };
 
@@ -114,8 +116,9 @@ describe("the tables in the README match the code", () => {
   test.each([
     ["| Option | Default | |", "PowerFlowOptions", "src/engine.ts"],
     ["| For short circuits | Default | |", "ShortCircuitOptions", "src/short-circuit.ts"],
+    ["| Over time | Default | |", "TimeSeriesOptions", "src/time-series.ts"],
   ])("the options in %s", (title, type, file) => {
-    const [, options] = new RegExp(`interface ${type} \\{\\n([^]*?)\\n\\}`).exec(read(file))!;
+    const [, options] = new RegExp(`interface ${type}(?: extends \\w+)? \\{\\n([^]*?)\\n\\}`).exec(read(file))!;
     const documented = [...options.matchAll(/\/\*\*([^]*?)\*\/\s+(\w+)\?:/g)].map(([, comment, name]) => [name, comment]);
     const rows = table(title).map(([name, value]) => [codeIn(name)[0], value.replaceAll("`", "")]);
     expect(rows.map(([name]) => name).sort()).toEqual(documented.map(([name]) => name).sort());

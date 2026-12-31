@@ -4,9 +4,9 @@ This page gives the equations behind the results, so that you can check them or 
 
 ## What is calculated
 
-powerlib calculates the steady state of a balanced three-phase grid. All three phases carry the same, so one circuit stands for all of them. It also calculates [short circuits](#short-circuits) between phases and to earth.
+powerlib calculates the steady state of a balanced three-phase grid, at one moment or at many [over time](#over-time). All three phases carry the same, so one circuit stands for all of them. It also calculates [short circuits](#short-circuits) between phases and to earth.
 
-It leaves out unbalanced grids, HVDC, and anything that changes with time. [Grids from files](#grids-from-files) can have some of that, and are converted where that is possible.
+It leaves out unbalanced grids, HVDC, and what happens from one steady state to the next, such as the start of a motor. [Grids from files](#grids-from-files) can have some of that, and are converted where that is possible.
 
 ## Units and signs
 
@@ -203,6 +203,66 @@ A grid can only carry so much. Beyond that its voltage collapses, and there is n
 
 `summarizeOutages` puts all of them into words, with the worst first. It counts voltages outside 0.9 to 1.1 pu and loadings above 100%. What is beyond a limit even without an outage only counts where it gets worse by 0.01 pu or by 5 percentage points.
 
+## Over time
+
+`runTimeSeries` calculates the grid for every step of some values over time, such as the 35,040 quarter hours of a year. Each moment is a steady state of its own, with the same results as from `runPowerFlow`. Only taps that [move by themselves](#taps-that-move-by-themselves) depend on the moment before, because they start where it has left them.
+
+### How values become power
+
+A load or generator follows the values that its `profile` names. Without a `profile`, it follows those that have its own name. Everything else stays the same all the time.
+
+| The values are | Power at each step |
+|---|---|
+| Without a unit | `pMw` · `scaling` · value |
+| In percent, such as `"Shop (%)"` | `pMw` · `scaling` · value / 100 |
+| A power, such as `"Shop (kW)"` | `scaling` · value |
+| The energy in each step, such as `"Shop (kWh)"` | `scaling` · value / length of the step, so 5 kWh in a quarter hour are 20 kW |
+| Any of these, for equipment that names them as its `profile` and has `mwhPerYear` | `scaling` · `mwhPerYear` / 8,760 h · value / mean of all values |
+
+- **Reactive power** keeps the ratio of `qMvar` to `pMw`, unless it has values of its own, such as `"Shop (kvar)"`.
+- **Steps of different lengths** fit together. An hourly value counts for four quarter hours.
+- **Values for one day** count for every day, and those for a week for every week. Values from another year go by the date.
+- **Missing values:** gaps of up to an hour are filled evenly between the values around them. Longer ones are left out. `hoursWithoutValues` counts them, and `gaps` says when they are and which values are missing.
+- **When the clock changes,** nothing is moved. The day in March has 23 hours and the one in October 25, if the file has them that way.
+- **In a CSV file,** `readProfiles` finds out by itself how dates and numbers are written. `notes` says what was not clear, such as whether 1.200 means 1.2 or 1,200. It turns the readings of a meter, which only ever go up, into the energy of each step.
+
+### What gets counted
+
+- **Every step counts with its full length,** so with quarter hours, `hoursOverloaded` goes in steps of 0.25.
+- **`hoursOverloaded`** counts a moment once, however many lines and transformers are above the limit then. The same goes for buses in `hoursAbove` and `hoursBelow`.
+- **A moment without a solution** counts in `hoursWithoutSolution` and nowhere else. `firstFailure` says when the first one was, and why.
+- **With `longestMs` or `every`,** one step stands for the ones after it. With one in five, the hours above a limit were off by up to 7% in a trial, the highest loading by 0.7 percentage points, and the losses by 0.4%.
+
+### The built-in year
+
+`germany2019` from `powerlib/profiles` has the quarter hours of a real year, for when there are no measurements. All of it is from Germany in 2019, so sun, cold and wind fit together.
+
+| Name | What it is | Usual size |
+|---|---|---|
+| "home" | The mean of 26 measured homes near Hamelin | `mwhPerYear: 3` |
+| "heat pump" | The mean of 7 measured heat pumps in the same place. They take heat from water with 10 to 12 °C. Those that use the air outside need more on cold days | `mwhPerYear: 4.5` |
+| "electric car" | The mean of 200 simulated cars that charge at home with 3.7 kW as soon as they arrive | `mwhPerYear: 2` |
+| "solar" | The mean of the next three, which suits many roofs together. 1 MW of panels feeds in 997 MWh | `pMw`: the power of the panels |
+| "solar south" | A measured plant with a slope of 30°. It is a very good one, with 1,153 MWh | The same |
+| "solar east", "solar west" | Two measured plants with a slope of 10°, with 908 and 930 MWh | The same |
+| "German load" | The load of all of Germany | `pMw`: the highest of the year |
+| "German solar", "German onshore wind", "German offshore wind" | What all of Germany feeds in for each installed MW. A single plant has higher peaks, so a grid with less than 60 kV that follows "German solar" gets a warning | `pMw`: the installed power |
+
+**Averages hide peaks.** Homes do not all draw their highest power at the same moment. So the mean of many suits a transformer with 50 homes, but not the last cable to three of them. In the same measurements, the highest quarter hour was this many times the mean of the year:
+
+| | One | 3 | 5 | 10 | 20 | Built in |
+|---|--:|--:|--:|--:|--:|--:|
+| Homes | 15.9 | 7.9 | 6.0 | 4.3 | 3.4 | 3.2 |
+| Heat pumps | 19.6 | 9.9 | 7.1 | | | 5.8 |
+
+For a few homes, calculate one moment with the power that can come together, or use measurements of your own. [The notices](../THIRD-PARTY-NOTICES) name the sources, and [profiles.py](../tools/reference/profiles.py) has every step.
+
+### What a calculation over time leaves out
+
+- **Equipment on one of the three phases,** such as the solar panels of a small roof, or a car that charges with 3.7 kW. In a trial with 57 homes and 4.6 kW of solar on each, all on one phase picked by chance, the voltage rose to as much as 1.051 pu, against 1.025 pu when it is spread evenly. With cars as well, it fell to as little as 0.950 pu instead of 0.981 pu. So at the end of a street, voltages from powerlib look better than they are.
+- **Batteries** have no rule for when they charge. Give their power as values over time.
+- **How long a tap changer waits** before it moves. Real ones mostly react within minutes, so it hardly shows in quarter hours.
+
 ## Short circuits
 
 `runShortCircuit` follows the standard IEC 60909-0 in its edition of 2016. It replaces everything that feeds a fault with one voltage at the fault itself, behind the impedance of the whole grid. Fixed factors stand for how the grid is loaded, so loads, shunts and the charging of lines do not count. Only for [faults to earth](#faults-to-earth), the capacitance of lines does.
@@ -339,6 +399,7 @@ It reads what pandapower 2.0 or newer has saved with `to_json`. Open older files
 | Values that differ for each tap position or shunt step | Those of the present position, which cannot be changed then |
 | Controllers of tap changers (`DiscreteTapControl`) | The taps of their transformers [move by themselves](#taps-that-move-by-themselves), which pandapower only does with `run_control=True` |
 | Controllers of inverters (`DERController`) | Left out, because the file does not hold their curve. Give the static generators a `qCurve` |
+| Values over time, either of controllers (`ConstControl` with `DFData`), or as SimBench saves them | `profiles`, which loads and generators [follow over time](#over-time). At a single moment, they have the power that is in the file |
 | Other controllers | Left out. What they control stays as it is in the file |
 | Costs, measurements and coordinates | Left out without a note |
 
