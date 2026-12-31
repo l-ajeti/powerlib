@@ -31,6 +31,15 @@ export interface Profiles {
   readonly ownNamesInKw?: boolean | undefined;
   /** What to know about the values, such as where they come from. The results repeat it. */
   readonly notes?: readonly string[] | undefined;
+  /** For values that stand for a kind of equipment, such as homes. Only equipment that names them as its profile follows them. */
+  readonly typical?: Readonly<Record<string, TypicalValues>> | undefined;
+}
+
+export interface TypicalValues {
+  /** Where the values come from and what to know about them, as a full sentence. The results repeat it if they are used. */
+  readonly about: string;
+  /** How much energy a usual one uses in a year. The results warn if a load needs more than three times as much. */
+  readonly mwhPerYear?: number | undefined;
 }
 
 /** Checks the values and works out when each of them starts. */

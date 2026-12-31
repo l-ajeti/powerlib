@@ -10,6 +10,9 @@ import type { Calendar } from "./calendar.ts";
 import { calendarOf, type Profiles, withoutGaps } from "./profiles.ts";
 import { KILOWATT, type NameAndUnit, powerOf, splitUnit, type Unit } from "./units.ts";
 
+/** An answer can name all values up to this many. */
+const FEW = 12;
+
 /** What can follow values. If a load and a generator have the same name, values with this name belong to the load. */
 const LISTS = ["loads", "staticGenerators", "generators"] as const;
 
@@ -90,11 +93,17 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
       const { name, profile } = item;
       const isTaken = [...ownNames.values()].some((names) => names.has(name ?? ""));
       const wanted = profile ?? (isTaken ? undefined : name);
-      const found = wanted === undefined ? undefined : find(series, wanted);
+      const canUse = (source: number, { active }: PairOfSeries): boolean =>
+        profile !== undefined || sources[source].typical?.[active.name] === undefined;
+      const found = wanted === undefined ? undefined : find(series, wanted, canUse);
       const label = (): string => describe(network, KIND_OF[list], item);
       if (found === undefined) {
         if (profile === undefined) constant.push({ list, item });
-        else wrong.add(`profile ${profile}`, label(), `there are no values named "${profile}".${closestNames(profile, namesIn(sources))}`);
+        else {
+          const names = namesIn(sources);
+          const hint = names.length > FEW ? closestNames(profile, names) : ` There are values for ${shortList(names.map((one) => `"${one}"`), FEW)}.`;
+          wrong.add(`profile ${profile}`, label(), `there are no values named "${profile}".${hint}`);
+        }
         continue;
       }
       const { source, active, reactive } = found;
@@ -116,7 +125,7 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
   if (wrong.messages.length > 0) throw new NetworkError(wrong.messages);
   if (followers.length === 0) {
     const names = namesIn(sources).map((name) => `"${name}"`);
-    const hint = names.length === 0 ? "There are none." : `There are values for ${shortList(names)}.`;
+    const hint = names.length === 0 ? "There are none." : `There are values for ${shortList(names, FEW)}.`;
     throw new NetworkError(`No load or generator follows any values. It needs their name as its profile, or as its own name. ${hint}`);
   }
 
@@ -156,11 +165,13 @@ function seriesIn({ values, reactive = {} }: Profiles): Map<string, PairOfSeries
 }
 
 /** Finds the first source with values under this name. A name can say what the unit is, if the source does not. */
-function find(series: ReadonlyArray<Map<string, PairOfSeries>>, wanted: string): (PairOfSeries & { source: number }) | undefined {
+function find(
+  series: ReadonlyArray<Map<string, PairOfSeries>>, wanted: string, canUse: (source: number, pair: PairOfSeries) => boolean,
+): (PairOfSeries & { source: number }) | undefined {
   const { name, unit } = splitUnit(wanted);
   for (const [source, byName] of series.entries()) {
     const pair = byName.get(wanted) ?? byName.get(name);
-    if (pair) return { source, ...pair, active: { ...pair.active, unit: pair.active.unit ?? unit } };
+    if (pair && canUse(source, pair)) return { source, ...pair, active: { ...pair.active, unit: pair.active.unit ?? unit } };
   }
   return undefined;
 }

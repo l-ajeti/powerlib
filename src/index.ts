@@ -20,7 +20,7 @@ export {
 export type { EquipmentTable } from "./network/table.ts";
 export { type Outage, type OutageKind, type OutageOptions, type Outages, runOutages } from "./outages.ts";
 export type { ClockChange } from "./profiles/calendar.ts";
-export type { Profiles } from "./profiles/profiles.ts";
+export type { Profiles, TypicalValues } from "./profiles/profiles.ts";
 export type {
   BusResult, ConvergedPowerFlow, EngineResult, ExternalGridResult, FailedPowerFlow, Fault, GeneratorResult, LineResult,
   LoadResult, PowerFlowResult, ShortCircuitBusResult, ShortCircuitOpenEndResult, ShortCircuitResult, ShuntResult,

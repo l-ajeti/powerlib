@@ -1,9 +1,10 @@
-import { shortList } from "../checks/findings.ts";
+import { short, shortList } from "../checks/findings.ts";
 import { averageMw } from "../network/average-power.ts";
 import { describe } from "../network/describe.ts";
+import { NetworkError } from "../network/errors.ts";
 import { KIND_OF, tableOf } from "../network/grid-json.ts";
 import type { Network } from "../network/network.ts";
-import { type Calendar, greatestCommonDivisor, placesIn } from "./calendar.ts";
+import { type Calendar, greatestCommonDivisor, placesIn, usesAnotherYear } from "./calendar.ts";
 import { type Follower, type Followers, findFollowers } from "./followers.ts";
 import type { Profiles } from "./profiles.ts";
 
@@ -35,10 +36,19 @@ export function buildTimetable(
   const found = findFollowers(network, sources);
   const { followers, columns, constant, calendarOf } = found;
   const used = [...new Set(columns.map(({ source }) => source))].sort((a, b) => a - b);
-  const main = calendarOf(used.find((source) => calendarOf(source).kind !== "undated") ?? used[0]);
+  const byLength = [...used].sort((a, b) => calendarOf(b).days - calendarOf(a).days);
+  const main = calendarOf(used.find((source) => calendarOf(source).kind !== "undated") ?? byLength[0]);
   const calendar = main.inStepsOf(used.map((source) => calendarOf(source).stepMinutes).reduce(greatestCommonDivisor));
 
   const placesOf = new Map(used.map((source) => [source, placesIn(calendarOf(source), calendar)]));
+  const stranger = used.find((source) => placesOf.get(source)!.every((place) => place < 0));
+  if (stranger !== undefined) {
+    const span = (all: Calendar): string => `from ${all.timeAt(0)} to ${all.timeAt(all.size - 1)}`;
+    const given = calendarOf(stranger);
+    const which = given.kind === "undated" ? `are for ${short(given.days)} days without dates` : `go ${span(given)}`;
+    const names = quote(columns.filter(({ source }) => source === stranger).map(({ name }) => name));
+    throw new NetworkError(`The values of ${names} ${which}, so they do not fit the others, which go ${span(calendar)}.`);
+  }
   const places = columns.map(({ source }) => placesOf.get(source)!);
   const current = new Float64Array(columns.length);
   let currentStep = -1;
@@ -81,13 +91,35 @@ export function buildTimetable(
     hasValues: (step) => !valuesAt(step).some(Number.isNaN),
     loadAt: sumOf((list) => list === "loads"),
     feedInAt: sumOf((list) => list !== "loads"),
-    assumptions: [...used.flatMap((source) => sources[source].notes ?? []), ...assumptionsIn(network, found)],
+    assumptions: [
+      ...used.flatMap((source) => sources[source].notes ?? []),
+      ...columns.flatMap(({ source, name }) => sources[source].typical?.[name]?.about ?? []),
+      ...sharedTime(found, calendar, placesOf),
+      ...assumptionsIn(network, found),
+    ],
   };
+}
+
+const quote = (names: readonly string[]): string => shortList(names.map((name) => `"${name}"`));
+
+/** Says which values stand for other days than those they were made for. */
+function sharedTime({ columns, calendarOf }: Followers, calendar: Calendar, placesOf: ReadonlyMap<number, Int32Array>): string[] {
+  const repeats = (days: number) => (source: number): boolean =>
+    calendarOf(source).kind === "undated" && calendarOf(source).days === days && calendar.days > days;
+  const inWeeks = calendar.kind === "undated" ? "" : ", from Monday to Sunday";
+  const all: ReadonlyArray<readonly [string, (source: number) => boolean]> = [
+    ["for a single day, so every day is the same", repeats(1)],
+    [`for a week, so all weeks are the same${inWeeks}`, repeats(7)],
+    ["from another year. They go by the date, so weekdays do not match", (source) => usesAnotherYear(calendarOf(source), calendar, placesOf.get(source)!)],
+  ];
+  return all.flatMap(([text, isMeant]) => {
+    const names = columns.filter(({ source }) => isMeant(source)).map(({ name }) => name);
+    return names.length === 0 ? [] : [`The values of ${quote(names)} are ${text}.`];
+  });
 }
 
 function assumptionsIn(network: Network, { followers, columns, constant, inKw, calendarOf }: Followers): string[] {
   const assumptions: string[] = [];
-  const quote = (names: readonly string[]): string => shortList(names.map((name) => `"${name}"`));
   if (inKw.length > 0) assumptions.push(`The values of ${quote(inKw)} come without a unit, so they count as kW.`);
   const energies = columns.filter(({ unit }) => unit?.kind === "energy");
   for (const minutes of new Set(energies.map(({ source }) => calendarOf(source).stepMinutes))) {

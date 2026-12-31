@@ -3,6 +3,8 @@ import { quoted } from "../network/names.ts";
 
 const HOUR = 60;
 const DAY = 24 * HOUR;
+/** 1 January 1970 was a Thursday. */
+const FIRST_MONDAY = 4 * DAY;
 export const MONTHS = [
   "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
 ];
@@ -73,6 +75,11 @@ export class Calendar {
     return this.minutes.length;
   }
 
+  /** How long a clock runs from the first step to the end of the last one, in days. */
+  get days(): number {
+    return (this.size * this.stepMinutes) / DAY;
+  }
+
   /** The same time in shorter steps. A whole number of them has to fit into one of the present steps. */
   inStepsOf(stepMinutes: number): Calendar {
     const parts = this.stepMinutes / stepMinutes;
@@ -140,22 +147,28 @@ export class Calendar {
   }
 }
 
+/** Whether some steps of a calendar get what belongs to the same day in another year. */
+export const usesAnotherYear = (from: Calendar, wanted: Calendar, places: Int32Array): boolean =>
+  from.kind === "dated" && wanted.kind === "dated" &&
+  places.some((place, step) => place >= 0 && Math.abs(from.minutes[place] - wanted.minutes[step]) >= DAY);
+
 /**
  * Finds the step of one calendar that covers each step of another one, or -1 where none does.
  *
- * Values for a single day repeat every day. Where a calendar with dates has none, it takes the same day and time in
- * another year.
+ * Values for a single day repeat every day, and those for a week without dates every week from Monday to Sunday. Where a
+ * calendar with dates has none, it takes the same day and time in another year.
  */
 export function placesIn(from: Calendar, wanted: Calendar): Int32Array {
   const places = new Int32Array(wanted.size).fill(-1);
   const isSame = from.size === wanted.size && from.minutes.every((minutes, step) => minutes === wanted.minutes[step]);
-  const isAsLong = from.size * from.stepMinutes === wanted.size * wanted.stepMinutes;
+  const isAsLong = from.days === wanted.days;
   if (isSame || (isAsLong && (from.kind === "undated" || wanted.kind === "undated"))) {
     return places.map((_, step) => Math.floor((step * wanted.stepMinutes) / from.stepMinutes));
   }
   if (from.kind === "undated") {
-    if (from.size * from.stepMinutes !== DAY) return places;
-    return places.map((_, step) => Math.floor((((wanted.minutes[step] % DAY) + DAY) % DAY) / from.stepMinutes));
+    if (from.days !== 1 && from.days !== 7) return places;
+    const [length, start] = [from.days * DAY, from.days === 7 && wanted.kind !== "undated" ? FIRST_MONDAY : 0];
+    return places.map((_, step) => Math.floor(((((wanted.minutes[step] - start) % length) + length) % length) / from.stepMinutes));
   }
   if (wanted.kind === "undated") return places;
 

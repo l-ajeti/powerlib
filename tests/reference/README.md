@@ -1,6 +1,6 @@
 # Reference data
 
-What other tools calculate, so that the tests need no Python. `npm run reference` recreates everything except `ieee/`.
+What other tools calculate, so that the tests need no Python. `npm run reference` recreates everything except `ieee/` and `germany-2019.json`.
 
 | | What it holds | Written by |
 |---|---|---|
@@ -16,6 +16,8 @@ What other tools calculate, so that the tests need no Python. `npm run reference
 | `power-grid-model-short-circuits.json` | The current right after the fault from power-grid-model, for 36 of the grids in `grids/` | `independent_short_circuits.py` |
 | `earth-faults.json`, `random-earth-faults.json` | What these grids, and 200 random ones, need for faults to earth on top of that, and pandapower's currents from one line to earth | `earth_faults.py` |
 | `power-grid-model-earth-faults.json` | The currents of one and of two lines to earth from power-grid-model, for 33 of these grids | `independent_earth_faults.py` |
+| `time-series.json` | 13 of these grids over time from pandapower and power-grid-model, up to a whole year | `time_series.py` |
+| `germany-2019.json` | Samples and averages of the built-in year, before it is rounded. This needs 510 MB of downloads, which the script names | `profiles.py` |
 | `published-short-circuits.test.ts` | Three example grids with the currents that IEC TR 60909-4 publishes for them, also to earth | Numbers from pandapower's tests |
 | `vector-groups.test.ts` | 96 currents to earth from PowerFactory, a commercial program, for 21 ways to connect a transformer | Numbers from pandapower's tests |
 | `ieee/` | The IEEE test cases with 14, 30, 57 and 118 buses, with their published solutions | Unchanged from the [University of Washington](https://labs.ece.uw.edu/pstca/) |

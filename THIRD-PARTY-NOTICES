@@ -31,3 +31,21 @@ DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVI
 DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
 WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY
 WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--------------------------------------------------------------------------------------------------
+
+The built-in values over time in src/profiles/germany-2019-values.ts come from three sources under the Creative Commons
+Attribution 4.0 International licence, https://creativecommons.org/licenses/by/4.0/. They are changed: averaged, put into
+German time, divided by their highest value or by the installed power, and rounded. tools/reference/profiles.py has every
+step. The authors of the sources have nothing to do with powerlib.
+
+"home", "heat pump", "solar", "solar south", "solar east" and "solar west":
+    Marlon Schlemminger, Tobias Ohrdes, Elisabeth Schneider, Michael Knoop: WPuQ, version 2.0, 2021,
+    https://doi.org/10.5281/zenodo.5642902. Described in "Dataset on electrical single-family house and heat pump load
+    profiles in Germany", Scientific Data 9, 56, 2022, https://doi.org/10.1038/s41597-022-01156-1
+
+"electric car":
+    Carlos Gaete-Morales: emobpy: application for the German case, 2021, https://doi.org/10.5281/zenodo.4514928
+
+"German load", "German solar", "German onshore wind" and "German offshore wind":
+    Bundesnetzagentur | SMARD.de, https://www.smard.de, as of 31 December 2026

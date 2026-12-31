@@ -6,6 +6,7 @@ import {
   changeGrid, type GridChanges, type GridInput, Network, type Profiles, readGridFile, runTimeSeries, summarizeTimeSeries,
   summarizeVariantsOverTime,
 } from "powerlib";
+import { germany2019 } from "powerlib/profiles";
 import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
 import { GridStore } from "../src/grid-store.ts";
 import { runPowerFlowTool } from "../src/run-power-flow.ts";
@@ -199,7 +200,7 @@ describe("variants over time", () => {
   test("with mistakes are named, and the others are calculated", () => {
     const wrong = { name: "Wrong", loads: [{ name: "*", profile: "homes" }] };
     const text = run({ grid: STREET, variants: [...variants, wrong], overTime });
-    expect(text).toMatch(/\n\nNot calculated, because of mistakes:\n- Wrong: Load "Home at House 1": there are no values named "homes"\. Closest names: "home"/);
+    expect(text).toMatch(/\n\nNot calculated, because of mistakes:\n- Wrong: Load "Home at House 1": there are no values named "homes"\. There are values for "home", "sun", /);
     expect(text).toContain("\nMore solar | ");
     expect(refusal({ grid: STREET, changes: wrong, variants: [wrong], overTime })).toMatch(/^Every variant has a mistake:\n- 0: .*\n- Wrong: /);
     const broken = { ...STREET, externalGrids: [{ name: "Net", bus: "Gird" }] };
@@ -214,7 +215,7 @@ describe("variants over time", () => {
     expect(text).toContain("Check this before you trust the numbers:\n- All variants: No load has values, so all of them draw the same power");
     expect(text).toContain("\nSolar | ");
     expect(refusal({ grid: still, overTime })).toMatch(
-      /in overTime:\n- No load or generator follows any values\..* with overTime|Send its gridId with changes, such as loads \[\{"name": "\*", "profile": "home"\}\], and overTime\.$/,
+      /in overTime:\n- No load or generator follows any values\..* with overTime|Send its gridId with changes, such as loads \[\{"name": "\*", "profile": "home", "mwhPerYear": 3\}\], and overTime\.$/,
     );
   });
 
@@ -286,9 +287,50 @@ describe("details on request", () => {
   });
 });
 
+describe("the built-in year", () => {
+  const gridFile = fileURLToPath(new URL("../evals/files/village.json", import.meta.url));
+  const loads = [{ name: "*", profile: "home", mwhPerYear: 3.5 }, { name: "Heat pump *", every: 2, profile: "heat pump", mwhPerYear: 4.5 }];
+  const solar = (profile: string): GridChanges => ({ staticGenerators: [{ name: "Solar *", every: 1, pMw: 0.01, profile }] });
+
+  // The same as in pandapower with these values.
+  test.each([
+    ["solar", "20.75 hours, highest 118.8% on 2019-05-29 13:30", "1.0572 pu (0.4229 kV) at loadbus_3_16 on 2019-05-29 13:30"],
+    ["solar south", "223.75 hours, highest 131.9% on 2019-05-05 13:00", "1.0632 pu (0.4253 kV) at loadbus_3_16 on 2019-05-05 13:00"],
+  ])("answers a question about a village with %s on every roof", (profile, overloaded, highest) => {
+    const text = run({ gridFile, changes: { loads, ...solar(profile) }, overTime: {} });
+    expect(text).toContain(`: Transformer "trafo 1" (${overloaded}).\nVoltage: from 0.9846 pu`);
+    expect(text).toContain(` on 2019-12-24 16:45 to ${highest}. Always within`);
+    expect(text).toContain("Solved, no warnings.");
+    expect(text.match(/^- The values of "(home|heat pump|solar|solar south)" are built in: .*Germany/gm)).toHaveLength(3);
+  });
+
+  test("warns if every home gets the power that its cable has", () => {
+    const text = run({ gridFile, changes: { loads: [{ name: "*", profile: "home" }] }, overTime: {} });
+    expect(text).toContain('- Load "load 0": with "home" and pMw 0.006, it uses 16.4 MWh a year. A usual one needs about 3.');
+  });
+
+  test("comes after the values of the user", () => {
+    const grid = { ...STREET, staticGenerators: [{ name: "Solar", bus: "House 3", pMw: 0.01, profile: "solar south" }] };
+    const text = run({ grid, overTime: { profiles: { home: DAY.home } } });
+    expect(text).toContain("8760 hours from 2019-01-01 00:00 to 2019-12-31 23:45, in steps of 15 minutes.");
+    // Three homes with 10 kW times a mean of 0.5.
+    expect(text).toContain("Energy: loads 131.4 MWh (at most 0.03 MW, on 2019-01-01 19:00), static generators 11.52 MWh");
+    expect(text).toContain('- The values of "solar south" are built in: ');
+    expect(text).toContain('- The values of "home" are for a single day, so every day is the same.');
+    expect(text).not.toContain('"home" are built in');
+  });
+
+  test("is named in the description, with all of its values", () => {
+    const { description } = (tool.inputSchema.properties.overTime as { properties: { profiles: { description: string } } }).properties.profiles;
+    const named = [...description.split("Built in")[1].matchAll(/"([^"]+)"/g)].map(([, name]) => name);
+    const all = Object.keys(germany2019.values);
+    expect(named).toEqual(all.filter((name) => !["solar east", "solar west"].includes(name)));
+    expect(description).toContain('"solar south" (or east, west)');
+  });
+});
+
 describe("mistakes in overTime", () => {
   test.each<[string, unknown, string]>([
-    ["no values", {}, "There are no values over time. Send them as overTime.profiles: the path of a CSV file, or the values of one day."],
     ["an unknown field", { profile: DAY }, "overTime has no profile. It can have profiles, from, to and limits."],
     ["text in place of values", { profiles: { home: "a lot" } }, 'overTime.profiles: "home" must be a list of numbers.'],
     ["text among values", { profiles: { home: [1, "x"] } }, 'overTime.profiles: "home" must be a list of numbers.'],
@@ -299,7 +341,6 @@ describe("mistakes in overTime", () => {
     ["a time that does not exist", { profiles: DAY, from: "noon" }, "noon"],
     ["an unknown limit", { profiles: DAY, limits: { loading: 80 } }, 'limits: "loading" is not a field here. Did you mean "loadingPercent"?'],
     ["a list", [DAY], "overTime must be an object such as "],
-    ["values that do not fit", { profiles: { sun: DAY.sun } }, 'Load "Home at House 1": there are no values named "home".'],
   ])("%s", (_case, overTime, message) => {
     expect(refusal({ grid: STREET, overTime })).toContain(message);
   });
@@ -311,7 +352,8 @@ describe("mistakes in overTime", () => {
   });
 
   test("the grid is kept, so that only the corrections have to be sent", () => {
-    const message = refusal({ grid: STREET, overTime: { profiles: { Home: DAY.home } } });
+    const message = refusal({ grid: STREET, changes: { loads: [{ name: "*", profile: "Hom" }] }, overTime: { profiles: { Home: DAY.home } } });
+    expect(message).toContain('Load "Home at House 1": there are no values named "Hom". There are values for "Home", "home", "heat pump", ');
     expect(message).toContain("Send its gridId with overTime, and only the corrections as changes.");
     const changes = { loads: [{ name: "*", profile: "Home" }] };
     expect(run({ gridId: idIn(message), changes, overTime: { profiles: { Home: DAY.home } } })).toContain("Solved, no warnings.");

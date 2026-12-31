@@ -2,6 +2,7 @@ annotated-types==0.8.0
 colorama==0.4.6
 deepdiff==9.3.0
 geojson==3.3.0
+h5py==3.16.0
 mypy_extensions==1.2.0
 networkx==3.7
 numpy==2.4.6

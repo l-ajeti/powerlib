@@ -1,5 +1,5 @@
 import { findSupply } from "../model/supply.ts";
-import { averageMw } from "../network/average-power.ts";
+import { averageMw, mwhPerYearOf } from "../network/average-power.ts";
 import { describe } from "../network/describe.ts";
 import { KIND_OF } from "../network/grid-json.ts";
 import type { Network } from "../network/network.ts";
@@ -10,6 +10,8 @@ import { converted, Findings, short, shortList } from "./findings.ts";
 
 /** Values are usually shares of the highest power, so factors above this look like a power. */
 const HIGHEST_FACTOR = 2;
+/** Loads that need this many times as much energy as a usual one probably have their connected power as pMw. */
+const MUCH_MORE = 3;
 const MINUTES_PER_DAY = 1440;
 
 export interface ProfileWarnings {
@@ -35,6 +37,13 @@ export function checkProfiles(
     if (size === "pMw" && Math.abs(mwPerValue * highest) > HIGHEST_FACTOR * Math.abs(item.pMw)) {
       const text = `the values of "${name}" multiply its pMw, but they go up to ${short(highest)}.`;
       unlikely.add(`factor ${column}`, label, `${text} If they are a power, their name has to say so, as in "${name} (kW)".`);
+      tooLarge.push(label);
+    }
+    const usual = sources[source].typical?.[name]?.mwhPerYear;
+    const mwh = mwhPerYearOf(mwPerValue * columns[column].mean * item.scaling);
+    if (list === "loads" && size === "pMw" && usual !== undefined && mwh > MUCH_MORE * usual) {
+      const text = `with "${name}" and pMw ${short(item.pMw)}, it uses ${short(mwh)} MWh a year. A usual one needs about ${usual}.`;
+      unlikely.add(`usual ${name}`, label, `${text} If it is a single one, give it mwhPerYear.`);
       tooLarge.push(label);
     }
     if (size !== "mwhPerYear" || !("mwhPerYear" in item)) continue;

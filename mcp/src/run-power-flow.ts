@@ -65,7 +65,9 @@ const INPUT_SCHEMA = {
         profiles: {
           description:
             "Values over time: the path of a CSV file, as the user gave it (columns named after profiles, or in kW after " +
-            'equipment), or the values of one day, such as {"shop": [0.1, 0.1, 0.3]}.',
+            'equipment), or the values of one day, such as {"shop": [0.1, 0.1, 0.3]}. Built in, a year in Germany: "home", ' +
+            '"heat pump", "electric car", "solar", "solar south" (or east, west), "German load", "German solar", ' +
+            '"German onshore wind", "German offshore wind".',
         },
         from: { type: "string", description: 'Such as "2025-07-01", to calculate a part.' },
         to: { type: "string" },
@@ -73,8 +75,8 @@ const INPUT_SCHEMA = {
       },
       description:
         "Calculates every step of a day or year: hours above limits, worst moments, energy and losses in MWh. {} is enough " +
-        "if the values are in gridFile. A load or generator with a profile gets pMw times its values, or with mwhPerYear the " +
-        "size that adds up to that. Others stay constant. Ask the user for measured values first.",
+        "if the values are built in or in gridFile. A load or generator with a profile gets pMw times its values, or with " +
+        "mwhPerYear the size that adds up to that. Others stay constant. Ask the user for measured values first.",
     },
     show: {
       type: "array",

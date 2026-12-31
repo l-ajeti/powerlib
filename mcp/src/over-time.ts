@@ -2,6 +2,7 @@ import {
   type GridChanges, type GridInput, type Network, NetworkError, type Profiles, readProfiles, runTimeSeries,
   summarizeTimeSeries, summarizeVariants, summarizeVariantsOverTime, type TimeSeriesOptions, type TimeSeriesResult,
 } from "powerlib";
+import { germany2019 } from "powerlib/profiles";
 import { aroundTable, calculateAll, LONGEST_MS, nameVariants, OPTIONS } from "./compare.ts";
 import { detailsOf, summarizeWithData } from "./grid-details.ts";
 import { calculate, type KeptGrid, type Refusal } from "./kept-grid.ts";
@@ -78,10 +79,8 @@ function fromNumbers(given: Record<string, unknown>): Profiles[] {
 
 /** The answer about a grid over time. A time in show also gets everything about that moment. */
 export function answerOverTime(kept: KeptGrid, variants: readonly GridChanges[], overTime: OverTime, show: readonly string[]): string {
-  const settings = { ...OPTIONS, ...overTime, profiles: [...overTime.profiles, ...kept.profiles] };
-  if (settings.profiles.length === 0) {
-    throw new ToolError("There are no values over time. Send them as overTime.profiles: the path of a CSV file, or the values of one day.");
-  }
+  // What people have measured themselves comes first.
+  const settings = { ...OPTIONS, ...overTime, profiles: [...overTime.profiles, ...kept.profiles, germany2019] };
   const times = show.filter((name) => isTime(name) && !isNameIn(kept.grid, name));
   const others = show.filter((name) => !times.includes(name) && name !== "months");
   // Whoever asks for one moment wants to see these there, and not over the whole time.
@@ -170,7 +169,7 @@ function refuse(mistakes: string): Refusal {
   return {
     because: "mistakes in the grid or in overTime",
     advice: mistakes.includes(NOTHING_FOLLOWS)
-      ? 'Send its gridId with changes, such as loads [{"name": "*", "profile": "home"}], and overTime.'
+      ? 'Send its gridId with changes, such as loads [{"name": "*", "profile": "home", "mwhPerYear": 3}], and overTime.'
       : "Send its gridId with overTime, and only the corrections as changes.",
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { Calendar, type ClockChange, placesIn, readTime } from "../../src/profiles/calendar.ts";
+import { Calendar, type ClockChange, placesIn, readTime, usesAnotherYear } from "../../src/profiles/calendar.ts";
 
 const YEAR = Calendar.startingAt(undefined, 15, 365 * 96);
 const DAY = Calendar.startingAt(undefined, 60, 24);
@@ -98,6 +98,15 @@ describe("finding the values for each step of another calendar", () => {
     expect(places(DAY, starting("2025-01-01 18:00", 60, 12), 0, 5, 6)).toEqual([18, 23, 0]);
   });
 
+  test("a week repeats, from Monday to Sunday if there are dates", () => {
+    // 1 January 2025 was a Wednesday.
+    expect(places(WEEK, year2025, 0, 47, 48, 4 * 96 + 95, 5 * 96, 12 * 96)).toEqual([48, 59, 60, 6 * 24 + 23, 0, 0]);
+    expect(places(WEEK, starting("1969-12-29 00:00", 60, 24 * 8), 0, 24, 7 * 24)).toEqual([0, 24, 0]);
+    const tenDays = Calendar.startingAt(undefined, 60, 10 * 24);
+    expect(places(WEEK, tenDays, 0, 25, 7 * 24, 9 * 24 + 5)).toEqual([0, 25, 0, 2 * 24 + 5]);
+    expect(placesIn(tenDays, year2025).every((place) => place === -1)).toBe(true);
+  });
+
   test("another year has the same date and time, and 28 February in place of the 29th", () => {
     const from = starting("2023-01-01 00:00", 60, 365 * 24);
     const wanted = placesIn(from, year2024);
@@ -109,11 +118,17 @@ describe("finding the values for each step of another calendar", () => {
   test("without a match, there is none", () => {
     const july = starting("2025-07-01 00:00", 60, 31 * 24);
     expect(places(july, year2025, 0, 181 * 96 - 1, 181 * 96, 212 * 96 - 1, 212 * 96)).toEqual([-1, -1, 0, 743, -1]);
-    expect(placesIn(WEEK, year2025).every((place) => place === -1)).toBe(true);
     expect(placesIn(year2025, DAY).every((place) => place === -1)).toBe(true);
     // The hour that the clock skips in spring has no values of its own.
     const spring = starting("2025-03-30 00:00", 60, 23, [{ step: 2, minutes: 60 }]);
     expect(places(spring, starting("2025-03-30 00:00", 60, 24), 1, 2, 3)).toEqual([1, -1, 2]);
+  });
+
+  test("says whether something comes from another year", () => {
+    const uses = (from: Calendar, wanted: Calendar): boolean => usesAnotherYear(from, wanted, placesIn(from, wanted));
+    const inHours = starting("2025-01-01 00:00", 60, 365 * 24);
+    expect([uses(year2024, year2025), uses(inHours, starting("2024-07-01 00:00", 15, 366 * 96))]).toEqual([true, true]);
+    expect([uses(inHours, year2025), uses(year2025, year2025), uses(YEAR, year2025), uses(DAY, year2025)]).toEqual([false, false, false, false]);
   });
 
   test("real dates come before the same day in another year", () => {

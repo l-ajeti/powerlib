@@ -30,6 +30,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./profiles": {
+      "types": "./dist/profiles/germany-2019.d.ts",
+      "default": "./dist/profiles/germany-2019.js"
     }
   },
   "files": [

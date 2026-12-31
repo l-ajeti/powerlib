@@ -110,6 +110,59 @@ describe("which values something follows", () => {
     expect([now.loads.get("Homes").pMw, now.staticGenerators.get("Solar").pMw]).toEqual([55 / 96, 13 / 24]);
   });
 
+  test("the results say if values are from another year", () => {
+    const network = withLoad({ pMw: 1, profile: "now" }, { staticGenerators: [{ name: "Solar", bus: "Village", pMw: 1, profile: "then" }] });
+    const year = (name: string, start: string): Profiles => ({ values: { [name]: hourly((hour) => hour / 8760, 8760) }, stepMinutes: 60, start });
+    const { networkAt, from, assumptions } = runTimeSeries(network, {
+      profiles: [year("now", "2025-01-01 00:00"), year("then", "2019-01-01 00:00")], from: "2025-07-09", to: "2025-07-09",
+    });
+    expect([from, networkAt("2025-07-09 12:00").staticGenerators.get("Solar").pMw]).toEqual(["2025-07-09 00:00", (189 * 24 + 12) / 8760]);
+    expect(assumptions).toEqual(['The values of "then" are from another year. They go by the date, so weekdays do not match.']);
+  });
+
+  test("a day or a week repeats, and the results say so", () => {
+    const staticGenerators = [{ name: "Solar", bus: "Village", pMw: 1, profile: "sun" }];
+    const { networkAt, assumptions, hours } = runTimeSeries(withLoad({ pMw: 1, profile: "v" }, { staticGenerators }), {
+      profiles: [
+        // Nothing follows these, so they do not count.
+        { values: { "of July": Array(31 * 24).fill(1) as number[] }, stepMinutes: 60, start: "2025-07-01 00:00" },
+        { values: { sun: hourly((hour) => hour / 24) }, stepMinutes: 60 },
+        { values: { v: hourly((hour) => Math.floor(hour / 24), 7 * 24) }, stepMinutes: 60 },
+      ],
+    });
+    expect([hours, assumptions]).toEqual([7 * 24, ['The values of "sun" are for a single day, so every day is the same.']]);
+    const sunday = networkAt("day 7 06:00");
+    expect([sunday.loads.get("Homes").pMw, sunday.staticGenerators.get("Solar").pMw]).toEqual([6, 0.25]);
+
+    // 1 July 2025 was a Tuesday.
+    const loads = [{ name: "A", bus: "Village", pMw: 1, profile: "v" }, { name: "B", bus: "Village", pMw: 1, profile: "of July" }];
+    const july = runTimeSeries(Network.fromJSON({ ...VILLAGE, loads }), {
+      profiles: [
+        { values: { v: hourly((hour) => Math.floor(hour / 24), 7 * 24) }, stepMinutes: 60 },
+        { values: { "of July": Array(31 * 24).fill(1) as number[] }, stepMinutes: 60, start: "2025-07-01 00:00" },
+      ],
+    });
+    expect(["2025-07-01 12:00", "2025-07-06 23:00", "2025-07-07 00:00"].map((time) => july.networkAt(time).loads.get("A").pMw)).toEqual([1, 6, 0]);
+    expect(july.assumptions).toEqual(['The values of "v" are for a week, so all weeks are the same, from Monday to Sunday.']);
+  });
+
+  test("values for a kind of equipment, only as a profile", () => {
+    const typical = { home: { about: 'The values of "home" are made up.', mwhPerYear: 3 }, shop: { about: "Not used." } };
+    const profiles = { values: { home: day(1), shop: day(1) }, stepMinutes: 720, typical };
+    const homes = (...loads: object[]) => Network.fromJSON({
+      ...VILLAGE, loads: loads.map((load, i) => ({ name: `Home ${i + 1}`, bus: "Village", pMw: 0.001, profile: "home", ...load })),
+      staticGenerators: [{ name: "home", bus: "Village", pMw: 0.002 }, { name: "Solar", bus: "Village", pMw: 1, profile: "home" }],
+    } as GridInput);
+    const { warnings, assumptions, networkAt } = runTimeSeries(homes({}, { mwhPerYear: 20 }), { profiles });
+    expect(networkAt(0).staticGenerators.get("home").pMw).toBe(0.002);
+    expect(assumptions).toEqual([typical.home.about, 'There are no values for Static generator "home", so the power stays the same all the time.']);
+    // 1 kW all year is 8.76 MWh.
+    expect(warnings).toEqual([]);
+    expect(runTimeSeries(homes({ pMw: 0.002, scaling: 0.6 }, { pMw: 0.002, scaling: 0.6, name: "Village" }), { profiles }).warnings).toEqual([
+      'Load "Home 1": with "home" and pMw 0.002, it uses 10.5 MWh a year. A usual one needs about 3. If it is a single one, give it mwhPerYear. The same goes for Load "Village".',
+    ]);
+  });
+
   test("equipment without values stays constant, with mwhPerYear at its average", () => {
     const loads = [{ name: "A", bus: "Village", pMw: 1, profile: "v" }, { name: "B", bus: "Village", mwhPerYear: 876 }];
     const { networkAt, assumptions } = runTimeSeries(Network.fromJSON({ ...VILLAGE, loads }), { profiles: HALF_DAYS });
@@ -168,7 +221,18 @@ describe("problems with the values", () => {
   const values = (count: number, value = 1): Profiles => ({ values: { v: Array(count).fill(value) as number[] }, stepMinutes: 60 });
 
   test.each<[string, () => unknown, string]>([
-    ["an unknown profile", () => run({ pMw: 1, profile: "hme" }, { values: { home: [1] }, stepMinutes: 60 }), 'Load "Homes": there are no values named "hme". Closest names: "home".'],
+    ["an unknown profile", () => run({ pMw: 1, profile: "hme" }, { values: { home: [1], shop: [1] }, stepMinutes: 60 }), 'Load "Homes": there are no values named "hme". There are values for "home" and "shop".'],
+    [
+      "an unknown profile among many", () => run({ pMw: 1, profile: "v1x" }, { values: Object.fromEntries(hourly((i) => i).map((i) => [`v${i}`, [1]])), stepMinutes: 60 }),
+      'Load "Homes": there are no values named "v1x". Closest names: "v1", "v10", "v11".',
+    ],
+    [
+      "values that belong to other days",
+      () => runTimeSeries(withLoad(FOLLOWS, { staticGenerators: [{ name: "Solar", bus: "Village", pMw: 1, profile: "sun" }] }), {
+        profiles: [{ ...values(24), start: "2025-07-09 00:00" }, { values: { sun: Array(48).fill(1) as number[] }, stepMinutes: 60, start: "2025-01-01 00:00" }],
+      }),
+      'The values of "sun" go from 2025-01-01 00:00 to 2025-01-02 23:00, so they do not fit the others, which go from 2025-07-09 00:00 to 2025-07-09 23:00.',
+    ],
     ["nothing that follows values", () => run({ pMw: 1 }, HALF_DAYS), 'No load or generator follows any values. It needs their name as its profile, or as its own name. There are values for "v".'],
     ["no values", () => run(FOLLOWS, { values: { v: [] }, stepMinutes: 60 }), "There are no values over time."],
     ["another number of values", () => run(FOLLOWS, { values: { v: [1, 2], w: [1] }, stepMinutes: 60 }), 'All values need the same steps, but "v" has 2 and "w" 1.'],
