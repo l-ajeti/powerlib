@@ -4,7 +4,7 @@ import { describe } from "../network/describe.ts";
 import type { Generator, Load, StaticGenerator } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import { KIND_OF } from "../network/grid-json.ts";
-import { closestNames } from "../network/names.ts";
+import { closestNames, probablyMeant } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { Calendar } from "./calendar.ts";
 import { calendarOf, type Profiles, withoutGaps } from "./profiles.ts";
@@ -101,7 +101,8 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
         if (profile === undefined) constant.push({ list, item });
         else {
           const names = namesIn(sources);
-          const hint = names.length > FEW ? closestNames(profile, names) : ` There are values for ${shortList(names.map((one) => `"${one}"`), FEW)}.`;
+          const isClose = names.length > FEW && probablyMeant(profile, names) !== undefined;
+          const hint = isClose ? closestNames(profile, names) : ` ${valuesFor(names)}`;
           wrong.add(`profile ${profile}`, label(), `there are no values named "${profile}".${hint}`);
         }
         continue;
@@ -124,8 +125,7 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
   }
   if (wrong.messages.length > 0) throw new NetworkError(wrong.messages);
   if (followers.length === 0) {
-    const names = namesIn(sources).map((name) => `"${name}"`);
-    const hint = names.length === 0 ? "There are none." : `There are values for ${shortList(names, FEW)}.`;
+    const hint = valuesFor(namesIn(sources));
     throw new NetworkError(`No load or generator follows any values. It needs their name as its profile, or as its own name. ${hint}`);
   }
 
@@ -135,6 +135,9 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
 }
 
 const namesIn = (sources: readonly Profiles[]): string[] => [...new Set(sources.flatMap(({ values }) => Object.keys(values)))];
+/** The sources come in the order they were given, so the first names are those that matter most. */
+const valuesFor = (names: readonly string[]): string =>
+  names.length === 0 ? "There are none." : `There are values for ${shortList(names.map((name) => `"${name}"`), FEW)}.`;
 
 /** Values with their name and unit. */
 interface Series extends NameAndUnit {

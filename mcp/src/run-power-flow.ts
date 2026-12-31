@@ -103,7 +103,8 @@ export const runPowerFlowTool = (store: GridStore): Tool => ({
     }
     const time = readOverTime(overTime);
     if (time !== undefined && kinds.length > 0) {
-      throw new ToolError("Outages are only calculated for one moment, so send them without overTime.");
+      const instead = "For equipment that is out all the time, send a variant that sets its inService to false.";
+      throw new ToolError(`Outages are only calculated for one moment, so send them without overTime. ${instead}`);
     }
     const kept = keepGrid(store, given);
     const names = details.filter((name) => name !== "grid");

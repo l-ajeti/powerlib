@@ -277,6 +277,9 @@ const profileIn = ({ profile }: { profile?: string | undefined }, check: Checker
 
 function fixedPower(input: LoadInput | StaticGeneratorInput, check: Checker): FixedPower {
   const { mwhPerYear } = ifGiven(check.notNegative, input, "mwhPerYear");
+  if (input.profile !== undefined && input.pMw === undefined && mwhPerYear === undefined) {
+    check.fail("A profile needs it or mwhPerYear for its size. If its values are in kW or kWh, pMw can be 1.");
+  }
   return {
     ...common(input, check),
     bus: check.bus("bus", input.bus),

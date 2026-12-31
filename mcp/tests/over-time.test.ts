@@ -235,9 +235,14 @@ describe("variants over time", () => {
     expect(text).not.toMatch(/^0 \| |mistake/m);
     expect(text).toContain("Check this before you trust the numbers:\n- All variants: No load has values, so all of them draw the same power");
     expect(text).toContain("\nSolar | ");
-    expect(refusal({ grid: still, overTime })).toMatch(
-      /in overTime:\n- No load or generator follows any values\..* with overTime|Send its gridId with changes, such as loads \[\{"name": "\*", "profile": "home", "mwhPerYear": 3\}\], and overTime\.$/,
-    );
+    const nothing = "in overTime:\n- No load or generator follows any values.";
+    const own = refusal({ grid: still, overTime });
+    expect(own).toContain(nothing);
+    expect(own).toMatch(/ Send its gridId with overTime, and with changes that give loads and generators a profile\.$/);
+    // Only whoever has no values gets the built-in ones as an example.
+    const none = refusal({ grid: still, overTime: {} });
+    expect(none).toContain(nothing);
+    expect(none).toMatch(/ Send its gridId with changes, such as loads \[\{"name": "\*", "profile": "home", "mwhPerYear": 3\}\], and overTime\.$/);
   });
 
   test("share the time, and go through the same moments", () => {
@@ -368,7 +373,8 @@ describe("mistakes in overTime", () => {
 
   test("outages belong to one moment", () => {
     expect(refusal({ grid: STREET, outages: ["lines"], overTime: { profiles: DAY } })).toBe(
-      "Outages are only calculated for one moment, so send them without overTime.",
+      "Outages are only calculated for one moment, so send them without overTime. " +
+        "For equipment that is out all the time, send a variant that sets its inService to false.",
     );
   });
 

@@ -175,7 +175,8 @@ function readLimits(given: Partial<TimeSeriesLimits> = {}): TimeSeriesLimits {
   for (const [field, value] of Object.entries({ loadingPercent, vmLowerPu, vmUpperPu })) {
     if (!Number.isFinite(value)) problems.push(`${field} must be a number, got ${quoted(value)}.`);
     else if (field !== "loadingPercent" && value > 2) {
-      problems.push(`${field} is ${value}. It is a share of the nominal voltage, so ${value}% is ${converted(value, 0.01)}.`);
+      const example = value < 200 ? `${value}% is ${converted(value, 0.01)}` : "424 V where 400 V is usual is 1.06";
+      problems.push(`${field} is ${value}. It is a share of the nominal voltage, so ${example}.`);
     }
   }
   checkPercent("loadingPercent", loadingPercent, (_rule, text) => problems.push(text));

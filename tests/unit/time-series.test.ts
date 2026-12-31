@@ -3,6 +3,7 @@ import {
   builtInEngine, type ConvergedPowerFlow, type GridInput, Network, NetworkError, type PowerFlowResult, type Profiles, runPowerFlow,
   runShortCircuit, runTimeSeries, type TimeSeriesOptions,
 } from "../../src/index.ts";
+import { germany2019 } from "../../src/profiles/germany-2019.ts";
 
 const VILLAGE = {
   buses: [{ name: "Station", vnKv: 20 }, { name: "Village", vnKv: 20 }],
@@ -95,6 +96,22 @@ describe("which values something follows", () => {
     expect(now.staticGenerators.get("B").pMw).toBe(1);
     expect(assumptions).toEqual(['There are no values for Load "C" and Static generator "B", so the power stays the same all the time.']);
     expect(warnings).toEqual(['Nothing in the grid has the name of these values, so they are not used: "A".', expect.stringContaining("71.4%")]);
+  });
+
+  test("the results say what pMw still means for values that are a power", () => {
+    const profiles = { values: { "meter (kW)": day(100), "roof (kW)": day(50) }, stepMinutes: 720 };
+    const said = (loads: object[], solar = {}): readonly string[] => {
+      const roof = { name: "Roof", bus: "Village", pMw: 1, profile: "roof", ...solar };
+      const all = loads.map((load, i) => ({ name: `L${i}`, bus: "Village", profile: "meter", ...load }));
+      return runTimeSeries(Network.fromJSON({ ...VILLAGE, loads: all, staticGenerators: [roof] } as GridInput), { profiles }).assumptions;
+    };
+    const roof = 'The values of "roof" are a power of their own, so pMw does not matter where they are the profile.';
+    const meter = 'The values of "meter" are a power of their own, so pMw and qMvar only set the cos phi there. It is';
+    expect(said([{ pMw: 1 }])).toEqual([roof.replace('"roof"', '"meter" and "roof"')]);
+    expect(said([{ pMw: 0.4, qMvar: 0.3 }])).toEqual([roof, `${meter} 0.8.`]);
+    expect(said([{ pMw: 1, qMvar: 0.05 }, { pMw: 0.4, qMvar: -0.3 }])).toEqual([roof, `${meter} 0.8 to 0.999.`]);
+    // An inverter with a curve goes by neither of them.
+    expect(said([{ pMw: 1 }], { qMvar: 0.1, qCurve: "Q(V)", snMva: 1 })).toEqual(said([{ pMw: 1 }]));
   });
 
   test("shorter steps and other years fit together", () => {
@@ -223,6 +240,11 @@ describe("problems with the values", () => {
   test.each<[string, () => unknown, string]>([
     ["an unknown profile", () => run({ pMw: 1, profile: "hme" }, { values: { home: [1], shop: [1] }, stepMinutes: 60 }), 'Load "Homes": there are no values named "hme". There are values for "home" and "shop".'],
     [
+      "an unknown profile, with values of one's own and others", () => run({ pMw: 1, profile: "cold store" }, [{ values: { "Kühlhaus (kWh)": [1] }, stepMinutes: 60 }, germany2019]),
+      'Load "Homes": there are no values named "cold store". There are values for "Kühlhaus (kWh)", "home", "heat pump", "electric car", "solar", "solar south", ' +
+        '"solar east", "solar west", "German load", "German solar", "German onshore wind" and "German offshore wind".',
+    ],
+    [
       "an unknown profile among many", () => run({ pMw: 1, profile: "v1x" }, { values: Object.fromEntries(hourly((i) => i).map((i) => [`v${i}`, [1]])), stepMinutes: 60 }),
       'Load "Homes": there are no values named "v1x". Closest names: "v1", "v10", "v11".',
     ],
@@ -243,6 +265,7 @@ describe("problems with the values", () => {
     ["nothing at this time", () => run(FOLLOWS, values(24), { from: "24:00" }), "There are no values from 24:00 to the end. They go from 00:00 to 23:00."],
     ["a limit as a share", () => run(FOLLOWS, values(24), { limits: { loadingPercent: 0.8 } }), "limits: loadingPercent is 0.8. It is in percent, so a share of 0.8 is 80."],
     ["a limit in percent", () => run(FOLLOWS, values(24), { limits: { vmUpperPu: 105 } }), "limits: vmUpperPu is 105. It is a share of the nominal voltage, so 105% is 1.05."],
+    ["a limit in volts", () => run(FOLLOWS, values(24), { limits: { vmUpperPu: 420 } }), "limits: vmUpperPu is 420. It is a share of the nominal voltage, so 424 V where 400 V is usual is 1.06."],
     ["a mistyped limit", () => run(FOLLOWS, values(24), { limits: { vmUpper: 1.05 } as object }), 'limits: "vmUpper" is not a field here. Did you mean "vmUpperPu"?'],
     ["swapped limits", () => run(FOLLOWS, values(24), { limits: { vmLowerPu: 1.05, vmUpperPu: 0.95 } }), "limits: vmLowerPu (1.05) is above vmUpperPu (0.95)."],
   ])("%s", (_case, action, message) => {
@@ -251,8 +274,11 @@ describe("problems with the values", () => {
 
   test("warnings about values that are probably something else", () => {
     expect(run(FOLLOWS, values(24, 3)).warnings).toEqual([
-      'Load "Homes": the values of "v" multiply its pMw, but they go up to 3. If they are a power, their name has to say so, as in "v (kW)".',
+      'Load "Homes": the values of "v" go up to 3 and multiply its pMw, which makes 3 MW. If they are a power, their name has to say so, as in "v (kW)".',
     ]);
+    // Whoever gives 1 kW as pMw means that the values are in kW. This many are more than the grid can carry, though.
+    expect(run({ pMw: 0.001, profile: "v" }, values(24, 85)).warnings).toEqual([]);
+    expect(run({ pMw: 0.001, profile: "v" }, values(24, 850_000)).warnings.join()).toContain(" go up to 850,000 and multiply its pMw, which makes 850 MW.");
     expect(run({ mwhPerYear: 1, profile: "v" }, values(48)).warnings).toEqual([
       'Load "Homes": mwhPerYear counts the average of "v" as the average of a year, but the values only cover 2 days.',
     ]);
@@ -546,7 +572,10 @@ describe("a single moment of equipment that only has the energy of a year", () =
   });
 
   test("pMw or mwhPerYear has to be there", () => {
-    expect(() => withLoad({})).toThrow('Load "Homes": pMw is missing.');
+    expect(() => withLoad({})).toThrow(new NetworkError('Load "Homes": pMw is missing.'));
+    expect(() => withLoad({ profile: "home" })).toThrow(new NetworkError(
+      'Load "Homes": pMw is missing. A profile needs it or mwhPerYear for its size. If its values are in kW or kWh, pMw can be 1.',
+    ));
     expect(() => withLoad({ mwhPerYear: -1 })).toThrow('Load "Homes": mwhPerYear must be 0 or more, got -1.');
     expect(() => withLoad({ pMw: 1, profile: "" })).toThrow('Load "Homes": profile must be some text, got "".');
     // The average is not written down, so it follows if the energy changes.

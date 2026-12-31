@@ -87,6 +87,7 @@ export function answerOverTime(kept: KeptGrid, variants: readonly GridChanges[],
   const names = [...show.filter((name) => name === "months"), ...(times.length > 0 ? [] : others)];
   if (variants.length > 0) return compareOverTime(kept, variants, settings, { names, times, others });
 
+  const refuse = refusalWith(overTime.profiles);
   const { result } = calculate(kept, (network) => runTimeSeries(network, { ...settings, longestMs: LONGEST_MS }), refuse);
   const { data, others: rows } = detailsOf(result.network, names, { results: result.hours > 0 ? "over time" : "none" });
   const moments = times.map((time) => at(time, () => summarizeWithData(result.networkAt(time), result.resultAt(time), others)));
@@ -165,11 +166,12 @@ function at(time: string, answer: () => string): string {
   }
 }
 
-function refuse(mistakes: string): Refusal {
+/** What to do about mistakes. Whoever has values of their own should not get the built-in ones as an example. */
+const refusalWith = (ownProfiles: readonly Profiles[]) => (mistakes: string): Refusal => {
+  const example = 'Send its gridId with changes, such as loads [{"name": "*", "profile": "home", "mwhPerYear": 3}], and overTime.';
+  const nothingFollows = ownProfiles.length === 0 ? example : "Send its gridId with overTime, and with changes that give loads and generators a profile.";
   return {
     because: "mistakes in the grid or in overTime",
-    advice: mistakes.includes(NOTHING_FOLLOWS)
-      ? 'Send its gridId with changes, such as loads [{"name": "*", "profile": "home", "mwhPerYear": 3}], and overTime.'
-      : "Send its gridId with overTime, and only the corrections as changes.",
+    advice: mistakes.includes(NOTHING_FOLLOWS) ? nothingFollows : "Send its gridId with overTime, and only the corrections as changes.",
   };
-}
+};

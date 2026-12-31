@@ -10,6 +10,8 @@ import { converted, Findings, short, shortList } from "./findings.ts";
 
 /** Values are usually shares of the highest power, so factors above this look like a power. */
 const HIGHEST_FACTOR = 2;
+/** Whoever gives exactly 1 kW or 1 W as pMw means that the values are in kW or W. */
+const UNITS_MW: readonly number[] = [0.001, 0.000001];
 /** Loads that need this many times as much energy as a usual one probably have their connected power as pMw. */
 const MUCH_MORE = 3;
 const MINUTES_PER_DAY = 1440;
@@ -34,8 +36,11 @@ export function checkProfiles(
   for (const { list, item, column, size, mwPerValue } of followers) {
     const { name, highest, values, source } = columns[column];
     const label = describe(network, KIND_OF[list], item);
-    if (size === "pMw" && Math.abs(mwPerValue * highest) > HIGHEST_FACTOR * Math.abs(item.pMw)) {
-      const text = `the values of "${name}" multiply its pMw, but they go up to ${short(highest)}.`;
+    const highestMw = Math.abs(mwPerValue * highest * item.scaling);
+    const problem = tooMuch(item.bus, highestMw, highestLoadKa(network, item.bus));
+    const isInUnit = UNITS_MW.includes(Math.abs(item.pMw)) && problem === undefined;
+    if (size === "pMw" && Math.abs(mwPerValue * highest) > HIGHEST_FACTOR * Math.abs(item.pMw) && !isInUnit) {
+      const text = `the values of "${name}" go up to ${short(highest)} and multiply its pMw, which makes ${short(highestMw)} MW.`;
       unlikely.add(`factor ${column}`, label, `${text} If they are a power, their name has to say so, as in "${name} (kW)".`);
       tooLarge.push(label);
     }
@@ -47,8 +52,6 @@ export function checkProfiles(
       tooLarge.push(label);
     }
     if (size !== "mwhPerYear" || !("mwhPerYear" in item)) continue;
-    const highestMw = Math.abs(mwPerValue * highest * item.scaling);
-    const problem = tooMuch(item.bus, highestMw, highestLoadKa(network, item.bus));
     const days = (values.length * sources[source].stepMinutes) / MINUTES_PER_DAY;
     if (problem !== undefined) {
       const text = `mwhPerYear is ${item.mwhPerYear}, which takes up to ${short(highestMw)} MW, ${problem}.`;

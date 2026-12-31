@@ -124,6 +124,10 @@ function ratedByPower({ followers, columns }: Followers): Inverter[] {
 
 const quote = (names: readonly string[]): string => shortList(names.map((name) => `"${name}"`));
 
+/** Whether the reactive power comes from the ratio of qMvar to pMw. An inverter with a qCurve sets it by itself. */
+const setsRatio = ({ item, column, reactiveColumn, mvarPerValue }: Follower): boolean =>
+  mvarPerValue !== 0 && reactiveColumn === column && !("qCurve" in item && item.qCurve !== undefined);
+
 /** Says which values stand for other days than those they were made for. */
 function sharedTime({ columns, calendarOf }: Followers, calendar: Calendar, placesOf: ReadonlyMap<number, Int32Array>): string[] {
   const repeats = (days: number) => (source: number): boolean =>
@@ -151,9 +155,16 @@ function assumptionsIn(
     assumptions.push(`The values of ${quote(names)} count as the energy in each step of ${minutes} minutes.`);
   }
   const replaced = followers.filter(({ item, size }) => size === "values" && item.profile !== undefined && item.pMw !== 0);
-  if (replaced.length > 0) {
-    const names = quote([...new Set(replaced.map(({ column }) => columns[column].name))]);
-    assumptions.push(`The values of ${names} are a power of their own, so pMw does not matter where they are the profile.`);
+  const namesOf = (some: readonly Follower[]): string => quote([...new Set(some.map(({ column }) => columns[column].name))]);
+  const withRatio = replaced.filter(setsRatio);
+  const without = replaced.filter((follower) => !setsRatio(follower));
+  if (without.length > 0) {
+    assumptions.push(`The values of ${namesOf(without)} are a power of their own, so pMw does not matter where they are the profile.`);
+  }
+  if (withRatio.length > 0) {
+    const all = withRatio.map(({ mwPerValue, mvarPerValue }) => Math.abs(mwPerValue) / Math.hypot(mwPerValue, mvarPerValue)).sort((a, b) => a - b);
+    const cosPhi = [...new Set([all[0], all.at(-1)!].map(short))].join(" to ");
+    assumptions.push(`The values of ${namesOf(withRatio)} are a power of their own, so pMw and qMvar only set the cos phi there. It is ${cosPhi}.`);
   }
   const withGaps = columns.filter(({ filled }) => filled > 0);
   if (withGaps.length > 0) {
