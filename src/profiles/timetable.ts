@@ -1,6 +1,8 @@
 import { short, shortList } from "../checks/findings.ts";
+import { ratedMvaOf } from "../model/rated-power.ts";
 import { averageMw } from "../network/average-power.ts";
 import { describe } from "../network/describe.ts";
+import type { StaticGenerator } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import { KIND_OF, tableOf } from "../network/grid-json.ts";
 import type { Network } from "../network/network.ts";
@@ -72,6 +74,8 @@ export function buildTimetable(
     const change = { pMw, qMvar: item.pMw === 0 ? item.qMvar : (item.qMvar * pMw) / item.pMw, mwhPerYear: undefined };
     for (const grid of [whole, rest]) tableOf(grid, list).update(item.id, change);
   }
+  const inverters = ratedByPower(found);
+  for (const { item, snMva } of inverters) for (const grid of [whole, rest]) grid.staticGenerators.update(item.id, { snMva });
   const setPower = (grid: Network, { list, item }: Follower, pMw: number, qMvar: number): void => {
     const others = list === "generators" ? {} : { qMvar, mwhPerYear: undefined };
     tableOf(grid, list).update(item.id, { pMw, ...others, profile: undefined });
@@ -95,9 +99,27 @@ export function buildTimetable(
       ...used.flatMap((source) => sources[source].notes ?? []),
       ...columns.flatMap(({ source, name }) => sources[source].typical?.[name]?.about ?? []),
       ...sharedTime(found, calendar, placesOf),
-      ...assumptionsIn(network, found),
+      ...assumptionsIn(network, found, inverters),
     ],
   };
+}
+
+interface Inverter {
+  readonly item: StaticGenerator;
+  readonly snMva: number;
+  /** Whether that comes from the values, and not from pMw. */
+  readonly isFromValues: boolean;
+}
+
+/** Inverters whose qCurve goes by a rated power that nobody has given. It is at least what they feed in at their best moment. */
+function ratedByPower({ followers, columns }: Followers): Inverter[] {
+  return followers.flatMap(({ list, item: anyItem, column, mwPerValue }) => {
+    const item = anyItem as StaticGenerator;
+    if (list !== "staticGenerators" || item.qCurve === undefined || item.snMva !== undefined) return [];
+    const [given, highest] = [ratedMvaOf(item), Math.abs(mwPerValue) * columns[column].highest * Math.max(1, item.scaling)];
+    const snMva = Math.max(given, highest);
+    return snMva === 0 ? [] : [{ item, snMva, isFromValues: highest > given }];
+  });
 }
 
 const quote = (names: readonly string[]): string => shortList(names.map((name) => `"${name}"`));
@@ -118,7 +140,9 @@ function sharedTime({ columns, calendarOf }: Followers, calendar: Calendar, plac
   });
 }
 
-function assumptionsIn(network: Network, { followers, columns, constant, inKw, calendarOf }: Followers): string[] {
+function assumptionsIn(
+  network: Network, { followers, columns, constant, inKw, calendarOf }: Followers, inverters: readonly Inverter[],
+): string[] {
   const assumptions: string[] = [];
   if (inKw.length > 0) assumptions.push(`The values of ${quote(inKw)} come without a unit, so they count as kW.`);
   const energies = columns.filter(({ unit }) => unit?.kind === "energy");
@@ -136,6 +160,11 @@ function assumptionsIn(network: Network, { followers, columns, constant, inKw, c
     const count = withGaps.reduce((sum, { filled }) => sum + filled, 0);
     const [what, whose] = count === 1 ? ["1 missing value is", "it"] : [`${count} missing values are`, "them"];
     assumptions.push(`${what} filled in from those around ${whose}, in ${quote(withGaps.map(({ name }) => name))}.`);
+  }
+  const byValues = inverters.filter(({ isFromValues }) => isFromValues);
+  if (byValues.length > 0) {
+    const labels = shortList(byValues.map(({ item }) => describe(network, KIND_OF.staticGenerators, item)));
+    assumptions.push(`There is no snMva for ${labels}, so the qCurve goes by the highest power over time.`);
   }
   const still = constant.filter(({ item }) => item.pMw !== 0);
   if (still.length > 0) {

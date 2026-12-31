@@ -141,7 +141,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 | `addThreeWindingTransformer` | `hvBus`, `mvBus`, `lvBus`, and either `stdType` or `snHvMva`, `snMvMva`, `snLvMva`, `vnHvKv`, `vnMvKv`, `vnLvKv`, `vkHvPercent`, `vkMvPercent`, `vkLvPercent`, `vkrHvPercent`, `vkrMvPercent`, `vkrLvPercent` | `pfeKw` 0, `i0Percent` 0, `shiftMvDegree` 0, `shiftLvDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `controlSide`, `vmLowerPu`, `vmUpperPu`, `tapAtStarPoint` false |
 | `addLoad` | `bus`, and `pMw` or `mwhPerYear` | `qMvar` 0, `scaling` 1, `profile`, `constZPPercent` 0, `constIPPercent` 0, `constZQPercent` 0, `constIQPercent` 0 |
 | `addMotor`: a load that also feeds short circuits | `bus`, `pnMechMw`, `cosPhi` | `efficiencyPercent` 100, `loadingPercent` 100, `scaling` 1 |
-| `addStaticGenerator`: solar, wind, or any other fixed power | `bus`, and `pMw` or `mwhPerYear` | `qMvar` 0, `scaling` 1, `profile` |
+| `addStaticGenerator`: solar, wind, or any other fixed power | `bus`, and `pMw` or `mwhPerYear` | `qMvar` 0, `qCurve`, `scaling` 1, `profile` |
 | `addGenerator`: holds the voltage at its bus | `bus`, `pMw` | `vmPu` 1, `minQMvar`, `maxQMvar`, `scaling` 1, `profile`, `slack` false |
 | `addShunt`: a capacitor (negative `qMvar`) or reactor | `bus`, `qMvar` | `pMw` 0, `vnKv` of the bus, `step` 1 |
 | `addEarthingTransformer`: only connects its bus to earth, often through a coil. It matters for faults to earth | `bus`, `x0Ohm` | `r0Ohm` 0, `rnOhm` 0, `xnOhm` 0 |
@@ -151,6 +151,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 - `inService: false` takes a piece of equipment out, and `true` puts it back.
 - With `controlSide: "lv"`, the taps of a transformer [move by themselves](docs/modelling.md#taps-that-move-by-themselves) to keep the voltage on that side between `vmLowerPu` and `vmUpperPu`.
 - A load draws the same power at any voltage. `constZPPercent: 100` makes it a heater, which draws less when the voltage falls. [How loads depend on the voltage](docs/modelling.md#loads-that-depend-on-the-voltage) says what the other shares do.
+- With `qCurve: "Q(V)"`, a solar inverter [reacts to the voltage](docs/modelling.md#inverters-that-set-their-reactive-power): it draws reactive power when the voltage is high, which lowers it.
 - `lineTypes`, `transformerTypes` and `threeWindingTransformerTypes` list the standard types with their data.
 - Your editor shows what each field means. [How equipment is modelled](docs/modelling.md) has the equations.
 
@@ -287,6 +288,7 @@ Faults to earth depend on how the transformers are connected, and that has no de
 | `result.threeWindingTransformer(name)` | `loadingPercent`, which is the highest of `loadingHvPercent`, `loadingMvPercent` and `loadingLvPercent`, `iHvKa`, `iMvKa`, `iLvKa`, losses `plMw`, `qlMvar`, the power that enters on each side: `pHvMw`, `qHvMvar`, `pMvMw`, `qMvMvar`, `pLvMw`, `qLvMvar`, and `tapPos` |
 | `result.externalGrid(name)` | What it supplies: `pMw`, `qMvar`. Negative means that it receives power |
 | `result.generator(name)` | What it feeds in: `pMw`, `qMvar`, and `limitedBy` if it runs at a limit |
+| `result.staticGenerator(name)` | What it feeds in: `pMw`, `qMvar`. With a curve, its reactive power goes by the voltage or by its active power |
 | `result.load(name)` | What it draws at the voltage of its bus: `pMw`, `qMvar` |
 | `result.shunt(name)` | What it draws: `pMw`, `qMvar` |
 | `result.totals` | `generationMw`, `loadMw`, `unsuppliedLoadMw`, `shuntMw`, `lossesMw` |

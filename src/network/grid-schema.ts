@@ -735,6 +735,29 @@ export const gridSchema = {
             type: "number",
             description: "Reactive power fed in. Default 0."
           },
+          qCurve: {
+            anyOf: [
+              {
+                type: "string",
+                enum: [
+                  "Q(V)",
+                  "cosPhi(P)"
+                ]
+              },
+              {
+                type: "array",
+                items: {
+                  type: "array",
+                  items: {
+                    type: "number"
+                  },
+                  minItems: 2,
+                  maxItems: 2
+                }
+              }
+            ],
+            description: "Lets an inverter set its reactive power by itself, in place of qMvar. \"Q(V)\" goes by the voltage at its bus, and \"cosPhi(P)\" by the power it feeds in, both as usual at low voltage in Germany. Or points of your own: a voltage in per unit, and what it feeds in there as a share of snMva, such as [[0.92, 0.44], [0.98, 0], [1.02, 0], [1.08, -0.44]]."
+          },
           scaling: {
             type: "number",
             description: "Multiplies both powers. Default 1."
@@ -749,7 +772,7 @@ export const gridSchema = {
           },
           snMva: {
             type: "number",
-            description: "Rated power in MVA, for the highest short-circuit currents. Default: the power it feeds in."
+            description: "Rated power in MVA, for qCurve and the highest short-circuit currents. Default: the power it feeds in."
           },
           k: {
             type: "number",
@@ -786,7 +809,7 @@ export const gridSchema = {
         ],
         additionalProperties: false
       },
-      description: "Constant power fed into the grid, without voltage control. Suits solar and wind."
+      description: "Power fed into the grid without holding the voltage. Suits solar and wind."
     },
     generators: {
       type: "array",

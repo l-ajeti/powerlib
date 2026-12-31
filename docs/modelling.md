@@ -104,7 +104,7 @@ z of the low-voltage winding     = (z high-low + z medium-low - z high-medium) /
 
 ## Loads, static generators and shunts
 
-- **Static generators** feed in constant power, whatever the voltage is: `pMw` and `qMvar` times `scaling`.
+- **Static generators** feed in constant power, whatever the voltage is: `pMw` and `qMvar` times `scaling`. With a `qCurve`, they [set their reactive power by themselves](#inverters-that-set-their-reactive-power).
 - **Loads** draw constant power in the same way, unless they [depend on the voltage](#loads-that-depend-on-the-voltage).
 - **Shunts** have a constant impedance. They draw `(pMw + j qMvar) · step · (U / vnKv)²`, where `U` is the voltage of the bus in kV. Without `vnKv`, that of the bus applies.
 
@@ -127,6 +127,29 @@ active power = pMw · scaling · (constZPPercent · vmPu² + constIPPercent · v
 - **A grid can carry more of these loads,** since they draw less when the voltage falls.
 - **Without supply,** they count in `unsuppliedLoadMw` with what they draw at 1 pu.
 - **With constant current,** the equations always have a solution at 0 pu too, where nothing flows. It means nothing, so powerlib never returns it.
+
+### Inverters that set their reactive power
+
+Solar power raises the voltage at the end of a street. An inverter can lower it again by drawing reactive power, and raise a low voltage by feeding it in. `qCurve` says how it does that, and takes the place of `qMvar`:
+
+| `qCurve` | What the inverter does |
+|---|---|
+| `"Q(V)"` | It goes by the voltage at its bus. From 0.97 to 1.03 pu, it does nothing. Above that, it draws more and more, and from 1.07 pu on all it can. Below, it feeds in just the same, down to 0.93 pu |
+| `"cosPhi(P)"` | It goes by the power that it feeds in. Up to half of its rated power, it does nothing. Above that, the power factor falls evenly down to its lowest at the rated power, and it draws reactive power |
+| Points of your own | Straight lines between pairs of a voltage in per unit and a share of `snMva`, such as `[[0.92, 0.44], [0.98, 0], [1.02, 0], [1.08, -0.44]]`. A positive share feeds in. Before the first point and after the last one, it stays the same |
+
+Both named curves are those of VDE-AR-N 4105, the German rule for low voltage, as others describe them ([Q(V)](https://www.mdpi.com/2071-1050/13/8/4459), [cos φ(P)](https://solarliebhaber.de/ratgeber/pv-blindleistung-cos-phi-vorgaben)). The lowest power factor is 0.9, so at most 0.436 of `snMva` is reactive power with `"Q(V)"`. Up to 4.6 kVA, it is 0.95, which makes 0.312. The grid operator can ask for something else, and other countries have rules of their own.
+
+```text
+"cosPhi(P)"  cos φ = 1 - (1 - lowest cos φ) · (2 · pMw · scaling / snMva - 1)
+             reactive power drawn = pMw · scaling · tan φ
+```
+
+- **`snMva`** is the rated power. Without it, the power that the inverter feeds in stands for it, and over time the highest one.
+- **An inverter that feeds in nothing is off,** as solar plants are at night.
+- **The active power stays the same,** even if both together are more than `snMva`. A real inverter that is too small for both feeds in less then.
+- **`result.staticGenerator(name)`** says what it feeds in. A negative `qMvar` is drawn.
+- **More reactive power means more current.** So the losses and the loading of the transformer are often higher with a curve.
 
 ## External grids and generators
 
@@ -315,6 +338,7 @@ It reads what pandapower 2.0 or newer has saved with `to_json`. Open older files
 | Impedance between two buses, or closed switch with an impedance | Line. An impedance that joins two voltages is a transformer |
 | Values that differ for each tap position or shunt step | Those of the present position, which cannot be changed then |
 | Controllers of tap changers (`DiscreteTapControl`) | The taps of their transformers [move by themselves](#taps-that-move-by-themselves), which pandapower only does with `run_control=True` |
+| Controllers of inverters (`DERController`) | Left out, because the file does not hold their curve. Give the static generators a `qCurve` |
 | Other controllers | Left out. What they control stays as it is in the file |
 | Costs, measurements and coordinates | Left out without a note |
 
@@ -369,7 +393,11 @@ The results match those of pandapower 3.5.6, apart from these cases. [Short circ
 - **The cable NAYY 4x120 SE.** pandapower's resistance is 11% too low. powerlib has 0.253 ohm per km, as in cable catalogues.
 - **Standard overhead lines for 220 and 380 kV.** pandapower mixes the reactance of a bundle with the resistance and current limit of a single conductor. powerlib has the data of the whole bundle, under names such as `490-AL1/64-ST1A 4-bundle 380.0`.
 - **Reactive limits.** Once pandapower has stopped a generator at a limit, it never lets it hold its voltage again. That can leave generators at a limit that contradicts their voltage, or end without a solution where there is one.
-- **Static generators.** With reactive limits on, pandapower limits these too. In powerlib their reactive power is always the given one.
+- **Static generators.** With reactive limits on, pandapower limits these too. In powerlib their reactive power is always the given one, or that of their `qCurve`.
+- **Inverters that set their reactive power.** They do the same as with pandapower's `DERController`, apart from three things:
+  - pandapower's go on feeding in or drawing reactive power when they have no active power. In powerlib, they are off then.
+  - pandapower multiplies their reactive power by `scaling`. In powerlib, that only counts for the active power, because the curve goes by the rated power.
+  - pandapower stops as soon as the reactive power changes by less than 0.001% from one round to the next. powerlib solves the grid and the curves together, to the same accuracy as everything else.
 - **Generators at the bus of an external grid.** pandapower lets them supply all of the reactive power there, unless limits are on. powerlib always stops them at their limits.
 - **A transformer next to a bus that is out of service.** pandapower finds no solution for some grids where this cuts off supply. powerlib solves them.
 - **Loads that depend on the voltage.** pandapower takes the average shares of all loads at a bus, and applies them to everything there, even to generation. If a closed switch joins two buses, it takes those of one bus for both. powerlib applies the shares of each load to that load only.

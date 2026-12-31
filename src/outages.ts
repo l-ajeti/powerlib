@@ -1,6 +1,6 @@
 import { engineWithMemory, type PowerFlowOptions, runPowerFlow } from "./engine.ts";
 import { describe } from "./network/describe.ts";
-import type { GridInput, LineId, StaticGeneratorId, TransformerId } from "./network/equipment.ts";
+import type { GridInput, LineId, TransformerId } from "./network/equipment.ts";
 import { KIND_OF, tableOf } from "./network/grid-json.ts";
 import type { Network } from "./network/network.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./results/result-types.ts";
@@ -113,7 +113,6 @@ function powerThrough(network: Network, result: ConvergedPowerFlow, { list, id }
     const { pHvMw, qHvMvar, pMvMw, qMvMvar, pLvMw, qLvMvar } = result.threeWindingTransformers[id];
     return Math.max(Math.hypot(pHvMw, qHvMvar), Math.hypot(pMvMw, qMvMvar), Math.hypot(pLvMw, qLvMvar));
   }
-  if (list === "generators") return Math.hypot(result.generators[id].pMw, result.generators[id].qMvar);
-  const { pMw, qMvar, scaling } = network.staticGenerators.get(id as StaticGeneratorId);
-  return Math.hypot(pMw, qMvar) * scaling;
+  const { pMw, qMvar } = result[list][id];
+  return Math.hypot(pMw, qMvar);
 }

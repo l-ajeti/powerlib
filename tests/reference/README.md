@@ -9,6 +9,7 @@ What other tools calculate, so that the tests need no Python. `npm run reference
 | `limits.json` | pandapower's voltages and reactive power in five grids whose generators stop at their limits | `limits.py` |
 | `random.json` | Input and pandapower's results of 200 random grids | `random_grids.py` |
 | `tap-changers.json` | Tap changers that move by themselves for 200 of these random grids, and where they stop in pandapower | `tap_changers.py` |
+| `random-inverters.json` | Inverters that set their reactive power by themselves in 191 of these random grids, and what pandapower finds | `inverters.py` |
 | `random-loads.json`, `random-voltage-control.json`, `random-wind-turbines.json` | Loads that depend on the voltage, SVCs and STATCOMs, and wind turbines without a full inverter in these random grids, and pandapower's results | `more_equipment.py` |
 | `power-grid-model.json` | What power-grid-model 1.13.264 calculates for 34 of the grids in `grids/` | `independent.py` |
 | `power-grid-model-loads.json` | The same for these grids if their loads depend on the voltage | `independent.py` |
@@ -31,7 +32,9 @@ The scripts are in `tools/reference`. The data from pandapower is covered by its
   - several loads that depend on the voltage at one bus, because pandapower takes the average of their shares. power-grid-model covers them.
   - an SVC beyond the limits of its firing angle, which pandapower does not check.
   - what a STATCOM loses in its own resistance, which powerlib leaves out.
+  - an inverter with a curve that feeds in no active power. It is off in powerlib, while pandapower's still feeds in or draws reactive power.
   - wind turbines without a full inverter next to other sources at the same bus, because pandapower forgets those. The same goes for the peak at the bus of a doubly fed generator, and for the lowest currents, where pandapower counts them.
+- **For inverters with a curve, pandapower has to be more precise than usual.** Its controller stops when the reactive power changes by less than 0.001% from one round to the next. Here it goes on to 0.0000000001 Mvar, in weak grids with small steps.
 - **With an SVC or a STATCOM, pandapower starts from the solution without it.** At a line to a bus out of service, it would still start with an angle of 0, and could end at a solution without any voltage there. So the open end starts at the voltage of the other one.
 - **Short circuits are corrected in five places.**
   - pandapower 3.5.6 calculates the thermal current with 50 Hz in every grid, and leaves out the part that fades if it fades slowly. Its users have [reported both](https://github.com/e2nIEE/pandapower/issues/3337).

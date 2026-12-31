@@ -68,7 +68,8 @@ export function atShare(model: GridModel, share: number, { vm, va }: Voltages): 
   const [p, q, pI, qI, pZ, qZ] = [model.p, model.q, model.pI, model.qI, model.pZ, model.qZ].map((powers) =>
     powers.map((value) => value * share),
   );
-  return { ...model, p, q, pI, qI, pZ, qZ, vmStart: vm, vaStart: va };
+  const inverters = model.inverters.map((all) => all?.map((inverter) => ({ ...inverter, size: inverter.size * share })));
+  return { ...model, p, q, pI, qI, pZ, qZ, inverters, vmStart: vm, vaStart: va };
 }
 
 /** The node whose voltage changes fastest while the load grows. That is where the grid gives out first. */

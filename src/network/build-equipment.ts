@@ -3,8 +3,8 @@ import type { Checker } from "./checker.ts";
 import type {
   Bus, BusId, BusInput, Common, CommonInput, EarthingTransformer, EarthingTransformerId, EarthingTransformerInput,
   ExternalGrid, ExternalGridId, ExternalGridInput, FixedPower, Generator, GeneratorId, GeneratorInput, Line, LineId,
-  LineInput, Load, LoadId, LoadInput, Motor, MotorId, MotorInput, NamedInput, Shunt, ShuntId, ShuntInput, StaticGenerator,
-  StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
+  LineInput, Load, LoadId, LoadInput, Motor, MotorId, MotorInput, NamedInput, QCurvePoint, Shunt, ShuntId, ShuntInput,
+  StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
   ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId, TransformerInput,
 } from "./equipment.ts";
 import { listed, quoted } from "./names.ts";
@@ -323,6 +323,7 @@ export function buildStaticGenerator(id: number, input: StaticGeneratorInput, ch
     ...ifGiven(check.positive, input, "snMva", "lrcPu", "maxIkKa"),
     ...ifGiven(check.notNegative, input, "k", "rx"),
     ...ifGiven(check.peakFactor, input, "kappa"),
+    qCurve: input.qCurve === undefined ? undefined : curveIn(input.qCurve, check),
     generatorType: check.oneOf(
       "generatorType", input.generatorType ?? "current_source", ["current_source", "async", "async_doubly_fed"],
     ),
@@ -332,6 +333,28 @@ export function buildStaticGenerator(id: number, input: StaticGeneratorInput, ch
     check.fail(`${field} has no effect without generatorType ${types.map(quoted).join(" or ")}.`);
   }
   return generator;
+}
+
+/** Refuses points that no inverter follows. Most of them come from another unit or the opposite sign. */
+function curveIn(curve: NonNullable<StaticGeneratorInput["qCurve"]>, check: Checker): StaticGenerator["qCurve"] {
+  if (curve === "Q(V)" || curve === "cosPhi(P)") return curve;
+  const isPoint = (point: unknown): point is QCurvePoint => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite);
+  if (!Array.isArray(curve) || curve.length < 2 || !curve.every(isPoint)) {
+    const points = "at least two points such as [[0.93, 0.44], [0.97, 0], [1.03, 0], [1.07, -0.44]]";
+    check.fail(`qCurve must be "Q(V)", "cosPhi(P)" or ${points}, got ${quoted(curve)}.`);
+    return undefined;
+  }
+  const points = curve.map(([vmPu, share]): QCurvePoint => [vmPu, share]);
+  const wrongVoltage = points.find(([vmPu]) => vmPu < 0 || vmPu > 2);
+  const wrongShare = points.find(([, share]) => Math.abs(share) > 1);
+  const place = points.findIndex(([vmPu], i) => i > 0 && vmPu <= points[i - 1][0]);
+  if (wrongVoltage) check.fail(`qCurve has a voltage of ${wrongVoltage[0]}, but its voltages are in per unit, such as 0.93 for 93%.`);
+  else if (wrongShare) check.fail(`qCurve has a reactive power of ${wrongShare[1]}, but that is a share of snMva, such as 0.44 for 44%.`);
+  else if (place > 0) check.fail(`The voltages in qCurve have to rise, but ${points[place][0]} comes after ${points[place - 1][0]}.`);
+  else if (points.some(([, share], i) => i > 0 && share > points[i - 1][1])) {
+    check.fail("The reactive power in qCurve must not rise with the voltage. Above 0, the inverter feeds it in, which raises the voltage.");
+  }
+  return points;
 }
 
 export function buildGenerator(id: number, input: GeneratorInput, check: Checker): Generator {

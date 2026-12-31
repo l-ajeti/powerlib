@@ -15,7 +15,7 @@ export interface SummaryOptions {
   /**
    * Tables to add ("buses", "lines", "transformers", "sources" or "tapChangers"), or names of single items in them.
    * Transformers with three windings have a table of their own, which comes with "transformers". Sources are the external
-   * grids and generators. Tap changers are those that move by themselves.
+   * grids and generators, and static generators with a qCurve. Tap changers are those that move by themselves.
    */
   show?: readonly string[] | undefined;
 }
@@ -142,8 +142,10 @@ function sourceLines(network: Network, result: ConvergedPowerFlow): string[] {
     const sum = (field: "pMw" | "qMvar"): number => sources.reduce((total, source) => total + source[field], 0);
     return [`All ${sources.length} ${kind} together: ${inWords(sum("pMw"), sum("qMvar"))}.`];
   };
-  const { grids, generators } = sourcesOf(network, result);
-  return [...list("external grids", grids), ...list("generators", generators)];
+  const { grids, generators, inverters } = sourcesOf(network, result);
+  return [
+    ...list("external grids", grids), ...list("generators", generators), ...list("static generators with a qCurve", inverters),
+  ];
 }
 
 /** Names the generators that cannot hold their voltage, because they run at a reactive limit. */
@@ -183,8 +185,8 @@ interface Source {
 
 type Supplied = { pMw: number; qMvar: number; limitedBy?: string | undefined };
 
-/** What external grids and generators in service feed in. */
-function sourcesOf(network: Network, result: ConvergedPowerFlow): { grids: Source[]; generators: Source[] } {
+/** What everything in service feeds in whose power is a result. That of other static generators is known before. */
+function sourcesOf(network: Network, result: ConvergedPowerFlow): Record<"grids" | "generators" | "inverters", Source[]> {
   const source = (label: string, name: string | undefined, { pMw, qMvar, limitedBy }: Supplied): Source => {
     return { label, name: name ?? label, pMw, qMvar, limitedBy };
   };
@@ -196,6 +198,10 @@ function sourcesOf(network: Network, result: ConvergedPowerFlow): { grids: Sourc
     generators: result.generators.flatMap((found) => {
       const item = network.generators.get(found.id);
       return item.inService ? [source(describe(network, "Generator", item), item.name, found)] : [];
+    }),
+    inverters: [...network.staticGenerators].flatMap((item) => {
+      if (!item.inService || item.qCurve === undefined) return [];
+      return source(describe(network, "Static generator", item), item.name, result.staticGenerators[item.id]);
     }),
   };
 }

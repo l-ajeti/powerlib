@@ -4,9 +4,11 @@ import {
 import { changeBranch } from "./model/admittance.ts";
 import { buildBranches, type GridModel } from "./model/grid-model.ts";
 import { drawnParts } from "./model/loads.ts";
+import { activeMva, type Inverter, mvarByPower } from "./model/q-curve.ts";
+import { ratedMvaOf } from "./model/rated-power.ts";
 import { findSupply } from "./model/supply.ts";
 import { firstPairOf, PAIRS } from "./model/three-windings.ts";
-import type { Load, ThreeWindingTransformer } from "./network/equipment.ts";
+import type { Load, StaticGenerator, ThreeWindingTransformer } from "./network/equipment.ts";
 import type { Network } from "./network/network.ts";
 import type { Follower } from "./profiles/followers.ts";
 import type { Timetable } from "./profiles/timetable.ts";
@@ -64,7 +66,7 @@ export function quickly(timetable: Timetable, options: PowerFlowOptions): Moment
   const { tolerance, maxIterations } = settingsFor(rest, options);
   const solver = new RepeatedSolver(model, tolerance);
   const tapChangers = options.moveTaps === false ? [] : movableTaps(rest);
-  const setPowers = powersIn(model, followers);
+  const setPowers = powersIn(model, rest, followers);
   const setTaps = tapsIn(model, rest, tapChangers, options);
   const measure = watchSolver(model, solver, rest, followers);
 
@@ -105,18 +107,26 @@ export function quickly(timetable: Timetable, options: PowerFlowOptions): Moment
 }
 
 /** Returns a function that sets the powers in a model to those of one moment, in place. */
-function powersIn(model: GridModel, followers: readonly Follower[]): (values: Float64Array) => void {
-  const { p, pI, pZ, q, qI, qZ, nodeOfBus, baseMva } = model;
+function powersIn(model: GridModel, network: Network, followers: readonly Follower[]): (values: Float64Array) => void {
+  const { p, pI, pZ, q, qI, qZ, inverters, nodeOfBus, baseMva } = model;
   const [active, reactive] = [[p, pI, pZ], [q, qI, qZ]].map((sums) => {
     return sums.map((sum) => ({ sum, always: sum.slice(), nodes: [] as number[], columns: [] as number[], factors: [] as number[] }));
   });
+  /** Static generators that set their reactive power by themselves. It only follows the voltage at those with an inverter here. */
+  const curves: Array<{ node: number; column: number; mwPerValue: number; ratedMva: number; inverter: Inverter | undefined }> = [];
   for (const { list, item, column, mwPerValue, reactiveColumn, mvarPerValue } of followers) {
     const node = nodeOfBus[item.bus];
     if (node < 0) continue;
+    const hasCurve = list === "staticGenerators" && (item as StaticGenerator).qCurve !== undefined;
+    if (hasCurve) {
+      const ratedMva = ratedMvaOf(network.staticGenerators.get(item.id as StaticGenerator["id"]));
+      const inverter = inverters[node]?.find(({ id }) => id === item.id);
+      curves.push({ node, column, mwPerValue: mwPerValue * item.scaling, ratedMva, inverter });
+    }
     // What feeds in is a load below 0 that does not depend on the voltage.
     const direction = list === "loads" ? -1 : 1;
     const shares = list === "loads" ? (item as Load) : { ...NO_SHARES, scaling: item.scaling };
-    const parts = drawnParts({ ...shares, pMw: mwPerValue, qMvar: mvarPerValue });
+    const parts = drawnParts({ ...shares, pMw: mwPerValue, qMvar: hasCurve ? 0 : mvarPerValue });
     for (const [sums, amounts, from] of [[active, parts.p, column], [reactive, parts.q, reactiveColumn]] as const) {
       sums.forEach(({ nodes, columns, factors }, i) => {
         if (amounts[i] === 0) return;
@@ -126,11 +136,16 @@ function powersIn(model: GridModel, followers: readonly Follower[]): (values: Fl
       });
     }
   }
-  const moving = [...active, ...reactive].filter(({ nodes }) => nodes.length > 0);
+  const moving = [...active, ...reactive].filter(({ sum, nodes }) => nodes.length > 0 || (sum === q && curves.length > 0));
   return (values) => {
     for (const { sum, always, nodes, columns, factors } of moving) {
       sum.set(always);
       for (let i = 0; i < nodes.length; i++) sum[nodes[i]] += values[columns[i]] * factors[i];
+    }
+    for (const { node, column, mwPerValue, ratedMva, inverter } of curves) {
+      const pMw = values[column] * mwPerValue;
+      if (inverter) inverter.size = activeMva(ratedMva, pMw) / baseMva;
+      else q[node] += mvarByPower(ratedMva, pMw) / baseMva;
     }
   };
 }

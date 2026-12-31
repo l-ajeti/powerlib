@@ -197,6 +197,27 @@ describe("variants over time", () => {
     expect(text).toMatch(/\nMore solar \| [^|]* \| 7 \| 192\.\d Line "Cable 1" at 13:00 \| /);
   });
 
+  test("show what inverters with a curve change", () => {
+    const [{ staticGenerators: [roof] }] = [roofs(0.12)];
+    const curves = ["Q(V)", "cosPhi(P)"].map((qCurve) => ({ name: qCurve, staticGenerators: [{ ...roof, qCurve }] }));
+    const text = run({ grid: STREET, variants: [{ name: "Fixed", staticGenerators: [roof] }, ...curves], overTime });
+    const highest = ["Fixed", "Q(V)", "cosPhi(P)"].map((name) => {
+      const cells = text.split("\n").find((line) => line.startsWith(`${name} | `))!.split(" | ");
+      return cells.find((cell) => / House 3 at 13:00$/.test(cell))!;
+    });
+    const [fixed, byVoltage, byPower] = highest.map(parseFloat);
+    expect(fixed).toBeGreaterThan(byVoltage + 0.01);
+    expect(byVoltage).not.toBeCloseTo(byPower, 3);
+    const { grid } = changeGrid(STREET, { staticGenerators: [{ ...roof, qCurve: "Q(V)" }] });
+    expect(byVoltage).toBeCloseTo(inLibrary(grid, { values: DAY, stepMinutes: 60 }).bus("House 3").highest!.value, 4);
+    // At one moment, each inverter has a result of its own.
+    const noon = run({ grid, overTime, show: ["13:00", "Solar House 3"] });
+    expect(noon).toMatch(/Everything at 13:00:\n[^]*\nsource, MW and Mvar supplied\nSolar House 3, 0\.108, -0\.0\d+\n\nIn the grid:\n/);
+    // Over the whole day, there is only what the grid says.
+    const [, data] = run({ grid, overTime, show: ["Solar House 3"] }).split("\nIn the grid:\n");
+    expect(JSON.parse(data)).toEqual({ staticGenerators: [{ ...roof, every: undefined, name: "Solar House 3", bus: "House 3", qCurve: "Q(V)" }] });
+  });
+
   test("with mistakes are named, and the others are calculated", () => {
     const wrong = { name: "Wrong", loads: [{ name: "*", profile: "homes" }] };
     const text = run({ grid: STREET, variants: [...variants, wrong], overTime });

@@ -2,6 +2,7 @@ import { describe } from "../network/describe.ts";
 import type { BusId, ExternalGrid, Generator, Motor, StaticGenerator, Transformer } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import type { Network } from "../network/network.ts";
+import { ratedMvaOf } from "./rated-power.ts";
 import { highestVoltageFactor, isLowVoltage, type ShortCircuitCase, USUAL, voltageFactor } from "./short-circuit-case.ts";
 import { isMachine, type Supply } from "./supply.ts";
 
@@ -173,11 +174,3 @@ export function inverterCurrents(network: Network, { nodeOfBus }: Supply): Map<n
 /** The generators that are inverters and hold the voltage. */
 export const findInverters = (network: Network): Generator[] =>
   [...network.generators].filter((generator) => !isMachine(generator));
-
-/** The power that it feeds in, before its scaling. */
-export const feedsMva = (generator: StaticGenerator | Generator): number =>
-  "qMvar" in generator ? Math.hypot(generator.pMw, generator.qMvar) : Math.abs(generator.pMw);
-
-/** If the rated power is unknown, the power that it feeds in. One that feeds in less at present can still give all of it. */
-const ratedMvaOf = (generator: StaticGenerator | Generator): number =>
-  generator.snMva ?? feedsMva(generator) * Math.max(1, generator.scaling);

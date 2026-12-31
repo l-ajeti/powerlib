@@ -5,13 +5,14 @@ type Item = Record<string, unknown>;
 
 const power = ({ pMw = 0, qMvar = 0, scaling = 1 }: Item): number => Math.hypot(Number(pMw), Number(qMvar)) * Number(scaling);
 const isOpen = ({ closed }: Item): boolean => closed === false;
+const followsCurve = ({ qCurve, inService }: Item): boolean => qCurve !== undefined && inService !== false;
 
 interface Order {
   readonly order: string;
   readonly weight: (item: Item) => number;
 }
 
-/** These have no results of their own, only data. What matters most comes first. */
+/** These have no results of their own, only data, apart from inverters that follow a curve. What matters most comes first. */
 const WITHOUT_RESULTS: Readonly<Record<string, Order>> = {
   loads: { order: "largest first", weight: power },
   motors: { order: "largest first", weight: ({ pnMechMw }) => Number(pnMechMw) },
@@ -88,11 +89,16 @@ export function detailsOf(
     const about = items.filter((item) => names.some((name) => Object.values(item).includes(name)));
     return about.map((item) => ({ list, item }));
   });
+  const hasResult = ({ list, item }: { list: string; item: Item }): boolean =>
+    !Object.hasOwn(orders, list) || (results === "most" && followsCurve(item));
   const hasOnlyData = (name: string): boolean => {
-    const itsLists = found.filter(({ item }) => item.name === name).map(({ list }) => list);
-    return itsLists.length > 0 && itsLists.every((list) => Object.hasOwn(orders, list));
+    const itsItems = found.filter(({ item }) => item.name === name);
+    return itsItems.length > 0 && !itsItems.some(hasResult);
   };
   const others = names.filter((name) => !hasOnlyData(name));
+  // The table of sources also has what inverters feed in that follow a curve.
+  const asked = tables.includes("staticGenerators") ? (new Map(lists).get("staticGenerators") ?? []) : [];
+  if (results === "most" && asked.some(followsCurve) && !others.includes("sources")) others.push("sources");
   const data = tables.map((list) => write(list, new Map(lists).get(list) ?? [], orders[list], where));
   if (results === "none" && others.length > 0) data.push(others.map((name) => `The grid has nothing named "${name}".`).join("\n"));
 
@@ -128,9 +134,11 @@ function write(list: string, items: readonly Item[], { order, weight }: Order, w
   return [
     `${list} ${where}, ${onlyOpen ? "only the open ones" : order}${count}:`,
     fields.join(", "),
-    ...rows.map((item) => fields.map((field) => shorter(item[field]) ?? "default").join(", ")),
+    ...rows.map((item) => fields.map((field) => inTable(item[field])).join(", ")),
   ].join("\n");
 }
+
+const inTable = (value: unknown): unknown => (Array.isArray(value) ? JSON.stringify(value) : (shorter(value) ?? "default"));
 
 /** The whole grid in the form of gridTables, so that a model can use it again. */
 export function gridAsTables(grid: GridInput): string {

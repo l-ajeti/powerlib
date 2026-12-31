@@ -1,5 +1,6 @@
 import { solveSparse } from "../linalg/solve-sparse.ts";
 import { type GridModel, PQ, SLACK } from "../model/grid-model.ts";
+import { withoutLeap } from "../model/q-curve.ts";
 import { PowerFlowEquations } from "./equations.ts";
 
 export interface Solution {
@@ -64,7 +65,13 @@ export function solveNewtonRaphson(
     for (let i = 0; i < model.nodeCount; i++) {
       if (model.type[i] === SLACK) continue;
       va[i] += part * step[equations.angleIndex[i]];
-      if (model.type[i] === PQ) vm[i] *= 1 + part * step[equations.voltageIndex[i]];
+      if (model.type[i] === PQ) {
+        const next = vm[i] * (1 + part * step[equations.voltageIndex[i]]);
+        const stop = withoutLeap(model.inverters[i], vm[i], next);
+        // Next to nodes that do not stop, that can raise the mismatch a lot for a while.
+        if (stop !== next) lowest = Infinity;
+        vm[i] = stop;
+      }
       signs[i] = solved.signs[Math.max(equations.angleIndex[i], equations.voltageIndex[i])];
     }
   }

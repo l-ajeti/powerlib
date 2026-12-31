@@ -1,5 +1,6 @@
+import { feedsMva } from "../model/rated-power.ts";
 import { type Extreme, isLowVoltage, type ShortCircuitCase, USUAL } from "../model/short-circuit-case.ts";
-import { feedsMva, isInverter, ratedMvaOfMotor, usualMotorRx } from "../model/short-circuit-sources.ts";
+import { isInverter, ratedMvaOfMotor, usualMotorRx } from "../model/short-circuit-sources.ts";
 import { isMachine } from "../model/supply.ts";
 import { isAverage } from "../network/average-power.ts";
 import { busName, describe } from "../network/describe.ts";

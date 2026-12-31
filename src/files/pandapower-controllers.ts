@@ -12,8 +12,10 @@ export interface TapControl {
 
 /** pandapower has many kinds of controllers. This one moves taps step by step, as real ones do. */
 export const isTapControl = (row: Row): boolean => objectIn(row)._class === "DiscreteTapControl";
-/** And this one sets values over time. */
+/** This one sets values over time. */
 export const isConstControl = (row: Row): boolean => objectIn(row)._class === "ConstControl";
+/** And this one the reactive power of inverters. pandapower does not save the points of their curve. */
+export const isInverterControl = (row: Row): boolean => objectIn(row)._class === "DERController";
 
 /** Before version 2.2, the column had another name. */
 const objectIn = ({ object, controller }: Row): Record<string, unknown> => {

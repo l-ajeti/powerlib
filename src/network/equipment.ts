@@ -327,13 +327,22 @@ export interface MotorInput extends CommonInput {
   rx?: number | undefined;
 }
 
-/** Constant power fed into the grid, without voltage control. Suits solar and wind. */
+/** A voltage in per unit, and the reactive power that an inverter feeds in there, as a share of its rated power. */
+export type QCurvePoint = readonly [vmPu: number, share: number];
+
+/** Power fed into the grid without holding the voltage. Suits solar and wind. */
 export interface StaticGeneratorInput extends CommonInput {
   bus: BusRef;
   /** Active power fed in, as a positive number in MW. Only optional with mwhPerYear. */
   pMw?: number | undefined;
   /** Reactive power fed in. Default 0. */
   qMvar?: number | undefined;
+  /**
+   * Lets an inverter set its reactive power by itself, in place of qMvar. "Q(V)" goes by the voltage at its bus, and
+   * "cosPhi(P)" by the power it feeds in, both as usual at low voltage in Germany. Or points of your own: a voltage in per
+   * unit, and what it feeds in there as a share of snMva, such as [[0.92, 0.44], [0.98, 0], [1.02, 0], [1.08, -0.44]].
+   */
+  qCurve?: "Q(V)" | "cosPhi(P)" | readonly QCurvePoint[] | undefined;
   /** Multiplies both powers. Default 1. */
   scaling?: number | undefined;
   /** Name of the values that it follows in a time series, such as "solar south". They multiply both powers. */
@@ -343,7 +352,7 @@ export interface StaticGeneratorInput extends CommonInput {
    * pMw, the power is the average of the year.
    */
   mwhPerYear?: number | undefined;
-  /** Rated power in MVA, for the highest short-circuit currents. Default: the power it feeds in. */
+  /** Rated power in MVA, for qCurve and the highest short-circuit currents. Default: the power it feeds in. */
   snMva?: number | undefined;
   /** Its short-circuit current divided by the rated current. Default 1.2, as usual for inverters. */
   k?: number | undefined;
@@ -625,6 +634,7 @@ export type Motor = Common & {
 };
 export type StaticGenerator = FixedPower & {
   readonly id: StaticGeneratorId;
+  readonly qCurve: "Q(V)" | "cosPhi(P)" | readonly QCurvePoint[] | undefined;
   readonly snMva: number | undefined;
   readonly k: number | undefined;
   readonly generatorType: "current_source" | "async" | "async_doubly_fed";

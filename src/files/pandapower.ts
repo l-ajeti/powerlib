@@ -4,7 +4,7 @@ import { isObject, type ListName } from "../network/grid-json.ts";
 import { listed } from "../network/names.ts";
 import type { Profiles } from "../profiles/profiles.ts";
 import { clean, GridDraft } from "./grid-draft.ts";
-import { canMove, isTapControl, readTapControls } from "./pandapower-controllers.ts";
+import { canMove, isInverterControl, isTapControl, readTapControls } from "./pandapower-controllers.ts";
 import { type FileProfiles, readFileProfiles } from "./pandapower-profiles.ts";
 import { ASYNC, DOUBLY_FED, forShortCircuits, impedanceToEarth } from "./pandapower-short-circuits.ts";
 import { readTaps } from "./pandapower-taps.ts";
@@ -351,7 +351,8 @@ function convertersFor(
     },
     controller: (row, item) => {
       if (row.in_service === false || controllers.has(row.index)) return;
-      if (!isTapControl(row)) item.note(OTHER_CONTROLLER);
+      if (isInverterControl(row)) item.note(INVERTER_CONTROLLER);
+      else if (!isTapControl(row)) item.note(OTHER_CONTROLLER);
       else if (String(row.level) !== String(firstLevel)) item.note("moves taps together with the others here, not after them (level).");
     },
   };
@@ -376,6 +377,9 @@ const TAPS_STAY = "the controller of the taps is left out, because powerlib cann
 const OWN_SHARES =
   "the shares with a constant impedance or current only count for this load here. pandapower applies the average of all " +
   "loads at a bus to everything there.";
+const INVERTER_CONTROLLER =
+  "left out, because pandapower does not save the curve that its inverters follow (DERController). Their reactive power " +
+  "stays as it is in the file. Give the static generators a qCurve to change that.";
 const OTHER_CONTROLLER =
   "left out, because powerlib only knows controllers that move taps step by step (DiscreteTapControl), or that set the " +
   "power of loads and generators over time (ConstControl with DFData). What this one controls stays as it is in the file.";

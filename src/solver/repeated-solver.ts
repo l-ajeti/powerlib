@@ -1,5 +1,6 @@
 import { Factors } from "../linalg/factors.ts";
 import { type GridModel, PQ, PV, SLACK } from "../model/grid-model.ts";
+import { fedInAt, withoutLeap } from "../model/q-curve.ts";
 import { PowerFlowEquations } from "./equations.ts";
 import { HIGH_PU, highest } from "./find-solution.ts";
 import { isDoubtful } from "./is-doubtful.ts";
@@ -168,7 +169,7 @@ export class RepeatedSolver {
   }
 
   #iterate(): boolean {
-    const { type, nodeCount } = this.#model;
+    const { type, nodeCount, inverters } = this.#model;
     const { angleIndex, voltageIndex } = this.#equations;
     const { vm, va } = this;
     let before = Infinity;
@@ -186,7 +187,12 @@ export class RepeatedSolver {
       for (let i = 0; i < nodeCount; i++) {
         if (type[i] === SLACK) continue;
         va[i] += step[angleIndex[i]];
-        if (voltageIndex[i] >= 0) vm[i] *= 1 + step[voltageIndex[i]];
+        if (voltageIndex[i] < 0) continue;
+        const next = vm[i] * (1 + step[voltageIndex[i]]);
+        const stop = inverters[i] === undefined ? next : withoutLeap(inverters[i], vm[i], next);
+        // As in solveNewtonRaphson. The curve is also steeper there than it was for the present factors.
+        if (stop !== next) [this.#isFactorised, lowest] = [false, Infinity];
+        vm[i] = stop;
       }
     }
     return false;
@@ -208,7 +214,7 @@ export class RepeatedSolver {
 
   /** Updates the powers for the present voltages. Returns the largest error, compared with what is allowed at that node. */
   #evaluate(): number {
-    const { nodeCount, type, admittance, p: pAlways, q: qAlways, pI, qI, pZ, qZ, qMin, qMax } = this.#model;
+    const { nodeCount, type, admittance, p: pAlways, q: qAlways, pI, qI, pZ, qZ, inverters, qMin, qMax } = this.#model;
     const { start, column, g, b } = admittance;
     const { angleIndex, voltageIndex } = this.#equations;
     const { vm, va, re, im, p, q, limit } = this;
@@ -236,7 +242,9 @@ export class RepeatedSolver {
       if (voltageIndex[i] < 0) continue;
       const isHeld = type[i] === PV && limit[i] === 0;
       const supplied = limit[i] === 0 ? 0 : limit[i] > 0 ? qMax[i] : qMin[i];
-      const reactive = isHeld ? 0 : supplied + qAlways[i] + vm[i] * (qI[i] + vm[i] * qZ[i]) - q[i];
+      let given = qAlways[i] + vm[i] * (qI[i] + vm[i] * qZ[i]);
+      if (inverters[i] !== undefined) given += fedInAt(inverters[i], vm[i]);
+      const reactive = isHeld ? 0 : supplied + given - q[i];
       mismatch[voltageIndex[i]] = reactive;
       largest = Math.max(largest, Math.abs(reactive) * perAllowed[i]);
     }

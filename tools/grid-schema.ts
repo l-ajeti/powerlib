@@ -23,10 +23,25 @@ export function writeSchema(source: string): string {
     interfaces.set(name, { comment: textOf(comment), parent, body });
   }
 
+  /** How many numbers belong together in a type such as [vmPu: number, share: number]. */
+  const numbersIn = new Map(
+    Array.from(source.matchAll(/export type (\w+) = readonly \[((?:\w+: number(?:, )?)+)\];/g), ([, name, parts]) => {
+      return [name, parts.split(", ").length];
+    }),
+  );
+
   const schemaOf = (type: string): object => {
+    const count = numbersIn.get(/^readonly (\w+)\[\]$/.exec(type)?.[1] ?? "");
+    if (count !== undefined) {
+      return { type: "array", items: { type: "array", items: { type: "number" }, minItems: count, maxItems: count } };
+    }
     const list = /^(\w+)\[\]$/.exec(type);
     if (list) return { type: "array", items: objectSchema(list[1]) };
-    if (type.startsWith('"')) return { type: "string", enum: type.split(" | ").map((option) => JSON.parse(option)) };
+    const options = type.split(" | ");
+    const texts = options.filter((option) => option.startsWith('"')).map((option) => JSON.parse(option));
+    const others = options.filter((option) => !option.startsWith('"'));
+    if (texts.length > 0 && others.length > 0) return { anyOf: [{ type: "string", enum: texts }, ...others.map(schemaOf)] };
+    if (texts.length > 0) return { type: "string", enum: texts };
     if (type === "number" || type === "boolean" || type === "string") return { type };
     const kind = /^(\w+)Ref$/.exec(type)?.[1];
     if (kind !== undefined) return { type: "string", description: `Name of a ${kind.toLowerCase()}.` };

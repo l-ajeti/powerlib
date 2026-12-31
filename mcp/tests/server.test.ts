@@ -96,6 +96,9 @@ describe("the description of the tools", () => {
     expect(valid({ grid: { ...TOWN, staticGenerators: [{ name: "S", bus: "Mill", p_mw: 1 }] } })).toBe(false);
     expect(valid({ grid: { ...TOWN, loads: [{ name: "Heater", bus: "Mill", pMw: 1, constZPPercent: 100 }] } })).toBe(true);
     expect(valid({ grid: { ...TOWN, loads: [{ name: "Home", bus: "Mill", profile: "home", mwhPerYear: 3.5 }] } })).toBe(true);
+    for (const qCurve of ["Q(V)", [[0.93, 0.44], [1.07, -0.44]]]) {
+      expect(valid({ grid: { ...TOWN, staticGenerators: [{ ...TOWN.staticGenerators[0], snMva: 3.3, qCurve }] } })).toBe(true);
+    }
     for (const overTime of [{}, { profiles: "year.csv", from: "2025-07-01" }, { profiles: { shop: [0.1, 0.3] }, limits: { loadingPercent: 80 } }]) {
       expect(valid({ gridId: "grid-1", overTime })).toBe(true);
     }
@@ -348,6 +351,42 @@ describe("a conversation", () => {
     expect(stopped).not.toContain("Automatic tap changers");
     const failed = await run({ gridId: id, changes: { loads: [{ name: "Town load", pMw: 4000 }] }, show: ["tapChangers"] });
     expect(failed).toContain("\ntransformers in the grid, largest first:\n");
+  });
+
+  test("lets inverters set their reactive power, and shows what they do", async () => {
+    const id = idIn(await run({ grid: TOWN }));
+    const points = [[0.98, 0.4], [0.99, 0], [1, 0], [1.02, -0.4]];
+    const curve = (qCurve: unknown) => ({ staticGenerators: [{ name: "Solar", qCurve }] });
+    const text = await run({ gridId: id, changes: curve(points) });
+    expect(text).toContain('- Static generator "Solar": qCurve unset -> [[0.98,0.4],[0.99,0],[1,0],[1.02,-0.4]].');
+    const grid = { ...TOWN, staticGenerators: [{ ...TOWN.staticGenerators[0], qCurve: points as Array<[number, number]> }] };
+    const network = Network.fromJSON(grid);
+    const result = runPowerFlow(network, { enforceReactiveLimits: true });
+    expect(text.endsWith(summarize(network, result))).toBe(true);
+    expect(text).toMatch(/\nStatic generator "Solar" supplies 3 MW and receives [\d.]+ Mvar\.\n/);
+
+    // Asked for by name or as a list, there are the results and the data.
+    const [byName, asList] = [await run({ gridId: idIn(text), show: ["Solar"] }), await run({ gridId: idIn(text), show: ["staticGenerators"] })];
+    expect(byName).toMatch(/\n\nsource, MW and Mvar supplied\nSolar, 3, -[\d.]+\n\nIn the grid:\n/);
+    expect(JSON.parse(byName.split("\nIn the grid:\n")[1])).toEqual({ staticGenerators: grid.staticGenerators });
+    expect(asList).toMatch(/\nSolar, 3, -[\d.]+\n\nstaticGenerators in the grid, largest first:\nname, bus, pMw, qMvar, qCurve\nSolar, Solar park, 3, 0, \[\[0\.98,0\.4\],/);
+    expect(withoutTables(gridIn(await run({ gridId: idIn(text), show: ["grid"] })))).toEqual(grid);
+
+    // While it is out of service, there is only data.
+    const off = await run({ gridId: idIn(text), changes: { staticGenerators: [{ name: "Solar", inService: false }] }, show: ["Solar", "staticGenerators"] });
+    expect(off).not.toContain("There is no");
+    expect(off).not.toContain("source, MW and Mvar supplied");
+    expect(off).toMatch(/\nIn the grid:\n\{"staticGenerators":\[\{"name":"Solar",[^\n]*"inService":false/);
+
+    // Some apps can only send the points as text.
+    expect(idIn(await run({ gridId: id, changes: curve(JSON.stringify(points)) }))).toBe(idIn(text));
+    expect(idIn(await run({ grid: { ...grid, staticGenerators: [{ ...grid.staticGenerators[0], qCurve: JSON.stringify(points) }] } }))).toBe(idIn(text));
+    const variants = [{ name: "Points", ...curve(JSON.stringify(points)) }, { name: "Usual", ...curve("Q(V)") }, { name: "German", ...curve("Q(U)") }];
+    const compared = await run({ gridId: id, variants });
+    expect(parseFloat(row(compared, "Points | ")[2])).toBeCloseTo(lowest(text), 3);
+    expect(row(compared, "Usual | ")[1]).toBe('Static generator "Solar": qCurve unset -> "Q(V)"');
+    expect(compared).toContain('- German: Static generator "Solar": qCurve must be "Q(V)", "cosPhi(P)" or at least two points such as ');
+    expect(await refusal({ gridId: id, changes: curve("[[0.98, 0.4]") })).toMatch(/^qCurve is not valid JSON: /);
   });
 
   test("gets details on request", async () => {

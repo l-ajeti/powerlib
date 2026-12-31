@@ -4,7 +4,7 @@ type Lists = (typeof gridSchema)["properties"];
 type FieldOf<List extends keyof Lists> =
   Lists[List] extends { readonly items: { readonly properties: infer Fields } } ? Extract<keyof Fields, string> : never;
 type ItemSchema = {
-  readonly properties: Readonly<Record<string, { readonly type: string; readonly description?: string }>>;
+  readonly properties: Readonly<Record<string, { readonly type?: string; readonly description?: string }>>;
   readonly required: readonly string[];
 };
 
@@ -40,7 +40,7 @@ const FOR_SHORT_CIRCUITS: { readonly [List in keyof Lists]?: ReadonlyArray<Field
     "oltc", "ptPercent", "vectorGroup", "vk0Percent", "vkr0Percent", "mag0Percent", "mag0Rx", "si0HvPartial", "rnHvOhm",
     "xnHvOhm", "rnLvOhm", "xnLvOhm",
   ],
-  staticGenerators: ["snMva", "k", "generatorType", "lrcPu", "maxIkKa", "kappa", "rx"],
+  staticGenerators: ["k", "generatorType", "lrcPu", "maxIkKa", "kappa", "rx"],
   generators: ["slack", "snMva", "vnKv", "xdssPu", "rdssOhm", "cosPhi", "pgPercent", "powerStationTrafo", "k"],
 };
 
@@ -50,21 +50,36 @@ const LOADS =
   "Power drawn from the grid, the same at any voltage. Otherwise, constZPPercent is the share of pMw with a constant " +
   "impedance (100 for a heater), constIPPercent with a constant current, and constZQPercent and constIQPercent are for qMvar.";
 
+/** Has a text that says all about its form, which would be long as a schema. */
+const IN_ITS_TEXT = "qCurve";
+
 /** Less than powerlib itself says. Without any text, the name says enough, or another field explains it. */
 const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<List>]?: string } } = {
-  lines: { gUsPerKm: "" },
+  lines: { xOhmPerKm: "", gUsPerKm: "" },
   transformers: {
     vnHvKv: "Rated voltage on the high-voltage side, often a little off that of the bus.",
+    vnLvKv: "",
+    vkrPercent: "Its resistive part.",
     shiftDegree: "Lag of the low-voltage side, such as 150 for Dyn5. Default 0.",
     tapStepDegree: "",
     tapChangerType: '"Ratio" (default) adds the voltage at the angle tapStepDegree, "Ideal" only shifts the phase by it, per tap.',
     controlSide:
       "Lets the taps move by themselves to keep the voltage on this side between vmLowerPu and vmUpperPu. Usually " +
       '"lv", even if the taps are on the other side.',
+    df: "",
+    parallel: "Default 1.",
   },
   loads: { profile: "", mwhPerYear: "" },
-  staticGenerators: { scaling: "", profile: "", mwhPerYear: "" },
-  generators: { scaling: "", profile: "" },
+  staticGenerators: {
+    qCurve:
+      'Lets an inverter set its reactive power by itself: "Q(V)" by the voltage, "cosPhi(P)" by its power, as usual in ' +
+      "Germany, or points [vmPu, share of snMva fed in] such as [[0.93, 0.44], [0.97, 0], [1.03, 0], [1.07, -0.44]].",
+    scaling: "",
+    profile: "",
+    mwhPerYear: "",
+    snMva: "Default: pMw.",
+  },
+  generators: { maxQMvar: "", scaling: "", profile: "" },
   switches: { threeWindingTransformer: "The same with three windings." },
 };
 
@@ -78,6 +93,7 @@ function describeList(list: keyof Lists, { items, description }: { items: ItemSc
     // The grid says once what names are, which fields hold the name of a bus, and that everything is in service.
     const isKnown = field === "name" || field === "inService" || full === "Name of a bus.";
     const text = isKnown ? "" : (shorter[field] ?? full);
+    if (field === IN_ITS_TEXT) return [field, { description: text }];
     return [field, text ? { ...schema, description: text } : schema];
   });
   return {

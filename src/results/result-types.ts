@@ -1,5 +1,5 @@
 import type {
-  BusId, ExternalGridId, GeneratorId, LineId, LoadId, ShuntId, ThreeWindingTransformerId, TransformerId,
+  BusId, ExternalGridId, GeneratorId, LineId, LoadId, ShuntId, StaticGeneratorId, ThreeWindingTransformerId, TransformerId,
 } from "../network/equipment.ts";
 
 interface Identity<Id> {
@@ -88,6 +88,12 @@ export interface GeneratorResult extends Identity<GeneratorId> {
   readonly limitedBy: "minQMvar" | "maxQMvar" | undefined;
 }
 
+/** Power fed in by a static generator. With a qCurve, its reactive power goes by the actual voltage or by its power. */
+export interface StaticGeneratorResult extends Identity<StaticGeneratorId> {
+  readonly pMw: number;
+  readonly qMvar: number;
+}
+
 /** Power drawn by a load at the actual voltage. */
 export interface LoadResult extends Identity<LoadId> {
   readonly pMw: number;
@@ -126,6 +132,7 @@ export interface ConvergedPowerFlow extends Checked {
   readonly threeWindingTransformers: readonly ThreeWindingTransformerResult[];
   readonly externalGrids: readonly ExternalGridResult[];
   readonly generators: readonly GeneratorResult[];
+  readonly staticGenerators: readonly StaticGeneratorResult[];
   readonly loads: readonly LoadResult[];
   readonly shunts: readonly ShuntResult[];
   readonly totals: Totals;
@@ -136,6 +143,7 @@ export interface ConvergedPowerFlow extends Checked {
   threeWindingTransformer(ref: ThreeWindingTransformerId | string): ThreeWindingTransformerResult;
   externalGrid(ref: ExternalGridId | string): ExternalGridResult;
   generator(ref: GeneratorId | string): GeneratorResult;
+  staticGenerator(ref: StaticGeneratorId | string): StaticGeneratorResult;
   load(ref: LoadId | string): LoadResult;
   shunt(ref: ShuntId | string): ShuntResult;
 }

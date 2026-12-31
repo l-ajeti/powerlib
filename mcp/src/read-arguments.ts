@@ -30,7 +30,7 @@ export function readStart(store: GridStore, args: Item): Start {
   const [way] = given;
   const value = args[way];
   if (way === "grid" || way === "gridTables") {
-    return { start: withDefaultNames(withoutTables(readObject(value, way))), profiles: [], about: [] };
+    return { start: withDefaultNames(withPoints(withoutTables(readObject(value, way)))), profiles: [], about: [] };
   }
   if (typeof value !== "string") throw new ToolError(`${way} must be text.`);
   if (way === "gridId") {
@@ -41,7 +41,7 @@ export function readStart(store: GridStore, args: Item): Start {
   return { start: withDefaultNames(grid), profiles, about };
 }
 
-export const readChanges = (value: unknown): GridChanges => (isGiven(value) ? readObject(value, "changes") : {});
+export const readChanges = (value: unknown): GridChanges => (isGiven(value) ? withPoints(readObject(value, "changes")) : {});
 
 /** What to add to the answer. External grids and generators share the table of sources. */
 export const readShow = (value: unknown): string[] =>
@@ -70,8 +70,19 @@ export function readVariants(value: unknown): GridChanges[] {
   return readItems<GridChanges & { changes?: GridChanges }>(value, "variants").map((variant) => {
     // Models like to put the changes one level deeper, next to a name.
     const { changes, ...others } = variant;
-    return changes === undefined ? variant : { ...others, ...changes };
+    return withPoints(changes === undefined ? variant : { ...others, ...changes });
   });
+}
+
+/** Some apps only know fields with a single type, so their models send the points of a curve as text. */
+function withPoints<T extends object>(lists: T): T {
+  const { staticGenerators: items } = lists as Item;
+  if (!Array.isArray(items)) return lists;
+  const read = (item: unknown): unknown => {
+    const isText = isObject(item) && typeof item.qCurve === "string" && item.qCurve.trimStart().startsWith("[");
+    return isText ? { ...item, qCurve: readJson(item.qCurve, "qCurve") } : item;
+  };
+  return { ...lists, staticGenerators: items.map(read) };
 }
 
 export function readOutages(value: unknown): OutageKind[] {

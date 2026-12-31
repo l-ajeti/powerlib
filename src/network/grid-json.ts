@@ -166,7 +166,9 @@ export function writeGrid(network: Network): GridInput {
   for (const list of LISTS) {
     const items = tableOf(network, list).inputs.map((input, id) => {
       const fields = Object.entries(input).map(([field, value]) => {
-        return [field, Object.hasOwn(REFERS_TO, field) ? names[REFERS_TO[field]][value as number] : value];
+        if (Object.hasOwn(REFERS_TO, field)) return [field, names[REFERS_TO[field]][value as number]];
+        // The points of a curve are copies, because whoever gets the grid can change it.
+        return [field, Array.isArray(value) ? value.map((point) => [...point]) : value];
       });
       const name = needsName[list]?.has(id) ? { name: names[list as keyof typeof names][id] } : {};
       return { ...name, ...Object.fromEntries(fields), ...name };

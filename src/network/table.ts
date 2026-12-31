@@ -105,11 +105,14 @@ export function withChanges<Input extends object>(input: Input, changes: Partial
   return { ...Object.fromEntries(kept), ...changes } as Input;
 }
 
-/** Keeps the ids of buses and other equipment instead of their names, because they can be renamed later. */
+/**
+ * Keeps the ids of buses and other equipment instead of their names, because they can be renamed later. Lists are copies
+ * too, because whoever has given one can still change it.
+ */
 function withIds<Input extends object>(input: Input, item: object): Input {
   const built = item as Record<string, unknown>;
   const entries = Object.entries(input)
     .filter(([, value]) => value !== undefined)
-    .map(([field, value]) => [field, typeof built[field] === "number" ? built[field] : value]);
+    .map(([field, value]) => [field, typeof built[field] === "number" || Array.isArray(value) ? built[field] : value]);
   return Object.fromEntries(entries) as Input;
 }

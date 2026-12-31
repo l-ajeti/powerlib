@@ -17,8 +17,10 @@ export function averagesIn(network: Network): string[] {
   for (const list of ["loads", "staticGenerators"] as const) {
     for (const item of network[list]) {
       if (!item.inService || !isAverage(item)) continue;
-      const text = "it has no pMw, so its power is the average of a year, from mwhPerYear. The highest power is usually several times that.";
-      averages.add(list, describe(network, KIND_OF[list], item), text);
+      const text = "it has no pMw, so its power is the average of a year, from mwhPerYear. The highest power is usually several times that";
+      const needsRating = "qCurve" in item && item.qCurve !== undefined && item.snMva === undefined;
+      const more = needsRating ? ", and so is the rated power. Give that as snMva, because the qCurve goes by it." : ".";
+      averages.add(`${list} ${needsRating}`, describe(network, KIND_OF[list], item), text + more);
     }
   }
   return averages.messages;
@@ -62,10 +64,21 @@ export function checkPower(
   }
   for (const generator of network.staticGenerators) {
     if (!generator.inService) continue;
-    check("Static generator", generator, highestLoadKa(network, generator.bus));
-    if (generator.pMw * generator.scaling < 0) {
-      const text = `pMw is ${generator.pMw}, so it draws power. Power fed in is positive.`;
-      warnings.add("negative generation", describe(network, "Static generator", generator), text);
+    const { bus, pMw, qMvar, scaling, snMva, qCurve } = generator;
+    const [label, highestKa] = [describe(network, "Static generator", generator), highestLoadKa(network, bus)];
+    // A curve takes the place of qMvar.
+    check("Static generator", { ...generator, qMvar: qCurve === undefined ? qMvar : 0 }, highestKa);
+    if (pMw * scaling < 0) {
+      warnings.add("negative generation", label, `pMw is ${pMw}, so it draws power. Power fed in is positive.`);
+    }
+    if (snMva === undefined || qCurve === undefined) continue;
+    const problem = tooMuch(bus, snMva, highestKa);
+    const feedsIn = Math.abs(pMw * scaling);
+    if (problem !== undefined) {
+      warnings.add("Static generator snMva", label, `snMva is ${snMva}, ${problem}. ${unitHint("snMva", snMva, "MVA", "kVA")}`);
+    } else if (feedsIn > 1.5 * snMva && tooMuch(bus, feedsIn, highestKa) === undefined) {
+      const text = `snMva is ${snMva}, but it feeds in ${short(feedsIn)} MW. Its qCurve goes by snMva, the rated power.`;
+      warnings.add("Static generator rating", label, text);
     }
   }
   for (const generator of network.generators) {

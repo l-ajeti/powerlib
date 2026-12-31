@@ -1,5 +1,6 @@
 import type { SparseMatrix } from "../linalg/sparse.ts";
 import { type GridModel, knownP, knownQ, PQ, SLACK } from "../model/grid-model.ts";
+import { slopeAt } from "../model/q-curve.ts";
 
 /**
  * The power balance at every node, and how it reacts to voltage changes.
@@ -76,7 +77,7 @@ export class PowerFlowEquations {
   /** Updates the powers, the mismatch and the Jacobian for the given voltages. */
   evaluate(vm: Float64Array, va: Float64Array): void {
     const model = this.#model;
-    const { nodeCount, admittance, pI, qI, pZ, qZ } = model;
+    const { nodeCount, admittance, pI, qI, pZ, qZ, inverters } = model;
     const { start, column, g, b } = admittance;
     const { value } = this.jacobian;
     const slots = this.#slots;
@@ -115,7 +116,7 @@ export class PowerFlowEquations {
       write(4 * diagonal, ownReactive - q);
       write(4 * diagonal + 1, p + own - size * (pI[i] + 2 * size * pZ[i]));
       write(4 * diagonal + 2, p - own);
-      write(4 * diagonal + 3, q + ownReactive - size * (qI[i] + 2 * size * qZ[i]));
+      write(4 * diagonal + 3, q + ownReactive - size * (qI[i] + 2 * size * qZ[i] + slopeAt(inverters[i], size)));
       this.p[i] = p;
       this.q[i] = q;
       if (this.angleIndex[i] >= 0) this.mismatch[this.angleIndex[i]] = knownP(model, i, size) - p;

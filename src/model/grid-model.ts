@@ -6,6 +6,8 @@ import type { Network } from "../network/network.ts";
 import { type AdmittanceMatrix, type Branches, buildAdmittance, openEnd } from "./admittance.ts";
 import { writeLine } from "./line.ts";
 import { allLoads, drawnParts } from "./loads.ts";
+import { activeMva, fedInAt, type Inverter, mvarAt, pointsOf } from "./q-curve.ts";
+import { ratedMvaOf } from "./rated-power.ts";
 import { findSupply, type Supply } from "./supply.ts";
 import { firstPairOf, writeThreeWindings } from "./three-windings.ts";
 import { radians, type TransformerModel, writeTransformer } from "./transformer.ts";
@@ -43,6 +45,8 @@ export interface GridModel {
   /** The same for loads with a constant impedance, at 1 pu. It changes with the square of the voltage. */
   readonly pZ: Float64Array;
   readonly qZ: Float64Array;
+  /** The inverters at each node whose reactive power goes by the voltage in a way of its own. */
+  readonly inverters: ReadonlyArray<readonly Inverter[] | undefined>;
   /** Lowest and highest reactive power of the generators at each PV node together. Infinite where there is no limit. */
   readonly qMin: Float64Array;
   readonly qMax: Float64Array;
@@ -56,8 +60,8 @@ export interface GridModel {
 /** All known generation minus load at a node with this voltage. */
 export const knownP = ({ p, pI, pZ }: GridModel, node: number, vm: number): number =>
   p[node] + vm * (pI[node] + vm * pZ[node]);
-export const knownQ = ({ q, qI, qZ }: GridModel, node: number, vm: number): number =>
-  q[node] + vm * (qI[node] + vm * qZ[node]);
+export const knownQ = ({ q, qI, qZ, inverters }: GridModel, node: number, vm: number): number =>
+  q[node] + vm * (qI[node] + vm * qZ[node]) + fedInAt(inverters[node], vm);
 
 export function buildGridModel(
   network: Network, transformerModel: TransformerModel = "t", enforceReactiveLimits = false,
@@ -117,8 +121,13 @@ export function buildGridModel(
     [p, pI, pZ].forEach((sums, i) => (sums[nodeOf(load.bus)] -= drawn.p[i] / baseMva));
     [q, qI, qZ].forEach((sums, i) => (sums[nodeOf(load.bus)] -= drawn.q[i] / baseMva));
   }
+  const inverters = Array.from({ length: nodeCount }, (): Inverter[] | undefined => undefined);
   for (const source of network.staticGenerators) {
-    if (active(source)) addPower(source.bus, source.pMw * source.scaling, source.qMvar * source.scaling);
+    if (!active(source)) continue;
+    const [pMw, points] = [source.pMw * source.scaling, pointsOf(source)];
+    addPower(source.bus, pMw, points ? 0 : mvarAt(source, 1));
+    if (points === undefined) continue;
+    (inverters[nodeOf(source.bus)] ??= []).push({ id: source.id, points, size: activeMva(ratedMvaOf(source), pMw) / baseMva });
   }
 
   const shuntG = new Float64Array(nodeCount);
@@ -135,7 +144,7 @@ export function buildGridModel(
   const admittance = buildAdmittance(nodeCount, branches, shuntG, shuntB);
   const order = eliminationOrder(admittance.start, admittance.column);
   const start = { vmStart, vaStart: vaUnloaded, vaUnloaded };
-  const known = { p, q, pI, qI, pZ, qZ };
+  const known = { p, q, pI, qI, pZ, qZ, inverters };
   return { baseMva, nodeCount, nodeOfBus, type, ...start, ...known, qMin, qMax, branches, admittance, order };
 }
 

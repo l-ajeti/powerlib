@@ -559,6 +559,15 @@ describe("notes", () => {
     ]);
   });
 
+  test("say how to go on with inverters whose curve is not in the file", () => {
+    const controller = [0, 1].map(() => ({ object: { _class: "DERController", _object: '{"q_model": "QModelQVCurve"}' }, in_service: true }));
+    const { notes } = readGridFile(saved({ controller: [...controller, { ...controller[0], in_service: false }] }));
+    expect(notes[0]).toBe(
+      "controller 0 and controller 1: left out, because pandapower does not save the curve that its inverters follow (DERController). " +
+        "Their reactive power stays as it is in the file. Give the static generators a qCurve to change that.",
+    );
+  });
+
   test("name the settings in the file that powerlib does not follow", () => {
     const options = { enforce_q_lims: true, calculate_voltage_angles: "auto", trafo_loading: "current", tolerance_mva: 1e-6 };
     const { notes } = readGridFile(saved({}, { user_pf_options: options }));
