@@ -150,11 +150,11 @@ const inMwh = (mwh: number): string => (isSome(mwh) ? number(mwh) : "0");
 const isSome = (mwh: number): boolean => Math.abs(mwh) > 1e-9;
 const percent = ({ value }: Extreme): string => value.toFixed(1);
 /** The phase that it is about, or the neutral, such as " (L2)". Nothing if all phases are the same. */
-const inBrackets = ({ phase }: Extreme): string => (phase === undefined ? "" : ` (${phase})`);
+export const inBrackets = ({ phase }: Pick<Extreme, "phase">): string => (phase === undefined ? "" : ` (${phase})`);
 /** The same in a table. */
 const inCell = (value: string, { phase }: Extreme): string => (phase === undefined ? value : `${value} ${phase}`);
 /** "on 2025-07-09 12:00", or "at 12:00" within a single day. */
-const on = ({ time }: Extreme): string => `${/^\d\d:/.test(time) ? "at" : "on"} ${time}`;
+export const on = ({ time }: Pick<Extreme, "time">): string => `${/^\d\d:/.test(time) ? "at" : "on"} ${time}`;
 
 /** Some voltages never change, such as that of an external grid. */
 const isConstant = ({ lowest, highest }: BusOverTime): boolean => highest!.value - lowest!.value < 1e-6;
@@ -184,7 +184,7 @@ export function problemsIn({ firstFailure, hoursWithoutSolution, hours, warnings
   const { reason } = firstFailure;
   const all = inHours(hours + hoursWithoutSolution);
   return [
-    `No solution in ${inHours(hoursWithoutSolution)} of ${all} hours, first ${on({ ...firstFailure, value: NaN })}. ${reason} ` +
+    `No solution in ${inHours(hoursWithoutSolution)} of ${all} hours, first ${on(firstFailure)}. ${reason} ` +
       "These hours count nowhere below.",
     ...notIn(reason, warnings),
   ];

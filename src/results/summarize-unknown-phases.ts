@@ -1,17 +1,18 @@
 import { onUnknownPhases } from "../checks/check-phases.ts";
 import { busName } from "../network/describe.ts";
-import type { BusId, Phase } from "../network/equipment.ts";
+import type { BusId } from "../network/equipment.ts";
 import { KIND_OF } from "../network/grid-json.ts";
 import { listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
-import { onPhase } from "./busiest-phase.ts";
+import { onPhase, SAME_PU } from "./busiest-phase.ts";
 import type { PowerFlowResult } from "./result-types.ts";
 import {
   allAssumed, ASSUMED, inCapitals, inVolts, loadedName, sayAssumed, sayWarnings, showResults, summarize, type SummaryOptions, unevenness,
   whatStandsOut,
 } from "./summarize.ts";
 import {
-  compareOverTime, problemsIn, showResultsOverTime, summarizeTimeSeries, type VariantOverTime, whatIsAssumed, whatStandsOutOverTime,
+  compareOverTime, inBrackets, on, problemsIn, showResultsOverTime, summarizeTimeSeries, type VariantOverTime, whatIsAssumed,
+  whatStandsOutOverTime,
 } from "./summarize-time-series.ts";
 import { compareVariants, inOneText, sayWho, type Variant } from "./summarize-variants.ts";
 import type { TimeSeriesResult } from "./time-series-types.ts";
@@ -161,20 +162,27 @@ const sharesIn = (result: UnknownPhasesResult): string[] =>
   countsIn(result).map((count) => (count === "0" ? count : `${count} of ${inThousands(result.draws.length)}`));
 const inThousands = (count: number): string => count.toLocaleString("en-US");
 
-/** One cell for each of the columns, with or without the place. */
+/** One cell for each of the columns, with or without the place. Over time, it also says when, or models make that up. */
 function cellsOf(network: Network, worst: WorstValues, hasPlaces = true): string[] {
   const { converged, lowestVoltage, highestVoltage, busiestLine, busiestTransformer, highestUnbalance } = worst;
   if (!converged) return COLUMNS.map((_, i) => (i === 0 ? "no solution" : "-"));
-  const at = (place: string, phase?: Phase | "neutral"): string =>
-    (hasPlaces ? ` ${place}${phase === "neutral" ? " in the neutral" : onPhase(phase)}` : "");
+  const at = (place: string, found: WorstValue, isHeld = false): string => {
+    const { phase, time } = found;
+    if (!hasPlaces) return "";
+    if (time === undefined) return ` ${place}${phase === "neutral" ? " in the neutral" : onPhase(phase)}`;
+    return ` ${place}${inBrackets(found)}${isHeld ? "" : ` ${on({ time })}`}`;
+  };
+  // What an external grid or a generator holds is the same all the time, so no moment stands out.
+  const held = [...network.externalGrids, ...network.generators].map(({ vmPu }) => vmPu);
   const voltage = (found: WorstValue<BusId> | undefined): string => {
     if (found === undefined) return "-";
-    const { value, id, phase } = found;
-    return `${value.toFixed(4)} (${inVolts(value, network.buses.get(id).vnKv, true)})${at(busName(network, id), phase)}`;
+    const { value, id } = found;
+    const isHeld = held.some((vmPu) => Math.abs(vmPu - value) < SAME_PU);
+    return `${value.toFixed(4)} (${inVolts(value, network.buses.get(id).vnKv, true)})${at(busName(network, id), found, isHeld)}`;
   };
   const loading = (found: WorstValue | undefined, list: "lines" | "transformers" | "threeWindingTransformers"): string => {
     if (found === undefined) return "unknown";
-    return `${found.value.toFixed(1)}${at(loadedName(network, { list, item: network[list].get(found.id as never) }), found.phase)}`;
+    return `${found.value.toFixed(1)}${at(loadedName(network, { list, item: network[list].get(found.id as never) }), found)}`;
   };
   return [
     voltage(lowestVoltage), voltage(highestVoltage), loading(busiestLine, "lines"),
@@ -182,6 +190,6 @@ function cellsOf(network: Network, worst: WorstValues, hasPlaces = true): string
     // An even spread is only uneven by rounding.
     highestUnbalance === undefined || highestUnbalance.value < 1e-6
       ? "0"
-      : `${unevenness(highestUnbalance.value)}${at(busName(network, highestUnbalance.id))}`,
+      : `${unevenness(highestUnbalance.value)}${at(busName(network, highestUnbalance.id), highestUnbalance)}`,
   ];
 }

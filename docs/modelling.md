@@ -166,7 +166,7 @@ Otherwise, powerlib works out the currents of all three phases. They are the sum
 Together, they are a grid with three nodes at each bus. powerlib [solves](#how-a-solution-is-found) it like any other, so taps, limits and inverters work as usual.
 
 - **Voltages are those between a phase and the neutral at the same bus,** as a device gets them. 1 pu is 230 V in a grid with 400 V.
-- **The neutral has a voltage drop too,** and that moves the other two phases. A car on L1 lowers the voltage of L1, and raises that of L2 or L3 a little. Solar does the opposite. So solar on L1 and a car on L2 can be worse than both on L1.
+- **The neutral has a voltage drop too,** and that moves the other two phases. A car on L1 lowers the voltage of L1, and raises that of L2 or L3 a little. Solar does the opposite. So solar on L1 and a car on L2 can be worse than both on L1, and the lowest voltage of a year can come up on a sunny day.
 - **External grids and generators** hold all three phases at the same voltage.
 - **Three-phase inverters with `"Q(V)"`** go by the voltage of each phase on its own.
 
@@ -203,7 +203,7 @@ Hardly anyone knows which phase the electrician picked. With `phase: "unknown"`,
 | `allOnOne` | All loads on the same phase, and all generation on one, be it the same or another |
 | `evenly` | Everything spread over all three phases |
 
-Each has the lowest and highest voltage of the grid, the busiest line and transformer, and the highest unevenness. In `in95Of100`, `worst` and `allOnOne`, each of these is for itself, so they can come from different draws.
+Each has the lowest and highest voltage of the grid, the busiest line and transformer, and the highest unevenness. Over time, it also says when each of them comes up. In `in95Of100`, `worst` and `allOnOne`, each of these is for itself, so they can come from different draws.
 
 - **The same grid always gets the same draws.** Each phase only depends on the name of the equipment and the number of the draw. So if a thicker cable gives a better result, that is the cable and not luck.
 - **More draws are more certain,** most of all for loadings. In sets of 100 draws for a village with 57 homes, the highest voltage in `in95Of100` was between 246 and 249 V, and the busiest transformer between 71 and 83%. In sets of 1,000, it was 247 to 248 V and 75 to 78%. So if a value is close to a limit, take more `draws`.

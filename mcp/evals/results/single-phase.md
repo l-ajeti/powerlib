@@ -116,4 +116,16 @@ Then the village and the colleague's file were asked about again, with powerlib 
 | While trying what a model could do next, another problem showed up: a profile for all loads also replaced that of the chargers, and the answer said "no warnings". | powerlib does not calculate this, and says which name only changes the homes. |
 | Twice, a model took the values of the first line in a warning for those of all others. | The warning lists the ones with the same values and those with other values apart. |
 
-No model has tried this yet.
+## The village three times
+
+A model answers a little differently each time. So the question about the village was asked three times, with powerlib at commit 54426fe. That cost $0.35.
+
+All three answers are right: in 95 of 100 draws, the voltage stays between 220 and 248 V, and the busiest phase of the transformer reaches 75% at most. All of them say which values they assumed for the homes, cars and roofs, and recommend planning the phases, such as in turn from house to house.
+
+- Two looked at the file first, and then gave the homes a built-in year as the description says.
+- One calculated the homes with their full power all year, like the time before. Then it did what the last line of the answer says, and only used the second result.
+
+| What was still wrong | What powerlib does now |
+| --- | --- |
+| Two answers said that the voltage is lowest on winter evenings. That is true for 55 of the 100 draws. But in the worst one, it is lowest at 13:30 on a day in April: two cars charge on L3, while the sun on L1 and L2 pulls it down further. | For a day or a year, the table of draws also says when each value comes up. |
+| One answer said that 0.21 to 0.24 MW flow back at midday. 0.24 MW is what the roofs make, and at most 0.21 MW flow back. | Nothing, because the answer of powerlib has both. |

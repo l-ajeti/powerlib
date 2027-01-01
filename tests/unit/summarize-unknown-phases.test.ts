@@ -48,33 +48,38 @@ interface Found {
 }
 /** The cells of a row, from a calculation of this grid alone. */
 type Cells = readonly [lowest: Found, highest: Found, line: Found, transformer: Found, uneven: Found];
-const inPlace = (phase: Phase | "neutral" | undefined): string => (phase === undefined ? "" : phase === "neutral" ? " in the neutral" : ` on ${phase}`);
-const inTable = (vmPu: number, network: Network, id: BusId, phase: Phase | undefined): Found => {
+/** Over a day, it also says when, in the same words as the other answers about a day. */
+const inPlace = (phase: Phase | "neutral" | undefined, hour?: number): string => {
+  if (hour !== undefined) return `${phase === undefined ? "" : ` (${phase})`} at ${String(hour).padStart(2, "0")}:00`;
+  return phase === undefined ? "" : phase === "neutral" ? " in the neutral" : ` on ${phase}`;
+};
+const inTable = (vmPu: number, network: Network, id: BusId, phase: Phase | undefined, hour?: number): Found => {
   const { name, vnKv } = network.buses.get(id);
   const unit = vnKv === 0.4 ? `${(230 * vmPu).toFixed(0)} V` : `${Number((vmPu * vnKv).toPrecision(4))} kV`;
-  return { value: vmPu, cell: `${vmPu.toFixed(4)} (${unit}) ${name}${inPlace(phase)}` };
+  // The external grid keeps its voltage all day, so no hour stands out.
+  return { value: vmPu, cell: `${vmPu.toFixed(4)} (${unit}) ${name}${name === "Station" ? "" : inPlace(phase, hour)}` };
 };
 const highestOf = (all: readonly Found[]): Found => all.reduce((most, one) => (one.value > most.value + 1e-9 ? one : most));
 
-function cellsNow(network: Network, result: PowerFlowResult = runPowerFlow(network)): Cells {
+function cellsNow(network: Network, result: PowerFlowResult = runPowerFlow(network), hour?: number): Cells {
   if (!result.converged) throw new Error(result.reason);
   const voltages = result.buses.flatMap(({ id, vmPu, phases }) => {
     const each = PHASES.map((phase) => phases?.[phase].vmPu ?? vmPu);
     const isEven = Math.max(...each) - Math.min(...each) < 1e-6;
-    return each.map((value, i) => inTable(value, network, id, isEven ? undefined : PHASES[i]));
+    return each.map((value, i) => inTable(value, network, id, isEven ? undefined : PHASES[i], hour));
   });
   const loading = (what: string, one: typeof result.lines[number] | typeof result.transformers[number]): Found => {
     const { loadingPercent: value = NaN, name, phases } = one;
     const each = PHASES.map((phase) => phases?.[phase].loadingPercent ?? value);
     const isEven = Math.max(...each, value) - Math.min(...each) < 0.05;
     const phase = Math.max(...each) < value * (1 - 1e-6) ? "neutral" : PHASES[each.indexOf(Math.max(...each))];
-    return { value, cell: `${value.toFixed(1)} ${what} "${name}"${inPlace(isEven ? undefined : phase)}` };
+    return { value, cell: `${value.toFixed(1)} ${what} "${name}"${inPlace(isEven ? undefined : phase, hour)}` };
   };
   return [
     voltages.reduce((least, one) => (one.value < least.value - 1e-9 ? one : least)), highestOf(voltages),
     highestOf(result.lines.map((one) => loading("Line", one))), highestOf(result.transformers.map((one) => loading("Transformer", one))),
     highestOf(result.buses.map(({ id, unbalancePercent: value = 0 }) => {
-      return { value, cell: value < 1e-6 ? "0" : `${value.toFixed(2)} ${network.buses.get(id).name}` };
+      return { value, cell: value < 1e-6 ? "0" : `${value.toFixed(2)} ${network.buses.get(id).name}${inPlace(undefined, hour)}` };
     })),
   ];
 }
@@ -84,7 +89,7 @@ const worstOf = (rows: readonly Cells[]): Cells =>
 /** The same over the whole day. */
 const cellsOver = (network: Network, profiles: Profiles): Cells => {
   const result = runTimeSeries(network, { profiles });
-  return worstOf(HOURS.map((hour) => cellsNow(network, result.resultAt(hour))));
+  return worstOf(HOURS.map((hour) => cellsNow(network, result.resultAt(hour), hour)));
 };
 /** The cells that 95 of 100 draws are no worse than. */
 const nineteenOf20 = (rows: readonly Cells[]): string[] =>
@@ -126,6 +131,20 @@ describe("what unknown phases can lead to", () => {
     expect(numbersIn(rows.get("95 of 100 draws are no worse than this")!)).toEqual(numbersIn(nineteenOf20(draws)));
     const together = worstOf(PHASES.flatMap((load) => PHASES.map((sun) => cellsOf(onOne(STREET, load, sun)))));
     expect(numbersIn(rows.get(ALL_ON_ONE)!)).toEqual(numbersIn(textsIn(together)));
+  });
+
+  // Two of three answers of models said that the voltage is lowest on winter evenings. In the worst draw, it was at midday in April.
+  test("says when each of the worst values comes up, if it is about a year", () => {
+    const values = { home: HOURS.map((hour) => (hour === 13 ? 1 : 0.1)), sun: HOURS.map((hour) => (hour === 13 ? 1 : 0)) };
+    const result = draw(STREET, { profiles: { values, stepMinutes: 60, start: "2025-04-01" } });
+    for (const row of ["95 of 100", "a typical draw", "the worst draw", "phases in turn", ALL_ON_ONE]) {
+      const cells = line(summarizeUnknownPhases(result), row)!.split(" | ").slice(1);
+      for (const cell of cells) expect(cell).toMatch(/^[\d.]+ .* on 2025-04-01 13:00$/);
+      expect(cells[0]).toMatch(/^0\.\d{4} \(\d{3} V\) House \d \(L[123]\) on /);
+    }
+    const evenly = line(summarizeUnknownPhases(draw(NO_SUN, overDay)), "spread evenly")!.split(" | ");
+    expect(evenly[1]).toMatch(/^0\.\d{4} \(\d{3} V\) House 6 at 18:00$/);
+    expect(evenly[2]).toBe("1.0000 (20 kV) Station");
   });
 
   test("says what was drawn, and how many draws are beyond a limit", () => {
@@ -354,7 +373,8 @@ describe("variants with unknown phases", () => {
       ] as VariantOnPhases[]);
       const rows = table(text, "variant | lowest");
       // The factory needs 80% of its winding, and its reactive power comes on top.
-      for (const name of ["0", "known"]) expect(rows.get(name)![3]).toMatch(/^8[0-3]\.\d Three-winding transformer "T3"$/);
+      const when = "profiles" in options ? " at 18:00" : "";
+      for (const name of ["0", "known"]) expect(rows.get(name)![3]).toMatch(new RegExp(`^8[0-3]\\.\\d Three-winding transformer "T3"${when}$`));
     }
   });
 
