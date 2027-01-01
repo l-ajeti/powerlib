@@ -70,4 +70,6 @@ export interface UnknownPhasesResult {
   /** As in the results of runPowerFlow or runTimeSeries, for the typical draw. */
   readonly warnings: readonly string[];
   readonly assumptions: readonly string[];
+  /** The same with only the first draws, at least one. That way, it compares with another grid that has fewer. */
+  firstDraws(most: number): UnknownPhasesResult;
 }

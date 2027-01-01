@@ -78,7 +78,9 @@ const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<L
     parallel: "Default 1.",
   },
   loads: {
-    phase: '"L1", "L2" or "L3" if it is on a single phase, as chargers up to 4.6 kW are. Default: a third on each.',
+    phase:
+      '"L1", "L2" or "L3" if it is on a single phase, as chargers up to 4.6 kW are. "unknown" if nobody knows which: then ' +
+      "it is drawn by chance many times. Default: a third on each.",
     profile: "",
     mwhPerYear: "",
   },

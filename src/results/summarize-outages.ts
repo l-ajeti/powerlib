@@ -8,7 +8,7 @@ import type { BusResult, ConvergedPowerFlow } from "./result-types.ts";
 import {
   type Loaded, loadedName, loadingsOf, number, sayAssumed, summarize, type SummaryOptions, whyUnknown,
 } from "./summarize.ts";
-import { compareInTables, type Variant } from "./summarize-variants.ts";
+import { compareVariants, type Variant } from "./summarize-variants.ts";
 
 export interface OutageSummaryOptions extends SummaryOptions {
   /** How many outages to show in the table. Default 10. */
@@ -95,13 +95,14 @@ export function summarizeOutages(
     const loading = known === 0 ? "" : ", and no loading is above 100%";
     lines.push(`No problem after any outage (${count} calculated): all voltages are within 0.9 to 1.1 pu${loading}.`, ...overall);
   }
+  const { warnings, tables } = compareVariants([{ name: "0", notes: [], network, result }, ...[...rows].slice(0, most)], options);
   return [
     ...lines,
     ...(why === undefined ? [] : [`Loading: unknown${why}.`]),
     ...(automaticTaps(network).length === 0 ? [] : [TAPS_STAY]),
     ...(count > most ? [`The table has the ${most} ${bad > 0 ? "worst, taking turns between the problems" : "closest to a limit"}.`] : []),
     "",
-    ...compareInTables([{ name: "0", notes: [], network, result }, ...[...rows].slice(0, most)], options),
+    ...warnings, ...tables,
     ...sayAssumed(result.assumptions),
   ].join("\n");
 }

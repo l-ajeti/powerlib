@@ -42,21 +42,29 @@ export function summarize(network: Network, result: PowerFlowResult, options: Su
     return [`No solution. ${result.reason}`, ...(others.length > 0 ? ["Also check:", ...others] : [])].join("\n");
   }
   return [
-    ...(warnings.length === 0
-      ? ["Solved, no warnings."]
-      : ["Solved, but check this before you trust the numbers:", ...warnings.map((warning) => `- ${warning}`)]),
-    "",
-    voltageLine(network, result),
-    loadingLine(network, result),
-    ...phaseLine(network, result),
-    lossLine(network, result),
-    ...sourceLines(network, result),
-    ...limitLine(network, result),
-    ...tapLine(network, result),
-    ...sayAssumed(result.assumptions),
-    ...showTables(tablesOf(network, result), options.show ?? [], IN_WORDS),
+    ...sayWarnings(warnings), "", ...whatStandsOut(network, result), ...sayAssumed(result.assumptions),
+    ...showResults(network, result, options.show),
   ].join("\n");
 }
+
+export const CHECK = "check this before you trust the numbers:";
+export const inCapitals = (text: string): string => `${text[0].toUpperCase()}${text.slice(1)}`;
+export const sayWarnings = (warnings: readonly string[], solved = "Solved"): string[] =>
+  warnings.length === 0 ? ["Solved, no warnings."] : [`${solved}, but ${CHECK}`, ...warnings.map((warning) => `- ${warning}`)];
+
+/** The most important values, one kind of them in each line. */
+export const whatStandsOut = (network: Network, result: ConvergedPowerFlow): string[] => [
+  voltageLine(network, result),
+  loadingLine(network, result),
+  ...phaseLine(network, result),
+  lossLine(network, result),
+  ...sourceLines(network, result),
+  ...limitLine(network, result),
+  ...tapLine(network, result),
+];
+
+export const showResults = (network: Network, result: ConvergedPowerFlow, show: readonly string[] = []): string[] =>
+  showTables(tablesOf(network, result), show, IN_WORDS);
 
 /** Lists usual values that stand in for missing ones, after an empty line. Whoever passes the results on has to know them. */
 export const sayAssumed = (assumptions: readonly string[] = [], heading = ASSUMED): string[] =>

@@ -7,7 +7,7 @@ import type { Network } from "../network/network.ts";
 import { onPhase, sortedVoltages, type VoltageAt } from "./busiest-phase.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
 import {
-  ASSUMED, isWanted, loadedName, loadingsOf, number, SHORT_TABLE, type SummaryOptions, type Table, tablesOf,
+  ASSUMED, CHECK, inCapitals, isWanted, loadedName, loadingsOf, number, SHORT_TABLE, type SummaryOptions, type Table, tablesOf,
 } from "./summarize.ts";
 
 /** One of several versions of a grid. */
@@ -20,6 +20,7 @@ export interface Variant {
   readonly result: PowerFlowResult;
 }
 
+export const CHECK_FIRST = inCapitals(CHECK);
 /** Tables with more numbers than this only come on request. */
 const MOST_UNASKED = 60;
 /** A table on request has about this many numbers, but at least a few columns. */
@@ -27,14 +28,20 @@ const MOST_NUMBERS = 200;
 const FEWEST_COLUMNS = 10;
 const MOST_NOTES = 3;
 
-/** Compares variants of a grid in a few tables, for an AI model or a log. */
-export function summarizeVariants(variants: readonly Variant[], options: SummaryOptions = {}): string {
-  const assumed = variants.map(({ name, result }) => ({ name, texts: (result.converged && result.assumptions) || [] }));
-  return [...compareInTables(variants, options), "", ...sayWho(ASSUMED, assumed, variants.length)].join("\n").trimEnd();
+/** What there is to say about several variants, line by line. */
+export interface Comparison {
+  readonly warnings: readonly string[];
+  readonly tables: readonly string[];
+  readonly assumed: readonly string[];
 }
+export const inOneText = ({ warnings, tables, assumed }: Comparison): string =>
+  [...warnings, ...tables, "", ...assumed].join("\n").trimEnd();
 
-/** The same without what was assumed, line by line. */
-export function compareInTables(variants: readonly Variant[], options: SummaryOptions): string[] {
+/** Compares variants of a grid in a few tables, for an AI model or a log. */
+export const summarizeVariants = (variants: readonly Variant[], options: SummaryOptions = {}): string =>
+  inOneText(compareVariants(variants, options));
+
+export function compareVariants(variants: readonly Variant[], options: SummaryOptions): Comparison {
   const hasPhases = variants.some(({ result }) => result.converged && result.buses[0]?.phases !== undefined);
   const solved = variants.flatMap(({ name, network, result }) => {
     return result.converged ? [{ name, values: valuesOf(network, result, hasPhases) }] : [];
@@ -45,13 +52,17 @@ export function compareInTables(variants: readonly Variant[], options: SummaryOp
       warning.includes(NO_SUPPLY) || (!result.converged && result.reason.includes(warning));
     return { name, texts: result.warnings.filter((warning) => !isSaid(warning)) };
   });
-  return [
-    ...sayWho("Check this before you trust the numbers:", warnings, variants.length),
-    "variant | what is different | voltage pu | highest loading % | losses MW",
-    ...variants.map(overview),
-    // Taps are only worth a table if some of them end at different positions.
-    ...sideBySide(solved, options.show ?? [], { ifDifferent: ["tapChangers"] }),
-  ];
+  const assumed = variants.map(({ name, result }) => ({ name, texts: (result.converged && result.assumptions) || [] }));
+  return {
+    warnings: sayWho(CHECK_FIRST, warnings, variants.length),
+    tables: [
+      "variant | what is different | voltage pu | highest loading % | losses MW",
+      ...variants.map(overview),
+      // Taps are only worth a table if some of them end at different positions.
+      ...sideBySide(solved, options.show ?? [], { ifDifferent: ["tapChangers"] }),
+    ],
+    assumed: sayWho(ASSUMED, assumed, variants.length),
+  };
 }
 
 /** A table of one variant. Next to other variants, there is only room for one value from each row. */

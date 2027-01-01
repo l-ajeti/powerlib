@@ -1,5 +1,5 @@
 import { type GridChanges, gridSchema, type OutageKind, runPowerFlow } from "powerlib";
-import { compareOutages, compareVariants, OPTIONS } from "./compare.ts";
+import { compareOutages, compareVariants, MS_FOR_DRAWS, OPTIONS } from "./compare.ts";
 import { GRID_FIELDS } from "./describe-grid.ts";
 import { gridAsTables, summarizeWithData } from "./grid-details.ts";
 import type { GridStore } from "./grid-store.ts";
@@ -8,6 +8,7 @@ import { calculate, keepGrid, type KeptGrid } from "./kept-grid.ts";
 import { answerOverTime, readOverTime } from "./over-time.ts";
 import { OUTAGES, readOutages, readShow, readVariants } from "./read-arguments.ts";
 import { type Tool, ToolError } from "./tool.ts";
+import { inSameDraw, phaseDrawer } from "./unknown-phases.ts";
 
 const DESCRIPTION = `Calculates voltages, power flows, loading and losses of a three-phase AC grid, also with equipment on a single phase, at one moment or over a day or year (overTime), with the same results as pandapower. Use it for every question that depends on these numbers. Generators stop at minQMvar and maxQMvar.
 
@@ -43,9 +44,9 @@ const INPUT_SCHEMA = {
       description:
         "Changes to make first, with the same lists and fields as in grid. An item with an existing name changes only the " +
         'fields it gives, one with a new name is added, and "*" changes every item in the list. Numbers can be relative: ' +
-        'loads [{"name": "*", "scaling": "+20%"}] is 20% more load everywhere. loads [{"name": "Heat pump *", "every": 2, ' +
-        '"pMw": 0.003}] adds one at every second bus with a load, and the same works in staticGenerators. inService: false ' +
-        "takes equipment out. null sets a field back to its default.",
+        'loads [{"name": "*", "scaling": "+20%"}] is 20% more load everywhere. loads [{"name": "Charger *", "every": 2, ' +
+        '"pMw": 0.0037, "phase": "unknown"}] adds one at every second bus with a load, and the same works in ' +
+        "staticGenerators. inService: false takes equipment out. null sets a field back to its default.",
     },
     variants: {
       type: "array",
@@ -66,12 +67,16 @@ const INPUT_SCHEMA = {
           description:
             "Values over time: the path of a CSV file, as the user gave it (columns named after profiles, or in kW after " +
             'equipment), or the values of one day, such as {"shop": [0.1, 0.1, 0.3]}. Built in, a year in Germany: "home", ' +
-            '"heat pump", "electric car", "solar", "solar south" (or east, west), and for the whole country "German load", ' +
-            '"German solar", "German onshore wind" (or offshore).',
+            '"heat pump", "electric car" (the average of many), "single car" (on and off, another one for each load), ' +
+            '"solar", "solar south" (or east, west), and for the whole country "German load", "German solar", "German ' +
+            'onshore wind" (or offshore).',
         },
         from: { type: "string", description: 'Such as "2025-07-01", to calculate a part.' },
         to: { type: "string" },
-        limits: { type: "object", description: 'Default {"loadingPercent": 100, "vmLowerPu": 0.9, "vmUpperPu": 1.1}.' },
+        limits: {
+          type: "object",
+          description: 'Default {"loadingPercent": 100, "vmLowerPu": 0.9, "vmUpperPu": 1.1, "unbalancePercent": 2}.',
+        },
       },
       description:
         "Calculates every step of a day or year: hours above limits, worst moments, energy and losses in MWh. {} is enough " +
@@ -116,8 +121,11 @@ export const runPowerFlowTool = (store: GridStore): Tool => ({
 
 /** The answer about one moment. */
 function answerNow(kept: KeptGrid, variants: readonly GridChanges[], outages: readonly OutageKind[], show: string[]): string {
-  const { network, result } = calculate(kept, (network) => runPowerFlow(network, OPTIONS));
-  const base = { grid: kept.grid, network, result };
-  if (variants.length > 0) return compareVariants(base, variants, show);
-  return outages.length > 0 ? compareOutages(base, outages, show) : summarizeWithData(network, result, show);
+  if (variants.length > 0) return compareVariants(kept, variants, show);
+  if (outages.length > 0) return compareOutages(kept, outages, show);
+  const { result: { grid, result } } = calculate(kept, (network) => {
+    const [grid] = inSameDraw([{ network, drawn: phaseDrawer(OPTIONS, MS_FOR_DRAWS)(network) }]);
+    return { grid, result: runPowerFlow(grid.network, OPTIONS) };
+  });
+  return summarizeWithData(grid, result, show);
 }

@@ -1,0 +1,151 @@
+import {
+  changeGrid, type GridChanges, type GridInput, Network, runPowerFlow, runTimeSeries, runUnknownPhases, summarizeUnknownPhases,
+  summarizeVariantsOnPhases, type UnknownPhasesResult,
+} from "powerlib";
+import { germany2019 } from "powerlib/profiles";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { GridStore } from "../src/grid-store.ts";
+import { runPowerFlowTool } from "../src/run-power-flow.ts";
+import { ToolError } from "../src/tool.ts";
+
+afterEach(() => vi.restoreAllMocks());
+const tool = runPowerFlowTool(new GridStore());
+const run = (args: Record<string, unknown>): string => tool.run(args);
+const refusal = (args: Record<string, unknown>): string => {
+  try {
+    run(args);
+  } catch (error) {
+    if (error instanceof ToolError) return error.message;
+    throw error;
+  }
+  throw new Error("should be refused");
+};
+/** The answer without the lines about the grid. */
+const about = (text: string): string => text.slice(text.search(/^(Solved|Variant)/m));
+
+const OPTIONS = { enforceReactiveLimits: true };
+const HOUSES = [1, 2, 3, 4, 5];
+const STREET: GridInput = {
+  buses: [{ name: "Grid", vnKv: 20 }, { name: "Station", vnKv: 0.4 }, ...HOUSES.map((house) => ({ name: `House ${house}`, vnKv: 0.4 }))],
+  externalGrids: [{ name: "Net", bus: "Grid" }],
+  transformers: [{ name: "Trafo", hvBus: "Grid", lvBus: "Station", stdType: "0.25 MVA 20/0.4 kV" }],
+  lines: HOUSES.map((house) => ({
+    name: `Cable ${house}`, fromBus: house === 1 ? "Station" : `House ${house - 1}`, toBus: `House ${house}`, lengthKm: 0.1, stdType: "NAYY 4x150 SE",
+  })),
+  loads: HOUSES.map((house) => ({ name: `Home ${house}`, bus: `House ${house}`, pMw: 0.002, qMvar: 0.0005, profile: "home" })),
+};
+const CARS: GridChanges = { loads: [{ name: "Charger *", every: 1, pMw: 0.0037, phase: "unknown", profile: "single car" }] };
+const THICK: GridChanges = { ...CARS, lines: [{ name: "*", rOhmPerKm: "-50%" }] };
+const WEEK = { from: "2019-01-07", to: "2019-01-13" };
+
+const networkOf = (changes: GridChanges): Network => Network.fromJSON(changeGrid(STREET, changes).grid);
+const overWeek = { ...OPTIONS, ...WEEK, profiles: germany2019 };
+
+describe("unknown phases", () => {
+  test("are drawn for one moment, as in the library", () => {
+    const text = run({ grid: STREET, changes: CARS });
+    const drawn = runUnknownPhases(networkOf(CARS), OPTIONS);
+    expect(drawn.draws).toHaveLength(1000);
+    expect(about(text)).toBe(summarizeUnknownPhases(drawn, { inFull: runPowerFlow(drawn.typical.network, OPTIONS) }));
+    expect(text).toContain('\n- Loads "Charger *" added at 5 of 5 buses with a load (pMw 0.0037, phase "unknown", profile "single car").\nSolved, no warnings.\n');
+  });
+
+  test("are drawn for a time, as in the library", () => {
+    const text = run({ grid: STREET, changes: CARS, overTime: WEEK });
+    const drawn = runUnknownPhases(networkOf(CARS), overWeek);
+    expect(drawn.draws).toHaveLength(100);
+    expect(about(text)).toBe(summarizeUnknownPhases(drawn, { inFull: runTimeSeries(drawn.typical.network, overWeek) }));
+    expect(text).toContain("The typical draw in full:\n168 hours from 2019-01-07 00:00 to 2019-01-13 23:45");
+  });
+
+  test("stay unknown in the grid that is kept, and details are about the typical draw", () => {
+    const text = run({ grid: STREET, changes: CARS, show: ["Charger House 2", "House 3", "loads", "grid"] });
+    const id = /grid-[0-9a-f]{10}/.exec(text)![0];
+    const { typical } = runUnknownPhases(networkOf(CARS), OPTIONS);
+    const { phase } = [...typical.network.loads].find(({ name }) => name === "Charger House 2")!;
+    expect(text).toContain("\n\nloads in the typical draw, largest first:\nname, bus, pMw, ");
+    expect(text).toMatch(new RegExp(`\\nCharger House 2, House 2, .*, ${phase}\\n`));
+    expect(text).toMatch(new RegExp(`\\nIn the typical draw:\\n\\{.*"name":"Charger House 2",[^}]*"phase":"${phase}"`));
+    expect(text).toMatch(/The grid in the form of gridTables:\n.*"unknown"/);
+    // So the next question gets the same draws.
+    expect(about(run({ gridId: id }))).toBe(about(run({ grid: STREET, changes: CARS })));
+  });
+
+  test("have details about one moment of the typical draw", () => {
+    const time = "2019-01-09 19:00";
+    const text = run({ grid: STREET, changes: CARS, overTime: WEEK, show: [time, "House 5"] });
+    const [, moment] = text.split(`\n\nEverything at ${time} in the typical draw:\n`);
+    const { typical } = runUnknownPhases(networkOf(CARS), overWeek);
+    const year = runTimeSeries(typical.network, overWeek);
+    const alone = about(run({ grid: year.networkAt(time).toJSON(), show: ["House 5"] }));
+    expect(moment).toBe(alone);
+  });
+
+  test("do not go together with outages", () => {
+    const message = refusal({ grid: STREET, changes: CARS, outages: ["lines"] });
+    expect(message).toContain('- Load "Charger House 1": its phase is unknown. Outages need known ones, such as "L1".');
+  });
+
+  test("say what is wrong with the grid", () => {
+    const atTwenty = { loads: [{ name: "Charger", bus: "Grid", pMw: 0.0037, phase: "unknown" }] };
+    const why = 'Load "Charger": it is on a single phase, but there is no neutral at its bus, which has 20 kV.';
+    expect(refusal({ grid: STREET, changes: atTwenty })).toContain(`Nothing was calculated, because of mistakes in the grid:\n- ${why}`);
+    expect(refusal({ grid: STREET, changes: atTwenty, variants: [THICK] })).toContain(`Nothing was calculated, because of mistakes in the grid:\n- ${why}`);
+    const missing = { home: Array.from({ length: 24 }, () => null) };
+    expect(refusal({ grid: STREET, changes: { loads: [{ ...CARS.loads![0], profile: "home" }] }, overTime: { profiles: missing } })).toContain(
+      '- From 00:00 to 23:00 there are always some values missing, in "home".',
+    );
+  });
+
+  test("say why if not even an even spread has a solution", () => {
+    const text = run({ grid: STREET, changes: { loads: [{ ...CARS.loads![0], pMw: 0.5 }] } });
+    expect(text).toMatch(/\nEven if everything is spread evenly, there is no solution, so the unknown phases were not drawn\. This is the even spread:\nNo solution\. /);
+  });
+});
+
+describe("variants with unknown phases", () => {
+  const variants = [{ name: "cars", ...CARS }, { name: "thick", ...THICK }, { name: "spread", loads: [{ ...CARS.loads![0], phase: null }] }];
+  /** The same from the library, with the same draw in full. */
+  const compared = (overTime: boolean): string => {
+    const all = [{ name: "0", notes: [], network: networkOf({}), drawn: undefined }, ...variants.map(({ name, ...changes }) => {
+      const { grid, notes } = changeGrid(STREET, changes as GridChanges);
+      const network = Network.fromJSON(grid);
+      const drawn: UnknownPhasesResult | undefined = name === "spread" ? undefined : runUnknownPhases(network, overTime ? overWeek : OPTIONS);
+      return { name, notes, network, drawn };
+    })];
+    const { draws, typical } = all[1].drawn!;
+    return summarizeVariantsOnPhases(all.map((variant) => {
+      const network = variant.drawn?.draws[draws.indexOf(typical)].network ?? variant.network;
+      return { ...variant, network, result: overTime ? runTimeSeries(network, overWeek) : runPowerFlow(network, OPTIONS) } as never;
+    }));
+  };
+
+  test("get the same draws at one moment, and the grid without changes as the first row", () => {
+    expect(about(run({ grid: STREET, variants }))).toBe(compared(false));
+  });
+
+  test("get the same draws over time", () => {
+    expect(about(run({ grid: STREET, variants, overTime: WEEK }))).toBe(compared(true));
+  });
+
+  test("name mistakes next to the others", () => {
+    const wrong = { name: "wrong", loads: [{ name: "Charger", bus: "Grid", pMw: 0.0037, phase: "unknown" }] };
+    const text = run({ grid: STREET, variants: [wrong, ...variants] });
+    expect(text).toContain('\n\nNot calculated, because of mistakes:\n- wrong: Load "Charger": it is on a single phase, but there is no neutral at its bus');
+    expect(about(run({ grid: STREET, variants })).split("\n").length).toBe(about(text).split("\n").length - 3);
+  });
+
+  test("all get fewer draws if there is no time for more", () => {
+    let now = 0;
+    // Each look at the clock takes 50 ms. The draws of five variants would take 250 seconds.
+    const clock = (): number => (now += 50);
+    vi.spyOn(performance, "now").mockImplementation(clock);
+    vi.spyOn(Date, "now").mockImplementation(clock);
+    const many = [1, 2, 3, 4, 5].map((i) => ({ name: `cable ${i}`, ...CARS, lines: [{ name: "*", rOhmPerKm: i / 10 }] }));
+    const text = run({ grid: STREET, variants: many });
+    const [, count] = /Variant cable 1, cable 2, .*: The phases of 5 loads are unknown, so they were drawn by chance (\d+) times\./.exec(text)!;
+    expect(Number(count)).toBeGreaterThan(20);
+    expect(Number(count)).toBeLessThan(100);
+    expect(now).toBeLessThan(30_000);
+  });
+});

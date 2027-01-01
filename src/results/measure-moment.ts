@@ -6,7 +6,7 @@ import type { BusId, Load } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import type { Follower } from "../profiles/followers.ts";
 import type { RepeatedSolver } from "../solver/repeated-solver.ts";
-import { busiestOf, SAME_PERCENT, SAME_PU } from "./busiest-phase.ts";
+import { busiestOf, SAME_PERCENT, SAME_PU, SAME_SHARE } from "./busiest-phase.ts";
 import { ALL_ALIKE, CONDUCTORS, ENERGIES, FIRST_PHASE, type MomentValues } from "./collect-over-time.ts";
 import { type End, isPhaseModel, PhaseFlows, type PhaseModel } from "./phase-flows.ts";
 import { PARTS_OF_SIDES } from "./read-solution.ts";
@@ -193,9 +193,13 @@ export function watchPhases(model: PhaseModel, { vm, re, im }: RepeatedSolver, n
         }
       }
       let busiest = 0;
-      for (let k = 1; k < conductors; k++) if (squares[k] > squares[busiest]) busiest = k;
+      let most = squares[0];
+      for (let k = 1; k < conductors; k++) {
+        if (squares[k] > squares[busiest] * (1 + SAME_SHARE)) busiest = k;
+        if (squares[k] > most) most = squares[k];
+      }
       lossesMw[i] = baseMva * losses;
-      loadingPercent[i] = Math.sqrt(squares[busiest]);
+      loadingPercent[i] = Math.sqrt(most);
       const isSame = busiest < PHASES.length
         && loadingPercent[i] - Math.sqrt(Math.min(squares[0], squares[1], squares[2])) < SAME_PERCENT;
       busiestOn[i] = isSame ? ALL_ALIKE : FIRST_PHASE + busiest;

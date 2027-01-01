@@ -1,14 +1,16 @@
 import {
   type GridChanges, type GridInput, type Network, NetworkError, type Profiles, readProfiles, runTimeSeries,
-  summarizeTimeSeries, summarizeVariants, summarizeVariantsOverTime, type TimeSeriesOptions, type TimeSeriesResult,
+  summarizeTimeSeries, summarizeUnknownPhases, summarizeVariants, summarizeVariantsOnPhases, type TimeSeriesOptions,
+  type TimeSeriesResult,
 } from "powerlib";
 import { germany2019 } from "powerlib/profiles";
-import { aroundTable, calculateAll, LONGEST_MS, nameVariants, OPTIONS } from "./compare.ts";
-import { detailsOf, summarizeWithData } from "./grid-details.ts";
+import { aroundTable, calculateVariants, inList, LONGEST_MS, MS_FOR_DRAWS, OPTIONS } from "./compare.ts";
+import { detailsOf, IN_TYPICAL_DRAW, summarizeWithData } from "./grid-details.ts";
 import { calculate, type KeptGrid, type Refusal } from "./kept-grid.ts";
 import { openFile } from "./open-file.ts";
 import { isObject, readJson, readObject, withoutNulls } from "./read-arguments.ts";
 import { correctable, ToolError } from "./tool.ts";
+import { inSameDraw, phaseDrawer } from "./unknown-phases.ts";
 
 /** What to calculate over time, with the values from the file that it names. */
 export type OverTime = Pick<TimeSeriesOptions, "from" | "to" | "limits"> & { readonly profiles: readonly Profiles[] };
@@ -86,11 +88,21 @@ export function answerOverTime(kept: KeptGrid, variants: readonly GridChanges[],
   const names = [...show.filter((name) => name === "months"), ...(times.length > 0 ? [] : others)];
   if (variants.length > 0) return compareOverTime(kept, variants, overTime, { names, times, others });
 
-  const settings = { ...settingsFor(kept, overTime), longestMs: LONGEST_MS };
-  const { result } = calculate(kept, (network) => runTimeSeries(network, settings), refusalWith(overTime.profiles));
-  const { data, others: rows } = detailsOf(result.network, names, { results: result.hours > 0 ? "over time" : "none" });
-  const moments = times.map((time) => at(time, () => summarizeWithData(result.networkAt(time), result.resultAt(time), others)));
-  return [summarizeTimeSeries(result, { show: rows }), ...data, ...moments].join("\n\n");
+  const settings = settingsFor(kept, overTime);
+  const { result: { result, drawn } } = calculate(kept, (given) => {
+    const start = performance.now();
+    const [{ network, drawn }] = inSameDraw([{ network: given, drawn: phaseDrawer(settings, MS_FOR_DRAWS)(given) }]);
+    return { drawn, result: runTimeSeries(network, { ...settings, longestMs: LONGEST_MS - (performance.now() - start) }) };
+  }, refusalWith(overTime.profiles));
+  const where = drawn?.evenly.converged ? IN_TYPICAL_DRAW : undefined;
+  const { data, others: rows } = detailsOf(result.network, names, { results: result.hours > 0 ? "over time" : "none", where });
+  const moments = times.map((time) => at(time, () => {
+    return summarizeWithData({ network: result.networkAt(time), drawn: undefined }, result.resultAt(time), others);
+  }, where));
+  const text = drawn === undefined
+    ? summarizeTimeSeries(result, { show: rows })
+    : summarizeUnknownPhases(drawn, { show: rows, inFull: result });
+  return [text, ...data, ...moments].join("\n\n");
 }
 
 /** What people have measured themselves comes first. */
@@ -110,12 +122,10 @@ function compareOverTime(
 ): string {
   calculate(kept, () => undefined);
   const settings = settingsFor(kept, overTime);
-  // Loads may only get their profile in the variants. Then nothing is known about the grid without them.
-  const all = [{ name: "0", changes: {} }, ...nameVariants(given)];
   const start = performance.now();
   let every: number | undefined;
-  const run = (network: Network, i: number): TimeSeriesResult => {
-    const [before, count] = [performance.now(), all.length - i];
+  const run = (network: Network, count: number): TimeSeriesResult => {
+    const before = performance.now();
     const leftMs = (now: number): number => Math.max(1, LONGEST_MS - (now - start));
     if (every === undefined) {
       // The first one also shows how long a year takes. Hours only compare well if all variants go through the same moments.
@@ -128,24 +138,27 @@ function compareOverTime(
     // This only stops one that takes much longer than the first. The first moments of each take a little longer anyway.
     return runTimeSeries(network, { ...settings, every, longestMs: leftMs(performance.now()) * Math.min(1, 5 / count) });
   };
-  const { calculated, mistakes, unfinished } = calculateAll(kept.grid, all, run);
-  const isStill = mistakes[0]?.startsWith("- 0: ") && mistakes[0].includes(NOTHING_FOLLOWS);
+  const { calculated, mistakes, unfinished } = calculateVariants(kept.grid, given, settings, run);
+  // Loads may only get their profile in the variants. Then nothing is known about the grid without them.
+  const isStill = mistakes[0]?.place === 0 && mistakes[0].error.message.includes(NOTHING_FOLLOWS);
   if (isStill) mistakes.shift();
   if (calculated.length === 0) {
-    throw new ToolError(["Every variant has a mistake:", ...mistakes, ...hintAt(overTime.profiles, mistakes.join())].join("\n"));
+    const list = mistakes.map(inList);
+    throw new ToolError(["Every variant has a mistake:", ...list, ...hintAt(overTime.profiles, list.join())].join("\n"));
   }
-  const [{ network, result }] = calculated;
+  const [{ network, drawn, result }] = calculated;
   const where = "in the grid that all variants start from";
-  const { data, others: rows } = detailsOf(network, names, { results: result.hours > 0 ? "over time" : "none", where, isBrief: true });
+  const results = result.hours > 0 ? "over time" : "none";
+  const { data, others: rows } = detailsOf(drawn?.network ?? network, names, { results, where, isBrief: true });
   const moments = times.map((time) => at(time, () => {
     const then = calculated.map(({ name, notes, result: year }) => ({ name, notes, network: year.networkAt(time), result: year.resultAt(time) }));
     return summarizeVariants(then, { show: others });
-  }));
+  }, calculated.some((variant) => variant.drawn !== undefined) ? "in the same typical draw" : undefined));
   const more = [
     ...(isStill ? ["The grid without changes has no row, because no load or generator in it follows any values."] : []),
     ...(unfinished.length === 0 ? [] : [`There was no time for the last ${unfinished.length}, from ${unfinished[0]} on. Send fewer at once.`]),
   ];
-  return aroundTable(summarizeVariantsOverTime(calculated, { show: rows }), mistakes, [...more, ...data, ...moments]);
+  return aroundTable(summarizeVariantsOnPhases(calculated, { show: rows }), mistakes, [...more, ...data, ...moments]);
 }
 
 /** One step in how many there is time for, with this many variants and this time for each step. */
@@ -162,10 +175,10 @@ const isTime = (text: string): boolean => /^\d{4}-\d\d-\d\d|(^| )\d\d?:\d\d$/.te
 const isNameIn = (grid: GridInput, name: string): boolean =>
   Object.values(grid).some((list) => Array.isArray(list) && list.some((item) => item?.name === name));
 
-function at(time: string, answer: () => string): string {
+function at(time: string, answer: () => string, where?: string): string {
   if (!time.includes(":")) return `${time} is a whole day. Add a time, such as "${time} 12:00", or use from and to for the day.`;
   try {
-    return `Everything at ${time}:\n${answer()}`;
+    return `Everything at ${time}${where === undefined ? "" : ` ${where}`}:\n${answer()}`;
   } catch (error) {
     if (!(error instanceof NetworkError)) throw error;
     return error.message;

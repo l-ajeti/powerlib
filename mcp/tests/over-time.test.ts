@@ -260,7 +260,7 @@ describe("variants over time", () => {
 
   test("that would take too long are named", () => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
+    vi.spyOn(performance, "now").mockImplementation(() => (now += 500));
     const many = Array.from({ length: 40 }, (_, i) => ({ name: `Number ${i + 1}`, ...SOLAR }));
     const text = run({ grid: STREET, variants: many, overTime });
     const done = text.match(/^Number \d+ \| Static generators /gm)!.length;
@@ -358,8 +358,8 @@ describe("the built-in year", () => {
   test("is named in the description, with all of its values", () => {
     const { description } = (tool.inputSchema.properties.overTime as { properties: { profiles: { description: string } } }).properties.profiles;
     const named = [...description.split("Built in")[1].matchAll(/"([^"]+)"/g)].map(([, name]) => name);
-    const all = Object.keys(germany2019.values);
-    expect(named).toEqual(all.filter((name) => !["solar east", "solar west", "German offshore wind"].includes(name)));
+    const all = [...Object.keys(germany2019.values), ...Object.keys(germany2019.single!)];
+    expect(named.sort()).toEqual(all.filter((name) => !["solar east", "solar west", "German offshore wind"].includes(name)).sort());
     expect(description).toContain('"solar south" (or east, west), and for the whole country "German load"');
     expect(description).toContain('"German onshore wind" (or offshore)');
   });

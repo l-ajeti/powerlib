@@ -1,5 +1,6 @@
-import { type GridInput, Network, type PowerFlowResult, summarize } from "powerlib";
+import { type GridInput, Network, type PowerFlowResult, summarize, summarizeUnknownPhases } from "powerlib";
 import { shorter, tableOf, toTables } from "./grid-tables.ts";
+import type { GridWithPhases } from "./unknown-phases.ts";
 
 type Item = Record<string, unknown>;
 
@@ -60,7 +61,7 @@ export interface DetailOptions {
    */
   readonly results: keyof typeof ORDERS;
   /** Which grid it is, if there are several. */
-  readonly where?: string;
+  readonly where?: string | undefined;
   /** Leaves out what is connected to the names. Comparisons are long enough. */
   readonly isBrief?: boolean;
 }
@@ -117,10 +118,16 @@ export function detailsOf(
 const withoutRest = (_field: string, value: unknown): unknown =>
   typeof value === "number" ? Number(value.toPrecision(10)) : value;
 
+export const IN_TYPICAL_DRAW = "in the typical draw";
+
 /** The results, and what the grid itself says about the names in show, with everything that is connected to them. */
-export function summarizeWithData(network: Network, result: PowerFlowResult, show: readonly string[]): string {
-  const { data, others } = detailsOf(network, show, { results: result.converged ? "most" : "none" });
-  return [summarize(network, result, { show: others }), ...data].join("\n\n");
+export function summarizeWithData({ network, drawn }: GridWithPhases, result: PowerFlowResult, show: readonly string[]): string {
+  const where = drawn?.evenly.converged ? IN_TYPICAL_DRAW : undefined;
+  const { data, others } = detailsOf(network, show, { results: result.converged ? "most" : "none", where });
+  const text = drawn === undefined
+    ? summarize(network, result, { show: others })
+    : summarizeUnknownPhases(drawn, { show: others, inFull: result });
+  return [text, ...data].join("\n\n");
 }
 
 function write(list: string, items: readonly Item[], { order, weight }: Order, where: string): string {

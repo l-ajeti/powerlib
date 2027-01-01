@@ -31,6 +31,11 @@ export const onPhase = (phase: Phase | undefined): string => (phase === undefine
 
 /** Less than this in percentage points does not make one phase busier than the others. */
 export const SAME_PERCENT = 0.05;
+/**
+ * If everything is on one phase, the neutral carries as much. Only rounding could say which of them has more, so the phase
+ * counts unless the neutral has more by this share.
+ */
+export const SAME_SHARE = 1e-6;
 
 /** Where the loading of a line or transformer is highest. Undefined if it is the same everywhere. */
 export function busiestOf(
@@ -38,7 +43,7 @@ export function busiestOf(
 ): Phase | "neutral" | undefined {
   if (phases === undefined || loadingPercent === undefined) return undefined;
   const loadings = PHASES.map((phase) => phases[phase].loadingPercent ?? 0);
-  const busiest = loadings.indexOf(loadingPercent);
+  const busiest = loadings.findIndex((loading) => loading >= loadingPercent * (1 - SAME_SHARE));
   if (busiest < 0) return "neutral";
   return loadingPercent - Math.min(...loadings) < SAME_PERCENT ? undefined : PHASES[busiest];
 }

@@ -4,10 +4,14 @@ import { hasPhases } from "../model/phases.ts";
 import { busName } from "../network/describe.ts";
 import { NetworkError } from "../network/errors.ts";
 import { listed } from "../network/names.ts";
+import type { Network } from "../network/network.ts";
 import {
-  branchName, inVolts, limitedIn, loadedName, number, sayAssumed, showTables, type SummaryOptions, type Table, unevenness, whyUnknown,
+  branchName, inVolts, limitedIn, loadedName, number, sayAssumed, sayWarnings, showTables, type SummaryOptions, type Table,
+  unevenness, whyUnknown,
 } from "./summarize.ts";
-import { type Compared, sayWho, sideBySide, whatIsDifferent } from "./summarize-variants.ts";
+import {
+  CHECK_FIRST, type Compared, type Comparison, inOneText, sayWho, sideBySide, whatIsDifferent,
+} from "./summarize-variants.ts";
 import type { BusOverTime, Energy, Extreme, Gap, LoadedOverTime, Period, TimeSeriesResult } from "./time-series-types.ts";
 
 type AtBus = NonNullable<Period["lowestVoltage"]>;
@@ -21,10 +25,9 @@ export interface VariantOverTime {
   readonly result: TimeSeriesResult;
 }
 
-const CHECK = "check this before you trust the numbers:";
 /** With equipment on a single phase, something can also be assumed about the neutral. */
-const whatIsAssumed = (results: readonly TimeSeriesResult[]): string =>
-  `Assumed about ${results.some(({ network }) => hasPhases(network)) ? "the grid and " : ""}the values over time:`;
+export const whatIsAssumed = (networks: readonly Network[]): string =>
+  `Assumed about ${networks.some(hasPhases) ? "the grid and " : ""}the values over time:`;
 /** The table of months only comes on request. */
 const ON_REQUEST = ["months"];
 
@@ -39,26 +42,32 @@ const IN_WORDS: Readonly<Record<keyof Energy, string>> = {
  */
 export function summarizeTimeSeries(result: TimeSeriesResult, { show = [] }: SummaryOptions = {}): string {
   const { hours, assumptions } = result;
-  const assumed = sayAssumed(assumptions, whatIsAssumed([result]));
+  const assumed = sayAssumed(assumptions, whatIsAssumed([result.network]));
   if (hours === 0) return [...withoutResults(result), ...assumed].join("\n");
-  const problems = problemsIn(result);
-  const solved = result.hoursWithoutSolution > 0 ? "Solved only in part" : "Solved";
   return [
-    ...(problems.length === 0 ? ["Solved, no warnings."] : [`${solved}, but ${CHECK}`, ...problems.map((text) => `- ${text}`)]),
-    "",
-    spanLine(result),
-    loadingLine(result),
-    voltageLine(result),
-    ...phaseLine(result),
-    energyLine(result),
-    ...(show.includes("months") ? [] : monthLines(result)),
-    ...assumed,
-    ...showTables(tablesOf(result), show, ON_REQUEST),
+    ...sayWarnings(problemsIn(result), result.hoursWithoutSolution > 0 ? "Solved only in part" : "Solved"),
+    "", ...whatStandsOutOverTime(result, show), ...assumed, ...showResultsOverTime(result, show),
   ].join("\n");
 }
 
+/** The most important values, one kind of them in each line. */
+export const whatStandsOutOverTime = (result: TimeSeriesResult, show: readonly string[]): string[] => [
+  spanLine(result),
+  loadingLine(result),
+  voltageLine(result),
+  ...phaseLine(result),
+  energyLine(result),
+  ...(show.includes("months") ? [] : monthLines(result)),
+];
+
+export const showResultsOverTime = (result: TimeSeriesResult, show: readonly string[]): string[] =>
+  showTables(tablesOf(result), show, ON_REQUEST);
+
 /** Compares variants of a grid over time, for an AI model or a log. They need the same limits. */
-export function summarizeVariantsOverTime(variants: readonly VariantOverTime[], { show = [] }: SummaryOptions = {}): string {
+export const summarizeVariantsOverTime = (variants: readonly VariantOverTime[], options: SummaryOptions = {}): string =>
+  inOneText(compareOverTime(variants, options));
+
+export function compareOverTime(variants: readonly VariantOverTime[], { show = [] }: SummaryOptions): Comparison {
   const [{ limits }] = variants.map(({ result }) => result);
   if (variants.some(({ result }) => JSON.stringify(result.limits) !== JSON.stringify(limits))) {
     throw new NetworkError("These variants have different limits, so their hours cannot be compared.");
@@ -68,20 +77,22 @@ export function summarizeVariantsOverTime(variants: readonly VariantOverTime[], 
   const onPhases = variants.some(({ result }) => hasPhases(result.network));
   const texts = (textsOf: (result: TimeSeriesResult) => readonly string[], from = variants) =>
     from.map(({ name, result }) => ({ name, texts: textsOf(result) }));
-  return [
-    ...sayWho(`${CHECK[0].toUpperCase()}${CHECK.slice(1)}`, texts(problemsIn, solved), variants.length),
-    ...sayWho("", texts((result) => [spanLine(result)]), variants.length),
-    [
-      "variant", "what is different", `hours above ${loadingPercent}%`, "highest loading %", "lowest voltage pu",
-      "highest voltage pu", `hours below ${vmLowerPu} pu`, `hours above ${vmUpperPu} pu`,
-      ...(onPhases ? ["phases uneven by at most %", `hours above ${unbalancePercent}%`] : []), "MWh from external grids",
-      "MWh into them", "losses MWh",
-    ].join(" | "),
-    ...variants.map((variant) => overview(variant, onPhases)),
-    ...sideBySide(solved.map(({ name, result }) => ({ name, values: valuesOf(result) })), show, { onRequest: ON_REQUEST }),
-    "",
-    ...sayWho(whatIsAssumed(variants.map(({ result }) => result)), texts(({ assumptions }) => assumptions), variants.length),
-  ].join("\n").trimEnd();
+  const assumed = whatIsAssumed(variants.map(({ result }) => result.network));
+  return {
+    warnings: sayWho(CHECK_FIRST, texts(problemsIn, solved), variants.length),
+    tables: [
+      ...sayWho("", texts((result) => [spanLine(result)]), variants.length),
+      [
+        "variant", "what is different", `hours above ${loadingPercent}%`, "highest loading %", "lowest voltage pu",
+        "highest voltage pu", `hours below ${vmLowerPu} pu`, `hours above ${vmUpperPu} pu`,
+        ...(onPhases ? ["phases uneven by at most %", `hours above ${unbalancePercent}%`] : []), "MWh from external grids",
+        "MWh into them", "losses MWh",
+      ].join(" | "),
+      ...variants.map((variant) => overview(variant, onPhases)),
+      ...sideBySide(solved.map(({ name, result }) => ({ name, values: valuesOf(result) })), show, { onRequest: ON_REQUEST }),
+    ],
+    assumed: sayWho(assumed, texts(({ assumptions }) => assumptions), variants.length),
+  };
 }
 
 /** The values of each table that get compared. */
@@ -165,7 +176,7 @@ const notIn = (text: string, warnings: readonly string[]): string[] =>
   warnings.filter((warning) => !withoutNumbers(text).includes(gistOf(warning.replace(/^At .*?: (?=[A-Z])/, ""))));
 
 /** The warnings, after the most important one: that some moments have no solution. */
-function problemsIn({ firstFailure, hoursWithoutSolution, hours, warnings }: TimeSeriesResult): string[] {
+export function problemsIn({ firstFailure, hoursWithoutSolution, hours, warnings }: TimeSeriesResult): string[] {
   if (firstFailure === undefined) return [...warnings];
   const { reason } = firstFailure;
   const all = inHours(hours + hoursWithoutSolution);

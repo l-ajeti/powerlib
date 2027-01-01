@@ -1,7 +1,10 @@
 import type { BusId, LineId } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
-import { CONDUCTORS, isAbove, isBelow, limitedIn, type MomentValues } from "./collect-over-time.ts";
-import type { WorstValues } from "./unknown-phases-types.ts";
+import { CONDUCTORS, emptyMoment, isAbove, isBelow, limitedIn, type MomentValues } from "./collect-over-time.ts";
+import { readMoment } from "./measure-moment.ts";
+import type { PowerFlowResult } from "./result-types.ts";
+import type { LoadedOverTime, TimeSeriesResult } from "./time-series-types.ts";
+import type { WorstValue, WorstValues } from "./unknown-phases-types.ts";
 
 /** Each of the values that can be too low or too high. */
 export const KINDS = [
@@ -49,6 +52,30 @@ function lowest(values: Float64Array): number {
   let [index, least] = [-1, Infinity];
   for (let i = 0; i < values.length; i++) if (values[i] < least) [index, least] = [i, values[i]];
   return index;
+}
+
+/** What is worst in a grid whose phases are all known, at one moment. */
+export function worstNow(network: Network, result: PowerFlowResult): WorstValues {
+  if (!result.converged) return NO_SOLUTION;
+  const moment = emptyMoment(network);
+  readMoment(result, moment);
+  return worstFinder(network)(moment);
+}
+
+/** The same over time. */
+export function worstOverTime(result: TimeSeriesResult): WorstValues {
+  const { network, hoursWithoutSolution, lowestVoltage, highestVoltage, highestUnbalance } = result;
+  if (hoursWithoutSolution > 0) return NO_SOLUTION;
+  const isLimited = limitedIn(network);
+  let number = 0;
+  const loadingsIn = (items: ReadonlyArray<LoadedOverTime<number>>): WorstValue[] =>
+    items.flatMap(({ id, highest }) => (isLimited[number++] && highest !== undefined ? [{ ...highest, id }] : []));
+  const highestOf = <One extends WorstValue>(all: readonly One[]): One | undefined =>
+    all.reduce<One | undefined>((most, one) => (most === undefined || one.value > most.value ? one : most), undefined);
+  const busiestLine = highestOf(loadingsIn(result.lines)) as WorstValues["busiestLine"];
+  const busiestTransformer = highestOf((["transformers", "threeWindingTransformers"] as const).flatMap((list) =>
+    loadingsIn(result[list]).map((one) => ({ ...one, list }))));
+  return { converged: true, lowestVoltage, highestVoltage, busiestLine, busiestTransformer, highestUnbalance };
 }
 
 /** Turns a value into one that is always higher the worse it is. A grid without a solution is the worst. */

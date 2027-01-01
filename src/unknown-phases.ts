@@ -1,5 +1,6 @@
 import { checkGrid } from "./checks/check-grid.ts";
 import { assumedForPhases, onUnknownPhases, type OnUnknownPhase } from "./checks/check-phases.ts";
+import { shortList } from "./checks/findings.ts";
 import { type PowerFlowOptions, runPowerFlow } from "./engine.ts";
 import { phasesByChance, phasesInTurn } from "./model/arrange-phases.ts";
 import { PHASES } from "./model/phases.ts";
@@ -12,10 +13,11 @@ import { tableOf } from "./network/grid-json.ts";
 import { quoted } from "./network/names.ts";
 import type { Network } from "./network/network.ts";
 import type { Profiles } from "./profiles/profiles.ts";
-import { buildTimetable, type Timetable } from "./profiles/timetable.ts";
+import { buildTimetable, gapsIn, type Timetable } from "./profiles/timetable.ts";
 import { emptyMoment } from "./results/collect-over-time.ts";
 import { watchPhases } from "./results/measure-moment.ts";
 import type { PhaseModel } from "./results/phase-flows.ts";
+import type { TimeSeriesLimits } from "./results/time-series-types.ts";
 import type { Arrangement, UnknownPhasesResult, WorstValues } from "./results/unknown-phases-types.ts";
 import { badness, type Kind, KINDS, NO_SOLUTION, worse, worstFinder } from "./results/worst-values.ts";
 import { searchWorst } from "./search-worst.ts";
@@ -87,32 +89,28 @@ export function runUnknownPhases(network: Network, options: UnknownPhasesOptions
     draws.push(arrange(phases, calculate(phases)));
   }
 
-  const middle = theMiddleOf(draws);
-  const typical = draws[middle];
-  const { warnings, assumptions } = timetable === undefined
-    ? { assumptions: [], ...runPowerFlow(typical.network, single) }
-    : aboutTime(typical, phasesOf[middle]);
-  function aboutTime(worst: WorstValues, phases: Phases): { warnings: readonly string[]; assumptions: readonly string[] } {
+  const aboutTime = (worst: WorstValues, phases: Phases): Pick<UnknownPhasesResult, "warnings" | "assumptions"> => {
     const steps = KINDS.map((kind) => worst[kind]?.step);
     const resultAt = (step: number) => runPowerFlow(withPhases(timetable!.networkAt(step), unknown, phases), single);
     return {
       warnings: known ? checkOverTime(grid, sources, timetable!, known, steps, resultAt).warnings : [],
       assumptions: [...assumedForPhases(rest, repeated.model), ...timetable!.assumptions],
     };
-  }
-
-  const countOf = (isBeyond: (draw: Arrangement) => boolean): number => draws.filter(isBeyond).length;
-  const { loadingPercent, vmLowerPu, vmUpperPu, unbalancePercent } = limits;
-  return {
-    network: grid, limits, draws, typical, in95Of100: betterThan(draws, 0.95), worst: betterThan(draws, 1), inTurn, allOnOne, evenly,
-    drawsBelow: countOf(({ lowestVoltage }) => lowestVoltage !== undefined && lowestVoltage.value < vmLowerPu),
-    drawsAbove: countOf(({ highestVoltage }) => highestVoltage !== undefined && highestVoltage.value > vmUpperPu),
-    drawsOverloaded: countOf(({ busiestLine, busiestTransformer }) =>
-      Math.max(busiestLine?.value ?? 0, busiestTransformer?.value ?? 0) > loadingPercent),
-    drawsUnbalanced: countOf(({ highestUnbalance }) => highestUnbalance !== undefined && highestUnbalance.value > unbalancePercent),
-    drawsWithoutSolution: countOf(({ converged }) => !converged),
-    warnings, assumptions,
   };
+  const resultOf = (those: readonly Arrangement[]): UnknownPhasesResult => {
+    const middle = theMiddleOf(those);
+    const typical = those[middle];
+    const { warnings, assumptions } = timetable === undefined
+      ? { assumptions: [], ...runPowerFlow(typical.network, single) }
+      : aboutTime(typical, phasesOf[middle]);
+    const result: UnknownPhasesResult = {
+      network: grid, limits, draws: those, typical, in95Of100: betterThan(those, 0.95), worst: betterThan(those, 1), inTurn, allOnOne,
+      evenly, ...countBeyond(those, limits), warnings, assumptions,
+      firstDraws: (most) => (most >= those.length ? result : resultOf(those.slice(0, Math.max(1, most)))),
+    };
+    return result;
+  };
+  return resultOf(draws);
 }
 
 const keyOf = ({ list, item }: { readonly list: string; readonly item: { readonly id: number } }): string => `${list} ${item.id}`;
@@ -184,7 +182,10 @@ function valuesIn(
   if (timetable === undefined) return { steps: Int32Array.of(0), valuesAt, positionsAt };
   const { first, end, hasValues } = timetable;
   const steps = Int32Array.from({ length: end - first }, (_, i) => first + i).filter(hasValues);
-  if (steps.length === 0) throw new NetworkError("There is no moment at which everything has a value. The gaps of runTimeSeries say what is missing.");
+  if (steps.length === 0) {
+    const [{ from, to, names }] = gapsIn(timetable);
+    throw new NetworkError(`From ${from} to ${to} there are always some values missing, in ${shortList(names.map(quoted))}.`);
+  }
   return { steps, valuesAt, positionsAt };
 }
 
@@ -282,6 +283,19 @@ function betterThan(draws: readonly WorstValues[], share: number): WorstValues {
   const at = (kind: Kind): WorstValues => [...draws].sort((a, b) => badness(kind, a) - badness(kind, b))[place];
   if (!at("lowestVoltage").converged) return NO_SOLUTION;
   return { converged: true, ...Object.fromEntries(KINDS.map((kind) => [kind, at(kind)[kind]])) } as WorstValues;
+}
+
+/** How many draws are beyond each limit. */
+function countBeyond(draws: readonly WorstValues[], { loadingPercent, vmLowerPu, vmUpperPu, unbalancePercent }: TimeSeriesLimits) {
+  const countOf = (isBeyond: (draw: WorstValues) => boolean): number => draws.filter(isBeyond).length;
+  return {
+    drawsBelow: countOf(({ lowestVoltage }) => lowestVoltage !== undefined && lowestVoltage.value < vmLowerPu),
+    drawsAbove: countOf(({ highestVoltage }) => highestVoltage !== undefined && highestVoltage.value > vmUpperPu),
+    drawsOverloaded: countOf(({ busiestLine, busiestTransformer }) =>
+      Math.max(busiestLine?.value ?? 0, busiestTransformer?.value ?? 0) > loadingPercent),
+    drawsUnbalanced: countOf(({ highestUnbalance }) => highestUnbalance !== undefined && highestUnbalance.value > unbalancePercent),
+    drawsWithoutSolution: countOf(({ converged }) => !converged),
+  };
 }
 
 /** The draw that is the closest to the middle in all values together. */

@@ -279,7 +279,7 @@ describe("over time", () => {
   test("needs at least one moment at which everything has a value", () => {
     const values = { home: [1, 1, ...times(20, NaN)], "car 1": [...times(20, NaN), 1, 1], "car 2": times(22, 1) };
     expect(problemWith(() => runUnknownPhases(street({ loads: cars, others: [home] }), { profiles: { values, stepMinutes: 60 } }))).toBe(
-      "There is no moment at which everything has a value. The gaps of runTimeSeries say what is missing.",
+      'From 00:00 to 21:00 there are always some values missing, in "car 1" and "home".',
     );
   });
 

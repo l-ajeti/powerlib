@@ -31,6 +31,9 @@ export { summarize, type SummaryOptions } from "./results/summarize.ts";
 export { type OutageSummaryOptions, summarizeOutages } from "./results/summarize-outages.ts";
 export { type ShortCircuitSummaryOptions, summarizeShortCircuit } from "./results/summarize-short-circuit.ts";
 export { summarizeTimeSeries, summarizeVariantsOverTime, type VariantOverTime } from "./results/summarize-time-series.ts";
+export {
+  summarizeUnknownPhases, summarizeVariantsOnPhases, type UnknownPhasesSummaryOptions, type VariantOnPhases,
+} from "./results/summarize-unknown-phases.ts";
 export { summarizeVariants, type Variant } from "./results/summarize-variants.ts";
 export type { Switchgear } from "./results/switchgear.ts";
 export type {
