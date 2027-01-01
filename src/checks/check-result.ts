@@ -9,11 +9,13 @@ import { andOthers, Findings, short } from "./findings.ts";
 
 type Solved = Extract<EngineResult, { converged: true }>;
 
+const [LOWEST_PU, HIGHEST_PU, HIGHEST_PERCENT] = [0.8, 1.2, 500];
+
 /** Warns about results that no real grid would show. They nearly always come from a mistake in the input. */
 export function checkResult(network: Network, result: Solved): string[] {
   const warnings: string[] = [];
   /** The worst one comes first. */
-  const checkVoltage = (voltages: readonly VoltageAt[], problem: string): void => {
+  const checkVoltage = (voltages: readonly VoltageAt[], side: string, limit: number): void => {
     if (voltages.length === 0) return;
     const [first, ...others] = new Set(voltages.map(({ id }) => describe(network, "Bus", network.buses.get(id))));
     const { vmPu, phase } = voltages[0];
@@ -21,12 +23,12 @@ export function checkResult(network: Network, result: Solved): string[] {
       phases === undefined || phase === undefined ? same : phases[phase].vmPu;
     const step = biggestStep(network, findSupply(network), (bus) => voltageOf(result.buses[bus]));
     const where = step ? ` The largest voltage difference is ${short(step.pu)} pu, across ${step.label}.` : "";
-    const voltage = `${short(vmPu)} pu${onPhase(phase)} is far ${problem} what a real grid runs at.`;
-    warnings.push(`${first}: ${voltage}${andOthers(others)}${where}`);
+    const voltage = `${short(vmPu)} pu${onPhase(phase)} is far ${side} what a real grid runs at.`;
+    warnings.push(`${first}: ${voltage}${andOthers(`Also ${side} ${limit} pu:`, others)}${where}`);
   };
   const voltages = sortedVoltages(result.buses);
-  checkVoltage(voltages.filter(({ vmPu }) => vmPu < 0.8), "below");
-  checkVoltage(voltages.filter(({ vmPu }) => vmPu > 1.2).reverse(), "above");
+  checkVoltage(voltages.filter(({ vmPu }) => vmPu < LOWEST_PU), "below", LOWEST_PU);
+  checkVoltage(voltages.filter(({ vmPu }) => vmPu > HIGHEST_PU).reverse(), "above", HIGHEST_PU);
 
   const loadings = [
     ...result.lines.map(({ id, loadingPercent = 0 }) => ({ kind: "Line", item: network.lines.get(id), loadingPercent })),
@@ -37,11 +39,13 @@ export function checkResult(network: Network, result: Solved): string[] {
       return { kind: "Three-winding transformer", item: network.threeWindingTransformers.get(id), loadingPercent };
     }),
   ];
-  const overloaded = loadings.filter((a) => a.loadingPercent > 500).sort((a, b) => b.loadingPercent - a.loadingPercent);
+  const overloaded = loadings.filter((a) => a.loadingPercent > HIGHEST_PERCENT)
+    .sort((a, b) => b.loadingPercent - a.loadingPercent);
   if (overloaded.length > 0) {
     const [first, ...others] = overloaded.map(({ kind, item }) => describe(network, kind, item));
     const hint = "Check its rating and the power that flows through it.";
-    warnings.push(`${first}: ${short(overloaded[0].loadingPercent)}% loaded. ${hint}${andOthers(others)}`);
+    const more = andOthers(`Also above ${HIGHEST_PERCENT}%:`, others);
+    warnings.push(`${first}: ${short(overloaded[0].loadingPercent)}% loaded. ${hint}${more}`);
   }
   return [...warnings, ...unevenPhases(network, result), ...generatorsBeyondLimits(network, result)];
 }
@@ -53,7 +57,8 @@ export function unevenPhases(network: Network, { buses }: Solved): string[] {
   if (uneven.length === 0) return [];
   const [first, ...others] = uneven.map((bus) => describe(network, "Bus", bus));
   const limit = `Europe's standard for voltage quality (EN 50160) allows ${MOST_UNEVEN}%. Check if too much is on the same phase.`;
-  return [`${first}: its phases are ${short(uneven[0].unbalancePercent!)}% uneven. ${limit}${andOthers(others)}`];
+  const more = andOthers(`Also above ${MOST_UNEVEN}%:`, others);
+  return [`${first}: its phases are ${short(uneven[0].unbalancePercent!)}% uneven. ${limit}${more}`];
 }
 
 /** Warns about generators that hold their voltage with more reactive power than they can supply. */

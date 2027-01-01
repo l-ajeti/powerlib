@@ -16,7 +16,8 @@ export class Findings {
       const isRepeated = group.every(({ text }) => text === group[0].text);
       const inFull = isRepeated || group.length > 3 ? group.slice(0, 1) : group;
       const messages = inFull.map(({ label, text }) => `${label}: ${text}`);
-      messages[messages.length - 1] += andOthers(group.slice(inFull.length).map(({ label }) => label));
+      const start = isRepeated ? "The same goes for" : "Others have the same problem, some with other values:";
+      messages[messages.length - 1] += andOthers(start, group.slice(inFull.length).map(({ label }) => label));
       return messages;
     });
   }
@@ -44,8 +45,9 @@ export const gistOf = (warning: string): string => withoutNumbers(/^(?:"[^"]*"|[
 export const withoutNumbers = (text: string): string =>
   text.replace(/"[^"]*"|\d+(?:[.,]\d+)*/g, (part) => (part.startsWith('"') ? part : "#"));
 
-export const andOthers = (labels: readonly string[]): string =>
-  labels.length === 0 ? "" : ` The same goes for ${shortList(labels)}.`;
+/** The start must not sound as if the others had the same values, unless they have. */
+export const andOthers = (start: string, labels: readonly string[]): string =>
+  labels.length === 0 ? "" : ` ${start} ${shortList(labels)}.`;
 
 /** Names the first few and counts the rest. */
 export const shortList = (labels: readonly string[], most = 6): string =>

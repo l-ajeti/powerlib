@@ -61,7 +61,7 @@ The questions above come with all the data and have one right answer. People ask
 | How low and how high is the voltage on each phase? This was about a colleague's pandapower file with 907 buses | Right for the whole street, but not for each phase. The answer said that it only knows 100 of the buses. |
 | The question that version 0.6 is for, with the village in a file | Misleading. It only calculated single moments, with every home at full power, and recommended a larger transformer. Over a year, its busiest phase stays at 83% or below in 95 of 100 draws. The answer also missed that the voltage rises to 248 V on sunny days. |
 
-powerlib has changed because of this. No model has tried these changes yet.
+powerlib has changed because of this:
 
 | What happened | What powerlib does now |
 | --- | --- |
@@ -71,3 +71,19 @@ powerlib has changed because of this. No model has tried these changes yet.
 | For the file with 907 buses, the answer of powerlib only had the voltages of 100. | It starts with the lowest and highest voltage of each phase, from all buses. |
 | To take the phases in turn, the model wrote a list of 86 chargers and solar roofs. | The description says that powerlib does this by itself if phases are unknown. |
 | One of the cases was the grid as it is, which powerlib adds anyway. So it was there twice. | It is only there once. |
+
+## Two of them again
+
+The two questions that had gone wrong were asked once more, with powerlib at commit d9fe0a6. That cost $0.65.
+
+| Question | Answer |
+| --- | --- |
+| The colleague's file | Right, now for each phase too. It also noticed that 257 V on L3 would be too much in a grid with 230 V. Only one sentence was wrong: that 539 lines have 3.97 ohm per km. That is true for 36 of them. |
+| The village | Still misleading, although every number is right, and the solar roofs are on a single phase now. It says that homes never peak all at once, and offers to calculate a whole year. But it begins with a transformer that is clearly overloaded, and that is only true if they do. |
+
+So powerlib has changed again. No model has tried this yet.
+
+| What happened | What powerlib does now |
+| --- | --- |
+| A warning about one line ended with "The same goes for" and the names of others. That sounds as if all of them had the same values. | It says that others have the same problem, some with other values. |
+| The model read that overTime goes through a whole year, but first judged the grid by a single moment. | The answer says why a single moment is not enough for that, and which built-in values the year needs. |

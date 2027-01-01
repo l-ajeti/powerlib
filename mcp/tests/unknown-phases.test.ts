@@ -49,8 +49,10 @@ describe("unknown phases", () => {
     expect(about(text)).toBe(summarizeUnknownPhases(drawn, { inFull: runPowerFlow(drawn.typical.network, OPTIONS) }));
     expect(text).toContain(
       '\n- Loads "Charger *" added at 5 of 5 buses with a load (pMw 0.0037, phase "unknown", profile "single car").\n' +
-        "This is one moment, in which every load and generator has its pMw at once. overTime goes through a whole year instead, with " +
-        "built-in values if the user has none.\n\nSolved, no warnings.\n",
+        "This is one moment, in which every load and generator has its pMw at once. Many homes and cars never do that, so a whole " +
+        "year can look quite different. Unless the user asked about such a moment, calculate the year with overTime before you say " +
+        'whether the grid is strong enough. If the user has no values for it, "home" (with mwhPerYear), "single car" and "solar" are ' +
+        "built in.\n\nSolved, no warnings.\n",
     );
   });
 

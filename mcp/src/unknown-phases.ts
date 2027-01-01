@@ -7,10 +7,15 @@ export interface GridWithPhases {
   readonly drawn: UnknownPhasesResult | undefined;
 }
 
-/** Everything at once is rare in a street, but easily taken for the usual case. */
+/**
+ * Everything at once is rare in a street, but easily taken for the usual case. With only a mention of overTime, a model still
+ * called a transformer too small because of it.
+ */
 export const ONE_MOMENT =
-  "This is one moment, in which every load and generator has its pMw at once. overTime goes through a whole year instead, with " +
-  "built-in values if the user has none.";
+  "This is one moment, in which every load and generator has its pMw at once. Many homes and cars never do that, so a whole " +
+  "year can look quite different. Unless the user asked about such a moment, calculate the year with overTime before you say " +
+  'whether the grid is strong enough. If the user has no values for it, "home" (with mwhPerYear), "single car" and "solar" are ' +
+  "built in.";
 
 const phasesIn = ({ loads, staticGenerators }: Network) =>
   [...loads, ...staticGenerators].flatMap(({ inService, phase }) => (inService && phase !== undefined ? [phase] : []));

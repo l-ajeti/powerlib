@@ -364,10 +364,15 @@ describe("warnings", () => {
     expect(below.percent).toBeLessThan(2);
     expect(below.warnings).toEqual([]);
     expect(above.percent).toBeGreaterThan(2);
-    expect(above.warnings).toEqual([
-      `Bus "House": its phases are ${above.percent.toPrecision(3)}% uneven. Europe's standard for voltage quality (EN 50160) ` +
-        "allows 2%. Check if too much is on the same phase.",
-    ]);
+    const warning = `Bus "House": its phases are ${above.percent.toPrecision(3)}% uneven. Europe's standard for voltage quality ` +
+      "(EN 50160) allows 2%. Check if too much is on the same phase.";
+    expect(above.warnings).toEqual([warning]);
+
+    // Everything is at the first house, so the one behind it is just as uneven.
+    const longer = village({ loads: [1, 2, 3, 4, 5].map((i) => ({ ...CHARGER, name: `Charger ${i}`, pMw: 0.009 })) });
+    longer.addBus({ name: "Garden", vnKv: 0.4 });
+    longer.addLine({ name: "Cable to the garden", fromBus: "House", toBus: "Garden", lengthKm: 0.05, ...CABLE });
+    expect(runPowerFlow(longer).warnings).toEqual([`${warning} Also above 2%: Bus "Garden".`]);
   });
 });
 

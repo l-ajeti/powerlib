@@ -120,6 +120,8 @@ Most likely it does. In 95 of 100 draws, the voltage stays between 220 and 248 V
 
 If you know which phase something is on, say so, such as "L2". If nobody knows, powerlib draws the phases by chance, 100 times for a year and 1,000 times for one moment. It also takes them in turn from house to house, which only leads to 239 V and 54% here. What you don't mention as single-phase is spread evenly over all three.
 
+Ask about a whole year, as in the example. In a single moment, all homes and chargers have their full power at once, which hardly ever happens. In this village, the transformer then looks overloaded, with 133%.
+
 Your answer can be a little different, because the draws depend on the names that the AI gives the chargers and solar panels. That moves the voltages by 1 or 2 V, but the 83% could also be 71%. Thousands of draws lead to 77%. In about 1 of 1,000, the voltage rises above 253 V, which is too much.
 
 Two more things about the grid matter for this:

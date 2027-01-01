@@ -200,7 +200,7 @@ describe("results that no real grid would show", () => {
     const messages = messagesFor({ ...TOWN, lines: lineOf(45), loads: [{ bus: "Market", pMw: 6, qMvar: 2.1 }], staticGenerators: [] });
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatch(
-      /^Bus "[\w ]+": 0\.\d+ pu is far below what a real grid runs at\. The same goes for Bus .* The largest voltage difference is 0\.\d+ pu, across Line "Overhead line"\.$/,
+      /^Bus "[\w ]+": 0\.\d+ pu is far below what a real grid runs at\. Also below 0\.8 pu: Bus .* The largest voltage difference is 0\.\d+ pu, across Line "Overhead line"\.$/,
     );
   });
 
@@ -213,7 +213,7 @@ describe("results that no real grid would show", () => {
       loads: [{ bus: "Lowest", pMw: 13 }],
     });
     expect(messages[0]).toMatch(/^Bus "Dead": no voltage/);
-    expect(messages[1]).toMatch(/^Bus "Lowest": 0\.\d+ pu is far below what a real grid runs at\. The same goes for Bus "Low"\./);
+    expect(messages[1]).toMatch(/^Bus "Lowest": 0\.\d+ pu is far below what a real grid runs at\. Also below 0\.8 pu: Bus "Low"\./);
   });
 
   test("a voltage that is far too high", () => {
@@ -228,6 +228,19 @@ describe("results that no real grid would show", () => {
     const small = town("transformers", "Local transformer", { snMva: 0.05, pfeKw: 0.2, i0Percent: 0.5 }) as object;
     expect(messagesFor({ ...small, loads: [{ bus: "Station", pMw: 0.26 }] })).toEqual([
       expect.stringMatching(/^Transformer "Local transformer": 5\d\d% loaded\. Check its rating and the power that flows through it\.$/),
+    ]);
+  });
+
+  test("the highest loading first, and the others without a value", () => {
+    const [near, far] = [{ maxIKa: 0.02 }, { maxIKa: 0.015 }].map((limit) => ({ ...TOWN.lines[1], lengthKm: 0.1, ...limit }));
+    const messages = messagesFor({
+      buses: ["Grid", "Near", "Far"].map((name) => ({ name, vnKv: 20 })),
+      externalGrids: [{ bus: "Grid" }],
+      lines: [{ ...near, name: "First", fromBus: "Grid", toBus: "Near" }, { ...far, name: "Second", fromBus: "Near", toBus: "Far" }],
+      loads: [{ bus: "Far", pMw: 4 }],
+    }).filter((message) => message.includes("loaded"));
+    expect(messages).toEqual([
+      expect.stringMatching(/^Line "Second": 7\d\d% loaded\. Check its rating and the power that flows through it\. Also above 500%: Line "First"\.$/),
     ]);
   });
 });
@@ -281,6 +294,18 @@ describe("the checks", () => {
     expect(messagesFor({ buses, externalGrids: [{ bus: "Station 0" }], lines })).toEqual([
       "Line 0 (Station 0 to Station 1): maxIKa is 319. It is in kA, so 319 A is 0.319. The same goes for Line 1 (Station 1 to Station 2), Line 2 (Station 2 to Station 3), Line 3 (Station 3 to Station 4), Line 4 (Station 4 to Station 5), Line 5 (Station 5 to Station 6) and 5 more.",
     ]);
+  });
+
+  test("do not say that others have the same values if they have not", () => {
+    const buses = Array.from({ length: 9 }, (_, i) => ({ name: `Station ${i}`, vnKv: 20 }));
+    const lines = buses.slice(1).map((bus, i) => {
+      return { ...TOWN.lines[1], name: `L${i}`, fromBus: buses[i].name, toBus: bus.name, maxIKa: i < 2 ? 319 : 250 + i };
+    });
+    const [message, ...more] = messagesFor({ buses, externalGrids: [{ bus: "Station 0" }], lines });
+    expect(more).toEqual([]);
+    expect(message).toBe(
+      'Line "L0": maxIKa is 319. It is in kA, so 319 A is 0.319. Others have the same problem, some with other values: Line "L1", Line "L2", Line "L3", Line "L4", Line "L5" and 2 more.',
+    );
   });
 
   test("accept a number that stands for no reactive limit", () => {

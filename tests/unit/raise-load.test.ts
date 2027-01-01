@@ -92,7 +92,7 @@ describe("the solution that a real grid would never reach is not reported", () =
     const result = runPowerFlow(network);
     if (!result.converged) throw new Error(result.reason);
     expect(inWords(result.buses.map((bus) => bus.vmPu))).toEqual(["1.0000", "1.0648", "1.4408", "1.4654"]);
-    expect(result.warnings.join()).toContain('Bus "D": 1.47 pu is far above what a real grid runs at. The same goes for ');
+    expect(result.warnings.join()).toContain('Bus "D": 1.47 pu is far above what a real grid runs at. Also above 1.2 pu: ');
   });
 
   test("in a loaded grid", () => {
