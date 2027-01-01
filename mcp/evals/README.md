@@ -2,7 +2,7 @@
 
 Twenty questions that people could ask about their grid, each with a known answer. Models answer them twice: once with powerlib's tools, and once by writing Python code with pandapower. What counts is the share of right answers, not whether a calculation finishes.
 
-Eight more questions are about grid files, another eight about short circuits, seven about what came with version 0.4, six about a day or a year, and six about equipment on a single phase. These are only asked with powerlib.
+Eight more questions are about grid files, another eight about short circuits, seven about what came with version 0.4, six about a day or a year, six about equipment on a single phase, and six about batteries. These are only asked with powerlib.
 
 ## The questions
 
@@ -15,6 +15,7 @@ They are in [questions](questions), exactly as the models get them. Half are abo
 - **Version 0.4:** seven questions about faults to earth, tap changers, wind turbines and loads that depend on the voltage, for the same purpose. One of them leaves out how the grid is earthed.
 - **Over time:** six questions about a day or a year, for the same purpose. The values come from the year that is built in, from a file with a month of two meters, or from the question. One is about only four homes, where the built-in averages would hide the worst case.
 - **Single phase:** six questions about chargers, sockets and small solar roofs that only use one of the three phases, for the same purpose. In three of them, nobody knows which one. Two of these want to be 95% sure, and the third one wants to be certain.
+- **Batteries:** six questions about home batteries and one on a farm, for the same purpose. Five are about a whole year, and the sixth is about two moments. In one of the files, a battery is a thousand times too large.
 
 [tasks.ts](tasks.ts) says what each answer has to contain, and how far off a number may be.
 
@@ -24,9 +25,11 @@ They are in [questions](questions), exactly as the models get them. Half are abo
 
 Where nobody knows the phases, [power-grid-model](https://github.com/PowerGridModel/power-grid-model) draws them hundreds or thousands of times, and pandapower checks a few of its results. powerlib draws other phases. So these values only have to agree as closely as a model's answer has to.
 
+What batteries do comes from [batteries.py](../../tools/reference/batteries.py), which has the rules for charging a second time, written in another way.
+
 ## The files
 
-[files.py](files.py) makes the nine in [files](files). Five are example grids from pandapower, some of them changed, and covered by [its licence](../../tests/reference/PANDAPOWER-LICENSE). What meters recorded in `cold-store.csv`, `holiday-park.csv` and `hamlet.json` is made up.
+[files.py](files.py) makes the ten in [files](files). Five are example grids from pandapower, some of them changed, and covered by [its licence](../../tests/reference/PANDAPOWER-LICENSE). What meters recorded in `cold-store.csv`, `holiday-park.csv` and `hamlet.json` is made up, and so is `estate.json`.
 
 The questions worst-line and line-maintenance are about `case39.m` and `case1354pegase.m`, which [come with MATPOWER](https://github.com/MATPOWER/matpower/tree/master/data) and are not ours to share. They belong in `tools/reference/more/matpower/`. Without them, the tests leave these two questions out. Their right answers come from MATPOWER's equations.
 
@@ -62,7 +65,7 @@ node evals/run.ts first-try --budget 5 --plan pro
 - `--budget` is a limit in dollars at list prices. No conversation starts if it could exceed it.
 - `--plan` names the plan that pays: the one your `claude` command is signed in to, or `api` if `ANTHROPIC_API_KEY` is set. If it is another one, nothing starts.
 - To use another account than usual, give it a folder of its own and sign in there once with `CLAUDE_CONFIG_DIR=~/.claude-pro claude auth login`. Then put the same `CLAUDE_CONFIG_DIR=~/.claude-pro` in front of the command above.
-- `--set final`, `--set files`, `--set short-circuits`, `--set version-0.4`, `--set over-time` or `--set single-phase`, `--models haiku,sonnet`, `--arms powerlib`, `--tasks ring-losses`, `--attempts 3` and `--parallel 2` choose what to run.
+- `--set final`, `--set files`, `--set short-circuits`, `--set version-0.4`, `--set over-time`, `--set single-phase` or `--set batteries`, `--models haiku,sonnet`, `--arms powerlib`, `--tasks ring-losses`, `--attempts 3` and `--parallel 2` choose what to run.
 
 Conversations are saved in `evals/runs`, which stays out of git. The same command continues where it stopped, and `node evals/report.ts first-try` shows the results again.
 

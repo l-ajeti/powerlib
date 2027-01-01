@@ -56,6 +56,14 @@ FAIR_ON_PHASES = {
     "chargers in the other homes": {"first_charger": 1},
     "the core of the transformer and the grid behind the supply give way": {"gives_way": True},
 }
+FAIR_WITH_BATTERIES = {
+    "pi circuit for transformers": {"transformers": "pi"},
+    "loading from the power in MVA, not from the current": {"loading": "power"},
+    "230 V to the neutral for 400 V between the phases, as in the standard": {"to_neutral": 230},
+    "batteries in the other homes": {"first_battery": 1},
+    "95% of the energy comes back out of a battery": {"efficiency": 95},
+    "batteries with the power of a small inverter": {"battery_kw": 4.6},
+}
 way = {}
 
 
@@ -1273,6 +1281,163 @@ def sockets():
     return {"sure": bool(volts >= 207), "lowestV": volts}
 
 
+# The questions about batteries
+
+def of_a_home(mwh, roof_kw, battery_kwh=None, charging="own solar", battery_kw=None):
+    """What a home draws from the grid in each quarter hour of a year in kW. Below 0 while it feeds in."""
+    net = 1000 * in_mw("home", mwh) - roof_kw * built_in("solar")
+    if battery_kwh is None:
+        return net
+    # The rehearsal runs this file in a sandbox without the others, so only these questions need them.
+    sys.path.insert(0, str(HERE.parents[1] / "tools/reference"))
+    from batteries import Battery
+
+    kw = battery_kw or way.get("battery_kw", battery_kwh / 2)
+    return net + Battery(battery_kwh / 1000, kw / 1000, way.get("efficiency", 90), charging).powers(net)
+
+
+def busiest(net, mva):
+    """Solves the grid in the quarter hours in which its loads draw most or feed in most. Voltages and loadings are at their limits then."""
+    order = np.argsort(mva.real.sum(axis=1))
+    for quarter in [*order[:60], *order[-60:]]:
+        net.load["p_mw"], net.load["q_mvar"] = mva[quarter].real, mva[quarter].imag
+        solve(net)
+        yield quarter
+
+
+def highest_loading(net, mva):
+    return max(net.res_trafo.loading_percent[0] for _ in busiest(net, mva))
+
+
+def highest_voltage(net, mva):
+    return max(400 * net.res_bus.vm_pu[net.bus.vn_kv < 1].max() for _ in busiest(net, mva))
+
+
+def energy_back(net, mva):
+    """What flows back into the grid in a year in MWh. pandapower takes minutes for all quarter hours, so it only checks a few."""
+    from independent import equipment_of
+    from power_grid_model import ComponentType as Kind, DatasetType, initialize_array
+    from single_phase import as_json
+
+    equipment, _ = equipment_of(as_json("", net), way.get("transformers", "t"))
+    update = initialize_array(DatasetType.update, Kind.sym_load, mva.shape)
+    update["id"] = [row["id"] for row in equipment.rows[Kind.sym_load]]
+    update["p_specified"], update["q_specified"] = 1e6 * mva.real, 1e6 * mva.imag
+    found = equipment.model(net.f_hz).calculate_power_flow(
+        update_data={Kind.sym_load: update}, error_tolerance=1e-10, max_iterations=50, threading=8, output_component_types={Kind.source: ["p"]})
+    drawn = found[Kind.source]["p"][:, 0] / 1e6
+    for quarter in range(0, len(mva), 5000):
+        net.load["p_mw"], net.load["q_mvar"] = mva[quarter].real, mva[quarter].imag
+        solve(net)
+        assert np.isclose(net.res_ext_grid.p_mw[0], drawn[quarter], rtol=1e-6), (net.res_ext_grid.p_mw[0], drawn[quarter])
+    return np.maximum(0, -drawn).sum() / 4
+
+
+def village_batteries():
+    net = open_file("village")
+    ratio = (net.load.q_mvar / net.load.p_mw).to_numpy()
+    has_battery = np.arange(len(net.load)) % 2 == way.get("first_battery", 0)
+
+    def at_homes(battery_kwh):
+        kw = np.where(has_battery, of_a_home(3.5, 4.6, battery_kwh)[:, None], of_a_home(3.5, 4.6)[:, None])
+        return kw / 1000 + 1j * in_mw("home", 3.5)[:, None] * ratio
+
+    before, after = at_homes(None), at_homes(10)
+    loading = highest_loading(net, after)
+    return {"highestV": highest_voltage(net, after), "transformerPercent": loading,
+            "pointsLower": highest_loading(net, before) - loading, "lessBackMwh": energy_back(net, before) - energy_back(net, after)}
+
+
+def battery_settings():
+    net = grid(line=20, estate=0.4)
+    supply(net, "line", 20)
+    transformer(net, "line", "estate", "0.25 MVA 20/0.4 kV")
+    load(net, "estate", 0, 1)
+    ways = {"A": "own solar", "B": "solar peak", "C": "00:00-05:00"}
+    percent = {name: highest_loading(net, 32 * of_a_home(4, 10, 10, charging)[:, None] / 1000 + 0j) for name, charging in ways.items()}
+    return {"setting": min(percent, key=percent.get), **{f"percent{name}": value for name, value in percent.items()}}
+
+
+def street(count, first_km, std_type):
+    """Homes along a cable, one every 30 m, and a transformer of this type."""
+    homes = [f"home {number}" for number in range(1, count + 1)]
+    net = grid(line=20, station=0.4, **{home.replace(" ", "_"): 0.4 for home in homes})
+    supply(net, "line", 20)
+    transformer(net, "line", "station", std_type)
+    for start, home in zip(["station", *homes], homes):
+        line(net, start, home, first_km if start == "station" else 0.03, "NAYY 4x150 SE")
+    return net, homes
+
+
+def cheap_hours():
+    net, homes = street(26, 0.12, "0.25 MVA 20/0.4 kV")
+    for home in homes:
+        load(net, home, 0, 1)
+
+    def lowest(charging):
+        """The lowest voltage at the last home in V, and the hour of the day."""
+        kw = np.repeat(of_a_home(3.5, 5, 10, charging, battery_kw=5)[:, None], len(homes), axis=1)
+        return min((1000 * kv(net, homes[-1]), QUARTERS[quarter].hour) for quarter in busiest(net, kw / 1000 + 0j))
+
+    (volts, hour), (from_roofs, _) = lowest("00:00-05:00"), lowest("own solar")
+    return {"lowestV": volts, "hour": hour, "staysWithin": bool(volts >= 360), "fromRoofsV": from_roofs}
+
+
+def battery_phases():
+    net, homes = street(20, 0.1, "0.4 MVA 20/0.4 kV")
+    with_neutral(net)
+    needed = 1000 * in_mw("home", 3.5)
+    phases = np.random.default_rng(1).integers(3, size=(2000, 1, len(homes)))
+
+    def highest(*battery):
+        """The highest voltage of a year in V that 95% of the draws stay below."""
+        net_kw = of_a_home(3.5, 4.6, *battery)
+        # It is highest when much is fed in. In 60 draws, these quarter hours gave the same as thousands of them.
+        quarters = np.argsort(net_kw)[:100]
+        evenly, inverter = [kw[quarters][:, None, None] / 1000 for kw in (needed / 3, net_kw - needed)]
+        mva = (evenly + on_phase(phases, 1) * inverter).reshape(-1, len(homes), 3) + 0j
+        volts, _ = solve_many(net, [at(net, home) for home in homes], mva)
+        return np.quantile(abs(volts[:, net.bus.vn_kv < 1]).max(axis=(1, 2)).reshape(len(phases), -1).max(axis=1), 0.95)
+
+    before, at_once, sunniest = highest(), highest(10), highest(10, "solar peak")
+    return {"withoutV": before, "atOnceV": at_once, "atOnceEnough": bool(at_once <= 253),
+            "sunniestV": sunniest, "sunniestEnough": bool(sunniest <= 253)}
+
+
+def milking():
+    def volts(farm_kw, others_kw):
+        net = grid(station=0.4, farm=0.4)
+        supply(net, "station", 0.4)
+        line(net, "station", "farm", 0.42, "NAYY 4x150 SE")
+        load(net, "farm", farm_kw / 1000, 0.9)
+        load(net, "farm", others_kw / 1000, 1)
+        solve(net)
+        return 1000 * kv(net, "farm")
+
+    return {"milkingV": volts(75, -40), "milkingWithoutV": volts(75, 0), "noonV": volts(15, 60 - 110), "noonWithoutV": volts(15, -110)}
+
+
+def estate():
+    net = open_file("estate")
+    ratio, roofs = (net.load.q_mvar / net.load.p_mw).to_numpy(), 1000 * net.sgen.p_mw.to_numpy()
+    # One of them is 1000 times too large.
+    sizes, wrong = net.storage.max_e_mwh.to_numpy(), net.storage.name[net.storage.max_e_mwh > 1].item()
+    kwh = np.where(sizes < 1, 1000 * sizes, sizes)
+    for table in (net.sgen, net.storage):
+        table.drop(table.index, inplace=True)
+    made = built_in("solar").sum() * roofs.sum()
+
+    def own_use(kw):
+        """All solar power that a home does not feed in, in %."""
+        return 100 * (1 - np.maximum(0, -kw).sum() / made)
+
+    after = np.column_stack([of_a_home(4.5, *home) for home in zip(roofs, kwh)])
+    before = np.column_stack([of_a_home(4.5, roof) for roof in roofs])
+    highest = highest_voltage(net, after / 1000 + 1j * in_mw("home", 4.5)[:, None] * ratio)
+    return {"ownUsePercent": own_use(after), "withoutPercent": own_use(before), "highestV": highest,
+            "doubts": wrong}
+
+
 QUESTIONS = [
     village_voltage, car_park_cable, barn_solar, ring_losses, bakery_typo,
     tap_position, data_centre, regional_table, transformer_outage, wind_voltage,
@@ -1292,9 +1457,11 @@ QUESTIONS_FOR_VERSION_0_4 = [
 ]
 QUESTIONS_OVER_TIME = [village_year, cold_store, school_day, barn_year, wind_lines, wallboxes]
 QUESTIONS_ABOUT_PHASES = [village_phases, evening_cars, charger_phase, street_chargers, holiday_park, sockets]
+QUESTIONS_ABOUT_BATTERIES = [village_batteries, battery_settings, cheap_hours, battery_phases, milking, estate]
 FAIR_FOR = [
     (QUESTIONS, FAIR), (QUESTIONS_ABOUT_FILES, FAIR_FOR_FILES), (QUESTIONS_ABOUT_SHORT_CIRCUITS, FAIR_FOR_SHORT_CIRCUITS),
     (QUESTIONS_FOR_VERSION_0_4, FAIR_FOR_VERSION_0_4), (QUESTIONS_OVER_TIME, FAIR_OVER_TIME), (QUESTIONS_ABOUT_PHASES, FAIR_ON_PHASES),
+    (QUESTIONS_ABOUT_BATTERIES, FAIR_WITH_BATTERIES),
 ]
 
 

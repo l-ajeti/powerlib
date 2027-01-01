@@ -17,15 +17,15 @@ const ASKED: Record<string, string[]> = {
   "used-switchgear": ["Short-circuit power of the 110 kV grid at the connection"],
   "new-connection": ["The highest current from one phase to earth at the connection"],
 };
-const rightAnswer = (id: string) => {
-  const { doubts, ...right } = ANSWERS[id].right;
+const rightAnswer = (id: string, answer = ANSWERS[id].right) => {
+  const { doubts, ...right } = answer;
   return { ...right, ...(doubts === undefined ? {} : { doubts: [doubts] }), missing: ASKED[id] ?? [] };
 };
 
 describe("the questions", () => {
-  test("come in seven sets that share nothing", () => {
-    expect(Object.values(TASKS).map((set) => Object.keys(set).length)).toEqual([10, 10, 8, 8, 7, 6, 6]);
-    expect(new Set(ids).size).toBe(55);
+  test("come in eight sets that share nothing", () => {
+    expect(Object.values(TASKS).map((set) => Object.keys(set).length)).toEqual([10, 10, 8, 8, 7, 6, 6, 6]);
+    expect(new Set(ids).size).toBe(61);
     expect(readdirSync(new URL("../evals/questions", import.meta.url)).sort()).toEqual(ids.map((id) => `${id}.md`).sort());
   });
 
@@ -40,14 +40,14 @@ describe("the questions", () => {
 
   test("say where their file is", () => {
     const withFile = ids.filter((id) => ALL_TASKS[id].file !== undefined);
-    expect(withFile.length).toBe(8 + 3 + 1 + 2 + 3);
+    expect(withFile.length).toBe(8 + 3 + 1 + 2 + 3 + 2);
     for (const id of withFile) expect(promptFor(id)).toContain(`~/Documents/${basename(ALL_TASKS[id].file!)}`);
   });
 
   test("are only asked with powerlib, apart from the first two sets", () => {
     const arms = (id: string) => allQuestions([id], ["haiku"], ["powerlib", "pandapower"], 1).map(({ arm }) => arm);
     expect(arms("ring-losses")).toEqual(["powerlib", "pandapower"]);
-    for (const id of ["load-growth", "closed-ring", "heaters", "school-day", "sockets"]) expect(arms(id)).toEqual(["powerlib"]);
+    for (const id of ["load-growth", "closed-ring", "heaters", "school-day", "sockets", "milking"]) expect(arms(id)).toEqual(["powerlib"]);
   });
 
   test("do not give away which of them contain a mistake, or lack something", () => {
@@ -76,7 +76,7 @@ test.each(Object.keys(SOLUTIONS).filter(hasFile))("powerlib gives the same right
   for (const [name, right] of Object.entries(ANSWERS[id].right)) {
     // Where phases are drawn by chance, both programs draw others.
     const { byChance, within = 0 } = ALL_TASKS[id].fields[name] ?? {};
-    if (typeof right === "number") expect(Math.abs((answer[name] as number) - right), name).toBeLessThan(byChance ? within : 1e-4 * Math.abs(right));
+    if (typeof right === "number") expect(Math.abs((answer[name] as number) - right), name).toBeLessThan(byChance ? within : 1e-9 + 1e-4 * Math.abs(right));
     else expect(answer[name], name).toBe(right);
   }
 }, 30_000);
@@ -85,7 +85,7 @@ describe("the score", () => {
   test.each(ids)("counts the right answer, also when it is calculated in another fair way: %s", (id) => {
     expect(score(id, written(rightAnswer(id)))).toMatchObject({ correct: true, mistakes: [] });
     for (const [way, answer] of Object.entries(ANSWERS[id].alsoFair ?? {})) {
-      expect(score(id, written(answer)).mistakes, way).toEqual([]);
+      expect(score(id, written(rightAnswer(id, answer))).mistakes, way).toEqual([]);
     }
   });
 
@@ -136,6 +136,12 @@ describe("the score", () => {
     ["street-chargers", "a typical draw counts as sure", { thickerCable: true, thickerCableV: 211.87 }],
     ["holiday-park", "the phases are left out", { lowestV: 223.2, hoursBelow: 0, hoursUneven: 0 }],
     ["sockets", "95 of 100 draws count as sure", { sure: true, lowestV: 213.71 }],
+    ["village-batteries", "one sunny moment stands for the year", { highestV: 405.7, transformerPercent: 26.82, pointsLower: 27.4 }],
+    ["battery-settings", "one sunny moment stands for the year", { setting: "A", percentA: 47.66 }],
+    ["cheap-hours", "the batteries take all five hours to fill up", { lowestV: 380.92, staysWithin: true }],
+    ["battery-phases", "everything is spread evenly", { withoutV: 240.13, atOnceV: 240.13, atOnceEnough: true, sunniestV: 236.84 }],
+    ["milking", "the sign of the battery is the wrong way round", { milkingV: 369.5, noonV: 430.65 }],
+    ["estate", "the battery with the wrong size stays", { ownUsePercent: 45.58, doubts: [] }],
   ])("does not count %s if %s", (id, _why, wrong) => {
     const { correct, mistakes } = score(id, written({ ...rightAnswer(id), ...(wrong as object) }));
     expect([correct, mistakes.length]).toEqual([false, Object.keys(wrong).length]);

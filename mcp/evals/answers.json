@@ -548,5 +548,112 @@
         "lowestV": 198.01
       }
     }
+  },
+  "village-batteries": {
+    "right": {
+      "highestV": 410.64,
+      "transformerPercent": 54.225,
+      "pointsLower": 0.0,
+      "lessBackMwh": 34.46
+    },
+    "alsoFair": {
+      "loading from the power in MVA, not from the current": {
+        "highestV": 410.64,
+        "transformerPercent": 54.599,
+        "pointsLower": 0.0,
+        "lessBackMwh": 34.46
+      },
+      "batteries in the other homes": {
+        "highestV": 410.64,
+        "transformerPercent": 54.225,
+        "pointsLower": 0.0,
+        "lessBackMwh": 33.26
+      },
+      "95% of the energy comes back out of a battery": {
+        "highestV": 410.64,
+        "transformerPercent": 54.225,
+        "pointsLower": 0.0,
+        "lessBackMwh": 33.198
+      }
+    }
+  },
+  "battery-settings": {
+    "right": {
+      "setting": "B",
+      "percentA": 110.44,
+      "percentB": 80.146,
+      "percentC": 110.44
+    },
+    "alsoFair": {
+      "loading from the power in MVA, not from the current": {
+        "setting": "B",
+        "percentA": 111.96,
+        "percentB": 80.982,
+        "percentC": 111.96
+      },
+      "95% of the energy comes back out of a battery": {
+        "setting": "B",
+        "percentA": 110.44,
+        "percentB": 80.561,
+        "percentC": 110.44
+      }
+    }
+  },
+  "cheap-hours": {
+    "right": {
+      "lowestV": 354.82,
+      "hour": 0,
+      "staysWithin": false,
+      "fromRoofsV": 391.58
+    }
+  },
+  "battery-phases": {
+    "right": {
+      "withoutV": 257.44,
+      "atOnceV": 257.44,
+      "atOnceEnough": false,
+      "sunniestV": 249.5,
+      "sunniestEnough": true
+    },
+    "alsoFair": {
+      "230 V to the neutral for 400 V between the phases, as in the standard": {
+        "withoutV": 256.39,
+        "atOnceV": 256.39,
+        "atOnceEnough": false,
+        "sunniestV": 248.48,
+        "sunniestEnough": true
+      },
+      "95% of the energy comes back out of a battery": {
+        "withoutV": 257.44,
+        "atOnceV": 257.44,
+        "atOnceEnough": false,
+        "sunniestV": 249.65,
+        "sunniestEnough": true
+      }
+    }
+  },
+  "milking": {
+    "right": {
+      "milkingV": 388.97,
+      "milkingWithoutV": 379.52,
+      "noonV": 406.89,
+      "noonWithoutV": 419.12
+    }
+  },
+  "estate": {
+    "right": {
+      "ownUsePercent": 44.675,
+      "withoutPercent": 24.738,
+      "highestV": 408.46,
+      "doubts": "Battery 11"
+    },
+    "alsoFair": {
+      "95% of the energy comes back out of a battery": {
+        "ownUsePercent": 43.89,
+        "withoutPercent": 24.738,
+        "highestV": 408.46,
+        "doubts": "Battery 11"
+      }
+    }
   }
 }

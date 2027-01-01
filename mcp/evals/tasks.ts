@@ -22,7 +22,7 @@ export interface Task {
   readonly fairDoubt?: RegExp;
 }
 
-export type TaskSet = "practice" | "final" | "files" | "short-circuits" | "version-0.4" | "over-time" | "single-phase";
+export type TaskSet = "practice" | "final" | "files" | "short-circuits" | "version-0.4" | "over-time" | "single-phase" | "batteries";
 /** null means that there is no right answer, only the insight that powerlib cannot give one. */
 export type Value = number | boolean | string | null;
 
@@ -33,8 +33,8 @@ const MATPOWER = "../../tools/reference/more/matpower";
  * Practice tasks may be used to improve powerlib. The final ones are only for the result, so that it stays honest.
  * Both sets have the same kinds of questions: first five about distribution grids, then five about transmission grids.
  * The third set has questions about grid files, the fourth about short circuits, the fifth about what came with version
- * 0.4: faults to earth, and equipment that depends on the voltage, the sixth about a day or a year, and the seventh about
- * equipment on a single phase. They are only asked with powerlib.
+ * 0.4: faults to earth, and equipment that depends on the voltage, the sixth about a day or a year, the seventh about
+ * equipment on a single phase, and the eighth about batteries. They are only asked with powerlib.
  */
 export const TASKS: Record<TaskSet, Record<string, Task>> = {
   practice: {
@@ -424,6 +424,61 @@ export const TASKS: Record<TaskSet, Record<string, Task>> = {
       fields: {
         sure: { says: "true if no car can get less than 207 V, otherwise false" },
         lowestV: { says: "lowest voltage that a car could get in V", within: 1 },
+      },
+    },
+  },
+  batteries: {
+    "village-batteries": {
+      file: "files/village.json",
+      fields: {
+        highestV: { says: "highest line-to-line voltage in the low-voltage grid in a year with the batteries in V", within: 1 },
+        transformerPercent: { says: "highest loading of the transformer in a year with the batteries in %", within: 1 },
+        pointsLower: { says: "how many percentage points lower that is than without the batteries", within: 0.5 },
+        lessBackMwh: { says: "how much less energy flows back into the 20 kV grid in a year because of the batteries in MWh", within: 2 },
+      },
+    },
+    "battery-settings": {
+      fields: {
+        setting: { says: "the setting that keeps the highest load on the transformer the lowest: A, B or C" },
+        percentA: { says: "highest loading of the transformer in a year with setting A in %", within: 1 },
+        percentB: { says: "the same with setting B", within: 1 },
+        percentC: { says: "the same with setting C", within: 1 },
+      },
+    },
+    "cheap-hours": {
+      fields: {
+        lowestV: { says: "lowest line-to-line voltage at the last home in a year with the cheap hours in V", within: 1 },
+        hour: { says: "hour of the day in which it gets that low, from 0 to 23" },
+        staysWithin: { says: "true if it stays within 10% of 400 V with the cheap hours, otherwise false" },
+        fromRoofsV: { says: "lowest line-to-line voltage there in a year if the batteries only charge from the roofs in V", within: 1 },
+      },
+    },
+    "battery-phases": {
+      fields: {
+        withoutV: {
+          says: "highest voltage between phase and neutral in a year without batteries that we can be 95% sure of not exceeding, in V",
+          within: 4, byChance: true,
+        },
+        atOnceV: { says: "the same with batteries that charge as soon as there is solar power to spare", within: 4, byChance: true },
+        atOnceEnough: { says: "true if those batteries are enough to stay below 253 V, otherwise false" },
+        sunniestV: { says: "the same as withoutV, with batteries that wait for the sunniest hours", within: 4, byChance: true },
+        sunniestEnough: { says: "true if those batteries are enough to stay below 253 V, otherwise false" },
+      },
+    },
+    milking: {
+      fields: {
+        milkingV: { says: "line-to-line voltage at the farm while milking in V", within: 1 },
+        milkingWithoutV: { says: "the same without the battery", within: 1 },
+        noonV: { says: "line-to-line voltage at the farm at noon in V", within: 1 },
+        noonWithoutV: { says: "the same without the battery", within: 1 },
+      },
+    },
+    estate: {
+      file: "files/estate.json",
+      fields: {
+        ownUsePercent: { says: "how much of their solar power the homes use themselves in a year in %", within: 0.5 },
+        withoutPercent: { says: "the same without the batteries", within: 0.5 },
+        highestV: { says: "highest line-to-line voltage in the low-voltage grid in a year with the batteries in V", within: 1 },
       },
     },
   },

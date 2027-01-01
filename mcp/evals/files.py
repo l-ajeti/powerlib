@@ -1,4 +1,4 @@
-"""Make the files for the questions: five of pandapower's example grids, two of our own, and what meters recorded."""
+"""Make the files for the questions: five of pandapower's example grids, three of our own, and what meters recorded."""
 import logging
 import math
 import random
@@ -111,6 +111,28 @@ def hamlet():
     return net
 
 
+def estate():
+    """With a roof and a battery at every home. One battery has its size in kWh, although pandapower wants MWh."""
+    net = pp.create_empty_network(name="Estate")
+    supply, station = pp.create_bus(net, 20, name="Supply"), pp.create_bus(net, 0.4, name="Station")
+    pp.create_ext_grid(net, supply, name="Grid operator")
+    pp.create_transformer(net, supply, station, "0.25 MVA 20/0.4 kV", name="Transformer")
+    before = station
+    for number, (roof_kw, battery_kwh) in enumerate([
+        (8, 10), (10, 12), (6, 7.5), (9, 10), (10, 12), (8, 10), (7, 7.5), (10, 12),
+        (9, 10), (6, 7.5), (8, 10), (10, 12), (7, 7.5), (9, 10),
+    ], start=1):
+        # The second street starts with home 9.
+        start = station if number == 9 else before
+        home = pp.create_bus(net, 0.4, name=f"Home {number}")
+        pp.create_line(net, start, home, 0.11 if start == station else 0.03, "NAYY 4x150 SE", name=f"Cable {number}")
+        pp.create_load(net, home, 0.006, 0.0012, name=f"Home {number}")
+        pp.create_sgen(net, home, roof_kw / 1000, name=f"Roof {number}", type="PV")
+        pp.create_storage(net, home, 0, max_e_mwh=battery_kwh / (1 if number == 11 else 1000), name=f"Battery {number}")
+        before = home
+    return net
+
+
 def holiday_park():
     """What a holiday park drew on each phase in August. The ovens of its restaurant are all on L1."""
     pick = random.Random(6)
@@ -137,5 +159,5 @@ if __name__ == "__main__":
     FOLDER.mkdir(exist_ok=True)
     (FOLDER / "cold-store.csv").write_text(cold_store())
     (FOLDER / "holiday-park.csv").write_text(holiday_park())
-    for make in [town, village, oberrhein, settlement, region, coast, hamlet]:
+    for make in [town, village, oberrhein, settlement, region, coast, hamlet, estate]:
         pp.to_json(make(), str(FOLDER / f"{make.__name__}.json"))

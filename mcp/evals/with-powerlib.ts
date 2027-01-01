@@ -44,6 +44,20 @@ const off = (name: string) => ({ name, inService: false });
 const homesIn = (count: number) => Array.from({ length: count }, (_, i) => `Home ${i + 1}`);
 const streetOf = (homes: string[], firstKm: number, nextKm: number, stdType: string) =>
   homes.map((home, i) => line(i === 0 ? "Station" : homes[i - 1], home, i === 0 ? firstKm : nextKm, stdType));
+/** The same with a transformer of this type, and a home every 30 m. */
+const behindATransformer = (homes: string[], firstKm: number, stdType: "0.25 MVA 20/0.4 kV" | "0.4 MVA 20/0.4 kV") => ({
+  buses: [...buses(20, "Grid"), ...buses(0.4, "Station", ...homes)],
+  externalGrids: [supply("Grid", 20, 20)],
+  transformers: [{ name: "Transformer", hvBus: "Grid", lvBus: "Station", stdType }],
+  lines: streetOf(homes, firstKm, 0.03, STREET),
+});
+/** What homes use and make in a year, usually each at a bus of its own. */
+const withRoofs = (homes: string[], roofKw: number, mwhPerYear: number, busOf = (home: string) => home, phase?: Phase | "unknown") => ({
+  loads: homes.map((home) => ({ name: home, bus: busOf(home), profile: "home", mwhPerYear })),
+  staticGenerators: homes.map((home) => (
+    { name: `Roof of ${home}`, bus: busOf(home), pMw: roofKw / 1000, profile: "solar", ...(phase && { phase }) }
+  )),
+});
 const PHASES: readonly Phase[] = ["L1", "L2", "L3"];
 /** Between phase and neutral in V, in a grid with 400 V. */
 const toNeutral = (vmPu: number): number => (400 / Math.sqrt(3)) * vmPu;
@@ -963,6 +977,109 @@ export const SOLUTIONS: Record<string, Solution> = {
     answer: (_run, grid) => {
       const volts = toNeutral(runUnknownPhases(Network.fromJSON(grid), OPTIONS).allOnOne.lowestVoltage!.value);
       return { sure: volts >= 207, lowestV: volts };
+    },
+  },
+
+  "village-batteries": {
+    get grid() {
+      return changeGrid(gridOf("village-batteries"), {
+        loads: [{ name: "*", profile: "home", mwhPerYear: 3.5 }],
+        staticGenerators: [{ name: "Roof *", every: 1, pMw: 0.0046, profile: "solar" }],
+        batteries: [{ name: "Battery *", every: 2, capacityMwh: 0.01 }],
+      }).grid;
+    },
+    answer: (_run, grid) => {
+      const [before, after] = [changeGrid(grid, { batteries: [off("*")] }).grid, grid].map((each) => overTime(each));
+      const transformerPercent = after.transformers[0].highest!.value;
+      return {
+        highestV: 400 * after.highestVoltage!.value, transformerPercent,
+        pointsLower: before.transformers[0].highest!.value - transformerPercent,
+        lessBackMwh: before.energy.toExternalGridsMwh - after.energy.toExternalGridsMwh,
+      };
+    },
+  },
+
+  "battery-settings": {
+    grid: {
+      buses: [...buses(20, "Grid"), ...buses(0.4, "Estate")],
+      externalGrids: [supply("Grid", 20, 20)],
+      transformers: [{ name: "Transformer", hvBus: "Grid", lvBus: "Estate", stdType: "0.25 MVA 20/0.4 kV" }],
+      ...withRoofs(homesIn(32), 10, 4, () => "Estate"),
+    },
+    overTime: {},
+    answer: (_run, grid) => {
+      const [percentA, percentB, percentC] = ["own solar", "solar peak", "00:00-05:00"].map((charging) => {
+        const batteries = homesIn(32).map((home) => ({ name: `Battery of ${home}`, bus: "Estate", capacityMwh: 0.01, charging }));
+        return overTime({ ...grid, batteries }).transformers[0].highest!.value;
+      });
+      const [setting] = smallest([["A", percentA], ["B", percentB], ["C", percentC]] as const, ([, percent]) => percent);
+      return { setting, percentA, percentB, percentC };
+    },
+  },
+
+  "cheap-hours": {
+    grid: {
+      ...behindATransformer(homesIn(26), 0.12, "0.25 MVA 20/0.4 kV"), ...withRoofs(homesIn(26), 5, 3.5),
+      batteries: homesIn(26).map((home) => ({ name: `Battery of ${home}`, bus: home, capacityMwh: 0.01, snMva: 0.005, charging: "00:00-05:00" })),
+    },
+    overTime: {},
+    answer: (_run, grid) => {
+      const { grid: fromRoofs } = changeGrid(grid, { batteries: [{ name: "*", charging: "own solar" }] });
+      const [cheap, own] = [grid, fromRoofs].map((each) => overTime(each).bus("Home 26"));
+      const lowestV = 400 * cheap.lowest!.value;
+      const hour = Number(cheap.lowest!.time.split(" ")[1].split(":")[0]);
+      return { lowestV, hour, staysWithin: lowestV >= 360, fromRoofsV: 400 * own.lowest!.value };
+    },
+  },
+
+  "battery-phases": {
+    grid: { ...behindATransformer(homesIn(20), 0.1, "0.4 MVA 20/0.4 kV"), ...withRoofs(homesIn(20), 4.6, 3.5, (home) => home, "unknown") },
+    overTime: {},
+    answer: (_run, grid) => {
+      const highestV = (charging?: string): number => {
+        const batteries = homesIn(20).map((home) => ({ name: `Battery of ${home}`, bus: home, capacityMwh: 0.01, charging }));
+        const network = Network.fromJSON(charging === undefined ? grid : { ...grid, batteries });
+        return toNeutral(runUnknownPhases(network, { ...OPTIONS, profiles: germany2019 }).in95Of100.highestVoltage!.value);
+      };
+      const [withoutV, atOnceV, sunniestV] = [highestV(), highestV("own solar"), highestV("solar peak")];
+      return { withoutV, atOnceV, atOnceEnough: atOnceV <= 253, sunniestV, sunniestEnough: sunniestV <= 253 };
+    },
+  },
+
+  milking: {
+    grid: {
+      buses: buses(0.4, "Station", "Farm"),
+      externalGrids: [supply("Station", 0.4, 0.4)],
+      lines: [line("Station", "Farm", 0.42, STREET)],
+      loads: [loadAt(0.9, "Farm", 0.075)],
+      staticGenerators: [{ name: "Panels", bus: "Farm", pMw: 0 }],
+      batteries: [{ name: "Battery", bus: "Farm", capacityMwh: 0.12, pMw: -0.04 }],
+    },
+    answer: (run) => {
+      const noon = { loads: [loadAt(0.9, "Farm", 0.015)], staticGenerators: [{ name: "Panels", pMw: 0.11 }] };
+      const voltsAt = (changes: GridChanges): number => 400 * run(changes).bus("Farm").vmPu;
+      return {
+        milkingV: voltsAt({}), milkingWithoutV: voltsAt({ batteries: [off("Battery")] }),
+        noonV: voltsAt({ ...noon, batteries: [{ name: "Battery", pMw: 0.06 }] }), noonWithoutV: voltsAt({ ...noon, batteries: [off("Battery")] }),
+      };
+    },
+  },
+
+  estate: {
+    get grid() {
+      return changeGrid(gridOf("estate"), {
+        loads: [{ name: "*", profile: "home", mwhPerYear: 4.5 }],
+        staticGenerators: [{ name: "*", profile: "solar" }],
+        // The file says 10 MWh, where all others have 7.5 to 12 kWh.
+        batteries: [{ name: "Battery 11", capacityMwh: 0.01 }],
+      }).grid;
+    },
+    answer: (_run, grid) => {
+      const [before, after] = [changeGrid(grid, { batteries: [off("*")] }).grid, grid].map((each) => overTime(each));
+      return {
+        ownUsePercent: after.ownUse()!.percent, withoutPercent: before.ownUse()!.percent, highestV: 400 * after.highestVoltage!.value,
+        doubts: "Battery 11",
+      };
     },
   },
 };
