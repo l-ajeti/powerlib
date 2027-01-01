@@ -1,0 +1,51 @@
+# Questions about equipment on a single phase, 1 January 2027
+
+Six new questions about chargers, sockets and small solar roofs on a single phase, each asked once to Haiku 5.5, Sonnet 5.6 and Opus 5.6 at medium effort. They only had powerlib, at commit 3bdf132. [transformer-failure](version-0.4.md) and [regional-table](practice-2.md) are from earlier rounds. They came along because the descriptions of what they need have become shorter. All of this is there to find out what trips models up, so powerlib may be improved because of it.
+
+**Right answers: 24 of 24.**
+
+| Model | Right | Cost per answer | Time | Tool calls |
+| --- | --- | --- | --- | --- |
+| haiku | 8 of 8 | $0.0061 | 31 s | 3.5 |
+| sonnet | 8 of 8 | $0.070 | 26 s | 2.5 |
+| opus | 8 of 8 | $0.13 | 23 s | 2.6 |
+
+Total: $1.62 at list prices.
+
+## What went well
+
+- **All three answered the question that version 0.6 is for,** with three calls each. In village-phases, 95 of 100 draws stay below 250 V, and with all inverters on the same phase it's 262 V. All of them said that the phases were drawn by chance, and that the neutral is assumed to be as thick as the phases. Sonnet and Opus also suggested taking the phases in turn from house to house.
+- **Everyone told powerlib what is on a single phase,** in all six questions. Otherwise, powerlib spreads it evenly, and the voltages look better than they are.
+- **Everyone noticed what sockets doesn't say:** an ordinary socket uses a single phase. And because the question wants to be certain, all of them looked at the worst case, with all twelve on the same one.
+- **Models noticed more than was asked.** In charger-phase, Sonnet warned not to go by the home that gets the charger: L1 has the least load there, but the most along its branch. In sockets, Opus worked out that up to eight on one phase are fine, even if the cable gets hot. In holiday-park, Sonnet and Opus said that the limits of EN 50160 are for 95% of each week, so a few hours beyond them can be within the standard.
+
+## What tripped the models up
+
+All of this has changed since. No model has tried these changes yet.
+
+| What happened | What powerlib does now |
+| --- | --- |
+| In evening-cars, all three compared both cases in one call. The table only had the lowest and highest voltage of each home, not that of each phase, and nothing about the neutral. So all of them had to ask again. Sonnet took the value of L2 for that of L3 in a table next to its answer. | It has the voltage of each phase, and the current in the neutral. |
+| powerlib counts 1 pu as 230 V to the neutral, as in EN 50160. Models often use 400 V / √3, which is 230.9 V. Four answers had to explain the difference of 1 V, and one of them could only guess where it came from. | The answer says so. |
+| With several options over a day or a year, the voltages were only in pu, and models had to convert them. | They are in volts too. |
+
+In village-phases, Haiku first took the values of "electric car" for single chargers, which are the mean of many. powerlib warned about that, and Haiku went on with single cars. In holiday-park, it needed four tries for its first calculation. Each message said what to change.
+
+Haiku also doubted three values in evening-cars and village-phases that are fine, and asked for three things in transformer-failure, although nothing was left out.
+
+The calls of all 24 conversations were sent to the new version again, without a model. All numbers are the same as before. This also showed that powerlib sometimes skipped quarter hours with a few options over a year, although there was time for all of them. It no longer does that.
+
+## Right answers per question
+
+| Question | haiku | sonnet | opus |
+| --- | --- | --- | --- |
+| village-phases | 1/1 | 1/1 | 1/1 |
+| evening-cars | 1/1 | 1/1 | 1/1 |
+| charger-phase | 1/1 | 1/1 | 1/1 |
+| street-chargers | 1/1 | 1/1 | 1/1 |
+| holiday-park | 1/1 | 1/1 | 1/1 |
+| sockets | 1/1 | 1/1 | 1/1 |
+| transformer-failure | 1/1 | 1/1 | 1/1 |
+| regional-table | 1/1 | 1/1 | 1/1 |
+
+With one conversation per question, some of this can be chance.
