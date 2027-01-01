@@ -47,7 +47,10 @@ export interface Charged extends Pick<Followers, "followers" | "columns"> {
   readonly schedules: ReadonlyMap<BatteryId, Schedule>;
 }
 
-/** Several batteries at one bus take turns: the next one gets what those before it leave over. */
+/**
+ * Equal batteries at one bus share what is there, as if each belonged to one of several equal homes. Others take turns: the next ones
+ * get what those before them leave over.
+ */
 export function chargeBatteries(
   network: Network, found: Followers, calendar: Calendar, powerOver: (power: PowerOverTime, columns: readonly Column[]) => Float64Array,
 ): Charged {
@@ -56,24 +59,40 @@ export function chargeBatteries(
   if (found.charging.length === 0) return { followers, columns, schedules };
   const [homes, charge] = [homesIn(network, found), chargingOver(calendar)];
   const known = new Map<string, { column: number; schedule: Schedule }>();
-  for (const item of found.charging) {
-    const battery = network.batteries.get(item.id);
-    const home = homes.get(item.bus);
-    const { capacityMwh, efficiencyPercent = USUAL_BATTERY.efficiencyPercent, charging = USUAL_BATTERY.charging } = battery;
+  for (const [kind, equal] of equalOnesIn(network, found.charging)) {
+    const { id, bus } = equal[0];
+    const home = homes.get(bus);
     const parts = home ? [home.loads, home.solar, home.batteries].map(({ alwaysMw, mwPerValue }) => [alwaysMw, ...mwPerValue]) : [];
-    const key = JSON.stringify([capacityMwh, ratedMvaOfBattery(battery), efficiencyPercent, charging, parts]);
+    const key = JSON.stringify([kind, equal.length, parts]);
     if (!known.has(key)) {
-      const schedule = charge(netOf(home, (power) => powerOver(power, columns), calendar.size), battery);
+      const net = netOf(home, (power) => powerOver(power, columns), calendar.size);
+      const schedule = charge(net.map((mw) => mw / equal.length), network.batteries.get(id));
       const values = schedule.powers;
       const column = columns.push({ source: -1, name: "battery", unit: undefined, values, filled: 0, ...averageAndHighest(values) }) - 1;
       known.set(key, { column, schedule });
     }
     const { column, schedule } = known.get(key)!;
-    schedules.set(item.id, schedule);
-    followers.push({ list: "batteries", item, column, reactiveColumn: column, size: "values", mwPerValue: 1, mvarPerValue: 0, mvarAlways: 0 });
-    home?.batteries.mwPerValue.set(column, (home.batteries.mwPerValue.get(column) ?? 0) + 1);
+    for (const item of equal) {
+      schedules.set(item.id, schedule);
+      followers.push({ list: "batteries", item, column, reactiveColumn: column, size: "values", mwPerValue: 1, mvarPerValue: 0, mvarAlways: 0 });
+    }
+    home?.batteries.mwPerValue.set(column, (home.batteries.mwPerValue.get(column) ?? 0) + equal.length);
   }
   return { followers, columns, schedules };
+}
+
+/** The batteries that are the same and at the same bus, each time with what they have in common. */
+function equalOnesIn<Item extends { id: BatteryId; bus: BusId }>(network: Network, items: readonly Item[]): Array<[string, Item[]]> {
+  const all = new Map<string, [string, Item[]]>();
+  for (const item of items) {
+    const battery = network.batteries.get(item.id);
+    const { capacityMwh, efficiencyPercent = USUAL_BATTERY.efficiencyPercent, charging = USUAL_BATTERY.charging } = battery;
+    const kind = JSON.stringify([capacityMwh, ratedMvaOfBattery(battery), efficiencyPercent, charging]);
+    const key = `${item.bus} ${kind}`;
+    if (!all.has(key)) all.set(key, [kind, []]);
+    all.get(key)![1].push(item);
+  }
+  return [...all.values()];
 }
 
 /** What a home draws from the grid at each step in MW. Below 0 while its solar makes more than it needs. */

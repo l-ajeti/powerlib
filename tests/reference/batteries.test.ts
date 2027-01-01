@@ -8,7 +8,7 @@ type Battery = Omit<BatteryInput, "bus">;
 
 /** Written by tools/reference/batteries.py. */
 interface Batteries {
-  /** Homes of their own, with what a separate calculation finds for their batteries. Those at one home take turns. */
+  /** Homes of their own, with what a separate calculation finds for their batteries. Equal ones at one home share, others take turns. */
   readonly homes: ReadonlyArray<{
     readonly solarMw: number;
     readonly batteries: readonly Battery[];

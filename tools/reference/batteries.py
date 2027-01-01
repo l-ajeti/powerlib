@@ -44,8 +44,9 @@ HOMES = [
     # One that only charges slowly, and one that hardly ever gets full.
     (12, [{"capacityMwh": 0.006, "snMva": 0.0008, "charging": "solar peak"}]),
     (5, [{"capacityMwh": 0.04, "snMva": 0.004, "efficiencyPercent": 100, "charging": "solar peak"}]),
-    # Several at one home take turns.
+    # Several at one home take turns, and equal ones share what is there.
     (15, [{"capacityMwh": 0.005}, {"capacityMwh": 0.01, "charging": "solar peak"}, {"capacityMwh": 0.003, "charging": "12:15-13:00"}]),
+    (20, [{"capacityMwh": 0.01, "charging": "solar peak"}, {"capacityMwh": 0.004}, {"capacityMwh": 0.01, "charging": "solar peak"}]),
 ]
 NEEDED_KW = 3
 
@@ -150,12 +151,14 @@ def net_of(number, solar_kw):
 
 
 def charge_all(net, batteries):
-    """What every battery of a home does. The next one gets what those before it leave over."""
-    found = []
+    """What every battery of a home sees, and what it does. Equal ones share what is there. Others get what those before them leave over."""
+    found = {}
     for battery in batteries:
-        found.append(Battery(**battery).powers(net))
-        net = net + found[-1]
-    return found
+        kind, count = json.dumps(battery), batteries.count(battery)
+        if kind not in found:
+            found[kind] = net / count, Battery(**battery).powers(net / count)
+            net = net + count * found[kind][1]
+    return [found[json.dumps(battery)] for battery in batteries]
 
 
 def look_for_better(net, battery, powers):
@@ -169,14 +172,13 @@ def look_for_better(net, battery, powers):
 def made_up_home(number):
     """The energy into and out of every battery on each day in kWh, and its power in a few quarter hours in kW."""
     solar_kw, batteries = HOMES[number]
-    net, expected, better = net_of(number, solar_kw), [], []
-    for battery, powers in zip(batteries, charge_all(net, batteries)):
+    expected, better = [], []
+    for battery, (seen, powers) in zip(batteries, charge_all(net_of(number, solar_kw), batteries)):
         by_day = powers.reshape(-1, DAY)
         expected.append({"charged": np.maximum(0, by_day).sum(axis=1) * HOURS, "discharged": np.maximum(0, -by_day).sum(axis=1) * HOURS,
                          "powers": powers[::EVERY]})
         if battery.get("charging") == "solar peak":
-            better.append(look_for_better(net, Battery(**battery), powers))
-        net = net + powers
+            better.append(look_for_better(seen, Battery(**battery), powers))
     return {"solarMw": solar_kw / 1000, "batteries": batteries, "expected": rounded(expected)}, better
 
 
@@ -213,7 +215,7 @@ def village_with_batteries(on_phases):
 
     batteries = [(bus, village_battery(n)) for n, bus in enumerate(net.load.bus) if village_battery(n)]
     with ProcessPoolExecutor(8) as pool:
-        powers = [each[0] / 1000 for each in pool.map(charge_all, *zip(*((at_home[bus], [battery]) for bus, battery in batteries)))]
+        powers = [powers / 1000 for [(_, powers)] in pool.map(charge_all, *zip(*((at_home[bus], [battery]) for bus, battery in batteries)))]
     phase_at = {row.bus: next(phase for phase, letter in PHASES.items() if row[f"p_{letter}_mw"]) for _, row in net.asymmetric_sgen.iterrows()}
     if on_phases:
         for bus, _ in batteries:

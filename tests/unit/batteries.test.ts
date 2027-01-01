@@ -176,6 +176,19 @@ describe("what the home of a battery is", () => {
     expect(kwOf(day, "Second")).toEqual(inHours({ 11: [1, 3, 2], 18: [-1, -1, -1, -1, -1, -1], 0: [] }));
   });
 
+  test("equal batteries at one bus do the same as at equal homes of their own", () => {
+    const [needs, roof, numbers] = [HOME.loads[0], HOME.staticGenerators[0], [1, 2, 3]];
+    const together = homeWith({}, {
+      loads: [{ ...needs, pMw: 0.003 }], staticGenerators: [{ ...roof, pMw: 0.003 }],
+      batteries: numbers.flatMap((n) => [{ ...BATTERY, name: `${n}`, charging: "solar peak" as const }, { ...BATTERY, name: `${n}b`, capacityMwh: 0.001 * n }]),
+    });
+    const alone = homeWith({ charging: "solar peak" });
+    const day = runDay(together);
+    for (const n of numbers) expect(kwOf(day, `${n}`)).toEqual(kwOf(runDay(alone)));
+    // What these leave over is for the others, which take turns because they differ in size.
+    expect(numbers.map((n) => kwOf(day, `${n}b`))).toEqual([{ 10: [1], 22: [-1] }, { 10: [2], 22: [-2] }, { 11: [3], 23: [-3] }].map(inHours));
+  });
+
   test("how much of its solar power a home uses", () => {
     const network = homeWith();
     network.addBus({ name: "Other", vnKv: 0.4 });
