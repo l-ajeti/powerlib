@@ -8,7 +8,7 @@ import type { Follower } from "../profiles/followers.ts";
 import type { RepeatedSolver } from "../solver/repeated-solver.ts";
 import { busiestOf, SAME_PERCENT, SAME_PU } from "./busiest-phase.ts";
 import { ALL_ALIKE, CONDUCTORS, ENERGIES, FIRST_PHASE, type MomentValues } from "./collect-over-time.ts";
-import { isPhaseModel, PhaseFlows, type PhaseModel } from "./phase-flows.ts";
+import { type End, isPhaseModel, PhaseFlows, type PhaseModel } from "./phase-flows.ts";
 import { PARTS_OF_SIDES } from "./read-solution.ts";
 import type { EngineResult } from "./result-types.ts";
 
@@ -65,6 +65,30 @@ export function watchSolver(
     measurePowers(values, powerMw);
     for (let i = 0; i < lossesMw.length; i++) powerMw[LOSSES] += lossesMw[i];
   };
+}
+
+/** A line or transformer whose current gets measured on each phase. */
+export interface LoadedItem {
+  readonly sides: ReadonlyArray<{
+    /** The ends of branches that the current on this side comes from. */
+    readonly parts: ReadonlyArray<readonly [branch: number, end: End]>;
+    /** The square of the loading in percent with a current of 1 pu. NaN if the limit is unknown. */
+    readonly perPu: number;
+  }>;
+  /** 4 with the neutral. The rating of a transformer is for its windings, so its neutral does not count. */
+  readonly conductors: number;
+}
+
+/** In the order of the lists: lines, transformers, and transformers with three windings. */
+export function loadedItems(network: Network): LoadedItem[] {
+  const pairs = network.lines.size + network.transformers.size;
+  return squaresPerPu(network).map((perPu, i) => {
+    const first = i < pairs ? i : pairs + PAIRS.length * (i - pairs);
+    const sides = PARTS_OF_SIDES[perPu.length as 2 | 3].map((parts, side) => {
+      return { parts: parts.map(([branch, end]) => [first + branch, end] as const), perPu: perPu[side] };
+    });
+    return { sides, conductors: i < network.lines.size ? PHASES.length + 1 : PHASES.length };
+  });
 }
 
 /** For each side of each line and transformer, the square of its loading in percent with a current of 1 pu. */
@@ -134,19 +158,11 @@ function watchBalanced({ baseMva, nodeOfBus, branches }: GridModel, { vm, re, im
 }
 
 /** The same if each phase has voltages of its own, and how uneven they are. */
-function watchPhases(model: PhaseModel, { vm, re, im }: RepeatedSolver, network: Network): (into: MomentValues) => void {
+export function watchPhases(model: PhaseModel, { vm, re, im }: RepeatedSolver, network: Network): (into: MomentValues) => void {
   const { baseMva, nodeOfBus } = model;
   const flows = new PhaseFlows(model);
   const { voltages, currents } = flows;
-  const pairs = network.lines.size + network.transformers.size;
-  const items = squaresPerPu(network).map((perPu, i) => {
-    const first = i < pairs ? i : pairs + PAIRS.length * (i - pairs);
-    const sides = PARTS_OF_SIDES[perPu.length as 2 | 3].map((parts, side) => {
-      return { parts: parts.map(([branch, end]) => [first + branch, end] as const), perPu: perPu[side] };
-    });
-    // The rating of a transformer is for its windings, so its neutral does not count.
-    return { sides, conductors: i < network.lines.size ? PHASES.length + 1 : PHASES.length };
-  });
+  const items = loadedItems(network);
   /** The square of the loading of L1, L2, L3 and the neutral, at the side where it is higher. */
   const squares = new Float64Array(PHASES.length + 1);
   return (into) => {

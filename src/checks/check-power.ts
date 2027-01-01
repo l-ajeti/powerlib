@@ -112,12 +112,12 @@ function checkSinglePhases(network: Network, warnings: Findings): void {
     for (const item of list) {
       const kw = 1000 * Math.abs(item.pMw * item.scaling);
       if (!item.inService || item.phase === undefined || kw === 0) continue;
-      used.set(item.bus, (used.get(item.bus) ?? new Set()).add(item.phase));
+      if (item.phase !== "unknown") used.set(item.bus, (used.get(item.bus) ?? new Set()).add(item.phase));
       if (kw >= USUALLY_THREE_PHASES_KW && isLowVoltage(network.buses.get(item.bus).vnKv)) large.push({ kind, item, kw });
     }
   }
   for (const { kind, item, kw } of large) {
-    if (used.get(item.bus)!.size === PHASES.length) continue;
+    if (used.get(item.bus)?.size === PHASES.length) continue;
     const usual = `From ${USUALLY_THREE_PHASES_KW} kW on, equipment usually has all three, such as chargers for cars.`;
     warnings.add("single phase", describe(network, kind, item), `it has ${short(kw)} kW on a single phase. ${usual} If so, leave out phase.`);
   }

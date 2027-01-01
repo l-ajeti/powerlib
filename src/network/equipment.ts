@@ -287,9 +287,10 @@ export interface LoadInput extends CommonInput {
   scaling?: number | undefined;
   /**
    * The phase that it is on, such as for a car that charges with up to 4.6 kW. pMw is still all that it draws. Default: the
-   * power is spread evenly over all three. The letters a, b and c also work.
+   * power is spread evenly over all three. The letters a, b and c also work. If nobody knows the phase, "unknown" lets
+   * runUnknownPhases draw it by chance many times.
    */
-  phase?: "L1" | "L2" | "L3" | "a" | "b" | "c" | undefined;
+  phase?: "L1" | "L2" | "L3" | "a" | "b" | "c" | "unknown" | undefined;
   /** Name of the values that it follows in a time series, such as "home". They multiply both powers. */
   profile?: string | undefined;
   /**
@@ -354,7 +355,7 @@ export interface StaticGeneratorInput extends CommonInput {
   /** Multiplies both powers. Default 1. */
   scaling?: number | undefined;
   /** The phase that it is on, as for loads. At low voltage in Germany, solar can use a single one up to 4.6 kW. */
-  phase?: "L1" | "L2" | "L3" | "a" | "b" | "c" | undefined;
+  phase?: "L1" | "L2" | "L3" | "a" | "b" | "c" | "unknown" | undefined;
   /** Name of the values that it follows in a time series, such as "solar south". They multiply both powers. */
   profile?: string | undefined;
   /**
@@ -618,7 +619,7 @@ export type FixedPower = Common & {
   readonly pMw: number;
   readonly qMvar: number;
   readonly scaling: number;
-  readonly phase: Phase | undefined;
+  readonly phase: Phase | "unknown" | undefined;
   readonly profile: string | undefined;
   readonly mwhPerYear: number | undefined;
 };

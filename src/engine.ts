@@ -1,6 +1,6 @@
 import { biggestStep } from "./checks/biggest-step.ts";
 import { checkGrid } from "./checks/check-grid.ts";
-import { checkPhases } from "./checks/check-phases.ts";
+import { checkPhases, refuseUnknownPhases } from "./checks/check-phases.ts";
 import { averagesIn } from "./checks/check-power.ts";
 import { checkResult } from "./checks/check-result.ts";
 import { checkTapChangers } from "./checks/check-tap-changers.ts";
@@ -138,6 +138,7 @@ const perPlace = ({ sequences }: GridModel): number => (sequences === undefined 
  */
 export function runPowerFlow(network: Network, options: PowerFlowOptions = {}): PowerFlowResult {
   const { checks = true, moveTaps = true } = options;
+  refuseUnknownPhases(network);
   const { causes, isConverted, ...found } = checks ? checkGrid(network) : { causes: [], others: [], isConverted: false };
   const others = [...found.others, ...(checks ? averagesIn(network) : [])];
   const canMove = moveTaps && automaticTaps(network).length > 0;

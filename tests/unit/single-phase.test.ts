@@ -245,8 +245,10 @@ describe("phase", () => {
   });
 
   test("cannot be anything else", () => {
-    expect(problemWith(() => street({ loads: [{ ...CHARGER, phase: "L4" as Phase }] }))).toBe('Load "Charger": phase must be "L1" or "L2" or "L3", got "L4".');
-    expect(problemWith(() => street({ solar: [{ bus: "House", pMw: 1, phase: 1 as never }] }))).toContain('phase must be "L1" or "L2" or "L3", got 1.');
+    expect(problemWith(() => street({ loads: [{ ...CHARGER, phase: "L4" as Phase }] }))).toBe(
+      'Load "Charger": phase must be "L1" or "L2" or "L3" or "unknown", got "L4".',
+    );
+    expect(problemWith(() => street({ solar: [{ bus: "House", pMw: 1, phase: 1 as never }] }))).toContain('phase must be "L1" or "L2" or "L3" or "unknown", got 1.');
   });
 
   test("can change for many loads at once", () => {

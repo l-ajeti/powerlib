@@ -33,7 +33,7 @@ test("solves a system, also after its values have changed", () => {
 describe("gives up where only an exchange of rows would help", () => {
   test.each([
     ["a zero on the diagonal", [0, 1], [1, 0]],
-    ["a tiny entry on the diagonal", [1e-6, 1], [1, 1]],
+    ["a tiny entry on the diagonal", [1e-7, 1], [1, 1]],
     ["two equal directions", [1, 2], [2, 4]],
     ["an empty column", [1, 2], [0, 0]],
     ["a number that is not finite", [1, NaN], [0, 1]],
@@ -55,7 +55,8 @@ test("agrees with a simple solver on random matrices", () => {
     const size = 1 + Math.floor(random() * 25);
     const entries: Array<[row: number, column: number, value: number]> = [];
     for (let j = 0; j < size; j++) {
-      entries.push([j, j, 3 * random() - 1]);
+      // A few are so small that nothing can be divided by them.
+      entries.push([j, j, (random() < 0.01 ? 1e-9 : 1) * (3 * random() - 1)]);
       for (let k = 0; k < 4 * random(); k++) entries.push([Math.floor(random() * size), j, 2 * random() - 1]);
     }
     const a = fromEntries(size, entries);

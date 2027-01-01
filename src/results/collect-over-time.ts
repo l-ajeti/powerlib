@@ -55,8 +55,16 @@ export function emptyMoment(network: Network): MomentValues {
  * one counts as the peak.
  */
 const SAME = 1e-7;
-const isAbove = (value: number, highest: number): boolean => value > highest * (1 + SAME);
-const isBelow = (value: number, lowest: number): boolean => value < lowest * (1 - SAME);
+export const isAbove = (value: number, highest: number): boolean => value > highest * (1 + SAME);
+export const isBelow = (value: number, lowest: number): boolean => value < lowest * (1 - SAME);
+
+/** Whether each line, transformer and transformer with three windings is in service and has a real limit. */
+export function limitedIn({ buses, lines, transformers, threeWindingTransformers }: Network): Uint8Array {
+  return Uint8Array.from([
+    ...Array.from(lines, (line) => line.inService && hasLimit(line, buses.get(line.fromBus).vnKv)),
+    ...Array.from([...transformers, ...threeWindingTransformers], (item) => item.inService && hasLimit(item)),
+  ], Number);
+}
 
 /** The highest or lowest value of one or all items, and when and where it came up. */
 class Peak {
@@ -129,11 +137,8 @@ export class Collector {
     this.#network = network;
     this.#limits = limits;
     this.#calendar = calendar;
-    const { buses, lines, transformers, threeWindingTransformers } = network;
-    this.#isLimited = Uint8Array.from([
-      ...Array.from(lines, (line) => line.inService && hasLimit(line, buses.get(line.fromBus).vnKv)),
-      ...Array.from([...transformers, ...threeWindingTransformers], (item) => item.inService && hasLimit(item)),
-    ], Number);
+    const { buses } = network;
+    this.#isLimited = limitedIn(network);
     const [ofBuses, ofLoaded] = [buses.size, this.#isLimited.length].map((size) => () => new Float64Array(size));
     this.#lowest = new Peaks(buses.size, Infinity);
     this.#highest = new Peaks(buses.size, -Infinity);

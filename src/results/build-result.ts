@@ -1,11 +1,9 @@
 import { assumedForPhases } from "../checks/check-phases.ts";
-import { type GridModel, knownP, knownQ, nodesOf, SLACK } from "../model/grid-model.ts";
+import { type GridModel, knownP, knownQ, nodesOf, type Placed, SLACK } from "../model/grid-model.ts";
 import { allLoads, atVoltage, type Consumer, drawnParts } from "../model/loads.ts";
 import { mvarAt } from "../model/q-curve.ts";
 import { firstPairOf } from "../model/three-windings.ts";
-import type {
-  BusId, ExternalGrid, Generator, Line, Phase, ThreeWindingTransformer, Transformer,
-} from "../network/equipment.ts";
+import type { BusId, ExternalGrid, Generator, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import { lookupIn } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { LimitedSolution } from "../solver/reactive-limits.ts";
@@ -25,7 +23,7 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
    * The mean over the phases that something is on. Everything about a node counts as if the other phases were the same, so a
    * power on all three is the mean of what the nodes say.
    */
-  const overPhases = (item: { bus: BusId; phase?: Phase | undefined }, valueAt: (node: number) => number): number =>
+  const overPhases = (item: Placed, valueAt: (node: number) => number): number =>
     isPhaseModel(model) ? meanOf(nodesOf(model, item).map(valueAt)) : valueAt(nodeOfBus[item.bus]);
   const isActive = (item: { inService: boolean; bus: BusId }): boolean => item.inService && nodeOfBus[item.bus] >= 0;
 

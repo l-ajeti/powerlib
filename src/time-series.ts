@@ -1,6 +1,6 @@
 import { checkGrid } from "./checks/check-grid.ts";
 import { checkPercent } from "./checks/check-line.ts";
-import { assumedForPhases, MOST_UNEVEN } from "./checks/check-phases.ts";
+import { assumedForPhases, MOST_UNEVEN, refuseUnknownPhases } from "./checks/check-phases.ts";
 import { checkProfiles } from "./checks/check-profiles.ts";
 import { unevenPhases } from "./checks/check-result.ts";
 import { converted, gistOf } from "./checks/findings.ts";
@@ -47,6 +47,7 @@ const MINUTES_PER_WEEK = 7 * 24 * 60;
 export function runTimeSeries(network: Network, options: TimeSeriesOptions): TimeSeriesResult {
   const { profiles, from, to, limits: given, every, longestMs, onMoment, ...single } = options;
   const limits = readLimits(given);
+  refuseUnknownPhases(network);
   const [grid, sources] = [network.copy(), [profiles].flat()];
   const timetable = buildTimetable(grid, sources, { from, to });
   const { checks = true, engine } = single;
@@ -75,26 +76,12 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
   const { all, months, buses, lines, transformers, threeWindingTransformers } = collector;
   const failure = failedAt < 0 ? undefined : resultAt(failedAt);
   let reason = failure?.converged === false ? failure.reason : "It has no solution that follows from the moment before.";
-  const warnings: string[] = [];
-  if (known) {
-    const { messages, tooLarge } = checkProfiles(grid, sources, timetable);
-    const cause = messages.find((message) => tooLarge.some((label) => message.startsWith(`${label}: `)));
-    if (cause !== undefined) reason = `${reason.split(" Probable cause: ")[0]} Probable cause: ${cause}`;
-    warnings.push(...(known.isConverted ? [] : known.causes), ...known.others, ...messages);
-    const said = new Set(warnings.map(gistOf));
-    // What is wrong with the values shows best where they, or the results, are the furthest from normal.
-    const furthest = [...peaks, ...[all.lowestVoltage, all.highestVoltage, all.highestLoading].map((peak) => peak?.step ?? -1)];
-    for (const step of new Set(furthest.filter((step) => step >= 0))) {
-      const result = step === failedAt ? failure! : resultAt(step);
-      // The hours above the limit say more about this.
-      const counted = result.converged ? unevenPhases(grid, result) : [];
-      const more = result.warnings.filter((warning) => {
-        return !said.has(gistOf(warning)) && !counted.includes(warning) && !tooLarge.some((label) => warning.startsWith(`${label}: pMw `));
-      });
-      warnings.push(...more.map((warning) => `At ${calendar.timeAt(step)}: ${warning}`));
-      for (const warning of more) said.add(gistOf(warning));
-    }
-  }
+  // What is wrong with the values shows best where they, or the results, are the furthest from normal.
+  const furthest = [...peaks, ...[all.lowestVoltage, all.highestVoltage, all.highestLoading].map((peak) => peak?.step)];
+  const { warnings, cause } = known
+    ? checkOverTime(grid, sources, timetable, known, furthest, (step) => (step === failedAt ? failure! : resultAt(step)))
+    : { warnings: [], cause: undefined };
+  if (cause !== undefined) reason = `${reason.split(" Probable cause: ")[0]} Probable cause: ${cause}`;
   const assumptions = hasPhases(grid) ? assumedForPhases(timetable.rest, modelOf(timetable.rest, single)) : [];
   return {
     ...all, ...counts, network: grid, limits, from: calendar.timeAt(first), to: calendar.timeAt(end - 1),
@@ -108,6 +95,32 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
     threeWindingTransformer: lookupIn("three-winding transformer", threeWindingTransformers),
     networkAt, resultAt,
   };
+}
+
+/**
+ * Looks for values and results that are unlikely in a real grid. Results only get checked at a few steps, those below 0 or
+ * undefined aside. The cause is a power that is much too large, if there is one.
+ */
+export function checkOverTime(
+  network: Network, sources: readonly Profiles[], timetable: Timetable, known: ReturnType<typeof checkGrid>,
+  steps: ReadonlyArray<number | undefined>, resultAt: (step: number) => PowerFlowResult,
+): { warnings: string[]; cause: string | undefined } {
+  const { messages, tooLarge } = checkProfiles(network, sources, timetable);
+  const cause = messages.find((message) => tooLarge.some((label) => message.startsWith(`${label}: `)));
+  const warnings = [...(known.isConverted ? [] : known.causes), ...known.others, ...messages];
+  const said = new Set(warnings.map(gistOf));
+  for (const step of new Set(steps)) {
+    if (step === undefined || step < 0) continue;
+    const result = resultAt(step);
+    // The hours above the limit say more about this.
+    const counted = result.converged ? unevenPhases(network, result) : [];
+    const more = result.warnings.filter((warning) => {
+      return !said.has(gistOf(warning)) && !counted.includes(warning) && !tooLarge.some((label) => warning.startsWith(`${label}: pMw `));
+    });
+    warnings.push(...more.map((warning) => `At ${timetable.calendar.timeAt(step)}: ${warning}`));
+    for (const warning of more) said.add(gistOf(warning));
+  }
+  return { warnings, cause };
 }
 
 interface AllSteps extends Pick<TimeSeriesResult, "calculated" | "every" | "hoursWithoutValues" | "hoursWithoutSolution"> {
@@ -176,7 +189,7 @@ function goThrough(
   };
 }
 
-function readLimits(given: Partial<TimeSeriesLimits> = {}): TimeSeriesLimits {
+export function readLimits(given: Partial<TimeSeriesLimits> = {}): TimeSeriesLimits {
   const limits = { ...DEFAULT_LIMITS, ...given };
   const { loadingPercent, vmLowerPu, vmUpperPu, unbalancePercent } = limits;
   const problems = unknownFields(given, Object.keys(DEFAULT_LIMITS));

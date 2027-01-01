@@ -4,9 +4,9 @@ This page gives the equations behind the results, so that you can check them or 
 
 ## What is calculated
 
-powerlib calculates the steady state of a balanced three-phase grid, at one moment or at many [over time](#over-time). All three phases carry the same, so one circuit stands for all of them. It also calculates [short circuits](#short-circuits) between phases and to earth.
+powerlib calculates the steady state of a three-phase grid, at one moment or at many [over time](#over-time). Usually, all three phases carry the same, so one circuit stands for all of them. [Equipment on a single phase](#equipment-on-a-single-phase) gives each phase a voltage of its own. powerlib also calculates [short circuits](#short-circuits) between phases and to earth.
 
-It leaves out unbalanced grids, HVDC, and what happens from one steady state to the next, such as the start of a motor. [Grids from files](#grids-from-files) can have some of that, and are converted where that is possible.
+It leaves out HVDC, and what happens from one steady state to the next, such as the start of a motor. [Grids from files](#grids-from-files) can have some of that, and are converted where that is possible.
 
 ## Units and signs
 
@@ -150,6 +150,66 @@ Both named curves are those of VDE-AR-N 4105, the German rule for low voltage, a
 - **The active power stays the same,** even if both together are more than `snMva`. A real inverter that is too small for both feeds in less then.
 - **`result.staticGenerator(name)`** says what it feeds in. A negative `qMvar` is drawn.
 - **More reactive power means more current.** So the losses and the loading of the transformer are often higher with a curve.
+
+## Equipment on a single phase
+
+Most things in a home only use one of the three phases. So do small solar roofs, and cars that charge with up to 4.6 kW. `phase` of a load or static generator says which one: `"L1"`, `"L2"` or `"L3"`. `pMw` is still its whole power. Without `phase`, the power is spread evenly over all three. If nothing in service has a `phase`, all phases are the same, and the results are those of one circuit.
+
+Otherwise, powerlib works out the currents of all three phases. They are the sum of three simpler sets (symmetrical components):
+
+| Set | In a line | In a transformer |
+|---|---|---|
+| The usual one, in which each phase lags a third of a turn behind the one before | r + jx | As usual |
+| The same in the opposite order | The same | The same, but it turns the phases the other way |
+| The same current in all three phases. It comes back through the neutral | r0 + jx0 | As for [faults to earth](#faults-to-earth), without K_T |
+
+Together, they are a grid with three nodes at each bus. powerlib [solves](#how-a-solution-is-found) it like any other, so taps, limits and inverters work as usual.
+
+- **Voltages are those between a phase and the neutral at the same bus,** as a device gets them. 1 pu is 230 V in a grid with 400 V.
+- **The neutral has a voltage drop too,** and that moves the other two phases. A car on L1 lowers the voltage of L1, and raises that of L2 or L3 a little. Solar does the opposite. So solar on L1 and a car on L2 can be worse than both on L1.
+- **External grids and generators** hold all three phases at the same voltage.
+- **Three-phase inverters with `"Q(V)"`** go by the voltage of each phase on its own.
+
+Two things about the grid decide how much the phases differ:
+
+| | Where it is | If it is missing |
+|---|---|---|
+| How thick the neutral is | In `r0OhmPerKm` and `x0OhmPerKm` of the line: r0 is r + 3 times the resistance of the neutral | 4 times the usual values, which fits a neutral as thick as the phases. If it is half as thick, r0 is about 7 times r |
+| How the transformer is connected | In `vectorGroup`, such as "Dyn5" | "Dyn" if the low side has 1 kV or less, as is usual in Europe. With "Yyn", the phases drift further apart, and `mag0Percent` says how far |
+
+`assumptions` lists what powerlib took for missing values. Where there is no neutral, such as at 20 kV, `phase` is refused, and the message says why.
+
+| Result | What it says |
+|---|---|
+| `phases` | Voltage, current and power of L1, L2 and L3. Also at lines and transformers, at each end |
+| `vmPu` of a bus | The usual set alone, which is close to the mean of the three |
+| `unbalancePercent` of a bus | How uneven the phases are: the second set of the voltage divided by the first. Europe's standard for voltage quality, EN 50160, allows 2% |
+| `neutralKa` of a line | The current in the neutral |
+| `loadingPercent` | That of the busiest phase. In a line, also that of the neutral, if it carries more |
+
+**What this leaves out:** equipment between two phases, such as some welding machines. The split transformers of homes in North America. And a neutral that is also earthed along the street: some of its current then comes back through the earth, so real voltages are a little better.
+
+### Phases that nobody knows
+
+Hardly anyone knows which phase the electrician picked. With `phase: "unknown"`, `runUnknownPhases` finds out what that can lead to, for one moment or with `profiles` over time:
+
+| | What it is |
+|---|---|
+| `draws` | The phases by chance, 1,000 times for one moment and 100 times over time |
+| `typical` | The draw in the middle |
+| `in95Of100` | 95 of 100 draws are no worse than this |
+| `worst` | The worst draw. It gets worse the more often you draw |
+| `inTurn` | The phases in turn along each street. The next one always goes where there is the least so far |
+| `allOnOne` | All loads on the same phase, and all generation on one, be it the same or another |
+| `evenly` | Everything spread over all three phases |
+
+Each has the lowest and highest voltage of the grid, the busiest line and transformer, and the highest unevenness. In `in95Of100`, `worst` and `allOnOne`, each of these is for itself, so they can come from different draws.
+
+- **The same grid always gets the same draws.** Each phase only depends on the name of the equipment and the number of the draw. So if a thicker cable gives a better result, that is the cable and not luck.
+- **More draws are more certain.** In a village with 57 homes, another 100 draws moved the highest voltage in `in95Of100` by up to 1.5 V, and another 1,000 by up to 0.5 V.
+- **What has a known phase keeps it.** Only the rest is drawn.
+- **Over time,** powerlib first estimates every step: near a solution, each voltage and current changes in proportion to each power. Then it calculates those that look worst, until no other looks any worse. [Compared with a calculation of every step](validation.md#unknown-phases), this finds the same values.
+- **Taps that move by themselves** go by what all three phases have in common. The estimate takes their positions from an even spread, and the calculation then moves them as usual.
 
 ## External grids and generators
 

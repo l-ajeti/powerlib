@@ -36,5 +36,7 @@ export type { Switchgear } from "./results/switchgear.ts";
 export type {
   BusOverTime, Energy, Extreme, Gap, HighestPower, LoadedOverTime, Moment, Period, TimeSeriesLimits, TimeSeriesResult,
 } from "./results/time-series-types.ts";
+export type { Arrangement, UnknownPhasesResult, WorstValue, WorstValues } from "./results/unknown-phases-types.ts";
 export { runShortCircuit, type ShortCircuitOptions } from "./short-circuit.ts";
 export { runTimeSeries, type TimeSeriesOptions } from "./time-series.ts";
+export { runUnknownPhases, type UnknownPhasesOptions } from "./unknown-phases.ts";

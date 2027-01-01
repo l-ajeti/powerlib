@@ -64,29 +64,13 @@ export function withEngine(engine: PowerFlowEngine, timetable: Timetable, option
 /** Goes through all moments with powerlib's own solver. That is many times faster than calling an engine for each. */
 export function quickly(timetable: Timetable, options: PowerFlowOptions): MomentCalculator {
   const { rest, followers } = timetable;
-  const model = modelOf(rest, options);
-  const { tolerance, maxIterations } = settingsFor(rest, options);
-  const solver = new RepeatedSolver(model, tolerance);
-  const tapChangers = options.moveTaps === false ? [] : movableTaps(rest);
-  const setPowers = powersIn(model, rest, followers);
-  const setTaps = tapsIn(model, rest, tapChangers, options);
+  const grid = repeatedGrid(rest, options);
+  const { model, solver, tapChangers } = grid;
+  grid.follow(followers);
   const measure = watchSolver(model, solver, rest, followers);
-  const voltageAt = (bus: BusId): number => {
-    const node = model.nodeOfBus[bus];
-    return model.sequences === undefined ? solver.vm[node] : usualPart(solver.re, solver.im, node);
-  };
-
   let positions: readonly number[] = tapChangers.map(({ item }) => item.tapPos);
   let step = NaN;
   let failure: NoSolution | undefined;
-  const solve = (): boolean => {
-    // The first moment has none before it to start from.
-    if (solver.hasSolution && solver.solve()) return true;
-    const found = findSolution(model, tolerance, maxIterations);
-    if ("solution" in found) solver.startFrom(found.solution);
-    else failure = found;
-    return failure === undefined;
-  };
   return {
     tapChangers,
     get positions() {
@@ -94,14 +78,9 @@ export function quickly(timetable: Timetable, options: PowerFlowOptions): Moment
     },
     solve(next) {
       step = next;
-      failure = undefined;
-      setPowers(timetable.valuesAt(step));
-      const settled = moveTaps(tapChangers, positions, (tried) => {
-        setTaps(tried);
-        return solve() ? voltageAt : undefined;
-      });
-      if (failure === undefined) positions = settled;
-      else setTaps(positions);
+      const found = grid.solve(timetable.valuesAt(step), positions);
+      failure = "positions" in found ? undefined : found;
+      if ("positions" in found) positions = found.positions;
       return failure === undefined;
     },
     measure: (into) => measure(timetable.valuesAt(step), into),
@@ -112,13 +91,80 @@ export function quickly(timetable: Timetable, options: PowerFlowOptions): Moment
   };
 }
 
-/** Returns a function that sets the powers in a model to those of one moment, in place. */
-function powersIn(model: GridModel, network: Network, followers: readonly Follower[]): (values: Float64Array) => void {
-  const { p, pI, pZ, q, qI, qZ, inverters, nodeOfBus, baseMva, sequences } = model;
+/** One grid that gets solved again and again with other powers. */
+export interface RepeatedGrid {
+  readonly model: GridModel;
+  /** Has the last solution. */
+  readonly solver: RepeatedSolver;
+  readonly tapChangers: readonly AutomaticTaps[];
+  /** Says where the powers of the followers go. They have to be the same ones each time, but can be on other phases. */
+  follow(followers: readonly Follower[]): void;
+  /** Solves it with these values in the columns of the followers. Taps start at these positions, and it returns where they end. */
+  solve(values: ArrayLike<number>, positions: readonly number[]): { readonly positions: readonly number[] } | NoSolution;
+  /** The same with taps that stay where they are. Returns undefined if it has a solution. */
+  solveAt(values: ArrayLike<number>, positions: readonly number[]): NoSolution | undefined;
+}
+
+/** The network has everything except for the powers of the followers. */
+export function repeatedGrid(network: Network, options: PowerFlowOptions): RepeatedGrid {
+  const model = modelOf(network, options);
+  const { tolerance, maxIterations } = settingsFor(network, options);
+  const solver = new RepeatedSolver(model, tolerance);
+  const tapChangers = options.moveTaps === false ? [] : movableTaps(network);
+  const powersOf = powersIn(model, network);
+  const setTaps = tapsIn(model, network, tapChangers, options);
+  const voltageAt = (bus: BusId): number => {
+    const node = model.nodeOfBus[bus];
+    return model.sequences === undefined ? solver.vm[node] : usualPart(solver.re, solver.im, node);
+  };
+  let setPowers = powersOf([]);
+  const solveAt: RepeatedGrid["solveAt"] = (values, positions) => {
+    setPowers(values);
+    setTaps(positions);
+    // The first time, there is no solution to start from.
+    if (solver.hasSolution && solver.solve()) return undefined;
+    const found = findSolution(model, tolerance, maxIterations);
+    if (!("solution" in found)) return found;
+    solver.startFrom(found.solution);
+    return undefined;
+  };
+  return {
+    model, solver, tapChangers, solveAt,
+    follow: (followers) => void (setPowers = powersOf(followers)),
+    solve(values, start) {
+      let failure: NoSolution | undefined;
+      const positions = moveTaps(tapChangers, start, (tried) => {
+        failure = solveAt(values, tried);
+        return failure === undefined ? voltageAt : undefined;
+      });
+      if (failure === undefined) return { positions };
+      setTaps(start);
+      return failure;
+    },
+  };
+}
+
+/** Takes the followers, and returns a function that sets the powers in a model to those of one moment, in place. */
+type PowersOf = (followers: readonly Follower[]) => (values: ArrayLike<number>) => void;
+
+function powersIn(model: GridModel, network: Network): PowersOf {
+  const { p, pI, pZ, q, qI, qZ } = model;
+  const always = [p, pI, pZ, q, qI, qZ].map((sum) => ({ sum, always: sum.slice() }));
+  return (followers) => {
+    // Nothing may stay where a follower was before.
+    for (const { sum, always: values } of always) sum.set(values);
+    return powersFor(model, network, followers, always);
+  };
+}
+
+function powersFor(
+  model: GridModel, network: Network, followers: readonly Follower[],
+  sums: ReadonlyArray<{ readonly sum: Float64Array; readonly always: Float64Array }>,
+): (values: ArrayLike<number>) => void {
+  const { q, inverters, baseMva, sequences, nodeOfBus } = model;
   const perPlace = sequences === undefined ? 1 : PHASES.length;
-  const [active, reactive] = [[p, pI, pZ], [q, qI, qZ]].map((sums) => {
-    return sums.map((sum) => ({ sum, always: sum.slice(), nodes: [] as number[], columns: [] as number[], factors: [] as number[] }));
-  });
+  const all = sums.map((each) => ({ ...each, nodes: [] as number[], columns: [] as number[], factors: [] as number[] }));
+  const [active, reactive] = [all.slice(0, 3), all.slice(3)];
   /** Static generators that set their reactive power by themselves. It only follows the voltage at those with an inverter here. */
   const curves: Array<{
     node: number; column: number; mwPerValue: number; ratedMva: number; baseMva: number; inverter: Inverter | undefined;
@@ -131,9 +177,11 @@ function powersIn(model: GridModel, network: Network, followers: readonly Follow
     const hasCurve = list === "staticGenerators" && (item as StaticGenerator).qCurve !== undefined;
     if (hasCurve) {
       const ratedMva = ratedMvaOf(network.staticGenerators.get(item.id as StaticGenerator["id"]));
-      for (const node of nodesOfItem) {
+      for (const node of nodesOf(model, { bus: item.bus })) {
         const inverter = inverters[node]?.find(({ id }) => id === item.id);
-        curves.push({ node, column, mwPerValue: mwPerValue * item.scaling, ratedMva, baseMva: mvaPerPu, inverter });
+        if (nodesOfItem.includes(node)) curves.push({ node, column, mwPerValue: mwPerValue * item.scaling, ratedMva, baseMva: mvaPerPu, inverter });
+        // If its phase was unknown, it has an inverter on each of them.
+        else if (inverter) inverter.size = 0;
       }
     }
     // What feeds in is a load below 0 that does not depend on the voltage.
@@ -151,7 +199,7 @@ function powersIn(model: GridModel, network: Network, followers: readonly Follow
       });
     }
   }
-  const moving = [...active, ...reactive].filter(({ sum, nodes }) => nodes.length > 0 || (sum === q && curves.length > 0));
+  const moving = all.filter(({ sum, nodes }) => nodes.length > 0 || (sum === q && curves.length > 0));
   return (values) => {
     for (const { sum, always, nodes, columns, factors } of moving) {
       sum.set(always);

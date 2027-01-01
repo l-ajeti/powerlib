@@ -72,13 +72,17 @@ export interface GridModel {
   readonly sequences: Sequences | undefined;
 }
 
-/** The nodes that something at a bus is connected to. It needs supply there. */
-export function nodesOf(
-  { nodeOfBus, sequences }: Pick<GridModel, "nodeOfBus" | "sequences">, { bus, phase }: { bus: BusId; phase?: Phase | undefined },
-): readonly number[] {
+/** Something at a bus, maybe on a single phase. */
+export interface Placed {
+  readonly bus: BusId;
+  readonly phase?: Phase | "unknown" | undefined;
+}
+
+/** The nodes that something is connected to. It needs supply there. While its phase is unknown, it is on all three. */
+export function nodesOf({ nodeOfBus, sequences }: Pick<GridModel, "nodeOfBus" | "sequences">, { bus, phase }: Placed): readonly number[] {
   const first = nodeOfBus[bus];
   if (sequences === undefined) return [first];
-  return phase === undefined ? [first, first + 1, first + 2] : [first + PHASES.indexOf(phase)];
+  return phase === undefined || phase === "unknown" ? [first, first + 1, first + 2] : [first + PHASES.indexOf(phase)];
 }
 
 /** All known generation minus load at a node with this voltage. */
@@ -120,7 +124,6 @@ export function buildGridModel(
   const [p, q, pI, qI, pZ, qZ] = Array.from({ length: 6 }, () => new Float64Array(nodeCount));
   const qMin = new Float64Array(nodeCount);
   const qMax = new Float64Array(nodeCount);
-  type Placed = { bus: BusId; phase?: Phase | undefined };
   const nodesAt = (item: Placed): readonly number[] => nodesOf({ nodeOfBus, sequences }, item);
   /** Adds the power that something feeds in, in MW or Mvar. */
   const addPower = (sums: Float64Array, item: Placed, power: number): void => {

@@ -619,9 +619,10 @@ export const gridSchema = {
               "L3",
               "a",
               "b",
-              "c"
+              "c",
+              "unknown"
             ],
-            description: "The phase that it is on, such as for a car that charges with up to 4.6 kW. pMw is still all that it draws. Default: the power is spread evenly over all three. The letters a, b and c also work."
+            description: "The phase that it is on, such as for a car that charges with up to 4.6 kW. pMw is still all that it draws. Default: the power is spread evenly over all three. The letters a, b and c also work. If nobody knows the phase, \"unknown\" lets runUnknownPhases draw it by chance many times."
           },
           profile: {
             type: "string",
@@ -782,7 +783,8 @@ export const gridSchema = {
               "L3",
               "a",
               "b",
-              "c"
+              "c",
+              "unknown"
             ],
             description: "The phase that it is on, as for loads. At low voltage in Germany, solar can use a single one up to 4.6 kW."
           },

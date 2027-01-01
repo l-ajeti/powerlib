@@ -273,12 +273,14 @@ function checkControl(
 }
 
 /** Each phase has two usual names. Some people write the letters as capitals. */
-const PHASES: Readonly<Record<string, Phase>> = { l1: "L1", l2: "L2", l3: "L3", a: "L1", b: "L2", c: "L3" };
+const PHASES: Readonly<Record<string, Phase | "unknown">> = {
+  l1: "L1", l2: "L2", l3: "L3", a: "L1", b: "L2", c: "L3", unknown: "unknown",
+};
 
-function phaseIn({ phase }: LoadInput | StaticGeneratorInput, check: Checker): Phase | undefined {
+function phaseIn({ phase }: LoadInput | StaticGeneratorInput, check: Checker): FixedPower["phase"] {
   if (phase === undefined) return undefined;
   const found = typeof phase === "string" && Object.hasOwn(PHASES, phase.toLowerCase()) ? PHASES[phase.toLowerCase()] : undefined;
-  return found ?? check.oneOf("phase", phase as Phase, ["L1", "L2", "L3"]);
+  return found ?? check.oneOf<Phase | "unknown">("phase", phase as Phase, ["L1", "L2", "L3", "unknown"]);
 }
 
 const profileIn = ({ profile }: { profile?: string | undefined }, check: Checker): string | undefined =>

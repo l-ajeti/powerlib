@@ -1,5 +1,5 @@
 // Calculates grids for a year in steps of 15 minutes. Compares the voltages and the time with calculating each moment on its
-// own, for a sample of them. Prints a table for docs/validation.md, as the last part of npm run bench.
+// own, for a sample of them. Prints a table for docs/validation.md, as a part of npm run bench.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

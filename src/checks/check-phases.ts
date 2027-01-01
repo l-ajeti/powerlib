@@ -6,6 +6,7 @@ import type {
   BusId, ExternalGrid, Generator, Load, StaticGenerator, ThreeWindingTransformer, Transformer,
 } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
+import { KIND_OF } from "../network/grid-json.ts";
 import { listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { kindOf, multipleForReturn, whatIsMissing } from "./check-earth-data.ts";
@@ -31,6 +32,26 @@ function onSinglePhases(network: Network, { nodeOfBus, sequences }: GridModel): 
       return item.inService && item.phase !== undefined && node >= 0 ? [{ kind, item, part: partOf[node / 3] }] : [];
     });
   return [...inList("Load", network.loads), ...inList("Static generator", network.staticGenerators)];
+}
+
+/** Everything in service whose phase nobody knows. */
+export const onUnknownPhases = ({ loads, staticGenerators }: Network): OnUnknownPhase[] => [
+  ...Array.from(loads, (item) => ({ list: "loads", item }) as const),
+  ...Array.from(staticGenerators, (item) => ({ list: "staticGenerators", item }) as const),
+].filter(({ item: { inService, phase } }) => inService && phase === "unknown");
+
+export interface OnUnknownPhase {
+  readonly list: "loads" | "staticGenerators";
+  readonly item: Load | StaticGenerator;
+}
+
+/** Refuses equipment whose phase nobody knows, and says what to do. */
+export function refuseUnknownPhases(network: Network, hint = "runUnknownPhases draws it by chance many times."): void {
+  const unknown = new Findings();
+  for (const { list, item } of onUnknownPhases(network)) {
+    unknown.add("unknown", describe(network, KIND_OF[list], item), `its phase is unknown. ${hint}`);
+  }
+  if (unknown.messages.length > 0) throw new NetworkError(unknown.messages);
 }
 
 /** Refuses equipment on a single phase where no neutral brings its current back. */

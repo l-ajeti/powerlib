@@ -144,6 +144,21 @@ The table shows the largest difference from pandapower in each grid, and how lon
 - Each grid had 30 seconds, as in AI apps. A whole year of case1354pegase would take about a minute, so powerlib went on with one quarter hour in five, and said so.
 - **Other programs:** for a year of a grid with 44 to 179 buses, pandapower would take about 6 minutes, or 1.4 to 2 minutes in its fast mode without losses. That is worked out from 1,500 quarter hours. power-grid-model took 0.2 to 2.2 seconds for grids with 15 to 179 buses on one core of the processor, and about a tenth of that on all of them.
 
+### Unknown phases
+
+`runUnknownPhases` estimates every quarter hour of a year, and only calculates those that can be the worst ones. This table compares 40 draws with calculating every quarter hour. Each load of the grid is a home with 4.6 kW of solar, and every second home has a charger with 3.7 kW.
+
+| Grid | Buses | 100 draws of a year (s) | Compared | Different | Voltage (pu) | Percent |
+|---|--:|--:|--:|--:|--:|--:|
+| cigre_lv | 44 | 0.8 | 200 | 0 | 2e-9 | 3e-7 |
+| village | 116 | 3.4 | 200 | 0 | 3e-9 | 9e-7 |
+| village, Q(V) | 116 | 7.2 | 200 | 0 | 2e-9 | 4e-7 |
+| ieee_european_lv | 907 | 8.0 | 200 | 0 | 7e-9 | 2e-6 |
+
+- **Compared** are the lowest and highest voltage, the busiest line and transformer, and the highest unevenness of each draw. The last two columns have the largest differences, for voltages and for the others. In ieee_european_lv, one week was compared.
+- In the second village, all solar inverters react to the voltage.
+- **In 200 random grids** with random values, 5 of 6,000 values differ, by at most 0.0005 pu or 0.03 percentage points. With inverters that react to the voltage much more strongly than usual, one value in 69 was 0.003 pu off.
+
 ### Short circuits
 
 This table compares `runShortCircuit` with pandapower in its example grids, with made-up data for everything that feeds a fault. The differences are shares of each current, and the largest ones of two calculations: the highest currents between three phases, and the lowest ones between two.

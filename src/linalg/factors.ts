@@ -1,7 +1,10 @@
 import type { SparseMatrix } from "./sparse.ts";
 
-/** How small a diagonal entry can be next to the others in its column, before dividing by it gets too inaccurate. */
-const SMALLEST_DIAGONAL = 1e-3;
+/**
+ * How small a diagonal entry can be next to the others in its column, before dividing by it gets too inaccurate. About ten of
+ * sixteen digits are left then, which is plenty for iterations that work out their errors in another way.
+ */
+const SMALLEST_DIAGONAL = 1e-6;
 
 /**
  * A sparse matrix as the product of a lower and an upper triangle, for solving with it many times.

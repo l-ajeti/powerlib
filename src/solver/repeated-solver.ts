@@ -16,6 +16,13 @@ const MOST_ROUNDS = 40;
 /** Solutions with a lower voltage, in per unit, are rare and more often wrong. */
 const LOW_PU = 0.8;
 
+/** What a little power changes at each node: the size of the voltage, and its real and imaginary part. */
+export interface Moves {
+  readonly vm: Float64Array;
+  readonly re: Float64Array;
+  readonly im: Float64Array;
+}
+
 /**
  * Solves one grid again and again while its powers and admittances change a little, such as for every quarter hour of a
  * year. They change in place, in the model.
@@ -107,6 +114,34 @@ export class RepeatedSolver {
     this.#isFactorised = false;
     this.#remember();
     this.#last.signs.set(signs);
+  }
+
+  /**
+   * Returns a function that says how far each voltage would move if a little more power came in at some nodes, per unit. It
+   * holds near the present solution, and only until the next one. Undefined if that cannot be worked out, such as where the
+   * voltages are about to collapse.
+   */
+  linearise(): ((p: ArrayLike<number>, q: ArrayLike<number>, moves: Moves) => void) | undefined {
+    if (!this.#factorise()) return undefined;
+    const { type } = this.#model;
+    const { angleIndex, voltageIndex } = this.#equations;
+    const { vm, re, im, limit } = this;
+    const step = new Float64Array(this.#mismatch.length);
+    return (p, q, moves) => {
+      for (let i = 0; i < vm.length; i++) {
+        if (angleIndex[i] >= 0) step[angleIndex[i]] = p[i];
+        // A generator that holds its voltage takes in the reactive power.
+        if (voltageIndex[i] >= 0) step[voltageIndex[i]] = type[i] === PV && limit[i] === 0 ? 0 : q[i];
+      }
+      this.#factors.solve(step);
+      for (let i = 0; i < vm.length; i++) {
+        const turn = angleIndex[i] < 0 ? 0 : step[angleIndex[i]];
+        const growth = voltageIndex[i] < 0 ? 0 : step[voltageIndex[i]];
+        moves.vm[i] = vm[i] * growth;
+        moves.re[i] = re[i] * growth - im[i] * turn;
+        moves.im[i] = im[i] * growth + re[i] * turn;
+      }
+    };
   }
 
   /** A copy of the present solution, in the form that other solvers return. */
