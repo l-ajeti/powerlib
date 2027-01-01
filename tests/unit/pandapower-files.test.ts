@@ -320,6 +320,38 @@ describe("data for faults to earth", () => {
     }
   });
 
+  describe("about the neutral of a cable", () => {
+    const street = { bus: [{ vn_kv: 0.4 }, { vn_kv: 0.4 }] };
+    const first = (row: Row, more: Record<string, Row[]> = street, others = {}) => {
+      const { grid, notes } = readGridFile(saved({ ...more, line: [{ ...LINE, name: "Cable", ...row }] }, others));
+      const { neutralPercent, r0OhmPerKm, x0OhmPerKm } = grid.lines![0];
+      expect(() => Network.fromJSON(grid)).not.toThrow();
+      return { neutralPercent, r0OhmPerKm, x0OhmPerKm, notes: notes.filter((note) => note.startsWith("line")) };
+    };
+    const nothing = { neutralPercent: undefined, r0OhmPerKm: undefined, x0OhmPerKm: undefined, notes: [] };
+
+    test("comes from its name at low voltage, and a note says so if it is not as thick as the phases", () => {
+      expect(first({ std_type: "NAYY 4x150 SE" })).toEqual({ ...nothing, neutralPercent: 100 });
+      expect(first({ std_type: "NKBA 3x95/50" })).toEqual({
+        ...nothing, neutralPercent: 53,
+        notes: ['line "Cable": neutralPercent is 53, because the cable is called "NKBA 3x95/50". Its neutral is thinner than the phases.'],
+      });
+      expect(first({ std_type: "AMKA 3x35+50" }).notes).toEqual([
+        'line "Cable": neutralPercent is 143, because the cable is called "AMKA 3x35+50". Its neutral is thicker than the phases.',
+      ]);
+      for (const std_type of ["UG1", "NAYY 3x95", null, 4]) expect(first({ std_type })).toEqual(nothing);
+    });
+
+    test("does not come from its name if the file has a value, or above 1 kV", () => {
+      const r0 = { r0_ohm_per_km: 0.9 };
+      expect(first({ std_type: "NKBA 3x95/50", ...r0 })).toEqual({ ...nothing, r0OhmPerKm: 0.9 });
+      expect(first({ std_type: "NKBA 3x95/50" }, street, { std_types: { line: { "NKBA 3x95/50": r0 } } })).toEqual({ ...nothing, r0OhmPerKm: 0.9 });
+      expect(first({ std_type: "NKBA 3x95/50", x0_ohm_per_km: 0.3 })).toMatchObject({ neutralPercent: 53, x0OhmPerKm: 0.3 });
+      // There, the second number is a screen.
+      expect(first({ std_type: "NA2XSEY 3x95/50 6/10 kV" }, { bus: [{ vn_kv: 10 }, { vn_kv: 10 }] })).toEqual(nothing);
+    });
+  });
+
   test("of an impedance is what a line can show, and a note says so if there is more", () => {
     const impedance = { from_bus: 0, to_bus: 1, sn_mva: 40, rft_pu: 0.01, xft_pu: 0.05, rtf_pu: 0.01, xtf_pu: 0.05 };
     const third = { rft0_pu: 0.02, xft0_pu: 0.1, rtf0_pu: 0.02, xtf0_pu: 0.1 };

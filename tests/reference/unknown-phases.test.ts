@@ -19,10 +19,11 @@ const valuesOf = ({ lowestVoltage, highestVoltage, highestUnbalance, busiestLine
   [lowestVoltage, highestVoltage, highestUnbalance, busiestLine, busiestTransformer].map((worst) => worst?.value);
 
 // powerlib estimates every step, and then only calculates those that can be the worst ones.
-test.each<[string, Array<StaticGeneratorInput["qCurve"]>]>([
-  ["without inverters that set their reactive power", []],
-  ["with inverters that set it by the voltage or by their power", ["Q(V)", "cosPhi(P)"]],
-])("finds the worst of 200 random steps in random grids, %s", (_case, curves) => {
+test.each<[string, Array<StaticGeneratorInput["qCurve"]>, number[]]>([
+  ["without inverters that set their reactive power", [], []],
+  ["with inverters that set it by the voltage or by their power", ["Q(V)", "cosPhi(P)"], []],
+  ["with neutrals that carry more or less than the phases", [], [50, 100, 30, 140]],
+])("finds the worst of 200 random steps in random grids, %s", (_case, curves, neutrals) => {
   const off: number[] = [];
   let compared = 0;
   grids.forEach((grid, i) => {
@@ -31,6 +32,7 @@ test.each<[string, Array<StaticGeneratorInput["qCurve"]>]>([
     for (const { id, phase } of network.staticGenerators) {
       network.staticGenerators.update(id, { phase: phase && "unknown", qCurve: curves[id % 2] });
     }
+    if (neutrals.length > 0) for (const { id } of network.lines) network.lines.update(id, { neutralPercent: neutrals[id % neutrals.length] });
     if (![...network.loads, ...network.staticGenerators].some(({ phase }) => phase !== undefined)) return;
     follow(network);
     const random = randomNumbers(i + 1);

@@ -45,6 +45,11 @@ def made_for_kv(name, data):
     return 1 if data["voltage_rating"] == "LV" else float(re.search(r"([\d.]+)(?: kV)?$", name).group(1))
 
 
+def neutral(name):
+    """A cable with four equal wires, such as 'NAYY 4x150 SE', has a neutral as thick as the phases. Other names do not say it."""
+    return {"neutralPercent": 100} if re.search(r" 4x\d", name) else {}
+
+
 def value(x):
     return json.dumps(int(x) if isinstance(x, float) and x.is_integer() else x)
 
@@ -61,7 +66,7 @@ def main():
             assert types["line"][name][field] == wrong, f"pandapower has changed {name}, so check the correction"
             types["line"][name][field] = right
     lines = {RENAMED.get(name, name): {"kind": {"cs": "cable", "ol": "overhead"}[data["type"]], "vnKv": made_for_kv(name, data),
-                    **{camel(field): data[field] for field in LINE}} for name, data in types["line"].items()}
+                    **{camel(field): data[field] for field in LINE}, **neutral(name)} for name, data in types["line"].items()}
     def transformers(kind, fields):
         for name, data in types[kind].items():
             assert data["tap_changer_type"] == "Ratio" and data.get("tap_step_degree", 0) == 0, name

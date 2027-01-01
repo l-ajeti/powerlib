@@ -1,8 +1,10 @@
+import { isLowVoltage } from "../model/short-circuit-case.ts";
 import type { GridInput } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import { isObject, type ListName } from "../network/grid-json.ts";
 import { listed } from "../network/names.ts";
 import type { Profiles } from "../profiles/profiles.ts";
+import { neutralPercentIn } from "./cable-name.ts";
 import { clean, GridDraft } from "./grid-draft.ts";
 import { canMove, isInverterControl, isTapControl, readTapControls } from "./pandapower-controllers.ts";
 import { splitByPhase } from "./pandapower-phases.ts";
@@ -136,6 +138,18 @@ function convertersFor(
       };
     });
 
+  /** Hardly any file has r0, but the names of most cables say how thick the neutral is. */
+  const neutralOf = (row: Row, item: Item): object => {
+    const cable = isLowVoltage(kvOf.get(row.from_bus as number) ?? NaN) ? clean(row.std_type) : "";
+    const neutralPercent = neutralPercentIn(cable);
+    if (neutralPercent === undefined) return {};
+    if (neutralPercent !== 100) {
+      const size = neutralPercent < 100 ? "thinner" : "thicker";
+      item.note(`neutralPercent is ${neutralPercent}, because the cable is called "${cable}". Its neutral is ${size} than the phases.`);
+    }
+    return { neutralPercent };
+  };
+
   /** How many things with a fixed power are at each bus. */
   const fixedPowersAt = new Map<unknown, number>();
   for (const { bus, in_service } of FIXED_POWERS.flatMap((table) => tables.rows(table))) {
@@ -170,7 +184,10 @@ function convertersFor(
     line: (row, item) => {
       const limit = numberIn(row.max_i_ka) > 0 ? " max_i_ka" : "";
       const values = "length_km r_ohm_per_km x_ohm_per_km c_nf_per_km g_us_per_km df parallel";
-      item.add("lines", `from_bus to_bus ${values}${limit}`, () => forShortCircuits("line", withType("line", row)));
+      item.add("lines", `from_bus to_bus ${values}${limit}`, () => {
+        const toEarth = forShortCircuits("line", withType("line", row));
+        return { ...("r0OhmPerKm" in toEarth ? {} : neutralOf(row, item)), ...toEarth };
+      });
     },
     trafo: (row, item) => {
       const values = "sn_mva vn_hv_kv vn_lv_kv vk_percent vkr_percent pfe_kw i0_percent shift_degree df parallel";

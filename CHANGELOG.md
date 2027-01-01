@@ -6,6 +6,7 @@ New:
 
 - **Equipment on a single phase.** With `phase: "L1"`, a load or static generator only uses that phase, like sockets, small solar roofs and slow car chargers. Each phase then has its own voltage and current. The results also say how uneven the phases are, and how much flows in the neutral. This works for one moment and over time.
 - **Phases that nobody knows.** With `phase: "unknown"`, `runUnknownPhases` draws the phases by chance many times, for one moment or a whole year. It says what 95 of 100 draws stay within, and what happens if the phases are taken in turn, or if everything is on the same one. In an AI app, just ask, also about several options at once.
+- **How thick the neutral is** matters for all of this, and `neutralPercent` of a line says it. In a cable with 3x95/50 mm², it is 53. powerlib reads that from the names of cables in pandapower files. Faults to earth behind such a cable also have less current than 0.5 says, which matters for fuses. If nothing says how thick the neutral is, powerlib still assumes four equal wires, and tells you.
 - **50 single cars** in the built-in year, as `profile: "single car"`. Each charges with full power until it has what it needs. "electric car" is still the mean of 200, which suits many of them together.
 - **It notices mistakes here too,** such as 11 kW or more on a single phase, or a single phase at 20 kV, where there is no neutral. It also warns if the phases are more than 2% uneven, which is the limit in the standard EN 50160.
 

@@ -25,19 +25,22 @@ export class Findings {
   }
 }
 
+/** A usual value that stands in for missing data. It ends with a comma, because the equipment follows, and then maybe a hint. */
+export type Assumed = string | readonly [value: string, hint: string];
+
 /** Collects usual values that stand in for missing data, and the equipment that each one is for. */
 export class Assumptions {
-  readonly #labels = new Map<string, string[]>();
+  readonly #groups = new Map<string, { labels: string[]; hints: readonly string[] }>();
 
-  /** The value ends with a comma, and the equipment follows. */
-  add(value: string, label: string): void {
-    const labels = this.#labels.get(value);
-    if (labels === undefined) this.#labels.set(value, [label]);
-    else labels.push(label);
+  add(assumed: Assumed, label: string): void {
+    const [value, ...hints] = typeof assumed === "string" ? [assumed] : assumed;
+    const group = this.#groups.get(value);
+    if (group === undefined) this.#groups.set(value, { labels: [label], hints });
+    else group.labels.push(label);
   }
 
   get messages(): string[] {
-    return [...this.#labels].map(([value, labels]) => `${value} for ${shortList(labels)}.`);
+    return [...this.#groups].map(([value, { labels, hints }]) => [`${value} for ${shortList(labels)}.`, ...hints].join(" "));
   }
 }
 

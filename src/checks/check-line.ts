@@ -18,6 +18,7 @@ export const isLimitInAmps = (line: Line, kv: number): boolean => (line.maxIKa ?
 export function checkLine(line: Line, kv: number, frequencyHz: number, perKm: boolean, warn: Warn): void {
   const { rOhmPerKm: r, xOhmPerKm: x, cNfPerKm: c, lengthKm, maxIKa } = line;
   checkFactor("df", line.df, warn);
+  if (line.neutralPercent !== undefined) checkPercent("neutralPercent", line.neutralPercent, warn);
   if (isLimitInAmps(line, kv)) {
     warn("maxIKa", `maxIKa is ${maxIKa}. It is in kA, so ${maxIKa} A is ${converted(maxIKa!, 0.001)}.`);
   }

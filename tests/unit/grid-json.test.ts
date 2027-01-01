@@ -178,6 +178,39 @@ describe("mistakes in JSON", () => {
   });
 });
 
+describe("the neutral of a line", () => {
+  const network = Network.fromJSON(VILLAGE);
+  const ends = { fromBus: "Substation", toBus: "Village", lengthKm: 1 };
+  const values = { rOhmPerKm: 0.2, xOhmPerKm: 0.08, cNfPerKm: 200 };
+
+  test("has its thickness or r0OhmPerKm, and the new one replaces the other", () => {
+    expect(() => network.addLine({ ...ends, ...values, name: "Cable", neutralPercent: 50, r0OhmPerKm: 0.8 })).toThrow(
+      new NetworkError('Line "Cable": neutralPercent and r0OhmPerKm say the same, so give only one.'),
+    );
+    const line = network.addLine({ ...ends, ...values, r0OhmPerKm: 0.8, x0OhmPerKm: 0.3 });
+    network.lines.update(line, { neutralPercent: 50 });
+    expect(network.lines.get(line)).toMatchObject({ neutralPercent: 50, r0OhmPerKm: undefined, x0OhmPerKm: 0.3 });
+    // A thicker cable keeps its share, so r0 follows by itself.
+    network.lines.update(line, { rOhmPerKm: 0.1 });
+    expect(network.lines.get(line)).toMatchObject({ rOhmPerKm: 0.1, neutralPercent: 50 });
+    network.lines.update(line, { r0OhmPerKm: 0.9 });
+    expect(network.lines.get(line)).toMatchObject({ neutralPercent: undefined, r0OhmPerKm: 0.9, x0OhmPerKm: 0.3 });
+    // Taking one away leaves the other as it is.
+    network.lines.update(line, { neutralPercent: undefined });
+    expect(network.lines.get(line).r0OhmPerKm).toBe(0.9);
+  });
+
+  test("comes with a standard cable if its name says so, and given values come first", () => {
+    const typed = (more: object) => network.lines.get(network.addLine({ ...ends, stdType: "NAYY 4x150 SE", ...more }));
+    expect(typed({})).toMatchObject({ neutralPercent: 100, r0OhmPerKm: undefined });
+    expect(typed({ neutralPercent: 50 })).toMatchObject({ neutralPercent: 50 });
+    expect(typed({ r0OhmPerKm: 0.9 })).toMatchObject({ r0OhmPerKm: 0.9 });
+    const line = network.addLine({ ...ends, stdType: "NAYY 4x150 SE", neutralPercent: 50 });
+    network.lines.update(line, { stdType: "94-AL1/15-ST1A 0.4" });
+    expect(network.lines.get(line).neutralPercent).toBeUndefined();
+  });
+});
+
 describe("standard types", () => {
   const network = Network.fromJSON(VILLAGE);
   const ends = { fromBus: "Substation", toBus: "Village", lengthKm: 1 };

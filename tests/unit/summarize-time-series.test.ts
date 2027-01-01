@@ -294,8 +294,8 @@ describe("equipment on a single phase", () => {
     ]);
     expect(rows.get("2")!.slice(7, 9)).toEqual(["0", "0"]);
     expect(rows.get("2")!.join()).not.toMatch(/\(L\d\)|neutral/);
-    // Only the first one needs to know something about the neutral.
-    expect(text).toMatch(/\n\nAssumed about the grid and the values over time:\n- Variant 1: A third .*\n- Variant 1: .*r0OhmPerKm/);
+    // Only the first one needs to know where its neutral starts. The name of the cable says how thick it is.
+    expect(text).toMatch(/\n\nAssumed about the grid and the values over time:\n- Variant 1: A third .*\n- Variant 1: .*vectorGroup.*\n- All variants: 1 pu/);
   });
 });
 

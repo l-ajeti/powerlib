@@ -97,11 +97,19 @@ const BELONGS_TO_TYPE = new Set([
 // A grid needs the same star points, whatever size its transformers have.
 BELONGS_TO_TYPE.delete("vectorGroup");
 
+/** Two ways to say how thick the neutral of a line is, each with the other one. */
+const SAYS_THE_SAME: Readonly<Record<string, string>> = { neutralPercent: "r0OhmPerKm", r0OhmPerKm: "neutralPercent" };
+/** Whether the changes have a new value that takes the place of this field. */
+export function isReplaced(field: string, changes: object): boolean {
+  const value = (changes as Record<string, unknown>)[SAYS_THE_SAME[field]];
+  return value !== undefined && value !== null;
+}
+
 /** Values that are given come before those of the type, so the old ones have to go, or a new type would change nothing. */
 export function withChanges<Input extends object>(input: Input, changes: Partial<Input>): Input {
   const [before, after] = [input, changes].map((item) => (item as { stdType?: unknown }).stdType);
   const isNewType = after !== undefined && after !== before;
-  const kept = Object.entries(input).filter(([field]) => !isNewType || !BELONGS_TO_TYPE.has(field));
+  const kept = Object.entries(input).filter(([field]) => !(isNewType && BELONGS_TO_TYPE.has(field)) && !isReplaced(field, changes));
   return { ...Object.fromEntries(kept), ...changes } as Input;
 }
 

@@ -2,6 +2,7 @@ import { add, type Complex, inverse, scale, subtract, times } from "../linalg/co
 import type { BusId, ExternalGrid, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import type { Winding } from "../network/vector-group.ts";
+import { returnImpedance } from "./neutral.ts";
 import { type Extreme, isLowVoltage, type ShortCircuitCase, USUAL, voltageFactor } from "./short-circuit-case.ts";
 import { transformerCorrection } from "./short-circuit-model.ts";
 import { gridImpedance } from "./short-circuit-sources.ts";
@@ -12,13 +13,13 @@ export const isCable = ({ cNfPerKm }: Line): boolean => cNfPerKm > 50;
 
 /** The line with its values for currents that return through the earth. Unknown impedances become a multiple of the usual. */
 export function lineToEarth(line: Line, multiple: number): Line {
-  const { rOhmPerKm, xOhmPerKm, cNfPerKm } = line;
+  const { r0OhmPerKm, x0OhmPerKm } = returnImpedance(line, multiple);
   return {
     ...line,
-    rOhmPerKm: line.r0OhmPerKm ?? multiple * rOhmPerKm,
-    xOhmPerKm: line.x0OhmPerKm ?? multiple * xOhmPerKm,
+    rOhmPerKm: r0OhmPerKm,
+    xOhmPerKm: x0OhmPerKm,
     // Overhead lines also have capacitance between their conductors, which does not count here.
-    cNfPerKm: line.c0NfPerKm ?? cNfPerKm * (isCable(line) ? 1 : 0.5),
+    cNfPerKm: line.c0NfPerKm ?? line.cNfPerKm * (isCable(line) ? 1 : 0.5),
     gUsPerKm: 0,
   };
 }

@@ -1,5 +1,6 @@
 import { type GridModel, knownP } from "../model/grid-model.ts";
 import { allLoads, drawnParts } from "../model/loads.ts";
+import { neutralShare } from "../model/neutral.ts";
 import { PHASES } from "../model/phases.ts";
 import { PAIRS } from "../model/three-windings.ts";
 import type { BusId, Load } from "../network/equipment.ts";
@@ -75,19 +76,24 @@ export interface LoadedItem {
     /** The square of the loading in percent with a current of 1 pu. NaN if the limit is unknown. */
     readonly perPu: number;
   }>;
-  /** 4 with the neutral. The rating of a transformer is for its windings, so its neutral does not count. */
-  readonly conductors: number;
+  /**
+   * For each conductor, the square of its loading compared to a phase with the same current. The fourth is the neutral. The
+   * rating of a transformer is for its windings, so its neutral does not count.
+   */
+  readonly conductors: readonly number[];
 }
 
 /** In the order of the lists: lines, transformers, and transformers with three windings. */
 export function loadedItems(network: Network): LoadedItem[] {
   const pairs = network.lines.size + network.transformers.size;
+  const phases = PHASES.map(() => 1);
+  const ofLines = Array.from(network.lines, (line) => [...phases, neutralShare(line) ** -2]);
   return squaresPerPu(network).map((perPu, i) => {
     const first = i < pairs ? i : pairs + PAIRS.length * (i - pairs);
     const sides = PARTS_OF_SIDES[perPu.length as 2 | 3].map((parts, side) => {
       return { parts: parts.map(([branch, end]) => [first + branch, end] as const), perPu: perPu[side] };
     });
-    return { sides, conductors: i < network.lines.size ? PHASES.length + 1 : PHASES.length };
+    return { sides, conductors: ofLines[i] ?? phases };
   });
 }
 
@@ -188,13 +194,13 @@ export function watchPhases(model: PhaseModel, { vm, re, im }: RepeatedSolver, n
         flows.clear();
         for (const [branch, end] of parts) losses += flows.add(branch, end);
         flows.toPhases();
-        for (let k = 0; k < conductors; k++) {
-          squares[k] = Math.max(squares[k], perPu * (currents[2 * k] ** 2 + currents[2 * k + 1] ** 2));
+        for (let k = 0; k < conductors.length; k++) {
+          squares[k] = Math.max(squares[k], conductors[k] * perPu * (currents[2 * k] ** 2 + currents[2 * k + 1] ** 2));
         }
       }
       let busiest = 0;
       let most = squares[0];
-      for (let k = 1; k < conductors; k++) {
+      for (let k = 1; k < conductors.length; k++) {
         if (squares[k] > squares[busiest] * (1 + SAME_SHARE)) busiest = k;
         if (squares[k] > most) most = squares[k];
       }

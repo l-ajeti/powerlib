@@ -174,7 +174,7 @@ Two things about the grid decide how much the phases differ:
 
 | | Where it is | If it is missing |
 |---|---|---|
-| How thick the neutral is | In `r0OhmPerKm` and `x0OhmPerKm` of the line: r0 is r + 3 times the resistance of the neutral | 4 times the usual values, which fits a neutral as thick as the phases. If it is half as thick, r0 is about 7 times r |
+| How thick the neutral is | In `neutralPercent` of the line: its cross-section in percent of that of a phase, so 53 for a cable with 3x95/50 mm². r0 is then r · (1 + 300 / neutralPercent), and x0 is 4 · x. If you know these two, give them as `r0OhmPerKm` and `x0OhmPerKm` in its place | 100, which is as thick as the phases. With a thinner one, the voltages are worse |
 | How the transformer is connected | In `vectorGroup`, such as "Dyn5" | "Dyn" if the low side has 1 kV or less, as is usual in Europe. With "Yyn", the phases drift further apart, and `mag0Percent` says how far |
 
 `assumptions` lists what powerlib took for missing values. Where there is no neutral, such as at 20 kV, `phase` is refused, and the message says why.
@@ -185,7 +185,7 @@ Two things about the grid decide how much the phases differ:
 | `vmPu` of a bus | The usual set alone, which is close to the mean of the three |
 | `unbalancePercent` of a bus | How uneven the phases are: the second set of the voltage divided by the first. Europe's standard for voltage quality, EN 50160, allows 2% |
 | `neutralKa` of a line | The current in the neutral |
-| `loadingPercent` | That of the busiest phase. In a line, also that of the neutral, if it carries more |
+| `loadingPercent` | That of the busiest phase. In a line, also that of the neutral, if it is higher. A thinner neutral can carry less: maxIKa · (neutralPercent / 100)^0.6, so two thirds if it is half as thick. That fits the limits of cables in the standard DIN VDE 0276-603, and `assumptions` says so. Without `neutralPercent`, its limit is that of a phase |
 
 **What this leaves out:** equipment between two phases, such as some welding machines. The split transformers of homes in North America. And a neutral that is also earthed along the street: some of its current then comes back through the earth, so real voltages are a little better.
 
@@ -430,7 +430,7 @@ Hardly any file has all of these values. This is what powerlib takes for missing
 | Missing | What stands in for it |
 |---|---|
 | `vk0Percent` | The usual resistance and 0.95 times the usual reactance, as in the example of the standard. A tenth of `vkPercent` with a zigzag winding |
-| `r0OhmPerKm`, `x0OhmPerKm` | 4 times the usual ones, as with a fourth conductor of the same size. Lines above 1 kV have none, so powerlib also tries the usual ones as they are |
+| `neutralPercent`, or `r0OhmPerKm` and `x0OhmPerKm` | 4 times the usual resistance and reactance. Up to 1 kV, that is a neutral as thick as the phases, so `neutralPercent` 100. With a thinner one, less current flows. Lines above 1 kV have none, so powerlib also tries the usual values as they are |
 | `c0NfPerKm` | `cNfPerKm` for cables, and half of it for overhead lines, which have less than 50 nF per km |
 | `mag0Percent` | No current through the core. powerlib tries 300 as well |
 | `r0x0Max` | 0.1 |
@@ -483,6 +483,7 @@ It reads what pandapower 2.0 or newer has saved with `to_json`. Open older files
 
 - **Short circuits** use what the file says about its equipment. Storage, wards, DC lines, SVCs and STATCOMs feed none. A value that cannot be right, such as a rated power of 0, counts as missing.
 - **Faults to earth** also use the standard types in the file, for what the equipment itself does not say. The number of a vector group such as Dyn5 is left out if the file has another phase shift. Before version 3.4, `mag0_percent` was a ratio, so it is converted. pandapower has one star-point impedance for all transformers in parallel, and powerlib gives each its own.
+- **How thick the neutral is** comes from the name of the cable in `std_type`, if a line up to 1 kV has no `r0_ohm_per_km`. Four equal wires, as in "NAYY 4x150", are `neutralPercent` 100. "NAKBA 3x95/50" is 53, and `notes` say so. Less than a quarter, as in "3x95/16", is only a screen. Such a name says nothing, and then powerlib assumes 100.
 - **Two vector groups** of pandapower's standard types are left out, so powerlib asks for them: Yy0 of those for 220 and 380 kV, and YN0yn0yn0 of those with three windings. Real ones are connected in many ways, and with Yy0 no current to earth would get through at all.
 - **What powerlib cannot calculate,** such as a DC grid or a series capacitor with a controlled reactor (TCSC), makes it refuse the file and say what it is. The results would be wrong without it. It only accepts such equipment if it is out of service.
 - **Equipment without a name** is called by its table and number in the file, such as `line 12`. If a name is used twice, the number is added to it.

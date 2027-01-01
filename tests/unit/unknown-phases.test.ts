@@ -249,6 +249,24 @@ describe("over time", () => {
     }
   });
 
+  test("also finds the busiest line if its neutral carries less than the phases", () => {
+    const network = street({ loads: [undefined, undefined, undefined, ...cars], others: [home] });
+    // The first three are in a row. Which one is the busiest depends on how uneven the phases are at the moment.
+    network.lines.update("Cable 0", { maxIKa: 0.2, neutralPercent: 30 });
+    network.lines.update("Cable 1", { maxIKa: 0.1, neutralPercent: 100 });
+    network.lines.update("Cable 2", { maxIKa: 0.3, neutralPercent: 80 });
+    const found = new Set<string>();
+    for (const steps of [6, 300]) {
+      const options = { ...EXACT, profiles: { values: randomValues(names, steps), stepMinutes: 60 }, draws: 20 };
+      for (const draw of runUnknownPhases(network, options).draws) {
+        expect(valuesOf(draw)).toEqual(close(overTime(draw, options)));
+        const { id, phase } = draw.busiestLine!;
+        found.add(`${network.lines.get(id).name} ${phase === "neutral" ? "neutral" : "phase"}`);
+      }
+    }
+    expect([...found].sort()).toEqual(["Cable 0 neutral", "Cable 1 phase"]);
+  });
+
   test("names the first time when it comes up", () => {
     const day = randomValues(names, 24);
     const profiles = { values: Object.fromEntries(names.map((name) => [name, times(30, day[name]).flat()])), stepMinutes: 60, start: "2026-03-01" };

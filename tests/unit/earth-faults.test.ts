@@ -385,6 +385,11 @@ describe("missing data", () => {
     const compensated = substation({ xnLvOhm: 1 / (3 * 2 * Math.PI * 50 * CAPACITANCE) }, unknownLines);
     expect(at(isolated, "Mill").ikssKa / at(substation({ vectorGroup: "YNd5" }), "Mill").ikssKa).toBeCloseTo(1, 1);
     expect(at(compensated, "Mill").ikssKa).toBeLessThan(0.01);
+    // Some grids have a neutral at such a voltage too, as in North America.
+    const withNeutral = substation({}, { ...unknownLines, neutralPercent: 75 });
+    expect(missing(withNeutral)).toEqual([]);
+    expect(runShortCircuit(withNeutral, ONE).assumptions.join()).not.toContain("PerKm");
+    expect(at(withNeutral, "Mill").ikssKa).toBeCloseTo(at(substation({}, { r0OhmPerKm: 5 * 0.16, x0OhmPerKm: 4 * 0.12 }), "Mill").ikssKa, 12);
     for (const network of [isolated, compensated]) {
       expect(missing(network)).toEqual([]);
       expect(runShortCircuit(network, ONE).assumptions).toContain(
@@ -429,7 +434,7 @@ describe("missing data", () => {
     network.addLine({ name: "Street", fromBus: "Busbar", toBus: "House", lengthKm: 0.32, ...line });
     const { assumptions, bus } = runShortCircuit(network, { ...ONE, case: "min" });
     expect(assumptions).toEqual([
-      '4 times rOhmPerKm and xOhmPerKm as r0OhmPerKm and x0OhmPerKm, which fits a fourth conductor as thick as the others, for Line "Street".',
+      '100 as neutralPercent, a neutral as thick as the phases, for Line "Street". With a thinner one, such as 50, less current flows.',
       '0.95 times the usual reactance as vk0Percent, the short-circuit voltage for currents to earth, for Transformer "T".',
     ]);
     const [r, x] = [0.01425, Math.sqrt(0.06 ** 2 - 0.01425 ** 2)].map((part) => (part * 0.4 ** 2) / 0.4);
@@ -438,6 +443,16 @@ describe("missing data", () => {
     expect(rk0Ohm).toBeCloseTo(r + 4 * 0.32 * 0.208 * (1 + 0.004 * 60), 5);
     expect(xk0Ohm).toBeCloseTo(0.95 * x + 4 * 0.32 * 0.08, 5);
     expect(ikssKa).toBeCloseTo(1.115, 3);
+
+    // A current to earth has 1 ohm on the way out and 2 on the way back if the neutral is half as thick. r0 counts the way back three times.
+    network.lines.update("Street", { neutralPercent: 50 });
+    const thin = runShortCircuit(network, { ...ONE, case: "min" });
+    expect(thin.assumptions).toEqual(assumptions.slice(1));
+    expect(thin.bus("House").rk0Ohm).toBeCloseTo(r + 7 * 0.32 * 0.208 * (1 + 0.004 * 60), 5);
+    expect(thin.bus("House").xk0Ohm).toBeCloseTo(xk0Ohm!, 5);
+    expect(thin.bus("House").ikssKa).toBeLessThan(0.75 * ikssKa);
+    network.lines.update("Street", { neutralPercent: 100 });
+    expect(runShortCircuit(network, { ...ONE, case: "min" })).toMatchObject({ assumptions: assumptions.slice(1), buses: [{}, {}, { ikssKa, rk0Ohm, xk0Ohm }] });
   });
 
   test("on the windings of a standard transformer comes from its type, and is listed", () => {
@@ -571,6 +586,10 @@ test.each<[string, (network: Network) => unknown, string]>([
   [
     "a line without impedance", (network) => network.lines.update("To the mill", { r0OhmPerKm: 0, x0OhmPerKm: 0 }),
     'Line "To the mill": r0OhmPerKm and x0OhmPerKm cannot both be 0.',
+  ],
+  [
+    "a neutral of no size", (network) => network.lines.update("To the mill", { neutralPercent: 0 }),
+    'Line "To the mill": neutralPercent must be greater than 0, got 0.',
   ],
   [
     "an earthing transformer without impedance",

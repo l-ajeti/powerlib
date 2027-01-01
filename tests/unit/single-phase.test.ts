@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
 import {
-  builtInEngine, changeGrid, type ConvergedPowerFlow, type ExternalGridInput, type GridInput, type LineInput, type LoadInput, Network,
+  builtInEngine, changeGrid, type ConvergedPowerFlow, type ExternalGridInput, type GridInput, type LineInput, lineTypes, type LoadInput, Network,
   type Phase, runOutages, runPowerFlow, runShortCircuit, type StaticGeneratorInput, summarize, summarizeOutages, summarizeVariants,
   type TransformerInput,
 } from "../../src/index.ts";
+import { add, type Complex, inverse, scale, subtract, times } from "../../src/linalg/complex.ts";
 
 const PHASES = ["L1", "L2", "L3"] as const;
 /** The voltage between a phase and the neutral in a grid with 400 V. */
@@ -49,6 +50,9 @@ function village({ loads = [], solar = [], line, grid, transformer }: Parts): Ne
   for (const item of solar) network.addStaticGenerator(item);
   return network;
 }
+/** What the result says if nothing is known about the neutral of the cable. */
+const AS_THICK =
+  '100 as neutralPercent, a neutral as thick as the phases, for Line "Cable". With a thinner one, such as 50, the voltages are worse.';
 const voltagesAt = (result: ConvergedPowerFlow, bus: string): number[] => PHASES.map((phase) => result.bus(bus).phases![phase].vmPu);
 const problemWith = (act: () => unknown): string => {
   try {
@@ -82,14 +86,99 @@ describe("equipment on a single phase", () => {
     expect(plMw * 1e6).toBeCloseTo(0.12 * amps ** 2, 6);
   });
 
-  test("meets the usual multiple of the line if nothing is known about the neutral, and the result says so", () => {
-    const unknown = { r0OhmPerKm: undefined, x0OhmPerKm: undefined };
-    const result = solve(street({ loads: [CHARGER], line: unknown }));
+  const UNKNOWN = { r0OhmPerKm: undefined, x0OhmPerKm: undefined };
+  test("comes back through a neutral as thick as the phases if nothing is known about it, and the result says so", () => {
+    const result = solve(street({ loads: [CHARGER], line: UNKNOWN }));
     expect(voltagesAt(result, "House")).toEqual(voltagesAt(solve(street({ loads: [CHARGER] })), "House"));
-    expect(result.assumptions).toEqual([
-      '4 times rOhmPerKm and xOhmPerKm as r0OhmPerKm and x0OhmPerKm, which fits a neutral as thick as the phases, for Line "Cable".',
-    ]);
+    expect(result.assumptions).toEqual([AS_THICK]);
     expect(solve(street({ loads: [CHARGER] })).assumptions).toEqual([]);
+    // If only one of the two values is missing, that is the one that counts.
+    const withoutX = solve(street({ loads: [CHARGER], line: { x0OhmPerKm: undefined } }));
+    expect(withoutX.assumptions).toEqual(['4 times xOhmPerKm as x0OhmPerKm, as usual, for Line "Cable".']);
+    expect(solve(street({ loads: [CHARGER], line: { r0OhmPerKm: undefined } })).assumptions).toEqual([AS_THICK]);
+  });
+
+  test("meets more resistance in a thinner neutral, which also carries less", () => {
+    const withNeutral = (neutralPercent: number): ConvergedPowerFlow =>
+      solve(street({ loads: [CHARGER], line: { ...UNKNOWN, neutralPercent } }));
+    const half = withNeutral(50);
+    // 0.06 ohm on the way out, and twice as much on the way back.
+    const volt = (VOLT + Math.sqrt(VOLT ** 2 - 4 * 0.18 * 3700)) / 2;
+    const amps = 3700 / volt;
+    const found = voltagesAt(half, "House").map((vmPu) => vmPu * VOLT);
+    expect(found[0]).toBeCloseTo(volt, 8);
+    expect(found[1]).toBeCloseTo(Math.hypot(-VOLT / 2 - amps * 0.12, (VOLT * Math.sqrt(3)) / 2), 8);
+    expect(half.assumptions).toEqual(["The limit of a neutral is 66% of maxIKa if neutralPercent is 50."]);
+    const { loadingPercent, phases, neutralKa } = half.line("Cable");
+    expect(neutralKa! * 1000).toBeCloseTo(amps, 8);
+    expect(phases!.L1.loadingPercent).toBeCloseTo((amps / 270) * 100, 8);
+    expect(loadingPercent).toBeCloseTo((amps / 270) * 100 * 2 ** 0.6, 8);
+    // Standard cables have such limits too, with 50 and 150 mm².
+    const third = withNeutral(100 / 3).line("Cable");
+    const [thin, thick] = (["NAYY 4x50 SE", "NAYY 4x150 SE"] as const).map((name) => lineTypes[name].maxIKa);
+    expect(Math.abs(third.phases!.L1.loadingPercent! / third.loadingPercent! - thin / thick)).toBeLessThan(0.01);
+
+    const same = withNeutral(100);
+    expect(same.assumptions).toEqual([]);
+    expect(same.line("Cable")).toEqual(solve(street({ loads: [CHARGER] })).line("Cable"));
+  });
+
+  test("gets the same results as a calculation of all four wires on their own, with another neutral in every cable", () => {
+    const cables = [47, 100, 53, 143].map((neutralPercent, i) => ({ neutralPercent, rOhmPerKm: 0.2 + 0.15 * i, xOhmPerKm: 0.08 }));
+    // Along the street: a car, a small solar roof, a home with the same on every phase, and another car.
+    const powers = [[3700, 0, 0], [0, -4600, 0], [2000, 2000, 2000], [0, 0, 3700]];
+    const network = new Network();
+    network.addBus({ name: "Home 0", vnKv: 0.4 });
+    network.addExternalGrid({ bus: "Home 0" });
+    cables.forEach((cable, i) => {
+      network.addBus({ name: `Home ${i + 1}`, vnKv: 0.4 });
+      network.addLine({ name: `Cable ${i}`, fromBus: `Home ${i}`, toBus: `Home ${i + 1}`, lengthKm: 0.1, cNfPerKm: 0, maxIKa: 0.1, ...cable });
+      PHASES.forEach((phase, k) => network.addLoad({ bus: `Home ${i + 1}`, pMw: powers[i][k] / 1e6, qMvar: (k * powers[i][k]) / 1e7, phase }));
+    });
+    const result = solve(network);
+    expect(result.assumptions).toEqual([
+      "The limit of a neutral is 64% of maxIKa if neutralPercent is 47, 68% if it is 53 and 124% if it is 143.",
+    ]);
+    for (const { id } of network.lines) network.lines.update(id, { maxIKa: undefined });
+    expect(solve(network).assumptions).toEqual([]);
+
+    const station: Complex[] = [...[0, -120, 120].map((degree) => [VOLT * Math.cos((degree * Math.PI) / 180), VOLT * Math.sin((degree * Math.PI) / 180)] as const), [0, 0]];
+    const volts = cables.map(() => station);
+    const sent = cables.map((): Complex[] => []);
+    for (let round = 0; round < 100; round++) {
+      const drawn = powers.map((home, i) => {
+        const amps = home.map((watt, k) => {
+          const [re, im] = times([watt, (k * watt) / 10], inverse(subtract(volts[i][k], volts[i][3])));
+          return [re, -im] as Complex;
+        });
+        return [...amps, scale(amps.reduce(add), -1)];
+      });
+      cables.forEach(({ neutralPercent, rOhmPerKm, xOhmPerKm }, i) => {
+        sent[i] = [0, 1, 2, 3].map((wire) => drawn.slice(i).map((amps) => amps[wire]).reduce(add));
+        volts[i] = sent[i].map((amps, wire) => {
+          const thickness = wire === 3 ? neutralPercent / 100 : 1;
+          return subtract((volts[i - 1] ?? station)[wire], times([(0.1 * rOhmPerKm) / thickness, 0.1 * xOhmPerKm], amps));
+        });
+      });
+    }
+    cables.forEach(({ neutralPercent }, i) => {
+      const found = voltagesAt(result, `Home ${i + 1}`);
+      found.forEach((vmPu, k) => expect(vmPu).toBeCloseTo(Math.hypot(...subtract(volts[i][k], volts[i][3])) / VOLT, 9));
+      const { neutralKa, loadingPercent } = result.line(`Cable ${i}`);
+      const amps = sent[i].map((current) => Math.hypot(...current));
+      expect(neutralKa! * 1000).toBeCloseTo(amps[3], 7);
+      // The limit is 100 A, so the loading in percent is the current in ampere.
+      expect(loadingPercent).toBeCloseTo(Math.max(...amps.slice(0, 3), amps[3] / (neutralPercent / 100) ** 0.6), 7);
+    });
+  });
+
+  test("meets the neutral of a standard cable, whose name says that it is as thick as the phases", () => {
+    const line = (stdType: "NAYY 4x50 SE" | "48-AL1/8-ST1A 0.4") => {
+      const values = { rOhmPerKm: undefined, xOhmPerKm: undefined, cNfPerKm: undefined, maxIKa: undefined };
+      return solve(street({ loads: [CHARGER], line: { ...UNKNOWN, ...values, stdType } }));
+    };
+    expect(line("NAYY 4x50 SE").assumptions).toEqual([]);
+    expect(line("48-AL1/8-ST1A 0.4").assumptions).toEqual([AS_THICK]);
   });
 
   test("does not touch the other phases in a transformer with a delta winding, and loads two phases behind it", () => {
@@ -391,7 +480,7 @@ External grid "Grid" supplies 0.0022 MW and 0.0000174 Mvar.
 
 Assumed, because the grid does not say it:
 - A third of the power on each phase for 1 load without a phase.
-- 4 times rOhmPerKm and xOhmPerKm as r0OhmPerKm and x0OhmPerKm, which fits a neutral as thick as the phases, for Line "Cable".
+- 100 as neutralPercent, a neutral as thick as the phases, for Line "Cable". With a thinner one, such as 50, the voltages are worse.
 - 1 pu is 230 V to the neutral, as in EN 50160, and not 230.9 V (400 V / √3).
 
 bus, voltage pu on L1, on L2, on L3, unevenness %, net load MW, net load Mvar
@@ -456,7 +545,7 @@ T1, 5.7, 0.002199, 0.00001743, 0`);
 
 Assumed, because the grid does not say it:
 - All variants: 1 pu is 230 V to the neutral, as in EN 50160, and not 230.9 V (400 V / √3).
-- Variant A: 4 times rOhmPerKm and xOhmPerKm as r0OhmPerKm and x0OhmPerKm, which fits a neutral as thick as the phases, for Line "Cable".`)).toBe(true);
+- Variant A: 100 as neutralPercent, a neutral as thick as the phases, for Line "Cable". With a thinner one, such as 50, the voltages are worse.`)).toBe(true);
   });
 
   test("names the phase that gives out if there is no solution", () => {

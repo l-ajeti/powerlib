@@ -1,5 +1,6 @@
 import type { Unknown } from "../model/earth-network.ts";
 import type { GridModel } from "../model/grid-model.ts";
+import { neutralShare } from "../model/neutral.ts";
 import { isLowVoltage } from "../model/short-circuit-case.ts";
 import { describe } from "../network/describe.ts";
 import type {
@@ -9,8 +10,8 @@ import { NetworkError } from "../network/errors.ts";
 import { KIND_OF } from "../network/grid-json.ts";
 import { listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
-import { kindOf, multipleForReturn, whatIsMissing } from "./check-earth-data.ts";
-import { Assumptions, Findings, shortList } from "./findings.ts";
+import { assumedForReturn, kindOf, whatIsMissing } from "./check-earth-data.ts";
+import { type Assumed, Assumptions, Findings, short, shortList } from "./findings.ts";
 
 /** How uneven the voltages of the three phases may be in percent, by Europe's standard for voltage quality, EN 50160. */
 export const MOST_UNEVEN = 2;
@@ -140,6 +141,21 @@ function assumedEven({ loads, staticGenerators }: Network, { nodeOfBus, sequence
   return [`A third of the power on each phase for ${listed(counts)} without a phase.${hint}`];
 }
 
+/** What the neutrals of lines can carry. Grids only say that for the phases. */
+function limitsOfNeutrals({ lines }: Network, { nodeOfBus, sequences }: GridModel, parts: ReadonlySet<number>): string[] {
+  const shares = new Map<number, number>();
+  for (const line of lines) {
+    const { inService, fromBus, maxIKa, neutralPercent = 100 } = line;
+    if (!inService || maxIKa === undefined || neutralPercent === 100 || nodeOfBus[fromBus] < 0) continue;
+    if (parts.has(sequences!.zero.partOf[nodeOfBus[fromBus] / 3])) shares.set(neutralPercent, neutralShare(line));
+  }
+  if (shares.size === 0) return [];
+  const limits = [...shares].sort(([a], [b]) => a - b).map(([percent, share], i) => {
+    return `${Math.round(100 * share)}% ${i === 0 ? "of maxIKa if neutralPercent" : "if it"} is ${short(percent)}`;
+  });
+  return [`The limit of a neutral is ${shortList(limits)}.`];
+}
+
 /** Usual values for what the grid does not say, as far as anything on a single phase depends on it. */
 export function assumedForPhases(network: Network, model: GridModel): string[] {
   const parts = new Set(onSinglePhases(network, model).map(({ part }) => part));
@@ -149,14 +165,11 @@ export function assumedForPhases(network: Network, model: GridModel): string[] {
     if (!value.nodes.some((node) => node >= 0 && parts.has(partOf[node]))) continue;
     assumptions.add(whatIsAssumed(network, value), describe(network, kindOf(value), value.item));
   }
-  return [...assumedEven(network, model, parts), ...assumptions.messages];
+  return [...assumedEven(network, model, parts), ...assumptions.messages, ...limitsOfNeutrals(network, model, parts)];
 }
 
-function whatIsAssumed(network: Network, value: Unknown): string {
-  if (value.field === "r0OhmPerKm") {
-    const isLow = isLowVoltage(network.buses.get(value.item.fromBus).vnKv);
-    return `${multipleForReturn(value.item)}, ${isLow ? "which fits a neutral as thick as the phases" : "as usual"},`;
-  }
+function whatIsAssumed(network: Network, value: Unknown): Assumed {
+  if (value.field === "r0OhmPerKm") return assumedForReturn(network, value.item, "the voltages are worse");
   if (value.field === "mag0Percent") return "100 as mag0Percent, because of the delta winding inside,";
   const group = value.field === "vectorGroup" ? value.item.vectorGroup : undefined;
   const why = group === undefined ? "as usual for transformers to low voltage in Europe" : "because of the stdType";

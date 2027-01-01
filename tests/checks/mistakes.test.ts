@@ -52,6 +52,7 @@ describe("a wrong unit is caught, with the right value", () => {
     ["capacitance in pF", "lines", "Solar cable", { cNfPerKm: times(1000) }, "250000 pF per km is 250."],
     ["capacitance in F", "lines", "Solar cable", { cNfPerKm: times(1e-9) }, "cNfPerKm is in nF per km."],
     ["derating in percent", "lines", "Overhead line", { df: 95 }, "95% is 0.95."],
+    ["neutral as a share", "lines", "Street cable", { neutralPercent: 0.5 }, "a share of 0.5 is 50."],
     ["rating in kVA", "transformers", "Local transformer", { snMva: times(1000) }, "400 kVA is 0.4."],
     ["rating in kVA, large", "transformers", "Main transformer", { snMva: times(1000) }, "25000 kVA is 25."],
     ["rating in kVA, small", "transformers", "Local transformer", { snMva: 25, vkPercent: 4, vkrPercent: 2.4, pfeKw: 0.1, i0Percent: 1 }, "25 kVA is 0.025."],

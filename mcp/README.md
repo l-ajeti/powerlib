@@ -126,10 +126,10 @@ Your answer can be a little different, because the draws depend on the names tha
 
 Two more things about the grid matter for this:
 
-- **how thick the neutral is,** the fourth wire of a low-voltage cable
+- **how thick the neutral is,** the fourth wire of a low-voltage cable. The name of the cable often says that. In this village, they are "NAYY 4x150" and "NAYY 4x50", with four equal wires. In an older "NAKBA 3x95/50", the neutral is thinner
 - **how the windings of the transformer are connected,** such as Dyn5. Its nameplate says that
 
-If neither your question nor the file says so, powerlib assumes a neutral as thick as the other wires, and the connection that is usual in Europe. The answer lists both. With a neutral half as thick, the 248 V in this village would be 254 V, which is too much.
+powerlib reads both from the file, if it has them. If neither the file nor your question says so, powerlib assumes equal wires and the connection that is usual in Europe, and the answer tells you. A thinner neutral makes the voltages worse. With one half as thick, the 248 V in this village would be 254 V, which is too much.
 
 ## Ask about short circuits
 

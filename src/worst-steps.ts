@@ -434,7 +434,7 @@ function whatToWatch(model: PhaseModel, network: Network): Watched {
   const [items, isLimited] = [loadedItems(network), limitedIn(network)];
   const ofLines = linesThatMatter(model, lines.size, used, items, isLimited).map((i) => ({ ...items[i], sides: items[i].sides.slice(0, 1) }));
   const ofTransformers = items.filter((_, i) => i >= lines.size && isLimited[i] === 1);
-  const currentsIn = (some: readonly LoadedItem[]): number => some.reduce((sum, { sides, conductors }) => sum + sides.length * conductors, 0);
+  const currentsIn = (some: readonly LoadedItem[]): number => some.reduce((sum, { sides, conductors }) => sum + sides.length * conductors.length, 0);
 
   let size = 0;
   const range = (values: number, parts: 1 | 2, sign: 1 | -1 = 1): Range => {
@@ -462,8 +462,11 @@ function whatToWatch(model: PhaseModel, network: Network): Watched {
           flows.clear();
           for (const [branch, end] of parts) flows.add(branch, end);
           flows.toPhases();
-          const percentPerPu = Math.sqrt(perPu);
-          for (let k = 0; k < 2 * conductors; k++) numbers[at++] = percentPerPu * flows.currents[k];
+          conductors.forEach((square, k) => {
+            const percentPerPu = Math.sqrt(square * perPu);
+            numbers[at++] = percentPerPu * flows.currents[2 * k];
+            numbers[at++] = percentPerPu * flows.currents[2 * k + 1];
+          });
         }
       }
       return numbers;
@@ -473,7 +476,7 @@ function whatToWatch(model: PhaseModel, network: Network): Watched {
 
 /**
  * Two lines have the same current if nothing else is connected where they meet. So of all lines that follow each other like
- * that, only the one with the lowest limit matters.
+ * that, only the one with the lowest limit matters, and the one with the lowest limit for its neutral.
  */
 function linesThatMatter(
   { branches: { from, to, count } }: PhaseModel, lineCount: number, used: ReadonlySet<number>, items: readonly LoadedItem[],
@@ -493,7 +496,12 @@ function linesThatMatter(
     for (const k of row) for (const next of [...goOn(from[k]), ...goOn(to[k])]) row.add(next);
     for (const k of row) seen.add(k);
     const limited = [...row].filter((k) => isLimited[k] === 1);
-    if (limited.length > 0) found.push(limited.reduce((a, b) => (items[b].sides[0].perPu > items[a].sides[0].perPu ? b : a)));
+    if (limited.length === 0) continue;
+    const busiestIf = (conductor: number): number => {
+      const square = (k: number): number => items[k].sides[0].perPu * items[k].conductors[conductor];
+      return limited.reduce((a, b) => (square(b) > square(a) ? b : a));
+    };
+    found.push(...new Set([busiestIf(0), busiestIf(PHASES.length)]));
   }
   return found;
 }

@@ -8,7 +8,7 @@ import { NetworkError } from "../network/errors.ts";
 import { listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { readVectorGroup } from "../network/vector-group.ts";
-import { Assumptions, converted, Findings, short } from "./findings.ts";
+import { type Assumed, Assumptions, converted, Findings, short } from "./findings.ts";
 
 /** Refuses data for faults to earth that cannot be right, and returns warnings about unlikely values. */
 export function checkEarthData(network: Network, checks: boolean): string[] {
@@ -140,22 +140,26 @@ export function whatIsMissing({ field, item }: Unknown): string {
   }
 }
 
-/** What stands in for the unknown impedance of a line for currents that return through the earth or a fourth conductor. */
-export function multipleForReturn({ r0OhmPerKm, x0OhmPerKm }: Line): string {
-  const [r, x] = [r0OhmPerKm === undefined, x0OhmPerKm === undefined];
+/**
+ * What stands in for the unknown impedance of a line for currents that return through the earth or the neutral. Up to 1 kV, it
+ * is that of a neutral as thick as the phases, and the hint says what a thinner one would change.
+ */
+export function assumedForReturn(network: Network, line: Line, hint: string, why = "as usual"): Assumed {
+  const [r, x] = [line.r0OhmPerKm === undefined, line.x0OhmPerKm === undefined];
+  const isLow = isLowVoltage(network.buses.get(line.fromBus).vnKv);
+  if (isLow && r) return ["100 as neutralPercent, a neutral as thick as the phases,", `With a thinner one, such as 50, ${hint}.`];
   const both = r && x ? "rOhmPerKm and xOhmPerKm as r0OhmPerKm and x0OhmPerKm" : r ? "rOhmPerKm as r0OhmPerKm" : "xOhmPerKm as x0OhmPerKm";
-  return `${USUAL.earthReturn} times ${both}`;
+  return `${USUAL.earthReturn} times ${both}, ${isLow ? "as usual" : why},`;
 }
 
 const HARDLY_MATTERS = `which changes the given currents by less than ${100 * MATTERS}%`;
 
-function whatIsAssumed(network: Network, value: Unknown, isEarthed: boolean): string {
+function whatIsAssumed(network: Network, value: Unknown, isEarthed: boolean): Assumed {
   const { field, item } = value;
   switch (field) {
     case "r0OhmPerKm": {
-      let why = isEarthed ? HARDLY_MATTERS : "which hardly matters without an earthed star point";
-      if (isLowVoltage(network.buses.get(item.fromBus).vnKv)) why = "which fits a fourth conductor as thick as the others";
-      return `${multipleForReturn(item)}, ${why},`;
+      const why = isEarthed ? HARDLY_MATTERS : "which hardly matters without an earthed star point";
+      return assumedForReturn(network, item, "less current flows", why);
     }
     case "c0NfPerKm":
       return `${isCable(item) ? "" : "half of "}cNfPerKm as c0NfPerKm, the capacitance to earth,`;

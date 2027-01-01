@@ -1,6 +1,7 @@
 import { assumedForPhases } from "../checks/check-phases.ts";
 import { type GridModel, knownP, knownQ, nodesOf, type Placed, SLACK } from "../model/grid-model.ts";
 import { allLoads, atVoltage, type Consumer, drawnParts } from "../model/loads.ts";
+import { neutralShare } from "../model/neutral.ts";
 import { mvarAt } from "../model/q-curve.ts";
 import { firstPairOf } from "../model/three-windings.ts";
 import type { BusId, ExternalGrid, Generator, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
@@ -208,13 +209,15 @@ function shareReactivePower(group: readonly Generator[], total: number): number[
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 const meanOf = (values: readonly number[]): number => (values.length === 1 ? values[0] : sum(values) / values.length);
 
-function lineResult({ id, name, maxIKa, df, parallel }: Line, flows: readonly Flow[]): LineResult {
+function lineResult(line: Line, flows: readonly Flow[]): LineResult {
+  const { id, name, maxIKa, df, parallel } = line;
   const [from, to] = flows;
   const neutralKa = Math.max(from.onPhases?.neutralKa ?? 0, to.onPhases?.neutralKa ?? 0);
   const loadingAt = (ka: number): number | undefined => (maxIKa === undefined ? undefined : (ka / (maxIKa * df * parallel)) * 100);
   const result = {
     id, name, pFromMw: from.pMw, qFromMvar: from.qMvar, pToMw: to.pMw, qToMvar: to.qMvar, plMw: from.pMw + to.pMw,
-    qlMvar: from.qMvar + to.qMvar, iFromKa: from.ka, iToKa: to.ka, loadingPercent: loadingAt(Math.max(from.ka, to.ka, neutralKa)),
+    qlMvar: from.qMvar + to.qMvar, iFromKa: from.ka, iToKa: to.ka,
+    loadingPercent: loadingAt(Math.max(from.ka, to.ka, neutralKa / neutralShare(line))),
   };
   if (from.onPhases === undefined) return result;
   const phases = onEachPhase(flows, ([one, other]) => ({

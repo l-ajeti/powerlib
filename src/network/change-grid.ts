@@ -7,7 +7,7 @@ import {
 } from "./grid-json.ts";
 import { closestNames, labelOf, listed, nameForAll, probablyMeant, quoted, unknownFields } from "./names.ts";
 import { lineTypes, threeWindingTransformerTypes, transformerTypes } from "./standard-types.ts";
-import { withChanges } from "./table.ts";
+import { isReplaced, withChanges } from "./table.ts";
 
 /** "+20%" makes a number a fifth larger than it is, and "-20%" a fifth smaller. */
 export type RelativeChange = `+${number}%` | `-${number}%`;
@@ -328,8 +328,9 @@ function difference(list: ListName, before: Item, after: Item, change: Item): st
     (field) => JSON.stringify(valueIn(before, field)) !== JSON.stringify(valueIn(after, field)),
   );
   if (fields.length === 0) return NO_DIFFERENCE;
-  const isGone = (field: string): boolean => change.stdType !== undefined && after[field] === undefined;
-  const isSetByType = (field: string): boolean => isGone(field) && valueByType(list, after.stdType, field) !== undefined;
+  const hasType = change.stdType !== undefined;
+  const isGone = (field: string): boolean => after[field] === undefined && (hasType || isReplaced(field, change));
+  const isSetByType = (field: string): boolean => hasType && isGone(field) && valueByType(list, after.stdType, field) !== undefined;
   const text = fields
     .filter((field) => !isGone(field))
     .map((field) => `${field} ${inWords(before, field)} -> ${inWords(after, field)}`)

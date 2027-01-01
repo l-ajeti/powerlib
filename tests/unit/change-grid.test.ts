@@ -140,6 +140,20 @@ describe("changes to a grid", () => {
     expect(transformers.get(name!)).toMatchObject({ snMva: 63, vectorGroup: "YNyn0", rnLvOhm: 12, vk0Percent: undefined });
   });
 
+  test("replace what says the same about the neutral of a line, and say so", () => {
+    const known = { ...GRID, lines: GRID.lines!.map((line) => ({ ...line, r0OhmPerKm: 1.6, x0OhmPerKm: 1.5 })) };
+    const thin = changeGrid(known, { lines: [{ name: "Street cable", neutralPercent: 50 }] });
+    expect(thin.notes).toEqual(['Line "Street cable": neutralPercent unset -> 50, which unsets r0OhmPerKm.']);
+    expect(Network.fromJSON(thin.grid).lines.get("Street cable")).toMatchObject({ neutralPercent: 50, r0OhmPerKm: undefined, x0OhmPerKm: 1.5 });
+    const back = changeGrid(thin.grid, { lines: [{ name: "Street cable", r0OhmPerKm: 1.6 }] });
+    expect(back.notes).toEqual(['Line "Street cable": r0OhmPerKm unset -> 1.6, which unsets neutralPercent.']);
+    expect(back.grid).toEqual(known);
+    // A value that is taken away replaces nothing.
+    expect(changeGrid(known, { lines: [{ name: "*", neutralPercent: null }] }).notes).toEqual(["Every line (3): already like that."]);
+    expect(changeGrid(thin.grid, { lines: [{ name: "Street cable", neutralPercent: "+10%" }] }).notes).toEqual(['Line "Street cable": neutralPercent 50 -> 55.']);
+    expect(() => changeGrid(known, { lines: [{ name: "Street cable", neutralPercent: "+10%" }] })).toThrow(/neutralPercent is not set, so "\+10%" has nothing to start from/);
+  });
+
   test("take a value away with null, and say when nothing changes", () => {
     const { grid, notes } = changeGrid(GRID, { lines: [{ name: "Solar cable", maxIKa: null }], buses: [{ name: "Mill", vnKv: 0.4 }] });
     expect(item(grid, "lines", "Solar cable")).not.toHaveProperty("maxIKa");

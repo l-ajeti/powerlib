@@ -183,7 +183,7 @@ describe("what unknown phases can lead to", () => {
     expect(result.warnings.length).toBeGreaterThan(0);
     expect(warnings).toBe(["Solved, but check this before you trust the numbers:", ...result.warnings.map((text) => `- ${text}`)].join("\n"));
     expect(result.assumptions).toHaveLength(1);
-    expect(rest).toMatch(/uneven\.\n\nAssumed, because the grid does not say it:\n- 4 times rOhmPerKm .*\n- 1 pu is 230 V to the neutral.*$/);
+    expect(rest).toMatch(/uneven\.\n\nAssumed, because the grid does not say it:\n- 100 as neutralPercent, .* the voltages are worse\.\n- 1 pu is 230 V to the neutral.*$/);
     expect(summarizeUnknownPhases(draw(STREET, { profiles: { ...DAY, notes: ["From a meter."] } }))).toMatch(
       /uneven\.\n\nAssumed about the grid and the values over time:\n- /,
     );

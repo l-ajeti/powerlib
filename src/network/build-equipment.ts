@@ -64,11 +64,14 @@ export function buildLine(id: number, given: LineInput, check: Checker): Line {
     xOhmPerKm: check.number("xOhmPerKm", input.xOhmPerKm),
     cNfPerKm: check.number("cNfPerKm", input.cNfPerKm),
     gUsPerKm: check.number("gUsPerKm", input.gUsPerKm ?? 0),
-    ...ifGiven(check.positive, input, "maxIKa"),
+    ...ifGiven(check.positive, input, "maxIKa", "neutralPercent"),
     df: check.positive("df", input.df ?? 1),
     parallel: check.positive("parallel", input.parallel ?? 1),
     ...ifGiven(check.number, input, "endtempDegree", "r0OhmPerKm", "x0OhmPerKm", "c0NfPerKm"),
   };
+  if (given.neutralPercent !== undefined && given.r0OhmPerKm !== undefined) {
+    check.fail("neutralPercent and r0OhmPerKm say the same, so give only one.");
+  }
   if (line.fromBus === line.toBus) check.fail("fromBus and toBus are the same bus.");
   if (line.rOhmPerKm === 0 && line.xOhmPerKm === 0) check.fail("rOhmPerKm and xOhmPerKm cannot both be 0.");
   if (line.r0OhmPerKm === 0 && line.x0OhmPerKm === 0) check.fail("r0OhmPerKm and x0OhmPerKm cannot both be 0.");

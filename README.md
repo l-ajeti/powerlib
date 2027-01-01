@@ -292,6 +292,8 @@ L3: 1.005 pu
 
 These are the voltages between each phase and the neutral, where 1 pu is 230 V. Without `phase`, the same charger would only lower the voltage to 0.996 pu, on all three.
 
+This cable has four equal wires. In some older ones, the neutral is thinner, and that makes the voltages worse. With `neutralPercent: 50` at the line, L1 would be at 0.958 pu. In pandapower files, `readGridFile` takes the thickness from the names of cables, such as 53 from "NAKBA 3x95/50". If nothing says it, powerlib assumes equal wires, and `result.assumptions` says so.
+
 Mostly, nobody knows which phase the electrician has picked. Then it is `phase: "unknown"`. `runUnknownPhases` draws the phases by chance, 1,000 times for one moment or 100 times over a whole year. It also takes them in turn along each street, and puts everything on the same one:
 
 ```ts
@@ -324,7 +326,7 @@ All on the same phase: 1.138 pu, 163%
 
 So in 95 of 100 draws, the voltage stays at 248 V or below for the whole year, and the busiest phase of the transformer at 83% or below. If everybody picked the same phase, both would be too high. This takes about 4 seconds.
 
-Each of these also has the `lowestVoltage`, the `busiestLine` and the `highestUnbalance`, which says how uneven the phases get. `typical` is the draw in the middle, `evenly` has everything spread over all three phases, and `draws` holds all of them. Each draw has its grid as `network`, to take a closer look. `summarizeUnknownPhases` puts all of this into words. [Phases that nobody knows](docs/modelling.md#phases-that-nobody-knows) has the details, and what is assumed if a grid does not say how thick the neutral is.
+Each of these also has the `lowestVoltage`, the `busiestLine` and the `highestUnbalance`, which says how uneven the phases get. `typical` is the draw in the middle, `evenly` has everything spread over all three phases, and `draws` holds all of them. Each draw has its grid as `network`, to take a closer look. `summarizeUnknownPhases` puts all of this into words. [Phases that nobody knows](docs/modelling.md#phases-that-nobody-knows) has the details.
 
 Besides those [below](#options), `runUnknownPhases` takes these options. `from`, `to` and `limits` are the same as over time:
 
@@ -419,7 +421,7 @@ Faults to earth depend on how the transformers are connected, and that has no de
 |---|---|
 | `addTransformer` | `vectorGroup`, such as "Dyn5", `vk0Percent` a little below `vkPercent`, `vkr0Percent`, `mag0Percent`, `mag0Rx` 0, `si0HvPartial` 0.5, and between star point and earth `rnHvOhm` 0, `xnHvOhm` 0, `rnLvOhm` 0, `xnLvOhm` 0 |
 | `addThreeWindingTransformer` | `vectorGroup`, such as "YNyn0d5", `vk0HvPercent`, `vk0MvPercent`, `vk0LvPercent`, `vkr0HvPercent`, `vkr0MvPercent`, `vkr0LvPercent`, `mag0Percent`, `mag0Rx` 0, and between star point and earth `rnHvOhm` 0, `xnHvOhm` 0, `rnMvOhm` 0, `xnMvOhm` 0, `rnLvOhm` 0, `xnLvOhm` 0 |
-| `addLine` | `r0OhmPerKm` and `x0OhmPerKm`, up to 1 kV 4 times the usual ones, `c0NfPerKm` as `cNfPerKm` for cables and half of it for overhead lines |
+| `addLine` | Up to 1 kV `neutralPercent` 100, which is a neutral as thick as the phases, and `x0OhmPerKm` 4 times `xOhmPerKm`. `r0OhmPerKm` can take the place of `neutralPercent`. `c0NfPerKm` as `cNfPerKm` for cables and half of it for overhead lines |
 | `addExternalGrid` | `x0xMax`, `x0xMin` as `x0xMax`, `r0x0Max` 0.1, `r0x0Min` as `r0x0Max`. In place of `x0xMax` and `x0xMin`, the known currents `ik1MaxKa` and `ik1MinKa` |
 
 With [equipment on a single phase](#equipment-on-a-single-phase), these values also count without a fault. What is missing gets usual values there, and `result.assumptions` names them.

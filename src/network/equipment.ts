@@ -97,11 +97,16 @@ export interface LineInput extends CommonInput {
   df?: number | undefined;
   /** Number of identical circuits in parallel. Default 1. */
   parallel?: number | undefined;
+  /**
+   * Cross-section of the neutral in percent of that of a phase, so 53 for a cable with 3x95/50 mm². For equipment on a single
+   * phase, and for faults to earth up to 1 kV. Default 100.
+   */
+  neutralPercent?: number | undefined;
   /** Conductor temperature in degrees Celsius at the end of a short circuit, for the lowest currents. Default 80. */
   endtempDegree?: number | undefined;
   /**
-   * For faults to earth: resistance per km for currents that return through the earth (zero sequence). Default up to 1 kV: 4
-   * times rOhmPerKm.
+   * For faults to earth, in place of neutralPercent: resistance per km for currents that return through the earth (zero
+   * sequence). Default up to 1 kV: 4 times rOhmPerKm.
    */
   r0OhmPerKm?: number | undefined;
   /** Reactance per km for such currents. Default up to 1 kV: 4 times xOhmPerKm. */
@@ -520,6 +525,7 @@ export type Line = Common & {
   readonly maxIKa: number | undefined;
   readonly df: number;
   readonly parallel: number;
+  readonly neutralPercent: number | undefined;
   readonly endtempDegree: number | undefined;
   readonly r0OhmPerKm: number | undefined;
   readonly x0OhmPerKm: number | undefined;

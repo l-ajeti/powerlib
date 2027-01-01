@@ -174,13 +174,17 @@ export const gridSchema = {
             type: "number",
             description: "Number of identical circuits in parallel. Default 1."
           },
+          neutralPercent: {
+            type: "number",
+            description: "Cross-section of the neutral in percent of that of a phase, so 53 for a cable with 3x95/50 mm². For equipment on a single phase, and for faults to earth up to 1 kV. Default 100."
+          },
           endtempDegree: {
             type: "number",
             description: "Conductor temperature in degrees Celsius at the end of a short circuit, for the lowest currents. Default 80."
           },
           r0OhmPerKm: {
             type: "number",
-            description: "For faults to earth: resistance per km for currents that return through the earth (zero sequence). Default up to 1 kV: 4 times rOhmPerKm."
+            description: "For faults to earth, in place of neutralPercent: resistance per km for currents that return through the earth (zero sequence). Default up to 1 kV: 4 times rOhmPerKm."
           },
           x0OhmPerKm: {
             type: "number",

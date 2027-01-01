@@ -8,6 +8,7 @@ import {
 } from "./earth-impedances.ts";
 import { findParts, type Unknown } from "./earth-network.ts";
 import { writeLine } from "./line.ts";
+import { isReturnKnown } from "./neutral.ts";
 import { isLowVoltage, USUAL } from "./short-circuit-case.ts";
 import type { Supply } from "./supply.ts";
 import { firstPairOf, PAIRS, SIDES } from "./three-windings.ts";
@@ -59,9 +60,9 @@ export function buildZeroSequence(network: Network, supply: Supply): ZeroSequenc
   const kvOf = (bus: BusId): number => buses.get(bus).vnKv;
 
   for (const line of lines) {
-    const { id, fromBus, toBus, r0OhmPerKm, x0OhmPerKm } = line;
+    const { id, fromBus, toBus } = line;
     if (from[id] < 0) continue;
-    if (r0OhmPerKm === undefined || x0OhmPerKm === undefined) assumed.push({ field: "r0OhmPerKm", item: line, nodes: [from[id], to[id]] });
+    if (!isReturnKnown(line)) assumed.push({ field: "r0OhmPerKm", item: line, nodes: [from[id], to[id]] });
     writeLine(branches.y, 8 * id, lineToEarth(line, USUAL.earthReturn), kvOf(fromBus), kvOf(toBus), frequencyHz, baseMva);
     if (supply.from[id] < 0) openEnd(branches.y, 8 * id, "from");
     if (supply.to[id] < 0) openEnd(branches.y, 8 * id, "to");

@@ -4,9 +4,9 @@
 
 /** Standard cables and overhead lines. vnKv is the grid voltage that a type is made for. */
 export const lineTypes = {
-  "NAYY 4x50 SE": { kind: "cable", vnKv: 1, rOhmPerKm: 0.642, xOhmPerKm: 0.083, cNfPerKm: 210, maxIKa: 0.142 },
-  "NAYY 4x120 SE": { kind: "cable", vnKv: 1, rOhmPerKm: 0.253, xOhmPerKm: 0.08, cNfPerKm: 264, maxIKa: 0.242 },
-  "NAYY 4x150 SE": { kind: "cable", vnKv: 1, rOhmPerKm: 0.208, xOhmPerKm: 0.08, cNfPerKm: 261, maxIKa: 0.27 },
+  "NAYY 4x50 SE": { kind: "cable", vnKv: 1, rOhmPerKm: 0.642, xOhmPerKm: 0.083, cNfPerKm: 210, maxIKa: 0.142, neutralPercent: 100 },
+  "NAYY 4x120 SE": { kind: "cable", vnKv: 1, rOhmPerKm: 0.253, xOhmPerKm: 0.08, cNfPerKm: 264, maxIKa: 0.242, neutralPercent: 100 },
+  "NAYY 4x150 SE": { kind: "cable", vnKv: 1, rOhmPerKm: 0.208, xOhmPerKm: 0.08, cNfPerKm: 261, maxIKa: 0.27, neutralPercent: 100 },
   "NA2XS2Y 1x95 RM/25 12/20 kV": { kind: "cable", vnKv: 20, rOhmPerKm: 0.313, xOhmPerKm: 0.132, cNfPerKm: 216, maxIKa: 0.252 },
   "NA2XS2Y 1x185 RM/25 12/20 kV": { kind: "cable", vnKv: 20, rOhmPerKm: 0.161, xOhmPerKm: 0.117, cNfPerKm: 273, maxIKa: 0.362 },
   "NA2XS2Y 1x240 RM/25 12/20 kV": { kind: "cable", vnKv: 20, rOhmPerKm: 0.122, xOhmPerKm: 0.112, cNfPerKm: 304, maxIKa: 0.421 },

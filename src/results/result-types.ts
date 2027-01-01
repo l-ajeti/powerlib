@@ -47,7 +47,10 @@ export interface LineResult extends Identity<LineId> {
   /** Current at each end. If the phases differ, that of the busiest one. */
   readonly iFromKa: number;
   readonly iToKa: number;
-  /** Highest current as a share of the limit, also in the neutral. Undefined when the line has no maxIKa. */
+  /**
+   * Highest current as a share of the limit, also in the neutral, which can carry less if it is thinner. Undefined when the line
+   * has no maxIKa.
+   */
   readonly loadingPercent: number | undefined;
   /** The same for each phase. */
   readonly phases?: Phases<

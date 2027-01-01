@@ -10,6 +10,7 @@ import {
   type TransformerToEarth, type WindingToEarth,
 } from "./earth-impedances.ts";
 import { writeLine } from "./line.ts";
+import { isReturnKnown } from "./neutral.ts";
 import { isLowVoltage, type ShortCircuitCase, USUAL } from "./short-circuit-case.ts";
 import { heatFactor, type ShortCircuitModel, transformerCorrection } from "./short-circuit-model.ts";
 import { firstPairOf, PAIRS } from "./three-windings.ts";
@@ -162,10 +163,10 @@ function findWays(
   };
 
   for (const line of lines) {
-    const { id, fromBus, toBus, r0OhmPerKm, x0OhmPerKm, c0NfPerKm } = line;
+    const { id, fromBus, toBus, c0NfPerKm } = line;
     const nodes = [from[id], to[id]];
     if (nodes[0] < 0) continue;
-    if (r0OhmPerKm === undefined || x0OhmPerKm === undefined) assumed.push({ field: "r0OhmPerKm", item: line, nodes });
+    if (!isReturnKnown(line)) assumed.push({ field: "r0OhmPerKm", item: line, nodes });
     if (c0NfPerKm === undefined && line.cNfPerKm !== 0) assumed.push({ field: "c0NfPerKm", item: line, nodes });
     const isOtherExtreme = variant === "r0OhmPerKm" && !isLowVoltage(kvOf(fromBus));
     const values = lineToEarth(line, isOtherExtreme ? 1 : USUAL.earthReturn);

@@ -56,20 +56,23 @@ const IN_ITS_TEXT: readonly string[] = ["qCurve", "phase"];
 const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<List>]?: string } } = {
   externalGrids: { vaDegree: "" },
   lines: {
+    stdType: 'Such as "NA2XS2Y 1x150 RM/25 12/20 kV". It fills in the values below.',
     xOhmPerKm: "",
     gUsPerKm: "",
     maxIKa: "Highest current of one circuit, so 0.319 for 319 A. Needed for the loading.",
     df: "Derating factor for maxIKa.",
     parallel: "Identical circuits. Default 1.",
+    neutralPercent: "Cross-section of the neutral in percent of a phase, so 53 for 3x95/50. Default 100.",
   },
   transformers: {
+    stdType: 'Such as "0.4 MVA 20/0.4 kV". It fills in the nameplate values below.',
     vnHvKv: "Rated voltage, often a little off that of the bus.",
     vnLvKv: "",
     vkrPercent: "Its resistive part.",
     i0Percent: "No-load current in percent. Default 0.",
     shiftDegree: "Lag of the low-voltage side, such as 150 for Dyn5. Default 0.",
     tapNeutral: "Tap at which the rated voltages apply. Default 0.",
-    tapStepPercent: "Voltage per tap, in percent.",
+    tapStepPercent: "",
     tapStepDegree: "",
     tapSide: "",
     tapChangerType: '"Ideal" only shifts the phase, by tapStepDegree per tap.',
@@ -108,6 +111,7 @@ const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<L
 const WHAT_THEY_ARE: { readonly [List in keyof Lists]?: string } = {
   buses: "Where equipment connects, such as a busbar or a house.",
   externalGrids: "The wider grid. It holds the voltage and supplies what is missing. Every grid needs one.",
+  lines: "An overhead line or cable. Needs a stdType, or rOhmPerKm, xOhmPerKm and cNfPerKm.",
   transformers: "With two windings. Needs a stdType, or snMva, vnHvKv, vnLvKv, vkPercent and vkrPercent.",
   loads: LOADS,
   generators: "Holds the voltage at its bus with its reactive power.",

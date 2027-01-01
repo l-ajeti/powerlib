@@ -104,6 +104,8 @@ test.each(onPhases.map((grid, i) => [grid.name, grid, i] as const))("%s: the sam
     for (const { id } of network.transformers) network.transformers.update(id, taps);
     for (const { id, tapSide } of network.threeWindingTransformers) if (tapSide === "hv") network.threeWindingTransformers.update(id, taps);
   }
+  // Neutrals that carry more or less than the phases.
+  if (i % 4 === 1) for (const { id } of network.lines) network.lines.update(id, { neutralPercent: 40 + 20 * (id % 5) });
   expect(hasPhases(network)).toBe(true);
   // Everything here is small, so the usual tolerance would already show in the sixth digit.
   const random = randomNumbers(i + 1);
