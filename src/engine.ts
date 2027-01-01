@@ -5,6 +5,7 @@ import { averagesIn } from "./checks/check-power.ts";
 import { checkResult } from "./checks/check-result.ts";
 import { checkTapChangers } from "./checks/check-tap-changers.ts";
 import { short, shortList } from "./checks/findings.ts";
+import { batteriesAsLoads } from "./model/batteries.ts";
 import { buildGridModel, type GridModel, nodesOf, PV } from "./model/grid-model.ts";
 import { allLoads } from "./model/loads.ts";
 import { PHASES } from "./model/phases.ts";
@@ -213,7 +214,9 @@ function loadInWords(network: Network): string {
   type Power = { inService: boolean; pMw: number; scaling: number };
   const sum = (items: Iterable<Power>): number =>
     [...items].reduce((total, { inService, pMw, scaling }) => total + (inService ? pMw * scaling : 0), 0);
-  const [load, generation] = [sum(allLoads(network)), sum(network.staticGenerators) + sum(generators)];
+  const batteries = batteriesAsLoads(network);
+  const load = sum([...allLoads(network), ...batteries.filter(({ pMw }) => pMw > 0)]);
+  const generation = sum(network.staticGenerators) + sum(generators) - sum(batteries.filter(({ pMw }) => pMw < 0));
   const [name, larger, smaller, direction] =
     load >= generation ? ["load", load, generation, "from"] as const : ["generation", generation, load, "to"] as const;
   if (larger <= 0) return "this load";

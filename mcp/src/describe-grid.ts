@@ -14,11 +14,10 @@ const IN_WORDS: { readonly [List in keyof Lists]?: object } = {
     type: "array",
     items: { type: "object", required: ["name", "hvBus", "mvBus", "lvBus"] },
     description:
-      "With three windings. Either stdType or snHvMva, snMvMva, snLvMva, vnHvKv, vnMvKv, vnLvKv, vkHvPercent (high to " +
-      "medium voltage), vkMvPercent (medium to low), vkLvPercent (high to low), each on the smaller rating of the two, and " +
-      'vkrHvPercent, vkrMvPercent, vkrLvPercent. Optional: shiftMvDegree, shiftLvDegree, tapSide "hv", "mv" or "lv", ' +
-      "tapAtStarPoint, and as in transformers inService, pfeKw, i0Percent, controlSide, vmLowerPu, vmUpperPu and all " +
-      "fields that start with tap.",
+      "With three windings. Either stdType or, for each of Hv, Mv and Lv, snHvMva, vnHvKv, vkHvPercent and vkrHvPercent. In " +
+      "the last two, Hv is from high to medium voltage, Mv medium to low and Lv high to low, on the smaller rating of the two. " +
+      'Optional: shiftMvDegree, shiftLvDegree, tapSide "hv", "mv" or "lv", tapAtStarPoint, and as in transformers inService, ' +
+      "pfeKw, i0Percent, controlSide, vmLowerPu, vmUpperPu and all fields that start with tap.",
   },
   shunts: {
     type: "array",
@@ -26,6 +25,16 @@ const IN_WORDS: { readonly [List in keyof Lists]?: object } = {
     description:
       "Capacitor banks and reactors: bus, qMvar (drawn at rated voltage, per step, negative for capacitors), pMw (the " +
       "same), vnKv (default: that of the bus), step (steps switched in, default 1).",
+  },
+  batteries: {
+    type: "array",
+    items: { type: "object", required: ["name", "bus", "capacityMwh"] },
+    description:
+      "Home batteries, such as capacityMwh 0.01 for 10 kWh. Over time, they cover what the loads at their bus need. charging " +
+      'says how they fill up: "own solar" (default), as soon as the solar there makes more than that, "solar peak", only with ' +
+      'the highest part of it, which eases the grid, or at hours such as "00:00-05:00", from the grid. Optional: snMva ' +
+      "(highest power, default capacityMwh / 2), efficiencyPercent (default 90), and as in loads inService, profile (in place " +
+      "of charging), phase (default: that of the solar), pMw and qMvar (for one moment, negative while feeding in).",
   },
 };
 
@@ -43,11 +52,22 @@ const FOR_SHORT_CIRCUITS: { readonly [List in keyof Lists]?: ReadonlyArray<Field
   generators: ["slack", "snMva", "vnKv", "xdssPu", "rdssOhm", "cosPhi", "pgPercent", "powerStationTrafo", "k"],
 };
 
-/** Few loads have these, so the description of the list names them. */
-const OF_FEW_LOADS: ReadonlyArray<FieldOf<"loads">> = ["constZPPercent", "constIPPercent", "constZQPercent", "constIQPercent"];
+/** Few loads and transformers have these, so the description of the list names them. */
+const OF_FEW: { readonly [List in keyof Lists]?: ReadonlyArray<FieldOf<List>> } = {
+  loads: ["constZPPercent", "constIPPercent", "constZQPercent", "constIQPercent"],
+  transformers: [
+    "tapSide", "tapPos", "tapNeutral", "tapMin", "tapMax", "tapStepPercent", "tapStepDegree", "tapChangerType", "controlSide",
+    "vmLowerPu", "vmUpperPu",
+  ],
+};
 const LOADS =
   "Power drawn from the grid, the same at any voltage. Otherwise, constZPPercent is the share of pMw with a constant " +
   "impedance (100 for a heater), constIPPercent with a constant current, and constZQPercent and constIQPercent are for qMvar.";
+const TRANSFORMERS =
+  "With two windings. Needs a stdType, or snMva, vnHvKv, vnLvKv, vkPercent and vkrPercent. With taps, also tapSide \"hv\" or " +
+  '"lv", tapPos, tapNeutral (where the rated voltages apply, default 0), tapMin, tapMax, tapStepPercent, tapStepDegree, and ' +
+  'tapChangerType "Ideal" if they only shift the phase. With controlSide, usually "lv", they keep the voltage there between ' +
+  "vmLowerPu and vmUpperPu, more than one step apart.";
 
 /** These have a text that says all about their form, which would be long as a schema. */
 const IN_ITS_TEXT: readonly string[] = ["qCurve", "phase"];
@@ -58,6 +78,7 @@ const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<L
   lines: {
     stdType: 'Such as "NA2XS2Y 1x150 RM/25 12/20 kV". It fills in the values below.',
     xOhmPerKm: "",
+    cNfPerKm: "0 leaves it out.",
     gUsPerKm: "",
     maxIKa: "Highest current of one circuit, so 0.319 for 319 A. Needed for the loading.",
     df: "Derating factor for maxIKa.",
@@ -66,31 +87,28 @@ const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<L
   },
   transformers: {
     stdType: 'Such as "0.4 MVA 20/0.4 kV". It fills in the nameplate values below.',
+    snMva: "Rated power of one unit, so 0.4 for 400 kVA.",
     vnHvKv: "Rated voltage, often a little off that of the bus.",
     vnLvKv: "",
+    vkPercent: "Short-circuit voltage, usually 4 to 20.",
     vkrPercent: "Its resistive part.",
-    i0Percent: "No-load current in percent. Default 0.",
+    pfeKw: "Iron losses of one unit. Default 0.",
+    i0Percent: "No-load current. Default 0.",
     shiftDegree: "Lag of the low-voltage side, such as 150 for Dyn5. Default 0.",
-    tapNeutral: "Tap at which the rated voltages apply. Default 0.",
-    tapStepPercent: "",
-    tapStepDegree: "",
-    tapSide: "",
-    tapChangerType: '"Ideal" only shifts the phase, by tapStepDegree per tap.',
-    controlSide:
-      'The taps keep the voltage on this side between vmLowerPu and vmUpperPu. Usually "lv", even with taps on the other side.',
     df: "",
     parallel: "Default 1.",
   },
   loads: {
     phase:
-      '"L1", "L2" or "L3" if it is on a single phase, as chargers up to 4.6 kW are. "unknown" if nobody knows which: then ' +
-      "it is drawn by chance many times, and also taken in turn. Default: a third on each.",
+      '"L1", "L2" or "L3" if it is on a single phase, as chargers up to 4.6 kW are, or "unknown": then it is drawn by chance ' +
+      "many times, and also taken in turn. Default: a third on each.",
     profile: "",
     mwhPerYear: "",
   },
   staticGenerators: {
+    pMw: "Active power fed in, as a positive number. Only optional with mwhPerYear.",
     qCurve:
-      'Lets an inverter set its reactive power by itself: "Q(V)" by the voltage, "cosPhi(P)" by its power, as usual in ' +
+      'Reactive power that an inverter sets by itself: "Q(V)" by the voltage, "cosPhi(P)" by its power, as usual in ' +
       "Germany, or points [vmPu, share of snMva fed in] such as [[0.93, 0.44], [0.97, 0], [1.03, 0], [1.07, -0.44]].",
     scaling: "",
     phase: "As in loads. Solar up to 4.6 kW often has one too.",
@@ -98,7 +116,14 @@ const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<L
     mwhPerYear: "",
     snMva: "Default: pMw.",
   },
-  generators: { vmPu: "", maxQMvar: "", scaling: "", profile: "" },
+  generators: {
+    pMw: "Active power fed in, as a positive number.",
+    vmPu: "",
+    minQMvar: "Lowest reactive power. Below 0 it draws some.",
+    maxQMvar: "",
+    scaling: "",
+    profile: "",
+  },
   switches: {
     toBus: "",
     line: "Name of a line that ends at bus. Open, it still has voltage from its other end.",
@@ -112,15 +137,18 @@ const WHAT_THEY_ARE: { readonly [List in keyof Lists]?: string } = {
   buses: "Where equipment connects, such as a busbar or a house.",
   externalGrids: "The wider grid. It holds the voltage and supplies what is missing. Every grid needs one.",
   lines: "An overhead line or cable. Needs a stdType, or rOhmPerKm, xOhmPerKm and cNfPerKm.",
-  transformers: "With two windings. Needs a stdType, or snMva, vnHvKv, vnLvKv, vkPercent and vkrPercent.",
+  transformers: TRANSFORMERS,
   loads: LOADS,
   generators: "Holds the voltage at its bus with its reactive power.",
+  switches:
+    "A switch between a bus and one of these: toBus, line, transformer or threeWindingTransformer. Lines and transformers do " +
+    "not need one.",
 };
 
 /** Names are optional in powerlib itself. Here every item needs one, because changes refer to equipment by name. */
 function describeList(list: keyof Lists, { items, description }: { items: ItemSchema; description?: string }): object {
-  const hasMore = list === "loads";
-  const leftOut: readonly string[] = [...(FOR_SHORT_CIRCUITS[list] ?? []), ...(hasMore ? OF_FEW_LOADS : [])];
+  const inText: readonly string[] = OF_FEW[list] ?? [];
+  const leftOut: readonly string[] = [...(FOR_SHORT_CIRCUITS[list] ?? []), ...inText];
   const shorter: Readonly<Record<string, string>> = SHORTER[list] ?? {};
   const fields = Object.entries(items.properties).filter(([field]) => !leftOut.includes(field));
   const properties = fields.map(([field, { description: full, ...schema }]) => {
@@ -137,7 +165,7 @@ function describeList(list: keyof Lists, { items, description }: { items: ItemSc
       type: "object",
       properties: Object.fromEntries(properties),
       required: ["name", ...items.required.filter((field) => field !== "name")],
-      ...(hasMore ? {} : { additionalProperties: false }),
+      ...(inText.length > 0 ? {} : { additionalProperties: false }),
     },
   };
 }

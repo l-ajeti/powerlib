@@ -22,8 +22,11 @@ export const KIND_OF = {
   shunts: "Shunt",
   switches: "Switch",
   earthingTransformers: "Earthing transformer",
+  batteries: "Battery",
 } as const;
 export type ListName = keyof typeof KIND_OF;
+/** "Loads" and "Batteries". */
+export const pluralOf = (kind: string): string => (kind.endsWith("y") ? `${kind.slice(0, -1)}ies` : `${kind}s`);
 export const LISTS = Object.keys(KIND_OF) as ListName[];
 export const isList = (field: string): field is ListName => Object.hasOwn(KIND_OF, field);
 

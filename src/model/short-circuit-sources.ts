@@ -1,7 +1,8 @@
 import { describe } from "../network/describe.ts";
-import type { BusId, ExternalGrid, Generator, Motor, StaticGenerator, Transformer } from "../network/equipment.ts";
+import type { Battery, BusId, ExternalGrid, Generator, Motor, StaticGenerator, Transformer } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import type { Network } from "../network/network.ts";
+import { ratedMvaOfBattery } from "./batteries.ts";
 import { ratedMvaOf } from "./rated-power.ts";
 import { highestVoltageFactor, isLowVoltage, type ShortCircuitCase, USUAL, voltageFactor } from "./short-circuit-case.ts";
 import { isMachine, type Supply } from "./supply.ts";
@@ -163,11 +164,13 @@ function unitCorrections(
  */
 export function inverterCurrents(network: Network, { nodeOfBus }: Supply): Map<number, number> {
   const currentAt = new Map<number, number>();
-  for (const inverter of [...[...network.staticGenerators].filter(isInverter), ...findInverters(network)]) {
-    const { inService, bus, k = USUAL.k } = inverter;
+  const add = ({ inService, bus, k = USUAL.k }: StaticGenerator | Generator | Battery, ratedMva: number): void => {
     const node = nodeOfBus[bus];
-    if (inService && node >= 0) currentAt.set(node, (currentAt.get(node) ?? 0) + k * ratedMvaOf(inverter));
-  }
+    if (inService && node >= 0) currentAt.set(node, (currentAt.get(node) ?? 0) + k * ratedMva);
+  };
+  const inverters = [...[...network.staticGenerators].filter(isInverter), ...findInverters(network)];
+  for (const inverter of inverters) add(inverter, ratedMvaOf(inverter));
+  for (const battery of network.batteries) add(battery, ratedMvaOfBattery(battery));
   return currentAt;
 }
 

@@ -1,5 +1,5 @@
 import { findSupply } from "../model/supply.ts";
-import { averageMw, mwhPerYearOf } from "../network/average-power.ts";
+import { meanWithoutValues, mwhPerYearOf } from "../network/average-power.ts";
 import { describe } from "../network/describe.ts";
 import { KIND_OF } from "../network/grid-json.ts";
 import { nameForAll } from "../network/names.ts";
@@ -40,6 +40,8 @@ export function checkProfiles(
   );
   for (const { list, item, column, size, mwPerValue } of followers) {
     const { name, highest, values, source } = columns[column];
+    // Nobody gave values for this battery.
+    if (source < 0) continue;
     const label = describe(network, KIND_OF[list], item);
     const highestMw = Math.abs(mwPerValue * highest * item.scaling);
     const problem = tooMuch(item.bus, highestMw, highestLoadKa(network, item.bus));
@@ -129,6 +131,3 @@ function ifTheyAreHomes(
   return `That makes ${short(mwh)} MWh a year for each one at up to ${HOME_KV} kV, and a home needs about ${usual}. If they are homes, ` +
     `this is their highest power or that of one moment, and not the usual one. So ${advice}.`;
 }
-
-const meanWithoutValues = (item: Constant): number =>
-  item.scaling * ("mwhPerYear" in item && item.mwhPerYear !== undefined ? averageMw(item.mwhPerYear) : item.pMw);

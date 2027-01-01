@@ -16,9 +16,9 @@ const GRID =
   "As in run_power_flow, and more for short circuits. externalGrids: sScMaxMva, rxMax (R/X), to earth ik1MaxKa (0 if not " +
   "earthed) or x0xMax (X0/X) and r0x0Max, and for case min sScMinMva, rxMin, ik1MinKa, x0xMin, r0x0Min. generators: snMva, " +
   "xdssPu, optional vnKv, cosPhi, rdssOhm, pgPercent, powerStationTrafo (a transformer for this generator alone), or k for " +
-  "an inverter. staticGenerators: snMva, k (short-circuit over rated current), or for wind turbines without a full inverter " +
-  'generatorType "async" and lrcPu, or "async_doubly_fed", maxIkKa (highest current at any moment) and kappa, and for ' +
-  "both rx. A list motors: name, bus, pnMechMw, cosPhi, lrcPu (starting over rated current), optional vnKv, rx, " +
+  "an inverter. staticGenerators and batteries: snMva, k (short-circuit over rated current), or for wind turbines without a " +
+  'full inverter generatorType "async" and lrcPu, or "async_doubly_fed", maxIkKa (highest current at any moment) and kappa, ' +
+  "and for both rx. A list motors: name, bus, pnMechMw, cosPhi, lrcPu (starting over rated current), optional vnKv, rx, " +
   "efficiencyPercent, loadingPercent, cosPhiN, efficiencyNPercent. lines: endtempDegree, for case min, and to earth " +
   "r0OhmPerKm, x0OhmPerKm, c0NfPerKm. transformers: to earth vectorGroup (such as Dyn5, without n if the star point is not " +
   "earthed), rnLvOhm, xnLvOhm, rnHvOhm, xnHvOhm (between star point and earth), vk0Percent, vkr0Percent, mag0Percent, mag0Rx, " +
@@ -31,9 +31,9 @@ const INPUT_SCHEMA = {
   properties: {
     grid: { type: "object", description: GRID },
     gridTables: { type: "object", description: "As in run_power_flow." },
-    gridFile: { type: "string", description: "Path of a grid file, as in run_power_flow." },
+    gridFile: { type: "string", description: "As in run_power_flow." },
     gridId: { type: "string", description: "From an earlier answer of either tool." },
-    changes: { type: "object", description: "As in run_power_flow, for a gridId or gridFile." },
+    changes: { type: "object", description: "As in run_power_flow." },
     case: {
       type: "string",
       enum: ["max", "min"],
@@ -53,7 +53,7 @@ const INPUT_SCHEMA = {
         'To check, by voltage or bus, or neither for all others: [{"vnKv": 20, "ikKa": 16, "tkS": 1, "ipKa": 40}, ' +
         '{"bus": "Main", "ikKa": 25}]. ikKa is what it can carry for tkS seconds and switch off, ipKa the peak.',
     },
-    show: { type: "array", items: { type: "string" }, description: 'Names of buses or equipment, or "buses" for a longer table.' },
+    show: { type: "array", items: { type: "string" }, description: 'Names, or "buses" for a longer table.' },
   },
   additionalProperties: false,
 } as const;

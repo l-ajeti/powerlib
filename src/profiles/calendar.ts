@@ -105,6 +105,18 @@ export class Calendar {
     return this.kind === "dated" ? date.toISOString().slice(0, 7) : MONTHS[date.getUTCMonth()];
   }
 
+  /** The number of its day. Each day has another one. */
+  dayOf(step: number): number {
+    return Math.floor(this.minutes[step] / DAY);
+  }
+
+  /** The step that a time belongs to, which can also be the number of one. */
+  stepOf(time: string | number): number {
+    const step = typeof time === "number" ? time : this.stepAt(time);
+    if (step >= 0 && step < this.size) return step;
+    throw new NetworkError(`There are no values for ${quoted(time)}. They go from ${this.timeAt(0)} to ${this.timeAt(this.size - 1)}.`);
+  }
+
   /** The step that a time belongs to, or -1. After the clock goes back, that is the first of the two. */
   stepAt(time: string): number {
     const wanted = this.#read(time);

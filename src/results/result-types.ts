@@ -1,5 +1,6 @@
 import type {
-  BusId, ExternalGridId, GeneratorId, LineId, LoadId, ShuntId, StaticGeneratorId, ThreeWindingTransformerId, TransformerId,
+  BatteryId, BusId, ExternalGridId, GeneratorId, LineId, LoadId, ShuntId, StaticGeneratorId, ThreeWindingTransformerId,
+  TransformerId,
 } from "../network/equipment.ts";
 
 interface Identity<Id> {
@@ -23,7 +24,7 @@ export interface BusResult extends Identity<BusId> {
    */
   readonly vmPu: number;
   readonly vaDegree: number;
-  /** Power drawn at this bus: loads and shunts minus generation. */
+  /** Power drawn at this bus: loads, shunts and batteries that charge, minus generation. */
   readonly pMw: number;
   readonly qMvar: number;
   /** The voltage of each phase against the neutral, in per unit of the nominal one, such as of 230 V in a grid with 400 V. */
@@ -138,18 +139,26 @@ export interface LoadResult extends Identity<LoadId> {
   readonly qMvar: number;
 }
 
+/** Power drawn by a battery. Negative while it feeds in. */
+export interface BatteryResult extends Identity<BatteryId> {
+  readonly pMw: number;
+  readonly qMvar: number;
+}
+
 /** Power drawn by a shunt at the actual voltage. */
 export interface ShuntResult extends Identity<ShuntId> {
   readonly pMw: number;
   readonly qMvar: number;
 }
 
-/** Active power across the whole network. Generation equals load, shunts and losses together. */
+/** Active power across the whole network. Generation equals load, batteries, shunts and losses together. */
 export interface Totals {
   readonly generationMw: number;
   readonly loadMw: number;
   /** Load at buses without supply. It is not part of loadMw. */
   readonly unsuppliedLoadMw: number;
+  /** What all batteries together draw. Negative if they feed in more than that. Only if the grid has any. */
+  readonly batteriesMw?: number;
   readonly shuntMw: number;
   readonly lossesMw: number;
 }
@@ -173,6 +182,8 @@ export interface ConvergedPowerFlow extends Checked {
   readonly staticGenerators: readonly StaticGeneratorResult[];
   readonly loads: readonly LoadResult[];
   readonly shunts: readonly ShuntResult[];
+  /** Only if the grid has any. */
+  readonly batteries?: readonly BatteryResult[];
   readonly totals: Totals;
   /**
    * Usual values that stand in for what the grid does not say about its neutral, and the equipment that they are for. Only if
@@ -189,6 +200,7 @@ export interface ConvergedPowerFlow extends Checked {
   staticGenerator(ref: StaticGeneratorId | string): StaticGeneratorResult;
   load(ref: LoadId | string): LoadResult;
   shunt(ref: ShuntId | string): ShuntResult;
+  battery(ref: BatteryId | string): BatteryResult;
 }
 
 export interface FailedPowerFlow extends Checked {

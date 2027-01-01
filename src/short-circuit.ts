@@ -31,8 +31,8 @@ export interface ShortCircuitOptions {
 
 /**
  * Calculates the current of a short circuit at every bus and at the open ends of lines, after the standard IEC 60909.
- * External grids, generators, motors and inverters feed the fault. The lowest current does not count on the last two,
- * because they may be off. Loads never count.
+ * External grids, generators, motors and inverters feed the fault, also those of batteries. The lowest current does not
+ * count on motors and inverters, because they may be off. Loads never count.
  *
  * Throws a NetworkError if the network cannot be right, or if it does not say how strong its sources are. For faults to
  * earth, it also has to say how its transformers are connected. If that is only missing for some buses, they get NaN and

@@ -3,7 +3,7 @@ import {
 } from "./engine.ts";
 import { type AdmittanceMatrix, type Branches, changeBranch } from "./model/admittance.ts";
 import { buildBranches, type GridModel, nodesOf } from "./model/grid-model.ts";
-import { drawnParts } from "./model/loads.ts";
+import { ALWAYS_THE_SAME, drawnParts } from "./model/loads.ts";
 import { PHASES, usualPart, writePhases } from "./model/phases.ts";
 import { activeMva, type Inverter, mvarByPower } from "./model/q-curve.ts";
 import { ratedMvaOf } from "./model/rated-power.ts";
@@ -12,7 +12,7 @@ import { firstPairOf, PAIRS } from "./model/three-windings.ts";
 import { buildZeroSequence } from "./model/zero-sequence.ts";
 import type { BusId, Load, StaticGenerator, ThreeWindingTransformer } from "./network/equipment.ts";
 import type { Network } from "./network/network.ts";
-import type { Follower } from "./profiles/followers.ts";
+import { type Follower, isDrawn } from "./profiles/followers.ts";
 import type { Timetable } from "./profiles/timetable.ts";
 import { buildResult } from "./results/build-result.ts";
 import type { MomentValues } from "./results/collect-over-time.ts";
@@ -185,8 +185,8 @@ function powersFor(
       }
     }
     // What feeds in is a load below 0 that does not depend on the voltage.
-    const direction = list === "loads" ? -1 : 1;
-    const shares = list === "loads" ? (item as Load) : { ...NO_SHARES, scaling: item.scaling };
+    const direction = isDrawn(list) ? -1 : 1;
+    const shares = list === "loads" ? (item as Load) : { ...ALWAYS_THE_SAME, scaling: item.scaling };
     const parts = drawnParts({ ...shares, pMw: mwPerValue, qMvar: hasCurve ? 0 : mvarPerValue });
     for (const [sums, amounts, from] of [[active, parts.p, column], [reactive, parts.q, reactiveColumn]] as const) {
       sums.forEach(({ nodes, columns, factors }, i) => {
@@ -212,8 +212,6 @@ function powersFor(
     }
   };
 }
-
-const NO_SHARES = { constZPPercent: 0, constIPPercent: 0, constZQPercent: 0, constIQPercent: 0 };
 
 /** Returns a function that moves the taps in a model, in place. */
 function tapsIn(

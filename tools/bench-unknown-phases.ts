@@ -1,5 +1,5 @@
 // Draws unknown phases in four grids over a year, and measures how long that takes. Then compares 40 draws with calculating
-// every quarter hour. Prints a table for docs/validation.md, as the last part of npm run bench.
+// every quarter hour. Prints a table for docs/validation.md, as a part of npm run bench.
 import { execFile, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";

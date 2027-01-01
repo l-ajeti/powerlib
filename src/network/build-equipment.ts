@@ -1,12 +1,14 @@
 import { averageMw } from "./average-power.ts";
 import type { Checker } from "./checker.ts";
 import type {
-  Bus, BusId, BusInput, Common, CommonInput, EarthingTransformer, EarthingTransformerId, EarthingTransformerInput,
-  ExternalGrid, ExternalGridId, ExternalGridInput, FixedPower, Generator, GeneratorId, GeneratorInput, Line, LineId,
-  LineInput, Load, LoadId, LoadInput, Motor, MotorId, MotorInput, NamedInput, Phase, QCurvePoint, Shunt, ShuntId, ShuntInput,
-  StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
-  ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId, TransformerInput,
+  Battery, BatteryId, BatteryInput, Bus, BusId, BusInput, Common, CommonInput, EarthingTransformer,
+  EarthingTransformerId, EarthingTransformerInput, ExternalGrid, ExternalGridId, ExternalGridInput, FixedPower,
+  Generator, GeneratorId, GeneratorInput, Line, LineId, LineInput, Load, LoadId, LoadInput, Motor, MotorId, MotorInput,
+  NamedInput, Phase, QCurvePoint, Shunt, ShuntId, ShuntInput, StaticGenerator, StaticGeneratorId, StaticGeneratorInput,
+  Switch, SwitchId, SwitchInput, ThreeWindingTransformer, ThreeWindingTransformerId, ThreeWindingTransformerInput,
+  Transformer, TransformerId, TransformerInput,
 } from "./equipment.ts";
+import { readHours } from "./hours.ts";
 import { listed, quoted } from "./names.ts";
 import type { Network } from "./network.ts";
 import { lineTypes, threeWindingTransformerTypes, transformerTypes } from "./standard-types.ts";
@@ -280,7 +282,7 @@ const PHASES: Readonly<Record<string, Phase | "unknown">> = {
   l1: "L1", l2: "L2", l3: "L3", a: "L1", b: "L2", c: "L3", unknown: "unknown",
 };
 
-function phaseIn({ phase }: LoadInput | StaticGeneratorInput, check: Checker): FixedPower["phase"] {
+function phaseIn({ phase }: LoadInput | StaticGeneratorInput | BatteryInput, check: Checker): FixedPower["phase"] {
   if (phase === undefined) return undefined;
   const found = typeof phase === "string" && Object.hasOwn(PHASES, phase.toLowerCase()) ? PHASES[phase.toLowerCase()] : undefined;
   return found ?? check.oneOf<Phase | "unknown">("phase", phase as Phase, ["L1", "L2", "L3", "unknown"]);
@@ -453,4 +455,26 @@ export function buildSwitch(id: number, input: SwitchInput, check: Checker, netw
     if (problem !== undefined) check.fail(problem);
   }
   return item;
+}
+
+export function buildBattery(id: number, input: BatteryInput, check: Checker): Battery {
+  const battery: Battery = {
+    id: id as BatteryId,
+    ...common(input, check),
+    bus: check.bus("bus", input.bus),
+    capacityMwh: check.positive("capacityMwh", input.capacityMwh),
+    ...ifGiven(check.positive, input, "snMva", "efficiencyPercent"),
+    charging: input.charging === undefined ? undefined : check.text("charging", input.charging),
+    profile: profileIn(input, check),
+    phase: phaseIn(input, check),
+    ...ifGiven(check.number, input, "pMw"),
+    qMvar: check.number("qMvar", input.qMvar ?? 0),
+    ...ifGiven(check.notNegative, input, "k"),
+  };
+  const { charging, efficiencyPercent = 0 } = battery;
+  if (efficiencyPercent > 100) check.fail(`efficiencyPercent must be at most 100, got ${efficiencyPercent}.`);
+  if (typeof charging === "string" && !["own solar", "solar peak"].includes(charging) && readHours(charging) === undefined) {
+    check.fail(`charging must be "own solar", "solar peak" or hours such as "00:00-05:00", got ${quoted(charging)}.`);
+  }
+  return battery;
 }

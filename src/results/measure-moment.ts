@@ -13,11 +13,13 @@ import { type End, isPhaseModel, PhaseFlows, type PhaseModel } from "./phase-flo
 import { PARTS_OF_SIDES } from "./read-solution.ts";
 import type { EngineResult } from "./result-types.ts";
 
-const [LOADS, UNSUPPLIED, STATIC_GENERATORS, GENERATORS, FROM_GRID, TO_GRID, SHUNTS, LOSSES] = ENERGIES.keys();
+const [
+  LOADS, UNSUPPLIED, STATIC_GENERATORS, GENERATORS, FROM_GRID, TO_GRID, SHUNTS, LOSSES, TO_BATTERIES, FROM_BATTERIES,
+] = ENERGIES.keys();
 
 /** Takes what the collector needs from the result of an engine. */
 export function readMoment(result: Extract<EngineResult, { converged: true }>, into: MomentValues): void {
-  const { buses, lines, transformers, threeWindingTransformers, externalGrids, generators, totals } = result;
+  const { buses, lines, transformers, threeWindingTransformers, externalGrids, generators, batteries = [], totals } = result;
   buses.forEach(({ energised, vmPu, phases, unbalancePercent = 0 }, i) => {
     const [one, two, three] = PHASES.map((phase) => (energised ? phases?.[phase].vmPu ?? vmPu : NaN));
     noteVoltages(into, i, one, two, three);
@@ -31,6 +33,7 @@ export function readMoment(result: Extract<EngineResult, { converged: true }>, i
   const powerMw = into.powerMw.fill(0);
   for (const { pMw } of generators) powerMw[GENERATORS] += pMw;
   for (const { pMw } of externalGrids) powerMw[pMw > 0 ? FROM_GRID : TO_GRID] += Math.abs(pMw);
+  for (const { pMw } of batteries) powerMw[pMw > 0 ? TO_BATTERIES : FROM_BATTERIES] += Math.abs(pMw);
   powerMw[LOADS] = totals.loadMw;
   powerMw[UNSUPPLIED] = totals.unsuppliedLoadMw;
   powerMw[SHUNTS] = totals.shuntMw;
@@ -227,6 +230,7 @@ function watchPowers(
   // What there is always, and what each value adds. The part of a load that depends on the voltage comes later.
   const always = new Float64Array(ENERGIES.length);
   const shares: Array<{ energy: number; column: number; mw: number }> = [];
+  const batteries: Array<{ column: number; mw: number }> = [];
   const loads = allLoads(network);
   for (const load of loads.filter(({ inService }) => inService)) {
     if (isActive(load)) always[LOADS] += drawnParts(load).p[0];
@@ -236,7 +240,9 @@ function watchPowers(
   for (const item of [...generators].filter(isActive)) if (!item.slack) always[GENERATORS] += item.pMw * item.scaling;
   for (const { list, item, column, mwPerValue } of followers) {
     const mw = mwPerValue * item.scaling;
-    if (!isActive(item)) {
+    if (list === "batteries") {
+      if (isActive(item)) batteries.push({ column, mw });
+    } else if (!isActive(item)) {
       if (list === "loads") shares.push({ energy: UNSUPPLIED, column, mw });
     } else if (list === "loads") {
       shares.push({ energy: LOADS, column, mw: drawnParts({ ...(item as Load), pMw: mwPerValue }).p[0] });
@@ -264,6 +270,10 @@ function watchPowers(
   return (values, powerMw) => {
     powerMw.set(always);
     for (const { energy, column, mw } of shares) powerMw[energy] += values[column] * mw;
+    for (const { column, mw } of batteries) {
+      const drawn = values[column] * mw;
+      powerMw[drawn > 0 ? TO_BATTERIES : FROM_BATTERIES] += Math.abs(drawn);
+    }
     // The model counts loads as negative.
     if (dependsOnVoltage) for (let i = 0; i < vm.length; i++) powerMw[LOADS] -= vm[i] * (pI[i] + vm[i] * pZ[i]) * mwPerPu;
     for (const { node, mw } of shuntsAt) powerMw[SHUNTS] += mw * squareAt(node);

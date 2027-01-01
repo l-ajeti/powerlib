@@ -2,11 +2,12 @@ import type { TransformerModel } from "../model/transformer.ts";
 import * as build from "./build-equipment.ts";
 import { type Checker, checker } from "./checker.ts";
 import type {
-  Bus, BusId, BusInput, EarthingTransformer, EarthingTransformerId, EarthingTransformerInput, ExternalGrid,
-  ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput, GridInput, Line, LineId, LineInput, Load,
-  LoadId, LoadInput, Motor, MotorId, MotorInput, NamedInput, Shunt, ShuntId, ShuntInput, StaticGenerator,
-  StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
-  ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId, TransformerInput,
+  Battery, BatteryId, BatteryInput, Bus, BusId, BusInput, EarthingTransformer, EarthingTransformerId,
+  EarthingTransformerInput, ExternalGrid, ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput,
+  GridInput, Line, LineId, LineInput, Load, LoadId, LoadInput, Motor, MotorId, MotorInput, NamedInput, Shunt, ShuntId,
+  ShuntInput, StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput,
+  ThreeWindingTransformer, ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId,
+  TransformerInput,
 } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
 import { addEverything, copyEverything, fieldsOf, KIND_OF, type ListName, parseGrid, writeGrid } from "./grid-json.ts";
@@ -41,6 +42,7 @@ export class Network {
   readonly shunts: EquipmentTable<Shunt, ShuntInput>;
   readonly switches: EquipmentTable<Switch, SwitchInput>;
   readonly earthingTransformers: EquipmentTable<EarthingTransformer, EarthingTransformerInput>;
+  readonly batteries: EquipmentTable<Battery, BatteryInput>;
 
   constructor(options: NetworkOptions = {}) {
     this.name = options.name ?? undefined;
@@ -78,6 +80,7 @@ export class Network {
     this.shunts = table("shunts", build.buildShunt);
     this.switches = table("switches", build.buildSwitch);
     this.earthingTransformers = table("earthingTransformers", build.buildEarthingTransformer);
+    this.batteries = table("batteries", build.buildBattery);
   }
 
   /** Reads a grid from JSON text or plain data. If there are mistakes, the NetworkError lists all of them. */
@@ -155,5 +158,9 @@ export class Network {
 
   addEarthingTransformer(input: EarthingTransformerInput): EarthingTransformerId {
     return this.earthingTransformers.add(input);
+  }
+
+  addBattery(input: BatteryInput): BatteryId {
+    return this.batteries.add(input);
   }
 }

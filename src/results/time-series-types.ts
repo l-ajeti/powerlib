@@ -1,4 +1,4 @@
-import type { BusId, LineId, Phase, ThreeWindingTransformerId, TransformerId } from "../network/equipment.ts";
+import type { BatteryId, BusId, LineId, Phase, ThreeWindingTransformerId, TransformerId } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import type { PowerFlowResult } from "./result-types.ts";
 
@@ -46,7 +46,31 @@ export interface LoadedOverTime<Id> {
   readonly lossesMwh: number;
 }
 
-/** Energy in MWh. What generators and external grids feed in equals all the rest. */
+export interface BatteryOverTime {
+  readonly id: BatteryId;
+  readonly name: string | undefined;
+  /** What it takes in, and what it gives back. Some of it gets lost in between. */
+  readonly chargedMwh: number;
+  readonly dischargedMwh: number;
+  /** On how many days it gets full. Undefined if it follows values of its own, because nobody knows what it holds then. */
+  readonly daysFull: number | undefined;
+  /** When it is full for the first time on the day of this time, such as "2025-07-09 11:30". Undefined if it never is. */
+  fullAt(time: string | number): string | undefined;
+  /** What it holds at this time in MWh. Undefined if it follows values of its own. */
+  contentAt(time: string | number): number | undefined;
+}
+
+/** What homes do with their own solar power. */
+export interface OwnUse {
+  /** How many homes this is about. */
+  readonly homes: number;
+  /** What their static generators make, and how much of that they use themselves, at once or from a battery. */
+  readonly solarMwh: number;
+  readonly usedMwh: number;
+  readonly percent: number;
+}
+
+/** Energy in MWh. What generators, external grids and batteries feed in equals all the rest. */
 export interface Energy {
   readonly loadsMwh: number;
   /** What loads at buses without supply would have drawn. It is not part of loadsMwh. */
@@ -57,6 +81,9 @@ export interface Energy {
   readonly toExternalGridsMwh: number;
   readonly shuntsMwh: number;
   readonly lossesMwh: number;
+  /** What batteries take in, and what they give back. Only if the grid has any. */
+  readonly toBatteriesMwh?: number;
+  readonly fromBatteriesMwh?: number;
 }
 
 /** The highest power behind each energy in MW, such as highestPower.loadsMw. Undefined if there never is any. */
@@ -119,6 +146,8 @@ export interface TimeSeriesResult extends Period {
   readonly lines: ReadonlyArray<LoadedOverTime<LineId>>;
   readonly transformers: ReadonlyArray<LoadedOverTime<TransformerId>>;
   readonly threeWindingTransformers: ReadonlyArray<LoadedOverTime<ThreeWindingTransformerId>>;
+  /** Only if the grid has any. */
+  readonly batteries?: readonly BatteryOverTime[];
   /** Each month on its own, if the values have dates or cover a whole year. */
   readonly months: ReadonlyArray<Period & { readonly month: string }>;
   /** Values and results that are unlikely in a real grid, each with the equipment and the probable cause. */
@@ -133,6 +162,12 @@ export interface TimeSeriesResult extends Period {
   line(ref: LineId | string): LoadedOverTime<LineId>;
   transformer(ref: TransformerId | string): LoadedOverTime<TransformerId>;
   threeWindingTransformer(ref: ThreeWindingTransformerId | string): LoadedOverTime<ThreeWindingTransformerId>;
+  battery(ref: BatteryId | string): BatteryOverTime;
+  /**
+   * How much of their solar power homes use themselves. A home is all that is at a bus with both a load and a static generator.
+   * Default: all of them. Undefined if there is no solar power at a home.
+   */
+  ownUse(buses?: ReadonlyArray<BusId | string>): OwnUse | undefined;
   /** The grid as it was at one moment, with the power of everything and the positions of all taps. */
   networkAt(time: string | number): Network;
   /** All results of one moment, with the same options. */

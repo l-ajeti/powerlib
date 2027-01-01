@@ -167,7 +167,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 - `lineTypes`, `transformerTypes` and `threeWindingTransformerTypes` list the standard types with their data.
 - Your editor shows what each field means. [How equipment is modelled](docs/modelling.md) has the equations.
 
-A grid can also be plain JSON, with the same fields in the lists `buses`, `externalGrids`, `lines`, `transformers`, `threeWindingTransformers`, `loads`, `motors`, `staticGenerators`, `generators`, `shunts`, `switches` and `earthingTransformers`. `JSON.stringify(net)` writes one, and `gridSchema` describes it for an AI model.
+A grid can also be plain JSON, with the same fields in the lists `buses`, `externalGrids`, `lines`, `transformers`, `threeWindingTransformers`, `loads`, `motors`, `staticGenerators`, `generators`, `shunts`, `switches`, `earthingTransformers` and `batteries`. `JSON.stringify(net)` writes one, and `gridSchema` describes it for an AI model.
 
 ```ts
 import { Network, runPowerFlow, summarize } from "powerlib";

@@ -31,8 +31,8 @@ const INPUT_SCHEMA = {
     gridTables: {
       type: "object",
       description:
-        `In place of grid if it has more than about 10 buses. The same lists and fields, but as tables, which are much ` +
-        `shorter: {"buses": ${EXAMPLE}}. null stands for what you do not know.`,
+        `In place of grid if it has more than about 10 buses. The same lists and fields, but as tables, which are shorter: ` +
+        `{"buses": ${EXAMPLE}}. null stands for what you do not know.`,
     },
     gridFile: {
       type: "string",
@@ -48,7 +48,7 @@ const INPUT_SCHEMA = {
         'fields it gives, one with a new name is added, and "*" changes every item in the list. Numbers can be relative: ' +
         'loads [{"name": "*", "scaling": "+20%"}] is 20% more load everywhere. loads [{"name": "Charger *", "every": 2, ' +
         '"pMw": 0.0037, "phase": "unknown", "profile": "single car"}] adds one at every second bus with a load, and the same works ' +
-        "in staticGenerators. inService: false takes equipment out. null sets a field back to its default.",
+        "in staticGenerators and batteries. inService: false takes equipment out. null sets a field back to its default.",
     },
     variants: {
       type: "array",

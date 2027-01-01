@@ -1,10 +1,11 @@
+import { USUAL_BATTERY } from "../model/batteries.ts";
 import { feedsMva } from "../model/rated-power.ts";
 import { type Extreme, isLowVoltage, type ShortCircuitCase, USUAL } from "../model/short-circuit-case.ts";
 import { isInverter, ratedMvaOfMotor, usualMotorRx } from "../model/short-circuit-sources.ts";
 import { isMachine } from "../model/supply.ts";
 import { isAverage } from "../network/average-power.ts";
 import { busName, describe } from "../network/describe.ts";
-import type { BusId, ExternalGrid, Generator, Motor, StaticGenerator, Transformer } from "../network/equipment.ts";
+import type { Battery, BusId, ExternalGrid, Generator, Motor, StaticGenerator, Transformer } from "../network/equipment.ts";
 import { hasLimit } from "../network/has-limit.ts";
 import type { Network } from "../network/network.ts";
 import { checkPercent, isShare, type Warn } from "./check-line.ts";
@@ -36,6 +37,7 @@ export function checkSources(network: Network, { extreme }: ShortCircuitCase, no
     if (isInverter(generator)) checkInverter(network, "Static generator", generator, notes);
     else checkAsynchronous(network, generator, notes);
   }
+  for (const battery of network.batteries) if (isActive(battery)) checkBattery(network, battery, notes);
 }
 
 function checkExternalGrid(
@@ -214,6 +216,8 @@ function checkHighestCurrent(maxIkKa: number | undefined, ratedKa: number, vnKv:
   warn("maxIkKa", `maxIkKa is ${maxIkKa}, ${problem}. ${hint}`);
 }
 
+/** Stands in for the snMva of a battery. */
+export const USUAL_RATING = `its capacityMwh divided by ${USUAL_BATTERY.hours} as snMva, its highest power,`;
 const NO_RATING = "snMva is missing, its rated power in MVA. Its nameplate has it.";
 
 /** What a generator feeds in can stand for its rated power, but not if that is only the average of a year. */
@@ -225,6 +229,18 @@ function assumeRating(
   else assume("the power it feeds in as snMva, the rated power,", label);
 }
 
+const USUAL_K = `${USUAL.k} as k, the short-circuit current divided by the rated one,`;
+
+/** A battery feeds in through an inverter. */
+function checkBattery(network: Network, battery: Battery, { unlikely, assume }: ShortCircuitNotes): void {
+  const { k, snMva } = battery;
+  if (k === 0) return;
+  const label = describe(network, "Battery", battery);
+  if (snMva === undefined) assume(USUAL_RATING, label);
+  if (k === undefined) assume(USUAL_K, label);
+  checkRatio("k", k, (rule, text) => unlikely.add(`Battery ${rule}`, label, text));
+}
+
 function checkInverter(
   network: Network, kind: string, inverter: StaticGenerator | Generator, notes: ShortCircuitNotes,
 ): void {
@@ -233,7 +249,7 @@ function checkInverter(
   const { unlikely, assume } = notes;
   const label = describe(network, kind, inverter);
   assumeRating(inverter, label, notes);
-  if (k === undefined) assume(`${USUAL.k} as k, the short-circuit current divided by the rated one,`, label);
+  if (k === undefined) assume(USUAL_K, label);
 
   const warn: Warn = (rule, text) => unlikely.add(`${kind} ${rule}`, label, text);
   checkRatio("k", k, warn);

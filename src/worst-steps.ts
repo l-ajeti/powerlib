@@ -1,9 +1,9 @@
-import { allLoads } from "./model/loads.ts";
+import { loadsAndBatteries } from "./model/batteries.ts";
 import { PHASES } from "./model/phases.ts";
 import type { RepeatedGrid } from "./moments.ts";
 import type { BusId, Phase, StaticGenerator } from "./network/equipment.ts";
 import type { Network } from "./network/network.ts";
-import type { Follower } from "./profiles/followers.ts";
+import { type Follower, isDrawn } from "./profiles/followers.ts";
 import { limitedIn } from "./results/collect-over-time.ts";
 import { type LoadedItem, loadedItems } from "./results/measure-moment.ts";
 import { PhaseFlows, type PhaseModel } from "./results/phase-flows.ts";
@@ -139,7 +139,7 @@ function linearise(
           const { list, item, number, column, reactiveColumn, mwPerValue } = power;
           const phase = "phase" in item ? item.phase : undefined;
           // Powers are in per unit of a third of baseMva.
-          const perMw = ((list === "loads" ? -1 : 1) * item.scaling * PHASES.length) / baseMva;
+          const perMw = ((isDrawn(list) ? -1 : 1) * item.scaling * PHASES.length) / baseMva;
           const parts = [[column, mwPerValue, active], [reactiveColumn, mvarPerValueOf(power), reactive]] as const;
           for (const [from, amount, effects] of parts) {
             if (amount === 0) continue;
@@ -195,7 +195,7 @@ function withTaps({ steps, valuesAt, positionsAt }: ValuesOverTime, { tapChanger
 /** The step at which the followers draw the most together, and the one at which they feed in the most. */
 function busiestSteps(powers: readonly PowerOnPhases[], { steps, valuesAt }: AllValues): number[] {
   const mw = new Float64Array(valuesAt(steps[0]).length);
-  for (const { list, item, column, mwPerValue } of powers) mw[column] += (list === "loads" ? -1 : 1) * mwPerValue * item.scaling;
+  for (const { list, item, column, mwPerValue } of powers) mw[column] += (isDrawn(list) ? -1 : 1) * mwPerValue * item.scaling;
   let [drawn, fedIn] = [{ step: steps[0], mw: Infinity }, { step: steps[0], mw: -Infinity }];
   for (const step of steps) {
     const sum = valuesAt(step).reduce((total, value, i) => total + value * mw[i], 0);
@@ -427,7 +427,8 @@ function whatToWatch(model: PhaseModel, network: Network): Watched {
   const { nodeOfBus, branches: { count, from, to } } = model;
   const { lines, staticGenerators, generators, externalGrids, shunts } = network;
   const placeOf = (bus: BusId): number => nodeOfBus[bus] / PHASES.length;
-  const used = new Set([...allLoads(network), ...staticGenerators, ...generators, ...externalGrids, ...shunts].map(({ bus }) => placeOf(bus)));
+  const all = [...loadsAndBatteries(network), ...staticGenerators, ...generators, ...externalGrids, ...shunts];
+  const used = new Set(all.map(({ bus }) => placeOf(bus)));
   const atTransformers = Array.from({ length: count - lines.size }, (_, i) => [from[lines.size + i], to[lines.size + i]]).flat();
   const places = [...new Set([...used, ...atTransformers])].filter((place) => place >= 0);
 

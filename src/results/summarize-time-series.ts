@@ -34,6 +34,7 @@ const ON_REQUEST = ["months"];
 const IN_WORDS: Readonly<Record<keyof Energy, string>> = {
   loadsMwh: "loads", unsuppliedMwh: "loads without supply", staticGeneratorsMwh: "static generators", generatorsMwh: "generators",
   fromExternalGridsMwh: "from external grids", toExternalGridsMwh: "into external grids", shuntsMwh: "shunts", lossesMwh: "losses",
+  toBatteriesMwh: "into batteries", fromBatteriesMwh: "out of batteries",
 };
 
 /**
@@ -271,7 +272,7 @@ function energyLine({ energy, highestPower }: TimeSeriesResult): string {
   const { lossesMwh, staticGeneratorsMwh, generatorsMwh, fromExternalGridsMwh } = energy;
   const parts = fieldsWithEnergy(energy).filter((field) => field !== "lossesMwh").map((field) => {
     const peak = highestPower[field.slice(0, -1) as keyof typeof highestPower];
-    return `${IN_WORDS[field]} ${number(energy[field])} MWh${peak ? ` (at most ${number(peak.value)} MW, ${on(peak)})` : ""}`;
+    return `${IN_WORDS[field]} ${number(energy[field]!)} MWh${peak ? ` (at most ${number(peak.value)} MW, ${on(peak)})` : ""}`;
   });
   const fedIn = staticGeneratorsMwh + generatorsMwh + fromExternalGridsMwh;
   const share = fedIn > 0 ? ` (${short((lossesMwh / fedIn) * 100)}% of what is fed in)` : "";
@@ -279,7 +280,7 @@ function energyLine({ energy, highestPower }: TimeSeriesResult): string {
 }
 
 const fieldsWithEnergy = (energy: Energy): Array<keyof Energy> =>
-  (Object.keys(IN_WORDS) as Array<keyof Energy>).filter((field) => isSome(energy[field]));
+  (Object.keys(IN_WORDS) as Array<keyof Energy>).filter((field) => isSome(energy[field] ?? 0));
 
 /** Says in which months the hours beyond a limit are. */
 function monthLines({ months, limits }: TimeSeriesResult): string[] {
@@ -331,7 +332,7 @@ function tablesOf(result: TimeSeriesResult): Record<TableName, Table> {
         const uneven = onPhases ? [highestUnbalance ? unevenness(highestUnbalance.value) : "-", inHours(hoursUnbalanced)] : [];
         const cells = [
           inHours(month.hoursOverloaded), highestLoading ? inCell(percent(highestLoading), highestLoading) : "unknown", ...voltages,
-          inHours(month.hoursBelow), inHours(month.hoursAbove), ...uneven, ...energies.map((field) => inMwh(month.energy[field])),
+          inHours(month.hoursBelow), inHours(month.hoursAbove), ...uneven, ...energies.map((field) => inMwh(month.energy[field]!)),
         ];
         return { cells: [month.month, ...cells], weight: month.hoursOverloaded };
       }),

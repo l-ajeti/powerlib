@@ -4,7 +4,7 @@ import type { Network } from "../network/network.ts";
 /** Something that draws power, such as a load or a running motor. */
 export type Consumer = Omit<Load, "id" | "profile" | "mwhPerYear">;
 
-const ALWAYS_THE_SAME = { constZPPercent: 0, constIPPercent: 0, constZQPercent: 0, constIQPercent: 0 };
+export const ALWAYS_THE_SAME = { constZPPercent: 0, constIPPercent: 0, constZQPercent: 0, constIQPercent: 0 };
 
 /** What a motor draws while it runs, as a load. */
 export function motorAsLoad(motor: Motor): Consumer {

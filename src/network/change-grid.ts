@@ -2,8 +2,8 @@ import { shortList } from "../checks/findings.ts";
 import type { GridInput } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
 import {
-  fieldsOf, GRID_FIELDS, isList, isNumberField, isObject, KIND_OF, type ListName, LISTS, missingFieldsOf, readItem,
-  unknownGridField,
+  fieldsOf, GRID_FIELDS, isList, isNumberField, isObject, KIND_OF, type ListName, LISTS, missingFieldsOf, pluralOf,
+  readItem, unknownGridField,
 } from "./grid-json.ts";
 import { closestNames, labelOf, listed, nameForAll, probablyMeant, quoted, unknownFields } from "./names.ts";
 import { lineTypes, threeWindingTransformerTypes, transformerTypes } from "./standard-types.ts";
@@ -56,6 +56,7 @@ const TWIN_OF: { readonly [list in ListName]?: ListName } = {
 /** What counts if a field is not set. A relative change of a number starts from it. */
 const WHEN_UNSET: Readonly<Record<string, unknown>> = {
   inService: true, closed: true, scaling: 1, vmPu: 1, df: 1, parallel: 1, qMvar: 0, loadingPercent: 100,
+  charging: "own solar",
 };
 /** With more different results than this, a note about all items only gives an example. */
 const MOST_RESULTS = 3;
@@ -175,8 +176,8 @@ function changeList(list: ListName, old: unknown, changes: unknown[], report: Re
       const others = wanted.flatMap((item) => placeOf.get(item.name) ?? []);
       for (const item of added) placeOf.set(item.name, items.push({ ...change, ...item }) - 1);
       const where = `${added.length} of ${buses.length} buses with a load`;
-      if (added.length > 0) notes.push(`${kind}s "${name}" added at ${where}${valuesIn(change)}.`);
-      if (others.length > 0) applyTo(others, `${kind}s "${name}" that were there already (${others.length})`);
+      if (added.length > 0) notes.push(`${pluralOf(kind)} "${name}" added at ${where}${valuesIn(change)}.`);
+      if (others.length > 0) applyTo(others, `${pluralOf(kind)} "${name}" that were there already (${others.length})`);
       return;
     }
     const place = placeOf.get(name);

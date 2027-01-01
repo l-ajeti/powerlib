@@ -1,4 +1,5 @@
 import { Findings, short, shortList } from "../checks/findings.ts";
+import { batteriesAsLoads, type BatteryAsLoad, ratedMvaOfBattery } from "../model/batteries.ts";
 import { averageMw, isAverage, mwhPerYearOf } from "../network/average-power.ts";
 import { describe } from "../network/describe.ts";
 import type { Generator, Load, StaticGenerator } from "../network/equipment.ts";
@@ -14,14 +15,17 @@ import { KILOWATT, type NameAndUnit, powerOf, splitUnit, type Unit } from "./uni
 const FEW = 13;
 
 /** What can follow values. If a load and a generator have the same name, values with this name belong to the load. */
-const LISTS = ["loads", "staticGenerators", "generators"] as const;
+const LISTS = ["loads", "staticGenerators", "generators", "batteries"] as const;
 
 interface Item {
   readonly list: (typeof LISTS)[number];
-  readonly item: Load | StaticGenerator | Generator;
+  readonly item: Load | StaticGenerator | Generator | BatteryAsLoad;
 }
 
-/** A load or generator that follows values over time. */
+/** Whether power above 0 is drawn from the grid, and not fed in. */
+export const isDrawn = (list: Item["list"]): boolean => list === "loads" || list === "batteries";
+
+/** A load, generator or battery that follows values over time. */
 export interface Follower extends Item, PowerPerValue {
   /** The columns with its values, for active and for reactive power. */
   readonly column: number;
@@ -59,6 +63,8 @@ export interface Followers {
   readonly columns: readonly Column[];
   /** Everything else with a power. */
   readonly constant: readonly Item[];
+  /** Batteries without values. What they do follows from the power at their bus. */
+  readonly charging: readonly BatteryAsLoad[];
   /** The calendar of a source that is used. */
   calendarOf(source: number): Calendar;
   /** Names of values that nothing follows, although others in the same source have the name of their equipment. */
@@ -67,10 +73,11 @@ export interface Followers {
   readonly inKw: readonly string[];
 }
 
-/** Finds out which values every load and generator follows: those of its profile, or those with its own name. */
+/** Finds out which values every load, generator and battery follows: those of its profile, or those with its own name. */
 export function findFollowers(network: Network, sources: readonly Profiles[]): Followers {
   const wrong = new Findings();
   const [followers, constant, columns]: [Follower[], Item[], Column[]] = [[], [], []];
+  const charging: BatteryAsLoad[] = [];
   const calendars = new Map<number, Calendar>();
   const calendarFor = (source: number): Calendar => {
     if (!calendars.has(source)) calendars.set(source, calendarOf(sources[source]));
@@ -98,7 +105,7 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
   /** How many loads before this one have the same profile. Those out of service count too, so that the others keep their values. */
   const loadsWith = new Map<string, number>();
   for (const list of LISTS) {
-    for (const item of network[list]) {
+    for (const item of list === "batteries" ? batteriesWithSize(network) : network[list]) {
       const { name, profile } = item;
       const number = loadsWith.get(profile ?? "") ?? 0;
       if (list === "loads") loadsWith.set(profile ?? "", number + 1);
@@ -121,8 +128,10 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
         continue;
       }
       if (found === undefined) {
-        if (profile === undefined) constant.push({ list, item });
-        else {
+        if (profile === undefined) {
+          if (list === "batteries") charging.push(item as BatteryAsLoad);
+          else constant.push({ list, item });
+        } else {
           const names = namesIn(sources);
           const isClose = names.length > FEW && probablyMeant(profile, names) !== undefined;
           const hint = isClose ? closestNames(profile, names) : ` ${valuesFor(names)}`;
@@ -154,8 +163,15 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
 
   const unused = [...ownNames.keys()].flatMap((source) =>
     Object.entries(sources[source].values).filter(([, values]) => !placeOf.has(values)).map(([name]) => name));
-  return { followers, columns, constant, calendarOf: calendarFor, unused, inKw: [...inKw] };
+  return { followers, columns, constant, charging, calendarOf: calendarFor, unused, inKw: [...inKw] };
 }
+
+/** All batteries, with the power that values without a unit multiply. */
+const batteriesWithSize = (network: Network): BatteryAsLoad[] =>
+  batteriesAsLoads(network).map((item) => {
+    const battery = network.batteries.get(item.id);
+    return { ...item, pMw: battery.pMw ?? ratedMvaOfBattery(battery) };
+  });
 
 /** For how many hours a year a single load needs its full power. */
 const hoursPerYear = ({ pMw, mwhPerYear, profile }: Load, { typical }: Profiles): number =>
@@ -217,7 +233,7 @@ function find(
   return undefined;
 }
 
-function averageAndHighest(values: Column["values"]): Pick<Column, "mean" | "highest"> {
+export function averageAndHighest(values: Column["values"]): Pick<Column, "mean" | "highest"> {
   let [sum, count, highest] = [0, 0, 0];
   for (const value of values) {
     if (Number.isNaN(value)) continue;

@@ -1,4 +1,5 @@
 import { assumedForPhases } from "../checks/check-phases.ts";
+import { batteriesAsLoads } from "../model/batteries.ts";
 import { type GridModel, knownP, knownQ, nodesOf, type Placed, SLACK } from "../model/grid-model.ts";
 import { allLoads, atVoltage, type Consumer, drawnParts } from "../model/loads.ts";
 import { neutralShare } from "../model/neutral.ts";
@@ -11,8 +12,8 @@ import type { LimitedSolution } from "../solver/reactive-limits.ts";
 import { isPhaseModel } from "./phase-flows.ts";
 import { byPhase, type Flow, readSolution } from "./read-solution.ts";
 import type {
-  BusResult, EngineResult, ExternalGridResult, GeneratorResult, LineResult, LoadResult, Phases, ShuntResult,
-  StaticGeneratorResult, ThreeWindingTransformerResult, TransformerResult,
+  BatteryResult, BusResult, EngineResult, ExternalGridResult, GeneratorResult, LineResult, LoadResult, Phases,
+  ShuntResult, StaticGeneratorResult, ThreeWindingTransformerResult, TransformerResult,
 } from "./result-types.ts";
 
 /** Turns the solved node voltages back into results for each piece of equipment. */
@@ -57,6 +58,11 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
     if (load.inService && !isActive(load)) unsuppliedLoadMw += load.pMw * load.scaling;
   }
   const loads = Array.from(network.loads, (load): LoadResult => ({ id: load.id, name: load.name, ...drawnBy(load) }));
+  const batteries = batteriesAsLoads(network).map((battery): BatteryResult => {
+    const { pMw, qMvar } = drawnBy(battery);
+    draw(battery.bus, pMw, qMvar);
+    return { id: battery.id, name: battery.name, pMw, qMvar };
+  });
   const staticGenerators = Array.from(network.staticGenerators, (source): StaticGeneratorResult => {
     const { id, name, bus } = source;
     if (!isActive(source)) return { id, name, pMw: 0, qMvar: 0 };
@@ -145,6 +151,7 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
     return { id, name, energised, ...voltage, pMw: drawnP[id], qMvar: drawnQ[id] };
   });
 
+  const hasBatteries = batteries.length > 0;
   return {
     converged: true,
     iterations: solution.iterations,
@@ -158,7 +165,11 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
     staticGenerators,
     loads,
     shunts,
-    totals: { generationMw, loadMw, unsuppliedLoadMw, shuntMw, lossesMw },
+    ...(hasBatteries ? { batteries } : {}),
+    totals: {
+      generationMw, loadMw, unsuppliedLoadMw, ...(hasBatteries ? { batteriesMw: sum(batteries.map(({ pMw }) => pMw)) } : {}),
+      shuntMw, lossesMw,
+    },
     ...(isPhaseModel(model) ? { assumptions: assumedForPhases(network, model) } : {}),
     bus: lookupIn("bus", buses),
     line: lookupIn("line", lines),
@@ -169,6 +180,7 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
     staticGenerator: lookupIn("static generator", staticGenerators),
     load: lookupIn("load", loads),
     shunt: lookupIn("shunt", shunts),
+    battery: lookupIn("battery", batteries),
   };
 }
 

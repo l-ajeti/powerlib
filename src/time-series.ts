@@ -7,6 +7,7 @@ import { converted, gistOf } from "./checks/findings.ts";
 import { modelOf, type PowerFlowOptions, runPowerFlow } from "./engine.ts";
 import { hasPhases } from "./model/phases.ts";
 import { type MomentCalculator, quickly, withEngine } from "./moments.ts";
+import type { BusId } from "./network/equipment.ts";
 import { NetworkError } from "./network/errors.ts";
 import { lookupIn, quoted, unknownFields } from "./network/names.ts";
 import type { Network } from "./network/network.ts";
@@ -14,6 +15,7 @@ import { greatestCommonDivisor } from "./profiles/calendar.ts";
 import type { Profiles } from "./profiles/profiles.ts";
 import { buildTimetable, gapsIn, type Timetable } from "./profiles/timetable.ts";
 import { Collector, emptyMoment, type MomentValues } from "./results/collect-over-time.ts";
+import { batteriesOverTime, ownUseIn } from "./results/homes-over-time.ts";
 import type { PowerFlowResult } from "./results/result-types.ts";
 import type { Moment, TimeSeriesLimits, TimeSeriesResult } from "./results/time-series-types.ts";
 import { withPositions } from "./tap-changers.ts";
@@ -39,7 +41,7 @@ const MINUTES_PER_WEEK = 7 * 24 * 60;
 
 /**
  * Calculates a grid over time, such as a year in steps of 15 minutes. Loads and generators follow the values that their
- * profile names, or that have their own name. Everything else stays constant.
+ * profile names, or that have their own name. Batteries charge by themselves, and everything else stays constant.
  *
  * Every moment gets the same results as from runPowerFlow. Taps that move by themselves start where the moment before has
  * left them.
@@ -63,11 +65,10 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
   );
 
   const networkAt = (time: string | number): Network => {
-    const step = typeof time === "number" ? time : calendar.stepAt(time);
-    const exists = step >= 0 && step < calendar.size;
-    if (!exists || !hasValues(step)) {
+    const step = calendar.stepOf(time);
+    if (!hasValues(step)) {
       const range = `They go from ${calendar.timeAt(0)} to ${calendar.timeAt(calendar.size - 1)}`;
-      throw new NetworkError(`There are no values for ${quoted(time)}. ${range}${exists ? ", but some are missing" : ""}.`);
+      throw new NetworkError(`There are no values for ${quoted(time)}. ${range}, but some are missing.`);
     }
     return withPositions(timetable.networkAt(step), tapChangers, positionsAt(step));
   };
@@ -83,16 +84,26 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
     : { warnings: [], cause: undefined };
   if (cause !== undefined) reason = `${reason.split(" Probable cause: ")[0]} Probable cause: ${cause}`;
   const assumptions = hasPhases(grid) ? assumedForPhases(grid, modelOf(timetable.rest, single)) : [];
+  const gaps = counts.hoursWithoutValues > 0 ? gapsIn(timetable) : [];
+  const allSteps = Int32Array.from({ length: end - first }, (_, i) => first + i);
+  const steps = gaps.length > 0 ? allSteps.filter(hasValues) : allSteps;
+  const hasSupply = (bus: BusId): boolean => buses[bus].highest !== undefined;
+  const batteries = batteriesOverTime(grid, timetable, steps, hasSupply);
   return {
     ...all, ...counts, network: grid, limits, from: calendar.timeAt(first), to: calendar.timeAt(end - 1),
-    stepMinutes: calendar.stepMinutes, steps: end - first, gaps: counts.hoursWithoutValues > 0 ? gapsIn(timetable) : [],
+    stepMinutes: calendar.stepMinutes, steps: end - first, gaps,
     firstFailure: failure && { step: failedAt, time: calendar.timeAt(failedAt), reason },
-    buses, lines, transformers, threeWindingTransformers, months, warnings,
+    buses, lines, transformers, threeWindingTransformers, ...(batteries.length > 0 ? { batteries } : {}), months, warnings,
     assumptions: [...assumptions, ...timetable.assumptions],
     bus: lookupIn("bus", buses),
     line: lookupIn("line", lines),
     transformer: lookupIn("transformer", transformers),
     threeWindingTransformer: lookupIn("three-winding transformer", threeWindingTransformers),
+    battery: lookupIn("battery", batteries),
+    ownUse(wanted) {
+      const only = wanted && new Set(wanted.map((ref) => grid.buses.get(ref).id));
+      return ownUseIn(grid, timetable, steps, (bus) => hasSupply(bus) && (only?.has(bus) ?? true));
+    },
     networkAt, resultAt,
   };
 }

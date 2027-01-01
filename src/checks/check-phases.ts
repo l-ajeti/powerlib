@@ -1,3 +1,4 @@
+import { batteriesAsLoads, type BatteryAsLoad } from "../model/batteries.ts";
 import type { Unknown } from "../model/earth-network.ts";
 import type { GridModel } from "../model/grid-model.ts";
 import { neutralShare } from "../model/neutral.ts";
@@ -7,7 +8,7 @@ import type {
   BusId, ExternalGrid, Generator, Load, StaticGenerator, ThreeWindingTransformer, Transformer,
 } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
-import { KIND_OF } from "../network/grid-json.ts";
+import { KIND_OF, pluralOf } from "../network/grid-json.ts";
 import { listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { assumedForReturn, kindOf, whatIsMissing } from "./check-earth-data.ts";
@@ -17,8 +18,8 @@ import { type Assumed, Assumptions, Findings, short, shortList } from "./finding
 export const MOST_UNEVEN = 2;
 
 interface OnPhase {
-  readonly kind: "Load" | "Static generator";
-  readonly item: Load | StaticGenerator;
+  readonly kind: "Load" | "Static generator" | "Battery";
+  readonly item: Load | StaticGenerator | BatteryAsLoad;
   /** The part of the grid that shares its neutral. */
   readonly part: number;
 }
@@ -32,7 +33,10 @@ function onSinglePhases(network: Network, { nodeOfBus, sequences }: GridModel): 
       const node = nodeOfBus[item.bus];
       return item.inService && item.phase !== undefined && node >= 0 ? [{ kind, item, part: partOf[node / 3] }] : [];
     });
-  return [...inList("Load", network.loads), ...inList("Static generator", network.staticGenerators)];
+  return [
+    ...inList("Load", network.loads), ...inList("Static generator", network.staticGenerators),
+    ...inList("Battery", batteriesAsLoads(network)),
+  ];
 }
 
 /** Everything in service whose phase nobody knows. */
@@ -127,13 +131,17 @@ function whyNot(network: Network, vnKv: number, gaps: readonly Unknown[]): strin
 const MOST_FOR_SMALL_SOLAR_MW = 0.0046;
 
 /** What is next to something on a single phase, but does not say which one it is on. */
-function assumedEven({ loads, staticGenerators }: Network, { nodeOfBus, sequences }: GridModel, parts: ReadonlySet<number>): string[] {
-  const isEven = ({ inService, phase, bus }: Load | StaticGenerator): boolean =>
+function assumedEven(network: Network, { nodeOfBus, sequences }: GridModel, parts: ReadonlySet<number>): string[] {
+  const isEven = ({ inService, phase, bus }: OnPhase["item"]): boolean =>
     inService && phase === undefined && nodeOfBus[bus] >= 0 && parts.has(sequences!.zero.partOf[nodeOfBus[bus] / 3]);
-  const even = { loads: [...loads].filter(isEven), staticGenerators: [...staticGenerators].filter(isEven) };
-  const counts = (["loads", "staticGenerators"] as const).flatMap((list) => {
+  const even = {
+    loads: [...network.loads].filter(isEven), staticGenerators: [...network.staticGenerators].filter(isEven),
+    batteries: batteriesAsLoads(network).filter(isEven),
+  };
+  const counts = (["loads", "staticGenerators", "batteries"] as const).flatMap((list) => {
     const count = even[list].length;
-    return count === 0 ? [] : [`${count.toLocaleString("en-US")} ${KIND_OF[list].toLowerCase()}${count === 1 ? "" : "s"}`];
+    const kind = count === 1 ? KIND_OF[list] : pluralOf(KIND_OF[list]);
+    return count === 0 ? [] : [`${count.toLocaleString("en-US")} ${kind.toLowerCase()}`];
   });
   if (counts.length === 0) return [];
   const isSmall = ({ pMw, scaling }: StaticGenerator): boolean => pMw * scaling > 0 && pMw * scaling <= MOST_FOR_SMALL_SOLAR_MW * (1 + 1e-9);

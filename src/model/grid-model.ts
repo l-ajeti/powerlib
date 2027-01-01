@@ -4,8 +4,9 @@ import { NetworkError } from "../network/errors.ts";
 import { labelOf, listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { type AdmittanceMatrix, type Branches, buildAdmittance, openEnd, withoutOpenEnds } from "./admittance.ts";
+import { loadsAndBatteries } from "./batteries.ts";
 import { writeLine } from "./line.ts";
-import { allLoads, drawnParts } from "./loads.ts";
+import { drawnParts } from "./loads.ts";
 import { hasPhases, phaseAdmittance, PHASES, type Sequences, THIRD_OF_A_TURN } from "./phases.ts";
 import { activeMva, fedInAt, type Inverter, mvarAt, pointsOf } from "./q-curve.ts";
 import { ratedMvaOf } from "./rated-power.ts";
@@ -154,7 +155,7 @@ export function buildGridModel(
     addPower(qMin, generator, minQMvar);
     addPower(qMax, generator, maxQMvar);
   }
-  for (const load of allLoads(network)) {
+  for (const load of loadsAndBatteries(network)) {
     if (!active(load)) continue;
     const drawn = drawnParts(load);
     [p, pI, pZ].forEach((sums, i) => addPower(sums, load, -drawn.p[i]));

@@ -73,8 +73,8 @@ describe("the description of the tools", () => {
     /** Where the text says so, the field of one winding stands for those of all three, or a start for all that have it. */
     const isNamed = (field: string, text: string): boolean => {
       if (text.includes("all fields that start with tap") && field.startsWith("tap")) return true;
-      const name = text.includes("for each of Hv, Mv and Lv") ? field.replace(/Mv|Lv/, "Hv") : field;
-      return new RegExp(`\\b${name}\\b`).test(text);
+      const ofOneWinding = text.includes("for each of Hv, Mv and Lv") ? [field.replace(/Mv|Lv/, "Hv")] : [];
+      return [field, ...ofOneWinding].some((name) => new RegExp(`\\b${name}\\b`).test(text));
     };
     const missing = Object.keys(gridSchema.properties).flatMap((list) => {
       const [fields, inFirst] = [gridSchema.properties as Lists, first.properties].map((lists) => fieldsOf(lists, list));

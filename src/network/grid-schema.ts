@@ -1050,6 +1050,77 @@ export const gridSchema = {
         additionalProperties: false
       },
       description: "A transformer that only earths the grid at its bus, often through a coil or a resistor. It is for grids whose other transformers have no star point there, and only matters for faults to earth."
+    },
+    batteries: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: {
+            type: "string",
+            description: "Refers to this item later. Two items of the same kind cannot share a name."
+          },
+          inService: {
+            type: "boolean",
+            description: "Default true."
+          },
+          bus: {
+            type: "string",
+            description: "Name of a bus."
+          },
+          capacityMwh: {
+            type: "number",
+            description: "Energy that it can hold and give back, in MWh, so 0.01 for 10 kWh."
+          },
+          snMva: {
+            type: "number",
+            description: "Highest power in MVA, both while it charges and while it feeds in. Default: half of capacityMwh, so 5 kVA for 10 kWh."
+          },
+          efficiencyPercent: {
+            type: "number",
+            description: "How much of the energy that goes in comes out again, in percent. Default 90."
+          },
+          charging: {
+            type: "string",
+            description: "How it fills up in a time series. \"own solar\" takes what the static generators at its bus make beyond what the loads there need, as soon as there is any. \"solar peak\" only takes the highest part of that, so that it gets full just in time. That eases the grid, and is the best case, because it knows the weather of the day. Hours such as \"00:00-05:00\" fill it up from the grid. At all other times, it covers what the loads need beyond the solar, and never feeds into the grid. Default \"own solar\"."
+          },
+          profile: {
+            type: "string",
+            description: "Name of the values that it follows in a time series, in place of charging. They are positive while it charges, and negative while it feeds in. They multiply pMw, or snMva without one."
+          },
+          phase: {
+            type: "string",
+            enum: [
+              "L1",
+              "L2",
+              "L3",
+              "a",
+              "b",
+              "c",
+              "unknown"
+            ],
+            description: "The phase that it is on, as for loads. Default: that of the static generators at its bus."
+          },
+          pMw: {
+            type: "number",
+            description: "Active power at a single moment in MW: positive while it charges, and negative while it feeds in. Default 0."
+          },
+          qMvar: {
+            type: "number",
+            description: "Reactive power at a single moment, positive if it draws some. Default 0."
+          },
+          k: {
+            type: "number",
+            description: "Its short-circuit current divided by the rated current. Default 1.2, as usual for inverters."
+          }
+        },
+        required: [
+          "bus",
+          "capacityMwh"
+        ],
+        additionalProperties: false
+      },
+      description: "A battery, such as the one of a home. Over time, it covers what the loads at its bus need, and charging says how it fills up. At a single moment, it only does what pMw says."
     }
   },
   required: [

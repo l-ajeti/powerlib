@@ -16,6 +16,7 @@ export type GeneratorId = Id<"generator">;
 export type ShuntId = Id<"shunt">;
 export type SwitchId = Id<"switch">;
 export type EarthingTransformerId = Id<"earthingTransformer">;
+export type BatteryId = Id<"battery">;
 
 /** One of the three phases. In a cable, each of them has a conductor, and the neutral is the fourth. */
 export type Phase = "L1" | "L2" | "L3";
@@ -388,6 +389,41 @@ export interface StaticGeneratorInput extends CommonInput {
   rx?: number | undefined;
 }
 
+/**
+ * A battery, such as the one of a home. Over time, it covers what the loads at its bus need, and charging says how it fills up.
+ * At a single moment, it only does what pMw says.
+ */
+export interface BatteryInput extends CommonInput {
+  bus: BusRef;
+  /** Energy that it can hold and give back, in MWh, so 0.01 for 10 kWh. */
+  capacityMwh: number;
+  /** Highest power in MVA, both while it charges and while it feeds in. Default: half of capacityMwh, so 5 kVA for 10 kWh. */
+  snMva?: number | undefined;
+  /** How much of the energy that goes in comes out again, in percent. Default 90. */
+  efficiencyPercent?: number | undefined;
+  /**
+   * How it fills up in a time series. "own solar" takes what the static generators at its bus make beyond what the loads there
+   * need, as soon as there is any. "solar peak" only takes the highest part of that, so that it gets full just in time. That
+   * eases the grid, and is the best case, because it knows the weather of the day. Hours such as "00:00-05:00" fill it up from
+   * the grid. At all other times, it covers what the loads need beyond the solar, and never feeds into the grid.
+   * Default "own solar".
+   */
+  charging?: string | undefined;
+  /**
+   * Name of the values that it follows in a time series, in place of charging. They are positive while it charges, and negative
+   * while it feeds in. They multiply pMw, or snMva without one.
+   */
+  profile?: string | undefined;
+  /** The phase that it is on, as for loads. Default: that of the static generators at its bus. */
+  phase?: "L1" | "L2" | "L3" | "a" | "b" | "c" | "unknown" | undefined;
+  /** Active power at a single moment in MW: positive while it charges, and negative while it feeds in. Default 0. */
+  pMw?: number | undefined;
+  /** Reactive power at a single moment, positive if it draws some. Default 0. */
+  qMvar?: number | undefined;
+  /** Its short-circuit current divided by the rated current. Default 1.2, as usual for inverters. */
+  k?: number | undefined;
+}
+
 /** A generator that holds the voltage at its bus by adjusting its reactive power. */
 export interface GeneratorInput extends CommonInput {
   bus: BusRef;
@@ -492,6 +528,7 @@ export interface GridInput {
   shunts?: ShuntInput[] | undefined;
   switches?: SwitchInput[] | undefined;
   earthingTransformers?: EarthingTransformerInput[] | undefined;
+  batteries?: BatteryInput[] | undefined;
 }
 
 export type Common = { readonly name: string | undefined; readonly inService: boolean };
@@ -706,4 +743,17 @@ export type EarthingTransformer = Common & {
   readonly r0Ohm: number;
   readonly rnOhm: number;
   readonly xnOhm: number;
+};
+export type Battery = Common & {
+  readonly id: BatteryId;
+  readonly bus: BusId;
+  readonly capacityMwh: number;
+  readonly snMva: number | undefined;
+  readonly efficiencyPercent: number | undefined;
+  readonly charging: string | undefined;
+  readonly profile: string | undefined;
+  readonly phase: Phase | "unknown" | undefined;
+  readonly pMw: number | undefined;
+  readonly qMvar: number;
+  readonly k: number | undefined;
 };

@@ -8,11 +8,12 @@ import { KIND_OF, tableOf } from "../network/grid-json.ts";
 import type { Network } from "../network/network.ts";
 import type { Gap } from "../results/time-series-types.ts";
 import { type Calendar, greatestCommonDivisor, placesIn, usesAnotherYear } from "./calendar.ts";
-import { type Follower, type Followers, findFollowers } from "./followers.ts";
+import { type Column, type Follower, type Followers, findFollowers, isDrawn } from "./followers.ts";
+import { type Charged, chargeBatteries, type PowerOverTime } from "./homes.ts";
 import type { Profiles } from "./profiles.ts";
 
-/** How much every load and generator draws or feeds in at each step. */
-export interface Timetable extends Pick<Followers, "followers" | "columns" | "constant" | "unused"> {
+/** How much every load, generator and battery draws or feeds in at each step. */
+export interface Timetable extends Pick<Followers, "followers" | "columns" | "constant" | "unused">, Pick<Charged, "schedules"> {
   readonly calendar: Calendar;
   /** The first step to calculate, and the one after the last. */
   readonly first: number;
@@ -25,6 +26,8 @@ export interface Timetable extends Pick<Followers, "followers" | "columns" | "co
   valuesAt(step: number): Float64Array;
   /** The grid as it is at this step. */
   networkAt(step: number): Network;
+  /** How much some of it is at each step of the whole calendar in MW. NaN where values are missing. */
+  powerOver(power: PowerOverTime): Float64Array;
   /** What all loads that follow values draw together at this step in MW, and what all generators that do feed in. */
   loadAt(step: number): number;
   feedInAt(step: number): number;
@@ -32,13 +35,13 @@ export interface Timetable extends Pick<Followers, "followers" | "columns" | "co
   readonly assumptions: readonly string[];
 }
 
-/** Matches loads and generators with values over time. If several sources have the same name, the first one counts. */
+/** Matches loads, generators and batteries with values over time. If several sources have the same name, the first one counts. */
 export function buildTimetable(
   network: Network, sources: readonly Profiles[], { from, to }: { from?: string | undefined; to?: string | undefined } = {},
 ): Timetable {
   const found = findFollowers(network, sources);
-  const { followers, columns, constant, calendarOf } = found;
-  const used = [...new Set(columns.map(({ source }) => source))].sort((a, b) => a - b);
+  const { constant, calendarOf } = found;
+  const used = [...new Set(found.columns.map(({ source }) => source))].sort((a, b) => a - b);
   const byLength = [...used].sort((a, b) => calendarOf(b).days - calendarOf(a).days);
   const main = calendarOf(used.find((source) => calendarOf(source).kind !== "undated") ?? byLength[0]);
   const calendar = main.inStepsOf(used.map((source) => calendarOf(source).stepMinutes).reduce(greatestCommonDivisor));
@@ -49,9 +52,21 @@ export function buildTimetable(
     const span = (all: Calendar): string => `from ${all.timeAt(0)} to ${all.timeAt(all.size - 1)}`;
     const given = calendarOf(stranger);
     const which = given.kind === "undated" ? `are for ${short(given.days)} days without dates` : `go ${span(given)}`;
-    const names = quote(columns.filter(({ source }) => source === stranger).map(({ name }) => name));
+    const names = quote(found.columns.filter(({ source }) => source === stranger).map(({ name }) => name));
     throw new NetworkError(`The values of ${names} ${which}, so they do not fit the others, which go ${span(calendar)}.`);
   }
+  // What batteries do is worked out for the calendar itself.
+  placesOf.set(-1, Int32Array.from(calendar.minutes.keys()));
+  const powerOver = ({ alwaysMw, mwPerValue }: PowerOverTime, from: readonly Column[]): Float64Array => {
+    const mw = new Float64Array(calendar.size).fill(alwaysMw);
+    for (const [column, factor] of mwPerValue) {
+      const { source, values } = from[column];
+      const places = placesOf.get(source)!;
+      for (let i = 0; i < mw.length; i++) mw[i] += places[i] < 0 ? NaN : values[places[i]] * factor;
+    }
+    return mw;
+  };
+  const { followers, columns, schedules } = chargeBatteries(network, found, calendar, powerOver);
   const places = columns.map(({ source }) => placesOf.get(source)!);
   const current = new Float64Array(columns.length);
   let currentStep = -1;
@@ -78,7 +93,7 @@ export function buildTimetable(
   const inverters = ratedByPower(found);
   for (const { item, snMva } of inverters) for (const grid of [whole, rest]) grid.staticGenerators.update(item.id, { snMva });
   const setPower = (grid: Network, { list, item }: Follower, pMw: number, qMvar: number): void => {
-    const others = list === "generators" ? {} : { qMvar, mwhPerYear: undefined };
+    const others = list === "generators" ? {} : list === "batteries" ? { qMvar } : { qMvar, mwhPerYear: undefined };
     tableOf(grid, list).update(item.id, { pMw, ...others, profile: undefined });
   };
   for (const follower of followers) setPower(rest, follower, 0, follower.mvarAlways);
@@ -92,13 +107,14 @@ export function buildTimetable(
     return now;
   };
   return {
-    ...found, calendar, ...calendar.between(from, to), rest, valuesAt, networkAt,
+    ...found, followers, columns, schedules, calendar, ...calendar.between(from, to), rest, valuesAt, networkAt,
+    powerOver: (power) => powerOver(power, columns),
     hasValues: (step) => !valuesAt(step).some(Number.isNaN),
     loadAt: sumOf((list) => list === "loads"),
-    feedInAt: sumOf((list) => list !== "loads"),
+    feedInAt: sumOf((list) => !isDrawn(list)),
     assumptions: [
       ...used.flatMap((source) => sources[source].notes ?? []),
-      ...new Set(columns.flatMap(({ source, name }) => sources[source].typical?.[name]?.about ?? [])),
+      ...new Set(found.columns.flatMap(({ source, name }) => sources[source].typical?.[name]?.about ?? [])),
       ...sharedTime(found, calendar, placesOf),
       ...assumptionsIn(network, found, inverters),
     ],
