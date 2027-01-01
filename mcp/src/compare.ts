@@ -6,7 +6,7 @@ import {
 import { detailsOf } from "./grid-details.ts";
 import { calculate, type KeptGrid } from "./kept-grid.ts";
 import { ToolError } from "./tool.ts";
-import { type GridWithPhases, hasPhases, inSameDraw, ONE_MOMENT, phaseDrawer } from "./unknown-phases.ts";
+import { aboutOneMoment, type GridWithPhases, hasPhases, inSameDraw, phaseDrawer } from "./unknown-phases.ts";
 
 const MOST_VARIANTS = 100;
 export const LONGEST_MS = 30_000;
@@ -58,7 +58,8 @@ export function compareVariants(kept: KeptGrid, given: readonly GridChanges[], s
   const where = "in the grid that all variants start from";
   const { data, others } = detailsOf(drawn?.network ?? network, show, { results, where, isBrief: true });
   const text = aroundTable(calculated, { show: others }, mistakes, data);
-  return calculated.some((variant) => variant.drawn !== undefined) ? `${ONE_MOMENT}\n\n${text}` : text;
+  const isDrawn = calculated.some((variant) => variant.drawn !== undefined);
+  return isDrawn ? aboutOneMoment(text, calculated.map((variant) => variant.network)) : text;
 }
 
 /** Compares variants, and says around that what they are and what else there is. */

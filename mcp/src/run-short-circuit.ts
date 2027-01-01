@@ -30,7 +30,7 @@ const INPUT_SCHEMA = {
   type: "object",
   properties: {
     grid: { type: "object", description: GRID },
-    gridTables: { type: "object", description: "In place of grid, as in run_power_flow." },
+    gridTables: { type: "object", description: "As in run_power_flow." },
     gridFile: { type: "string", description: "Path of a grid file, as in run_power_flow." },
     gridId: { type: "string", description: "From an earlier answer of either tool." },
     changes: { type: "object", description: "As in run_power_flow, for a gridId or gridFile." },

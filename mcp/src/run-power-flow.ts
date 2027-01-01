@@ -8,9 +8,11 @@ import { calculate, keepGrid, type KeptGrid } from "./kept-grid.ts";
 import { answerOverTime, readOverTime } from "./over-time.ts";
 import { OUTAGES, readOutages, readShow, readVariants } from "./read-arguments.ts";
 import { type Tool, ToolError } from "./tool.ts";
-import { inSameDraw, ONE_MOMENT, phaseDrawer } from "./unknown-phases.ts";
+import { aboutOneMoment, inSameDraw, phaseDrawer } from "./unknown-phases.ts";
 
 const DESCRIPTION = `Calculates voltages, power flows, loading and losses of a three-phase AC grid, also with equipment on a single phase, at one moment or over a day or year (overTime), with the same results as pandapower. Use it for every question that depends on these numbers. Generators stop at minQMvar and maxQMvar.
+
+Twenty or more homes or cars never have full power all at once. If their full power is all you know, calculate a year (overTime), unless the user names a moment.
 
 Send the whole grid once, as grid, gridTables or gridFile. The answer contains its gridId. After that, send only the gridId and changes. To compare options, send them all as variants in one call. To see what failures do, use outages. Both also work in the first call, together with the grid.
 
@@ -45,8 +47,8 @@ const INPUT_SCHEMA = {
         "Changes to make first, with the same lists and fields as in grid. An item with an existing name changes only the " +
         'fields it gives, one with a new name is added, and "*" changes every item in the list. Numbers can be relative: ' +
         'loads [{"name": "*", "scaling": "+20%"}] is 20% more load everywhere. loads [{"name": "Charger *", "every": 2, ' +
-        '"pMw": 0.0037, "phase": "unknown"}] adds one at every second bus with a load, and the same works in ' +
-        "staticGenerators. inService: false takes equipment out. null sets a field back to its default.",
+        '"pMw": 0.0037, "phase": "unknown", "profile": "single car"}] adds one at every second bus with a load, and the same works ' +
+        "in staticGenerators. inService: false takes equipment out. null sets a field back to its default.",
     },
     variants: {
       type: "array",
@@ -128,5 +130,5 @@ function answerNow(kept: KeptGrid, variants: readonly GridChanges[], outages: re
     return { grid, result: runPowerFlow(grid.network, OPTIONS) };
   });
   const text = summarizeWithData(grid, result, show);
-  return grid.drawn === undefined ? text : `${ONE_MOMENT}\n\n${text}`;
+  return grid.drawn === undefined ? text : aboutOneMoment(text, [grid.network]);
 }

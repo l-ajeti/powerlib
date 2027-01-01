@@ -259,7 +259,7 @@ describe("variants with unknown phases", () => {
     for (const { name, drawn } of all.slice(0, 2)) {
       const own = table(summarizeUnknownPhases(drawn!), "phases | ");
       const { drawsBelow, drawsAbove, drawsOverloaded, drawsUnbalanced } = drawn!;
-      const counts = [drawsBelow, drawsAbove, drawsOverloaded, drawsUnbalanced].map(String);
+      const counts = [drawsBelow, drawsAbove, drawsOverloaded, drawsUnbalanced].map((count) => (count === 0 ? "0" : `${count} of 40`));
       expect(first.get(name)).toEqual([...own.get("95 of 100 draws are no worse than this")!, ...counts]);
       const inShort = own.get("the worst draw")!.map((cell, i) => (i < 2 ? cell.split(" ").slice(0, 3).join(" ") : cell.split(" ")[0]));
       expect(part("The worst draw").get(name)).toEqual(inShort);
@@ -268,6 +268,22 @@ describe("variants with unknown phases", () => {
     const known = options.profiles === undefined ? cellsNow(network) : cellsOver(network, DAY);
     expect(first.get("known")).toEqual([...textsIn(known), "-", "-", "-", "-"]);
     expect(part("The worst draw").has("known")).toBe(false);
+  });
+
+  // A model took 17 of 1,000 draws for 17%.
+  test("say out of how many draws some are beyond a limit", () => {
+    const limits = { vmLowerPu: 0.95, vmUpperPu: 1.005, loadingPercent: 30, unbalancePercent: 0.8 };
+    const spread = variant("spread", THICK, { limits: { vmLowerPu: 0.5, vmUpperPu: 2, loadingPercent: 500, unbalancePercent: 50 } });
+    const all = [variant("0", STREET, { limits }), spread];
+    const first = table(summarizeVariantsOnPhases(all), "variant | lowest");
+    expect(first.get("variant")!.slice(5)).toEqual([
+      "draws below 0.95 pu", "draws above 1.005 pu", "draws above 30% loading", "draws more than 0.8% uneven",
+    ]);
+    const { drawsBelow, drawsAbove, drawsOverloaded, drawsUnbalanced } = all[0].drawn!;
+    const counts = [drawsBelow, drawsAbove, drawsOverloaded, drawsUnbalanced];
+    for (const count of counts) expect(count).toBeGreaterThan(0);
+    expect(first.get("0")!.slice(5)).toEqual(counts.map((count) => `${count} of 40`));
+    expect(first.get("spread")!.slice(5)).toEqual(["0", "0", "0", "0"]);
   });
 
   test("end with the usual comparison of one draw", () => {

@@ -15,6 +15,7 @@ Corrected:
 
 Better:
 
+- If a grid has 20 homes or more, powerlib advises AI apps to calculate a whole year. So many homes never need their full power all at once, and a transformer easily looks too small if they do.
 - If an AI app compares a few options over a year, powerlib goes through every quarter hour if there is time for that. Before, it sometimes only took one in a few.
 - If two options turn out to be the same grid, the answer in the AI app says so. And if one of them is the grid as it is, that only gets one row.
 - A warning about many lines or buses no longer sounds as if all of them had the values of the first one.

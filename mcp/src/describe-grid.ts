@@ -97,12 +97,16 @@ const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<L
   generators: { maxQMvar: "", scaling: "", profile: "" },
   switches: {
     line: "Name of a line that ends at bus. Open, it still has voltage from its other end.",
-    threeWindingTransformer: "The same with three windings.",
+    transformer: "",
+    threeWindingTransformer: "",
   },
 };
 
 /** What a whole list is, if that is not what powerlib itself says. */
 const WHAT_THEY_ARE: { readonly [List in keyof Lists]?: string } = {
+  buses: "Where equipment connects, such as a busbar or a house.",
+  externalGrids: "The wider grid. It holds the voltage and supplies what is missing. Every grid needs one.",
+  transformers: "With two windings. Needs a stdType, or snMva, vnHvKv, vnLvKv, vkPercent and vkrPercent.",
   loads: LOADS,
   generators: "Holds the voltage at its bus with its reactive power.",
 };

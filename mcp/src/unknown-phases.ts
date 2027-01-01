@@ -7,15 +7,27 @@ export interface GridWithPhases {
   readonly drawn: UnknownPhasesResult | undefined;
 }
 
+/** Fewer homes can all need their full power at once. From here on, they are much like the built-in average. */
+const MANY_HOMES = 20;
+const CALCULATE_A_YEAR =
+  "Before you answer, calculate a whole year too, unless the user named such a moment. Only a year shows whether the grid is " +
+  'strong enough. Send your changes again with overTime {} and a profile for everything: "home" with mwhPerYear (3 is usual in ' +
+  'Germany) for homes, "single car" for chargers, "solar" for roofs.';
+
+/** At how many buses up to 1 kV something draws power. In a village, that is the number of homes. */
+const homesIn = ({ buses, loads }: Network): number =>
+  new Set([...loads].flatMap(({ bus, inService }) => (inService && buses.get(bus).vnKv <= 1 ? [bus] : []))).size;
+
 /**
- * Everything at once is rare in a street, but easily taken for the usual case. With only a mention of overTime, a model still
- * called a transformer too small because of it.
+ * Says around an answer what one moment cannot show. In a village, everything at once is easily taken for the usual case, and
+ * the transformer for too small. Where only the start of the answer said so, models answered without the year.
  */
-export const ONE_MOMENT =
-  "This is one moment, in which every load and generator has its pMw at once. Many homes and cars never do that, so a whole " +
-  "year can look quite different. Unless the user asked about such a moment, calculate the year with overTime before you say " +
-  'whether the grid is strong enough. If the user has no values for it, "home" (with mwhPerYear), "single car" and "solar" are ' +
-  "built in.";
+export function aboutOneMoment(answer: string, networks: readonly Network[]): string {
+  const moment = "This is one moment, in which every load and generator has its pMw at once.";
+  const homes = Math.max(...networks.map(homesIn));
+  if (homes < MANY_HOMES) return `${moment}\n\n${answer}`;
+  return [`${moment} Homes and cars at ${homes} buses never have full power all at once.`, answer, CALCULATE_A_YEAR].join("\n\n");
+}
 
 const phasesIn = ({ loads, staticGenerators }: Network) =>
   [...loads, ...staticGenerators].flatMap(({ inService, phase }) => (inService && phase !== undefined ? [phase] : []));

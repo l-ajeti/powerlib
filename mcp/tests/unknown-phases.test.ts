@@ -24,16 +24,21 @@ const refusal = (args: Record<string, unknown>): string => {
 const about = (text: string): string => text.slice(text.search(/^(Solved|Variant)/m));
 
 const OPTIONS = { enforceReactiveLimits: true };
-const HOUSES = [1, 2, 3, 4, 5];
-const STREET: GridInput = {
-  buses: [{ name: "Grid", vnKv: 20 }, { name: "Station", vnKv: 0.4 }, ...HOUSES.map((house) => ({ name: `House ${house}`, vnKv: 0.4 }))],
-  externalGrids: [{ name: "Net", bus: "Grid" }],
-  transformers: [{ name: "Trafo", hvBus: "Grid", lvBus: "Station", stdType: "0.25 MVA 20/0.4 kV" }],
-  lines: HOUSES.map((house) => ({
-    name: `Cable ${house}`, fromBus: house === 1 ? "Station" : `House ${house - 1}`, toBus: `House ${house}`, lengthKm: 0.1, stdType: "NAYY 4x150 SE",
-  })),
-  loads: HOUSES.map((house) => ({ name: `Home ${house}`, bus: `House ${house}`, pMw: 0.002, qMvar: 0.0005, profile: "home" })),
+/** Houses along a cable of 500 m. */
+const streetWith = (count: number): GridInput => {
+  const houses = Array.from({ length: count }, (_, i) => i + 1);
+  return {
+    buses: [{ name: "Grid", vnKv: 20 }, { name: "Station", vnKv: 0.4 }, ...houses.map((house) => ({ name: `House ${house}`, vnKv: 0.4 }))],
+    externalGrids: [{ name: "Net", bus: "Grid" }],
+    transformers: [{ name: "Trafo", hvBus: "Grid", lvBus: "Station", stdType: "0.25 MVA 20/0.4 kV" }],
+    lines: houses.map((house) => ({
+      name: `Cable ${house}`, fromBus: house === 1 ? "Station" : `House ${house - 1}`, toBus: `House ${house}`, lengthKm: 0.5 / count,
+      stdType: "NAYY 4x150 SE",
+    })),
+    loads: houses.map((house) => ({ name: `Home ${house}`, bus: `House ${house}`, pMw: 0.002, qMvar: 0.0005, profile: "home" })),
+  };
 };
+const STREET = streetWith(5);
 const CARS: GridChanges = { loads: [{ name: "Charger *", every: 1, pMw: 0.0037, phase: "unknown", profile: "single car" }] };
 const THICK: GridChanges = { ...CARS, lines: [{ name: "*", rOhmPerKm: "-50%" }] };
 const WEEK = { from: "2019-01-07", to: "2019-01-13" };
@@ -49,14 +54,11 @@ describe("unknown phases", () => {
     expect(about(text)).toBe(summarizeUnknownPhases(drawn, { inFull: runPowerFlow(drawn.typical.network, OPTIONS) }));
     expect(text).toContain(
       '\n- Loads "Charger *" added at 5 of 5 buses with a load (pMw 0.0037, phase "unknown", profile "single car").\n' +
-        "This is one moment, in which every load and generator has its pMw at once. Many homes and cars never do that, so a whole " +
-        "year can look quite different. Unless the user asked about such a moment, calculate the year with overTime before you say " +
-        'whether the grid is strong enough. If the user has no values for it, "home" (with mwhPerYear), "single car" and "solar" are ' +
-        "built in.\n\nSolved, no warnings.\n",
+        "This is one moment, in which every load and generator has its pMw at once.\n\nSolved, no warnings.\n",
     );
   });
 
-  test("point to a whole year only where they were drawn for one moment", () => {
+  test("are about one moment only where they were drawn for one", () => {
     const hint = "This is one moment,";
     const known = { loads: [{ ...CARS.loads![0], phase: "L1" }] };
     expect(run({ grid: STREET, variants: [{ name: "known", ...known }, { name: "drawn", ...CARS }] })).toContain(hint);
@@ -64,6 +66,31 @@ describe("unknown phases", () => {
     expect(run({ grid: STREET, variants: [CARS], overTime: WEEK })).not.toContain(hint);
     expect(run({ grid: STREET, changes: known })).not.toContain(hint);
     expect(run({ grid: STREET, variants: [known] })).not.toContain(hint);
+  });
+
+  test("point to a whole year if there are too many homes for full power at once", () => {
+    const start = (homes: number): string =>
+      `\nThis is one moment, in which every load and generator has its pMw at once. Homes and cars at ${homes} buses never have full power all at once.\n\n`;
+    const end =
+      "\n\nBefore you answer, calculate a whole year too, unless the user named such a moment. Only a year shows whether the grid is " +
+      'strong enough. Send your changes again with overTime {} and a profile for everything: "home" with mwhPerYear (3 is usual in ' +
+      'Germany) for homes, "single car" for chargers, "solar" for roofs.';
+    const isHinted = (args: Record<string, unknown>, homes: number): boolean => {
+      const text = run(args);
+      expect(text).toContain("This is one moment,");
+      expect(text.includes(start(homes))).toBe(text.endsWith(end));
+      return text.endsWith(end);
+    };
+    expect(isHinted({ grid: streetWith(20), changes: CARS }, 20)).toBe(true);
+    expect(isHinted({ grid: streetWith(19), changes: CARS }, 19)).toBe(false);
+    // Two loads at the same bus are one home. Those that are switched off and a factory at 20 kV do not count.
+    const others = { loads: [...streetWith(20).loads!.slice(0, 19), { name: "Factory", bus: "Grid", pMw: 1 }, { name: "Home 20", bus: "House 20", pMw: 0.002, inService: false }] };
+    const atFirst = { loads: [{ name: "Charger", bus: "House 1", pMw: 0.0037, phase: "unknown" }] };
+    expect(isHinted({ grid: { ...streetWith(20), ...others }, changes: atFirst }, 20)).toBe(false);
+    // The homes can also come with a variant.
+    const { loads, ...empty } = streetWith(20);
+    expect(isHinted({ grid: { ...empty, loads: loads!.slice(0, 1) }, variants: [atFirst] }, 20)).toBe(false);
+    expect(isHinted({ grid: { ...empty, loads: loads!.slice(0, 1) }, variants: [atFirst, { loads: [...loads!.slice(1), ...atFirst.loads] }] }, 20)).toBe(true);
   });
 
   test("are drawn for a time, as in the library", () => {

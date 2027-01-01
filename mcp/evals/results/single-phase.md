@@ -81,9 +81,23 @@ The two questions that had gone wrong were asked once more, with powerlib at com
 | The colleague's file | Right, now for each phase too. It also noticed that 257 V on L3 would be too much in a grid with 230 V. Only one sentence was wrong: that 539 lines have 3.97 ohm per km. That is true for 36 of them. |
 | The village | Still misleading, although every number is right, and the solar roofs are on a single phase now. It says that homes never peak all at once, and offers to calculate a whole year. But it begins with a transformer that is clearly overloaded, and that is only true if they do. |
 
-So powerlib has changed again. No model has tried this yet.
+So powerlib has changed again.
 
 | What happened | What powerlib does now |
 | --- | --- |
 | A warning about one line ended with "The same goes for" and the names of others. That sounds as if all of them had the same values. | It says that others have the same problem, some with other values. |
 | The model read that overTime goes through a whole year, but first judged the grid by a single moment. | The answer says why a single moment is not enough for that, and which built-in values the year needs. |
+
+## The village once more
+
+The question about the village was asked a third time, with powerlib at commit 588f07e. That cost $0.46.
+
+The answer is still misleading. It judges the transformer by an evening in which everything has its full power at once, with 120 to 133%, and recommends a larger one. It calls this a stress test, but leaves the whole year as the next step. It also says that the voltage gets too low in 17% of the draws. It is 1.7%, because powerlib had counted 17 of 1,000. All other numbers are right, apart from one voltage that is from another street, and power-grid-model counts the same for these 1,000 draws.
+
+| What happened | What powerlib does now |
+| --- | --- |
+| In the table, powerlib had only written 17, below "draws below 0.9 pu". How many draws there were was in another place. | It says "17 of 1,000". |
+| The model only read that a single moment is not enough when it already had its numbers. | The description says so, which models read before they calculate. Below the numbers, powerlib also says how to calculate the year. This is only for 20 homes or more. With fewer, everything really can run at once. |
+| In all three conversations about the village, the model first read the whole file by itself. That was about two thirds of everything it had to read. | The first thing that models hear about powerlib is that it only needs the path. |
+
+No model has tried this yet.

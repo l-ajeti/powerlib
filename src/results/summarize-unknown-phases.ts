@@ -121,7 +121,7 @@ function compareDraws(variants: readonly VariantOnPhases[], drawn: readonly Unkn
       const { name, drawn: own, result } = variant;
       const network = isOverTime(result) ? result.network : (variant as Variant).network;
       const worst = own?.[first] ?? (isOverTime(result) ? worstOverTime(result) : worstNow(network, result));
-      return [name, ...cellsOf(network, worst), ...(own?.evenly.converged ? countsIn(own) : limits.map(() => "-"))].join(" | ");
+      return [name, ...cellsOf(network, worst), ...(own?.evenly.converged ? sharesIn(own) : limits.map(() => "-"))].join(" | ");
     }),
     ...others.flatMap((row) => [
       "",
@@ -156,6 +156,9 @@ const limitsIn = ({ limits: { loadingPercent, vmLowerPu, vmUpperPu, unbalancePer
   [`below ${vmLowerPu} pu`, `above ${vmUpperPu} pu`, `above ${loadingPercent}% loading`, `more than ${unbalancePercent}% uneven`];
 const countsIn = ({ drawsBelow, drawsAbove, drawsOverloaded, drawsUnbalanced }: UnknownPhasesResult): string[] =>
   [drawsBelow, drawsAbove, drawsOverloaded, drawsUnbalanced].map(inThousands);
+/** The same for a table, such as "17 of 1,000". A model took the 17 alone for 17%. */
+const sharesIn = (result: UnknownPhasesResult): string[] =>
+  countsIn(result).map((count) => (count === "0" ? count : `${count} of ${inThousands(result.draws.length)}`));
 const inThousands = (count: number): string => count.toLocaleString("en-US");
 
 /** One cell for each of the columns, with or without the place. */

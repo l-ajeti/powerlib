@@ -316,7 +316,7 @@ A load or generator follows the values that its `profile` names. Without a `prof
 | Homes | 15.9 | 7.9 | 6.0 | 4.3 | 3.4 | 3.2 |
 | Heat pumps | 19.6 | 9.9 | 7.1 | | | 5.8 |
 
-For a few homes, calculate one moment with the power that can come together, or use measurements of your own.
+For a few homes, calculate one moment with the power that can come together, or use measurements of your own. From about 20 homes on, the built-in year comes close, and a moment in which all of them have their full power says little.
 
 **Single cars show when several charge at once.** With 3.7 kW and 2 MWh a year, this many do in the highest quarter hour of the year, on average of 100 random groups:
 
