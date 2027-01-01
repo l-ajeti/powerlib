@@ -7,7 +7,7 @@ import type { Network } from "../network/network.ts";
 import type { Profiles } from "../profiles/profiles.ts";
 import type { Timetable } from "../profiles/timetable.ts";
 import { highestLoadKa, powerLimits } from "./check-power.ts";
-import { converted, Findings, short, shortList } from "./findings.ts";
+import { converted, convertedTwice, Findings, short, shortList } from "./findings.ts";
 
 /** Values are usually shares of the highest power, so factors above this look like a power. */
 const HIGHEST_FACTOR = 2;
@@ -15,6 +15,8 @@ const HIGHEST_FACTOR = 2;
 const UNITS_MW: readonly number[] = [0.001, 0.000001];
 /** Loads that need this many times as much energy as a usual one probably have their connected power as pMw. */
 const MUCH_MORE = 3;
+/** Nearly everything uses more than this in a year. Whoever gives less as mwhPerYear has probably converted kWh twice. */
+const LEAST_MWH = 0.02;
 /** Grids with less than this are too small for the mean of a whole country. */
 const REGION_KV = 60;
 const MINUTES_PER_DAY = 1440;
@@ -82,6 +84,8 @@ export function checkProfiles(
       const text = `mwhPerYear is ${item.mwhPerYear}, which takes up to ${short(highestMw)} MW, ${problem}.`;
       unlikely.add("energy", label, `${text} It is in MWh, so ${item.mwhPerYear} kWh is ${converted(item.mwhPerYear!, 0.001)}.`);
       tooLarge.push(label);
+    } else if (item.mwhPerYear! > 0 && item.mwhPerYear! < LEAST_MWH) {
+      unlikely.add("little energy", label, convertedTwice("mwhPerYear", item.mwhPerYear!, " in a whole year"));
     } else if (days > 1 && days < 360) {
       const text = `mwhPerYear counts the average of "${name}" as the average of a year, but the values only cover ${short(days)} days.`;
       unlikely.add(`part of a year ${column}`, label, text);

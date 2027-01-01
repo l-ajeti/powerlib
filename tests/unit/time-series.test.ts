@@ -613,6 +613,15 @@ describe("warnings", () => {
     expect(firstFailure).toMatchObject({ time: "2025-01-06 18:00", reason: expect.stringMatching(/^The grid can carry only about 94% of this load/) });
     expect(firstFailure!.reason.endsWith(` Probable cause: ${warning}`)).toBe(true);
   });
+
+  // A model gave homes 0.0035 for 3500 kWh. They used nearly nothing, so their batteries stayed full all year.
+  test("explain an energy that was converted twice", () => {
+    const warningsWith = (mwhPerYear: number): readonly string[] =>
+      runTimeSeries(withLoad({ mwhPerYear, profile: "v" }), { profiles }).warnings;
+    const warning = 'Load "Homes": mwhPerYear is 0.0035, which is only 3.5 kWh in a whole year. It is in MWh, so 3500 kWh is 3.5.';
+    expect(warningsWith(0.0035)).toEqual([warning]);
+    for (const usual of [0, 0.02, 3.5]) expect(warningsWith(usual), `${usual}`).not.toContainEqual(expect.stringContaining("only"));
+  });
 });
 
 describe("a single moment of equipment that only has the energy of a year", () => {

@@ -14,7 +14,7 @@ import type { Named } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { checkFactor, checkPercent, isLimitInAmps, isPercentage, isShare, type Warn } from "./check-line.ts";
 import { ratingsInKva, windingsOf } from "./check-transformer.ts";
-import { converted, Findings, short } from "./findings.ts";
+import { converted, convertedTwice, Findings, short } from "./findings.ts";
 
 /** Names loads and generators that only have the average power of a year, which hardly says anything about one moment. */
 export function averagesIn(network: Network): string[] {
@@ -114,8 +114,10 @@ export function checkPower(
 
 /** Batteries take a few hours to fill up. Beyond these limits, one of the units has to be wrong. */
 const [FEWEST_HOURS, MOST_HOURS] = [0.05, 200];
+/** Even the smallest home batteries hold several times as much as this. */
+const LEAST_MWH = 0.0002;
 
-/** Why the size of a battery cannot be right, if it cannot. That is usually kWh given as MWh. */
+/** Why the size of a battery cannot be right, if it cannot. That is usually kWh given as MWh, or kWh converted twice. */
 function wrongSizeOf(battery: Battery, tooMuch: (mva: number) => string | undefined): string | undefined {
   const { capacityMwh, snMva } = battery;
   const ratedMva = ratedMvaOfBattery(battery);
@@ -127,6 +129,7 @@ function wrongSizeOf(battery: Battery, tooMuch: (mva: number) => string | undefi
       ? `capacityMwh is ${capacityMwh}, so its highest power is ${short(ratedMva)} MW, ${problem}. ${inMwh}`
       : `snMva is ${snMva}, ${problem}. ${inMva}`;
   }
+  if (capacityMwh < LEAST_MWH) return convertedTwice("capacityMwh", capacityMwh);
   const hours = capacityMwh / ratedMva;
   if (hours > FEWEST_HOURS && hours < MOST_HOURS) return undefined;
   const text = `capacityMwh is ${capacityMwh} and snMva ${snMva}, so it would fill up in ${short(hours)} hours, where 1 to 10 is normal.`;

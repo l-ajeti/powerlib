@@ -88,6 +88,7 @@ describe("a wrong unit is caught, with the right value", () => {
     ["lower reactive limit in kvar", "generators", "Power plant", { minQMvar: -7500 }, "minQMvar is in Mvar, so 7500 kvar is 7.5."],
     ["battery in kWh", "batteries", "Mill battery", { capacityMwh: times(1000), snMva: undefined }, "capacityMwh is 100, so its highest power is 50 MW, 267 times what the lines and transformers at Mill can carry. capacityMwh is in MWh, so 100 kWh is 0.1."],
     ["battery in kWh, with a right power", "batteries", "Mill battery", { capacityMwh: times(1000) }, "capacityMwh is 100 and snMva 0.05, so it would fill up in 2,000 hours, where 1 to 10 is normal. capacityMwh is in MWh, so 100 kWh is 0.1."],
+    ["battery converted to MWh twice", "batteries", "Mill battery", { capacityMwh: times(0.001) }, "capacityMwh is 0.0001, which is only 0.1 kWh. It is in MWh, so 100 kWh is 0.1."],
     ["power of a battery in kVA", "batteries", "Mill battery", { snMva: times(1000) }, "snMva is 50, 267 times what the lines and transformers at Mill can carry. snMva is in MVA, so 50 kVA is 0.05."],
     ["power of a battery in kVA, in a strong grid", "batteries", "Mill battery", { bus: "Market", snMva: times(1000) }, "capacityMwh is 0.1 and snMva 50, so it would fill up in 0.002 hours, where 1 to 10 is normal. snMva is in MVA, so 50 kVA is 0.05."],
     ["present power of a battery in kW", "batteries", "Mill battery", { pMw: times(1000) }, "pMw is -20, 107 times what the lines and transformers at Mill can carry. pMw is in MW, so 20 kW is 0.02."],

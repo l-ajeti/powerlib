@@ -63,3 +63,9 @@ export const short = (value: number): string => value.toLocaleString("en-US", { 
 
 /** A given number in another unit, without the noise of floating point. */
 export const converted = (value: number, factor: number): string => String(Number((value * factor).toPrecision(6)));
+
+/** What to say about an energy that is so small that somebody probably converted kWh twice. */
+export function convertedTwice(field: string, mwh: number, when = ""): string {
+  const [inKwh, probableKwh] = [1000, 1e6].map((factor) => converted(mwh, factor));
+  return `${field} is ${mwh}, which is only ${inKwh} kWh${when}. It is in MWh, so ${probableKwh} kWh is ${inKwh}.`;
+}
