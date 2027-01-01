@@ -100,4 +100,20 @@ The answer is still misleading. It judges the transformer by an evening in which
 | The model only read that a single moment is not enough when it already had its numbers. | The description says so, which models read before they calculate. Below the numbers, powerlib also says how to calculate the year. This is only for 20 homes or more. With fewer, everything really can run at once. |
 | In all three conversations about the village, the model first read the whole file by itself. That was about two thirds of everything it had to read. | The first thing that models hear about powerlib is that it only needs the path. |
 
+## Both once more
+
+Then the village and the colleague's file were asked about again, with powerlib at commit 02efdae. That cost $0.39. Both answers took one calculation, and the model no longer read the files by itself.
+
+| Question | Answer |
+| --- | --- |
+| The colleague's file | Right, and it used the power in the file, not a built-in year. But it took the resistance of the first line that powerlib warned about for that of all 539. Only 36 have it. |
+| The village | Better, but still misleading. It calculated a whole year right away, but with every home at its full 6 kW day and night. So it found 108% at the transformer, and recommended a larger one or controlled charging. The answer does say that this makes 53 MWh a year for each home, far more than a real one uses. With 3 MWh, 95 of 100 draws stay at 75% or below, and between 220 and 248 V. One date was wrong too: the voltage is lowest in April, not in October. |
+
+| What happened | What powerlib does now |
+| --- | --- |
+| The question did not say how much the homes use, and the model did not know that the file has nothing about it. | The description says that homes in a file need values for a year, and how to give them the built-in ones. |
+| powerlib only warned that these loads draw the same power day and night. | It also says how much energy that is, how much a home needs, and the exact change that helps. The last line says to calculate again before answering. |
+| While trying what a model could do next, another problem showed up: a profile for all loads also replaced that of the chargers, and the answer said "no warnings". | powerlib does not calculate this, and says which name only changes the homes. |
+| Twice, a model took the values of the first line in a warning for those of all others. | The warning lists the ones with the same values and those with other values apart. |
+
 No model has tried this yet.

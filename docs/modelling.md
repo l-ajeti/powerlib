@@ -271,6 +271,8 @@ A grid can only carry so much. Beyond that its voltage collapses, and there is n
 
 A load or generator follows the values that its `profile` names. Without a `profile`, it follows those that have its own name. Everything else stays the same all the time.
 
+powerlib warns if that is most of the load. This easily happens with the homes in a file, because it usually only has their highest power. A home that draws 6 kW all year would use 53 MWh, and a real one needs about 3. So the warning compares loads at up to 1 kV with that, and says how to give them the values of "home".
+
 | The values are | Power at each step |
 |---|---|
 | Without a unit | `pMw` · `scaling` · value |

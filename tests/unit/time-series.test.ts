@@ -222,6 +222,39 @@ describe("which values something follows", () => {
     expect(warningsWith({ pMw: 0 })).toEqual([]);
     expect(warningsWith()).toEqual([]);
   });
+
+  test("with what a home uses, if these loads would need much more", () => {
+    const warningsAt = (vnKv: number, loads: readonly object[], profiles: Profiles = germany2019): readonly string[] => {
+      const named = loads.map((load, i) => ({ name: `Home ${i + 1}`, bus: "Street", ...load }));
+      const staticGenerators = [{ name: "Roof", bus: "Street", pMw: 0.01, profile: Object.keys(profiles.values).at(-1) }];
+      const grid = { buses: [{ name: "Street", vnKv }], externalGrids: [{ name: "Grid", bus: "Street" }], loads: named, staticGenerators };
+      return runTimeSeries(Network.fromJSON(grid as GridInput), { profiles, every: 1000 }).warnings.filter((text) => text.includes("day and night"));
+    };
+    const all = "No load has values, so all of them draw the same power day and night.";
+    const some = (percent: number) => `Loads without values draw ${percent}% of the energy of all loads, with the same power day and night.`;
+    const ifHomes = (mwh: number) => `That makes ${mwh} MWh a year for each one at up to 1 kV, and a home needs about 3. If they are homes, this is their highest power or that of one moment, and not the usual one. So`;
+    const give = (name: string) => `give them a profile: loads [{"name": "${name}", "profile": "home", "mwhPerYear": 3}].`;
+    const usual = "If that should change over time, give them a profile.";
+    expect(warningsAt(0.4, [{ pMw: 0.006 }, { pMw: 0.004, scaling: 0.5 }])).toEqual([`${all} ${ifHomes(35)} ${give("Home *")}`]);
+    expect(warningsAt(0.4, [{ pMw: 0.006 }])).toEqual([`${all} ${ifHomes(52.6)} ${give("Home 1")}`]);
+    // Only the names of those without values, because "*" would take the values of the others away.
+    const charger = { name: "Charger", pMw: 0.0037, profile: "single car" };
+    expect(warningsAt(0.4, [{ pMw: 0.006 }, { pMw: 0.006 }, charger])).toEqual([`${some(98.1)} ${ifHomes(52.6)} ${give("Home *")}`]);
+    expect(warningsAt(0.4, [{ name: "Miller", pMw: 0.006 }, { name: "Smith", pMw: 0.006 }])).toEqual([`${all} ${ifHomes(52.6)} ${give("*")}`]);
+    for (const other of ["Smith", undefined]) {
+      expect(warningsAt(0.4, [{ name: "Miller", pMw: 0.006 }, { name: other, pMw: 0.006 }, charger])).toEqual([
+        `${some(98.1)} ${ifHomes(52.6)} give each of them the profile "home" and mwhPerYear.`,
+      ]);
+    }
+    // A home that is switched off can have the same name as the others, and one without power should not get any.
+    expect(warningsAt(0.4, [{ pMw: 0.006 }, { pMw: 0.006 }, { pMw: 0.006, inService: false }])[0]).toContain(give("Home *"));
+    expect(warningsAt(0.4, [{ pMw: 0.006 }, { pMw: 0.006 }, { pMw: 0 }])[0]).toContain('give each of them the profile "home"');
+
+    // 1 kW all year is 8.76 MWh, which could be right, and so could a factory at 20 kV.
+    expect(warningsAt(0.4, [{ pMw: 0.001 }, { mwhPerYear: 9 }])).toEqual([`${all} ${usual}`]);
+    expect(warningsAt(20, [{ pMw: 0.006 }])).toEqual([`${all} ${usual}`]);
+    expect(warningsAt(0.4, [{ pMw: 0.006 }], HALF_DAYS)).toEqual([`${all} ${usual}`]);
+  });
 });
 
 describe("missing values", () => {

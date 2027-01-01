@@ -38,6 +38,25 @@ export const doesNotExist = (kind: string, ref: unknown, items: Iterable<Named>)
 export const namesOf = (items: Iterable<Named>): string[] =>
   Array.from(items, (item) => item.name).filter((name) => name !== undefined);
 
+type NameOrNone = string | undefined;
+
+/**
+ * A name for changeGrid that stands for all of these and for none of the others, such as "Home *". Undefined if there is none,
+ * because their names do not start alike, or one of them has no name.
+ */
+export function nameForAll(names: readonly NameOrNone[], others: readonly NameOrNone[]): string | undefined {
+  const [first] = names;
+  if (first === undefined || names.length === 1) return first;
+  let length = first.length;
+  for (const name of names) {
+    if (name === undefined) return undefined;
+    while (!name.startsWith(first.slice(0, length))) length--;
+  }
+  const start = first.slice(0, length);
+  if (start !== "" && !others.some((other) => other?.startsWith(start))) return `${start}*`;
+  return others.length === 0 ? "*" : undefined;
+}
+
 /** ' Closest names: "Village", "Mill".' or nothing when there are no names. */
 export function closestNames(wanted: string, names: readonly string[]): string {
   const closest = byDistance(wanted, names).slice(0, 3);

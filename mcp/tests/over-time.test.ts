@@ -346,6 +346,32 @@ describe("the built-in year", () => {
     expect(text).toContain('- Load "load 0": with "home" and pMw 0.006, it uses 16.4 MWh a year. A usual one needs about 3.');
   });
 
+  test("asks for another calculation if the homes in a file have their full power all year", () => {
+    const end =
+      "\n\nBefore you answer, calculate this again with the profile from the warning above, unless these loads really need the same " +
+      "power day and night. Otherwise it is not like a real year, and the grid looks much weaker than it is.";
+    const chargers = { name: "Charger *", every: 2, pMw: 0.0037, profile: "single car" };
+    const overTime = { from: "2019-01-07", to: "2019-01-13" };
+    const text = run({ gridFile, changes: { loads: [chargers] }, overTime });
+    expect(text).toMatch(/\n- Loads without values draw 98\.\d% .* That makes 52\.6 MWh a year for each one at up to 1 kV, and a home needs about 3\./);
+    expect(text.endsWith(end)).toBe(true);
+
+    // What the warning says works with the gridId, and gives the same as sending everything at once.
+    const homes = JSON.parse(/: loads (\[\{.*\}\])\.$/m.exec(text)![1]) as Array<{ name: string }>;
+    const again = run({ gridId: idIn(text), changes: { loads: homes }, overTime });
+    const { description } = tool.inputSchema.properties.overTime as { description: string };
+    const first = JSON.parse(/loads (\[\{.*?\}\])/.exec(description)![1]) as object[];
+    expect(first).toEqual([{ ...homes[0], name: "*" }]);
+    expect(idIn(run({ gridFile, changes: { loads: [...first, chargers] }, overTime }))).toBe(idIn(again));
+    expect(again).toContain("Solved, no warnings.");
+    expect(again).not.toContain("Before you answer");
+
+    const compared = run({ gridFile, changes: { loads: [chargers] }, variants: [{ lines: [{ name: "*", parallel: 2 }] }], overTime });
+    expect(compared).toContain("That makes 52.6 MWh a year for each one at up to 1 kV");
+    expect(compared.endsWith(end)).toBe(true);
+    expect(run({ gridFile, changes: { loads: [...first, chargers] }, variants: [{}], overTime })).not.toContain("Before you answer");
+  });
+
   test("warns if a single roof follows all of Germany", () => {
     const loads = STREET.loads!.map((load) => ({ ...load, mwhPerYear: 3 }));
     const grid = { ...STREET, loads, staticGenerators: [{ name: "Solar", bus: "House 3", pMw: 0.01, profile: "German solar" }] };

@@ -32,7 +32,7 @@ const TRUE_FINDINGS: Record<string, RegExp[]> = {
   small_sections_without_supply: [
     /^Bus 2, .* and Bus 7: no voltage, .* 0\.4 MW of load .* give it an externalGrid in place of its main generator\.$/,
   ],
-  cigre_lv: [/^Line 0 .*: maxIKa 1 does not fit rOhmPerKm 0\.162: .* Others have the same problem, some with other values: .* and 31 more\.$/],
+  cigre_lv: [/^Line 0 .*: maxIKa 1 does not fit rOhmPerKm 0\.162: .* The same goes for .* Others have the same problem with other values: .* more\.$/],
 };
 
 test.each(READY)("%s raises no false alarm", (name) => {

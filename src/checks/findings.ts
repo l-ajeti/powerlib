@@ -13,12 +13,14 @@ export class Findings {
 
   get messages(): string[] {
     return [...this.#groups.values()].flatMap((group) => {
-      const isRepeated = group.every(({ text }) => text === group[0].text);
-      const inFull = isRepeated || group.length > 3 ? group.slice(0, 1) : group;
-      const messages = inFull.map(({ label, text }) => `${label}: ${text}`);
-      const start = isRepeated ? "The same goes for" : "Others have the same problem, some with other values:";
-      messages[messages.length - 1] += andOthers(start, group.slice(inFull.length).map(({ label }) => label));
-      return messages;
+      const messages = group.map(({ label, text }) => `${label}: ${text}`);
+      const [{ text: inFull }, ...more] = group;
+      const labels = (isSame: boolean): string[] => more.filter(({ text }) => (text === inFull) === isSame).map(({ label }) => label);
+      const [same, others] = [labels(true), labels(false)];
+      if (others.length > 0 && group.length <= 3) return messages;
+      // Without this difference, a model twice took the values of the first one for those of all.
+      const withOthers = andOthers("Others have the same problem with other values:", others);
+      return [`${messages[0]}${andOthers("The same goes for", same)}${withOthers}`];
     });
   }
 }

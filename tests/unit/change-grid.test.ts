@@ -184,6 +184,45 @@ describe("changes to a grid", () => {
     ]);
   });
 
+  test("give everything a profile only if nothing loses another one by that", () => {
+    const homes = [1, 2, 3].map((i) => ({ name: `Home ${i}`, bus: "Mill", pMw: 0.006 }));
+    const chargers = [1, 2].map((i) => ({ name: `Charger ${i}`, bus: "Mill", pMw: 0.0037, profile: "single car" }));
+    const village = [...homes, ...chargers];
+    const home = { profile: "home", mwhPerYear: 3 };
+    const problems = (loads: readonly object[], changes: readonly object[]) => problemsIn({ ...GRID, loads } as GridInput, { loads: changes });
+    const profiles = (loads: readonly object[], changes: readonly object[]) =>
+      changeGrid({ ...GRID, loads } as GridInput, { loads: changes } as GridChanges).grid.loads!.map(({ profile }) => profile);
+
+    const toAll = "To change all of them, set profile to null first.";
+    const why = `Every load: 2 of 5 have another profile already ("single car"), so it is not clear if they should get "home" too. "Home *" only changes the rest. ${toAll}`;
+    expect(problems(village, [{ name: "*", ...home }])).toEqual([why]);
+    expect(problems(homes, [...chargers, { name: "*", ...home }])).toEqual([why]);
+    // Homes that only get another size have this profile already.
+    const withHomes = [...homes.map((load) => ({ ...load, ...home })), ...chargers];
+    expect(problems(withHomes, [{ name: "*", profile: "home", mwhPerYear: 4 }])).toEqual([why]);
+    // What it says works, and so does the other order.
+    const right = ["home", "home", "home", "single car", "single car"];
+    expect(profiles(village, [{ name: "Home *", ...home }])).toEqual(right);
+    expect(profiles(homes, [{ name: "*", ...home }, ...chargers])).toEqual(right);
+    expect(profiles(village, [{ name: "*", profile: null }, { name: "*", ...home }])).toEqual(Array(5).fill("home"));
+
+    // Values from a file, such as those of shops and farms, are easily lost as well.
+    const measured = ["H0", "H0", "G1", "L2", "home"].map((profile, i) => ({ ...homes[0], name: `Load ${i}`, profile }));
+    expect(problems(measured, [{ name: "*", ...home }])).toEqual([
+      `Every load: 4 of 5 have another profile already ("H0", "G1" and "L2"), so it is not clear if they should get "home" too. "Load 4" only changes the rest. ${toAll}`,
+    ]);
+    expect(problems(measured.slice(0, 3), [{ name: "*", ...home }])).toEqual([
+      `Every load: 3 of 3 have another profile already ("H0" and "G1"), so it is not clear if they should get "home" too. ${toAll}`,
+    ]);
+    const unlike = ["Miller", "Smith"].map((name) => ({ ...homes[0], name }));
+    expect(problems([...unlike, ...chargers], [{ name: "*", ...home }])[0]).toContain('get "home" too. Give the names of the rest. To change');
+
+    expect(profiles(chargers, [{ name: "*", profile: "electric car" }])).toEqual(["electric car", "electric car"]);
+    expect(profiles([...homes, { ...homes[0], name: "Home 4", ...home }], [{ name: "*", ...home }])).toEqual(Array(4).fill("home"));
+    expect(profiles(village, [{ name: "*", profile: "single car" }])).toEqual(Array(5).fill("single car"));
+    expect(profiles(village, [{ name: "*", scaling: 2 }])).toEqual([undefined, undefined, undefined, "single car", "single car"]);
+  });
+
   test("can be relative to what a number is now", () => {
     const loads = [0.6, 0.6, 0.85].map((scaling, i) => ({ name: `L${i}`, bus: "Mill", pMw: 0.1, scaling }));
     const more = changeGrid({ ...GRID, loads }, { loads: [{ name: "*", scaling: "+20%" }] });

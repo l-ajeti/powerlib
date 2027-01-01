@@ -2,6 +2,7 @@ import { findSupply } from "../model/supply.ts";
 import { averageMw, mwhPerYearOf } from "../network/average-power.ts";
 import { describe } from "../network/describe.ts";
 import { KIND_OF } from "../network/grid-json.ts";
+import { nameForAll } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { Profiles } from "../profiles/profiles.ts";
 import type { Timetable } from "../profiles/timetable.ts";
@@ -17,6 +18,8 @@ const MUCH_MORE = 3;
 /** Grids with less than this are too small for the mean of a whole country. */
 const REGION_KV = 60;
 const MINUTES_PER_DAY = 1440;
+/** The highest voltage that homes have, and the name of their values. */
+const [HOME_KV, HOME] = [1, "home"];
 
 export interface ProfileWarnings {
   readonly messages: readonly string[];
@@ -90,18 +93,42 @@ export function checkProfiles(
   }
 
   // Whoever adds heat pumps to a village easily forgets that its homes need values as well.
-  const powers = [
-    ...constant.map(({ list, item }) => ({ list, changes: false, mw: meanWithoutValues(item) })),
-    ...followers.map(({ list, item, column, mwPerValue }) => ({ list, changes: true, mw: columns[column].mean * mwPerValue * item.scaling })),
-  ].filter(({ list }) => list === "loads");
-  const sum = (some: typeof powers): number => some.reduce((total, { mw }) => total + Math.abs(mw), 0);
-  const share = sum(powers.filter(({ changes }) => !changes)) / sum(powers);
+  const sum = (powers: readonly number[]): number => powers.reduce((total, mw) => total + Math.abs(mw), 0);
+  const still = constant.filter(({ list }) => list === "loads").map(({ item }) => ({ item, mw: meanWithoutValues(item) }));
+  const moving = followers.filter(({ list }) => list === "loads");
+  const mwStill = sum(still.map(({ mw }) => mw));
+  const all = mwStill + sum(moving.map(({ item, column, mwPerValue }) => columns[column].mean * mwPerValue * item.scaling));
+  const share = mwStill / all;
   if (share > 0.5) {
     const what = share === 1 ? "No load has values, so all of them draw" : `Loads without values draw ${short(share * 100)}% of the energy of all loads, with`;
-    messages.push(`${what} the same power day and night. If that should change over time, give them a profile.`);
+    const atHomes = still.filter(({ item, mw }) => mw > 0 && network.buses.get(item.bus).vnKv <= HOME_KV);
+    const advice = sum(atHomes.map(({ mw }) => mw)) > all / 2 ? ifTheyAreHomes(network, sources, atHomes) : undefined;
+    messages.push(`${what} the same power day and night. ${advice ?? "If that should change over time, give them a profile."}`);
   }
   return { messages, tooLarge };
 }
 
-const meanWithoutValues = (item: Timetable["constant"][number]["item"]): number =>
+type Constant = Timetable["constant"][number]["item"];
+
+/**
+ * In most files, the homes only have their highest power, or that of one moment. If they draw it all year, even a good grid
+ * looks too weak. Undefined if these loads need about as much as homes do.
+ */
+function ifTheyAreHomes(
+  { loads }: Network, sources: readonly Profiles[], still: ReadonlyArray<{ readonly item: Constant; readonly mw: number }>,
+): string | undefined {
+  const usual = sources.flatMap(({ typical }) => typical?.[HOME]?.mwhPerYear ?? [])[0];
+  const mwh = mwhPerYearOf(still.reduce((total, { mw }) => total + mw, 0) / still.length);
+  if (usual === undefined || mwh <= MUCH_MORE * usual) return undefined;
+  const ids = new Set(still.map(({ item }) => item.id));
+  const others = [...loads].filter(({ id, inService, profile }) => !ids.has(id) && (inService || profile !== undefined));
+  const name = nameForAll(still.map(({ item }) => item.name), others.map((load) => load.name));
+  const advice = name === undefined
+    ? `give each of them the profile "${HOME}" and mwhPerYear`
+    : `give them a profile: loads [{"name": ${JSON.stringify(name)}, "profile": "${HOME}", "mwhPerYear": ${usual}}]`;
+  return `That makes ${short(mwh)} MWh a year for each one at up to ${HOME_KV} kV, and a home needs about ${usual}. If they are homes, ` +
+    `this is their highest power or that of one moment, and not the usual one. So ${advice}.`;
+}
+
+const meanWithoutValues = (item: Constant): number =>
   item.scaling * ("mwhPerYear" in item && item.mwhPerYear !== undefined ? averageMw(item.mwhPerYear) : item.pMw);

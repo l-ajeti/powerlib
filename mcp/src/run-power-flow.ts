@@ -12,7 +12,7 @@ import { aboutOneMoment, inSameDraw, phaseDrawer } from "./unknown-phases.ts";
 
 const DESCRIPTION = `Calculates voltages, power flows, loading and losses of a three-phase AC grid, also with equipment on a single phase, at one moment or over a day or year (overTime), with the same results as pandapower. Use it for every question that depends on these numbers. Generators stop at minQMvar and maxQMvar.
 
-Twenty or more homes or cars never have full power all at once. If their full power is all you know, calculate a year (overTime), unless the user names a moment.
+Twenty or more homes or cars never have full power all at once. If their full power is all you know, calculate a year (overTime), unless the user names a moment. Homes in a file need a profile for it too.
 
 Send the whole grid once, as grid, gridTables or gridFile. The answer contains its gridId. After that, send only the gridId and changes. To compare options, send them all as variants in one call. To see what failures do, use outages. Both also work in the first call, together with the grid.
 
@@ -83,8 +83,9 @@ const INPUT_SCHEMA = {
       description:
         "Calculates every step of a day or year: hours above limits, worst moments, energy and losses in MWh. {} is enough " +
         "if the values are built in or in gridFile. A load or generator with a profile gets pMw times its values, or with " +
-        "mwhPerYear the size that adds up to that. Others stay constant. If the user has no " +
-        "measured values, use the built-in ones and say so.",
+        "mwhPerYear the size that adds up to that. Others stay constant. So for homes in a file without values, start changes " +
+        'with loads [{"name": "*", "profile": "home", "mwhPerYear": 3}]. If the user has no measured values, use the built-in ' +
+        "ones and say so.",
     },
     show: {
       type: "array",

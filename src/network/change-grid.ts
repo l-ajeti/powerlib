@@ -5,7 +5,7 @@ import {
   fieldsOf, GRID_FIELDS, isList, isNumberField, isObject, KIND_OF, type ListName, LISTS, missingFieldsOf, readItem,
   unknownGridField,
 } from "./grid-json.ts";
-import { closestNames, labelOf, listed, probablyMeant, quoted, unknownFields } from "./names.ts";
+import { closestNames, labelOf, listed, nameForAll, probablyMeant, quoted, unknownFields } from "./names.ts";
 import { lineTypes, threeWindingTransformerTypes, transformerTypes } from "./standard-types.ts";
 import { withChanges } from "./table.ts";
 
@@ -30,7 +30,8 @@ interface AtLoads {
  * changes everything in the list, such as the scaling of all loads, and "Heat pump *" everything with such a name. A number
  * can also change relative to what it is, so a scaling of "+20%" raises all loads by a fifth, even if each has a scaling of
  * its own. Generators and static generators are easy to mix up, so a change finds its item in either list. So it does for
- * loads and motors, and for transformers with two and three windings.
+ * loads and motors, and for transformers with two and three windings. "*" only gives everything a profile if nothing loses
+ * another one by that.
  */
 export type GridChanges = {
   [Field in keyof GridInput]?: NonNullable<GridInput[Field]> extends ReadonlyArray<infer Item>
@@ -184,7 +185,9 @@ function changeList(list: ListName, old: unknown, changes: unknown[], report: Re
       return;
     }
     if (name === EVERYTHING) {
+      const lost = problemWithProfiles(items, change.profile);
       if (items.length === 0) problems.push(`There is nothing in ${list} to change.`);
+      else if (lost !== undefined) problems.push(`Every ${kind.toLowerCase()}: ${lost}`);
       else applyTo([...items.keys()], `Every ${kind.toLowerCase()} (${items.length})`);
       return;
     }
@@ -241,6 +244,27 @@ function problemWithEvery(
   if (bus !== undefined) return "every chooses the buses, so leave bus out.";
   if (missing.length > 0) return `to add these, give ${listed(missing)} as well.`;
   return buses.length === 0 ? "every goes by the buses with a load, but the grid has no loads." : undefined;
+}
+
+/**
+ * Says what would be lost if all of these got this profile. Whoever gives one to the homes of a village easily forgets that the
+ * chargers have theirs already, and the result would look fine.
+ */
+function problemWithProfiles(items: readonly unknown[], wanted: unknown): string | undefined {
+  if (typeof wanted !== "string") return undefined;
+  const all = items.map((item) => (isObject(item) ? readItem(item) : {}));
+  const hasAnother = ({ profile }: Item): boolean => profile !== undefined && profile !== null && profile !== wanted;
+  const [others, rest] = [all.filter(hasAnother), all.filter((item) => !hasAnother(item))];
+  const profiles = [...new Set(others.map(({ profile }) => quoted(profile)))];
+  if (others.length === 0 || (rest.length === 0 && profiles.length === 1)) return undefined;
+  const have = `${others.length} of ${all.length} have another profile already (${shortList(profiles)})`;
+  const [names, otherNames] = [rest, others].map((some) => some.map(({ name }) => (typeof name === "string" ? name : undefined)));
+  const name = nameForAll(names, otherNames);
+  const instead = name === undefined ? "Give the names of the rest." : `"${name}" only changes the rest.`;
+  return [
+    `${have}, so it is not clear if they should get ${quoted(wanted)} too.`, ...(rest.length === 0 ? [] : [instead]),
+    "To change all of them, set profile to null first.",
+  ].join(" ");
 }
 
 /** "Bus 12" is another bus than "Bus 11", and not a slip. */

@@ -25,6 +25,14 @@ const MINUTES_PER_DAY = 1440;
 /** What powerlib says about a grid without a profile, and about a profile that is not there. */
 const NOTHING_FOLLOWS = "No load or generator follows any values";
 const UNKNOWN_PROFILE = "there are no values named";
+/** What it says about homes that have no values over time, so that their highest power counts all year. */
+const HOMES_WITHOUT_VALUES = "If they are homes, this is";
+const CALCULATE_AGAIN =
+  "Before you answer, calculate this again with the profile from the warning above, unless these loads really need the same power " +
+  "day and night. Otherwise it is not like a real year, and the grid looks much weaker than it is.";
+/** What to do next comes last. Where only a warning at the start said it, a model answered with the numbers that it had. */
+const whatIsNext = (results: readonly TimeSeriesResult[]): string[] =>
+  results.some(({ warnings }) => warnings.some((text) => text.includes(HOMES_WITHOUT_VALUES))) ? [CALCULATE_AGAIN] : [];
 
 export function readOverTime(value: unknown): OverTime | undefined {
   if (value === undefined || value === null || value === false) return undefined;
@@ -101,7 +109,7 @@ export function answerOverTime(kept: KeptGrid, variants: readonly GridChanges[],
   const text = drawn === undefined
     ? summarizeTimeSeries(result, { show: rows })
     : summarizeUnknownPhases(drawn, { show: rows, inFull: result });
-  return [text, ...data, ...moments].join("\n\n");
+  return [text, ...data, ...moments, ...whatIsNext([result])].join("\n\n");
 }
 
 /** What people have measured themselves comes first. */
@@ -158,7 +166,8 @@ function compareOverTime(
       "or generator in it follows any values."]),
     ...(unfinished.length === 0 ? [] : [`There was no time for the last ${unfinished.length}, from ${unfinished[0]} on. Send fewer at once.`]),
   ];
-  return aroundTable(calculated, { show: rows }, mistakes, [...more, ...data, ...moments]);
+  const next = whatIsNext(calculated.map((variant) => variant.result));
+  return aroundTable(calculated, { show: rows }, mistakes, [...more, ...data, ...moments, ...next]);
 }
 
 /** Nobody knows exactly how long the others take, so this share of the time has to be enough for them. */

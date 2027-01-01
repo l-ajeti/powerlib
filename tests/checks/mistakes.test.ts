@@ -304,7 +304,7 @@ describe("the checks", () => {
     const [message, ...more] = messagesFor({ buses, externalGrids: [{ bus: "Station 0" }], lines });
     expect(more).toEqual([]);
     expect(message).toBe(
-      'Line "L0": maxIKa is 319. It is in kA, so 319 A is 0.319. Others have the same problem, some with other values: Line "L1", Line "L2", Line "L3", Line "L4", Line "L5" and 2 more.',
+      'Line "L0": maxIKa is 319. It is in kA, so 319 A is 0.319. The same goes for Line "L1". Others have the same problem with other values: Line "L2", Line "L3", Line "L4", Line "L5", Line "L6" and Line "L7".',
     );
   });
 

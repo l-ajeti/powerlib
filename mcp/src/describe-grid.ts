@@ -71,6 +71,7 @@ const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<L
     tapNeutral: "Tap at which the rated voltages apply. Default 0.",
     tapStepPercent: "Voltage per tap, in percent.",
     tapStepDegree: "",
+    tapSide: "",
     tapChangerType: '"Ideal" only shifts the phase, by tapStepDegree per tap.',
     controlSide:
       'The taps keep the voltage on this side between vmLowerPu and vmUpperPu. Usually "lv", even with taps on the other side.',
@@ -94,8 +95,9 @@ const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<L
     mwhPerYear: "",
     snMva: "Default: pMw.",
   },
-  generators: { maxQMvar: "", scaling: "", profile: "" },
+  generators: { vmPu: "", maxQMvar: "", scaling: "", profile: "" },
   switches: {
+    toBus: "",
     line: "Name of a line that ends at bus. Open, it still has voltage from its other end.",
     transformer: "",
     threeWindingTransformer: "",

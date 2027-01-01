@@ -16,6 +16,7 @@ Corrected:
 Better:
 
 - If a grid has 20 homes or more, powerlib advises AI apps to calculate a whole year. So many homes never need their full power all at once, and a transformer easily looks too small if they do.
+- Most grid files only have the highest power of each home. If nothing says how it changes over a year, powerlib now says how much energy that would be, such as 53 MWh where 3 are usual, and how to give the homes the built-in values.
 - If an AI app compares a few options over a year, powerlib goes through every quarter hour if there is time for that. Before, it sometimes only took one in a few.
 - If two options turn out to be the same grid, the answer in the AI app says so. And if one of them is the grid as it is, that only gets one row.
 - A warning about many lines or buses no longer sounds as if all of them had the values of the first one.
@@ -23,6 +24,7 @@ Better:
 Different, if you use powerlib in code:
 
 - In grids from pandapower files, a load with another power on each phase becomes one load for each, such as "Shop L1". The same goes for static generators. Before, powerlib spread them evenly.
+- `changeGrid` no longer gives everything in a list a `profile` if some of it would lose another one, such as the chargers among homes. It says which name only changes the others.
 - `limits` of `runTimeSeries` also has `unbalancePercent`. `hoursUnbalanced` counts the hours above it.
 - An engine of your own also gets grids with a `phase`. Results have `phases`, `unbalancePercent` and `neutralKa` then.
 
