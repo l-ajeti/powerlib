@@ -32,7 +32,7 @@ Hours above and below a limit, the highest and lowest values and when they come 
 So does what [batteries](modelling.md#batteries) do over a year:
 
 - **A second calculation in Python,** written separately and in another way. Nine made-up homes have 13 batteries, with every way to charge. Each has to take in and give back the same energy on every day, and have the same power at every 97th quarter hour.
-- **pandapower 3.5.6 and power-grid-model 1.13:** the village with batteries at two thirds of its homes, once spread evenly and once on single phases. pandapower calculates every 97th quarter hour of the year, and power-grid-model all of them.
+- **pandapower 3.5.6 and power-grid-model 1.13:** the village with batteries at two thirds of its homes, once spread evenly and once on single phases. pandapower calculates every 97th quarter hour of the year, and power-grid-model all of them. No voltage differs by more than 1e-9 pu.
 
 [Short circuits](modelling.md#short-circuits) are compared with four sources, also in every run:
 
