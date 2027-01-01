@@ -15,6 +15,7 @@ Every run of the tests compares powerlib with four other sources:
 
 - **power-grid-model 1.13:** a village with 116 buses, the IEEE's test grid for low voltage in Europe with 907 buses, and 200 random grids with every kind of equipment. No voltage differs by more than 1e-9 pu.
 - **pandapower 3.5.6:** the same two grids, and the 102 random ones whose equipment it supports here. It is set to be more precise than usual, and no voltage differs by more than 5e-8 pu. It also confirms the current in the neutral, and a file with another power on each phase.
+- **PowerFactory,** a commercial program: 264 voltages, currents and powers in four small grids with another load on each phase. No voltage differs by more than 4e-6 pu, and pandapower comes no closer. The numbers are those in pandapower's own tests.
 - **Unknown phases:** in 40 of the random grids, two draws each are compared with a calculation of every moment.
 
 [Calculations over time](modelling.md#over-time) also have such comparisons:

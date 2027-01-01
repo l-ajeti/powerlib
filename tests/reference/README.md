@@ -24,6 +24,7 @@ What other tools calculate, so that the tests need no Python. `npm run reference
 | `germany-2019.json` | Samples and averages of the built-in year, before it is rounded, and when its single cars charge. This needs 510 MB of downloads, which the script names | `profiles.py` |
 | `published-short-circuits.test.ts` | Three example grids with the currents that IEC TR 60909-4 publishes for them, also to earth | Numbers from pandapower's tests |
 | `vector-groups.test.ts` | 96 currents to earth from PowerFactory, a commercial program, for 21 ways to connect a transformer | Numbers from pandapower's tests |
+| `published-single-phase.test.ts` | Four grids with another load on each phase, and 264 voltages, currents and powers that PowerFactory finds for them | Numbers from pandapower's tests |
 | `ieee/` | The IEEE test cases with 14, 30, 57 and 118 buses, with their published solutions | Unchanged from the [University of Washington](https://labs.ece.uw.edu/pstca/) |
 
 The scripts are in `tools/reference`. The data from pandapower is covered by its licence, in `PANDAPOWER-LICENSE`. Nothing here is part of the npm package.
@@ -55,6 +56,7 @@ The scripts are in `tools/reference`. The data from pandapower is covered by its
   - with inverters, because pandapower adds their current as in a fault between three phases. They are out of service there. Where no star point is earthed, powerlib has the same currents with them in service.
 - **For power-grid-model, every source has a bus of its own.** It gets faults to earth [right at a source](https://github.com/PowerGridModel/power-grid-model/issues/1753) wrong. In grids with loops, all transformers have the same number in their connection, such as the 5 in Dyn5. Otherwise it lets currents flow in circles.
 - **With single phases, a few things are switched off.** In pandapower, the voltage of an external grid and the core of a transformer give way a little if the phases differ. powerlib leaves both out, so the grids here have a huge short-circuit power and no current through the core.
+- **In front of the grids from PowerFactory is one more line.** Its external grid gives way as well, so this line has the impedance of the wider grid.
 - **Some grids with single phases are not compared with pandapower**, or not in every way:
   - with the connection Yzn and with three windings, which it cannot do here, and with shunts, where it lets a current of all three phases into the earth.
   - static generators on all three phases need the type "wye" in pandapower. Without it, they feed in nothing there.
