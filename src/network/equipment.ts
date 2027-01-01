@@ -414,8 +414,11 @@ export interface BatteryInput extends CommonInput {
    * while it feeds in. They multiply pMw, or snMva without one.
    */
   profile?: string | undefined;
-  /** The phase that it is on, as for loads. Default: that of the static generators at its bus. */
-  phase?: "L1" | "L2" | "L3" | "a" | "b" | "c" | "unknown" | undefined;
+  /**
+   * The phase that it is on, as for loads, or "all" if it uses all three. Default: that of the static generators at its bus, as if
+   * they shared an inverter.
+   */
+  phase?: "L1" | "L2" | "L3" | "a" | "b" | "c" | "all" | "unknown" | undefined;
   /** Active power at a single moment in MW: positive while it charges, and negative while it feeds in. Default 0. */
   pMw?: number | undefined;
   /** Reactive power at a single moment, positive if it draws some. Default 0. */
@@ -752,7 +755,7 @@ export type Battery = Common & {
   readonly efficiencyPercent: number | undefined;
   readonly charging: string | undefined;
   readonly profile: string | undefined;
-  readonly phase: Phase | "unknown" | undefined;
+  readonly phase: Phase | "all" | "unknown" | undefined;
   readonly pMw: number | undefined;
   readonly qMvar: number;
   readonly k: number | undefined;

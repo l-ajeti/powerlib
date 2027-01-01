@@ -101,12 +101,17 @@ const textsIn = (cells: Cells): string[] => cells.map(({ cell }) => cell);
 /** The numbers in some cells, which do not say which of two equal places it is. */
 const numbersIn = (cells: readonly string[]): string[] => cells.map((cell) => cell.split(" ")[0]);
 
-/** The grid with all loads on one phase and all generation on another. */
-const onOne = (grid: GridInput, load: Phase, sun: Phase): Network =>
+/** The grid with all loads on one phase and all generation on another, together with batteries that have a phase of their own. */
+const onOne = ({ loads = [], staticGenerators = [], batteries = [], ...grid }: GridInput, load: Phase, sun: Phase): Network =>
   Network.fromJSON({
-    ...grid, loads: grid.loads!.map((item) => ({ ...item, phase: load })),
-    staticGenerators: grid.staticGenerators!.map((item) => ({ ...item, phase: sun })),
+    ...grid, loads: loads.map((item) => ({ ...item, phase: load })), staticGenerators: staticGenerators.map((item) => ({ ...item, phase: sun })),
+    batteries: batteries.map((item) => (item.phase === undefined ? item : { ...item, phase: sun })),
   });
+/** Two batteries that have a phase of their own, and one on that of its roof. */
+const BATTERIES: GridInput["batteries"] = [
+  { bus: "House 1", capacityMwh: 0.01, pMw: 0.003, phase: "unknown" }, { bus: "House 3", capacityMwh: 0.01, pMw: 0.003, phase: "unknown" },
+  { bus: "House 4", capacityMwh: 0.01, pMw: -0.002 },
+];
 
 describe("what unknown phases can lead to", () => {
   const TITLE = ["lowest voltage pu", "highest voltage pu", "busiest line %", "busiest transformer %", "most uneven bus %"];
@@ -171,6 +176,29 @@ describe("what unknown phases can lead to", () => {
     expect(text).toContain("The phase of 1 load is unknown, so it was drawn by chance 1,000 times.");
     expect(text).toContain("out of 1,000: 0 below 0.9 pu, 1,000 above 0.95 pu,");
     expect(text).toContain("\nall on the same phase | ");
+  });
+
+  test.each<[string, GridInput, string, string]>([
+    [
+      "loads and generation", { ...STREET, batteries: BATTERIES }, "The phases of 6 loads, 3 static generators and 2 batteries are unknown",
+      "all loads on one phase, and all generation and batteries on one",
+    ],
+    [
+      "loads", { ...NO_SUN, batteries: BATTERIES }, "The phases of 6 loads and 2 batteries are unknown",
+      "all loads on one phase, and all batteries on one",
+    ],
+    [
+      "generation", { ...STREET, loads: [], batteries: BATTERIES }, "The phases of 3 static generators and 2 batteries are unknown",
+      "all on the same phase",
+    ],
+    ["nothing else", { ...NO_SUN, loads: [], batteries: BATTERIES.slice(1) }, "The phase of 1 battery is unknown", "all on the same phase"],
+  ])("counts the batteries with a phase of their own next to %s", (_, grid, who, allOnOne) => {
+    const text = summarizeUnknownPhases(draw(grid));
+    expect(text).toContain(`\n\n${who}, so `);
+    const rows = table(text, "phases | ");
+    expect([...rows.keys()].at(-2)).toBe(allOnOne);
+    const together = worstOf(PHASES.flatMap((load) => PHASES.map((sun) => cellsNow(onOne(grid, load, sun)))));
+    expect(numbersIn(rows.get(allOnOne)!)).toEqual(numbersIn(textsIn(together)));
   });
 
   test("repeats warnings at the top, and what was assumed below the table", () => {
@@ -287,6 +315,13 @@ describe("variants with unknown phases", () => {
     const known = options.profiles === undefined ? cellsNow(network) : cellsOver(network, DAY);
     expect(first.get("known")).toEqual([...textsIn(known), "-", "-", "-", "-"]);
     expect(part("The worst draw").has("known")).toBe(false);
+  });
+
+  test("name batteries in the titles if only some of them have any", () => {
+    const text = summarizeVariantsOnPhases([variant("0", STREET, {}), variant("batteries", { ...STREET, batteries: BATTERIES }, {})]);
+    expect(text).toContain("Variant 0: The phases of 6 loads and 3 static generators are unknown, ");
+    expect(text).toContain("Variant batteries: The phases of 6 loads, 3 static generators and 2 batteries are unknown, ");
+    expect(titles(text)).toContain("All loads on one phase, and all generation and batteries on one");
   });
 
   // A model took 17 of 1,000 draws for 17%.

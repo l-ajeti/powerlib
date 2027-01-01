@@ -1,28 +1,42 @@
-// Draws unknown phases in four grids over a year, and measures how long that takes. Then compares 40 draws with calculating
-// every quarter hour. Prints a table for docs/validation.md, as a part of npm run bench.
+// Draws unknown phases in four grids over a year, without and with batteries, and measures how long that takes. Then compares 40
+// draws with calculating every quarter hour. Prints a table for docs/validation.md, as a part of npm run bench.
 import { execFile, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { type LoadInput, Network, runTimeSeries, runUnknownPhases, type StaticGeneratorInput, type UnknownPhasesOptions } from "../src/index.ts";
+import {
+  type BatteryInput, type LoadInput, Network, runTimeSeries, runUnknownPhases, type StaticGeneratorInput, type UnknownPhasesOptions,
+} from "../src/index.ts";
 import { germany2019 } from "../src/profiles/germany-2019.ts";
 import { buildNetwork, type GridFile, readGrid } from "../tests/reference/grid-file.ts";
 
-/** In the largest grid, a whole year for each of the draws would take too long. */
-const GRIDS: Record<string, { file: string; solar?: Partial<StaticGeneratorInput>; compared?: Pick<UnknownPhasesOptions, "from" | "to"> }> = {
+interface Case {
+  readonly file: string;
+  readonly solar?: Partial<StaticGeneratorInput>;
+  readonly hasBatteries?: boolean;
+  /** In the largest grid, a whole year for each of the draws would take too long. */
+  readonly compared?: Pick<UnknownPhasesOptions, "from" | "to">;
+}
+const WITHOUT: Record<string, Case> = {
   "cigre_lv": { file: "cigre_lv" },
   "village": { file: "village" },
   "village, Q(V)": { file: "village", solar: { qCurve: "Q(V)" } },
   "ieee_european_lv": { file: "ieee", compared: { from: "2019-05-27", to: "2019-06-02" } },
+};
+const GRIDS: Record<string, Case> = {
+  ...WITHOUT, ...Object.fromEntries(Object.entries(WITHOUT).map(([name, grid]) => [`${name}, batteries`, { ...grid, hasBatteries: true }])),
 };
 const DRAWS = 40;
 /** So many of them are compared in one process. */
 const AT_ONCE = 5;
 const KINDS = ["lowestVoltage", "highestVoltage", "busiestLine", "busiestTransformer", "highestUnbalance"] as const;
 
-/** Puts a home with solar at each load of a grid, and a charger at every second one. Nobody knows the phases. */
-function withHomes({ file, solar }: (typeof GRIDS)[string]): Network {
+/** One after the other. The last one is on a phase of its own, and the others are on that of their roof. */
+const BATTERIES: ReadonlyArray<Partial<BatteryInput>> = [{}, { charging: "solar peak" }, { charging: "00:00-05:00", phase: "unknown" }];
+
+/** Puts a home with solar at each load of a grid, and a charger and maybe a battery at every second one. Nobody knows the phases. */
+function withHomes({ file, solar, hasBatteries }: Case): Network {
   const saved = JSON.parse(readFileSync(new URL("../tests/reference/single-phase.json", import.meta.url), "utf8")) as Array<GridFile & { name: string }>;
   const { loads = [], ...grid } = buildNetwork(saved.find(({ name }) => name === file) ?? readGrid(file)).network.toJSON();
   const buses = [...new Set(loads.map(({ bus }) => bus))];
@@ -33,6 +47,10 @@ function withHomes({ file, solar }: (typeof GRIDS)[string]): Network {
       ...(i % 2 === 0 ? [{ name: `Charger ${i}`, bus, pMw: 0.0037, profile: "single car", phase: "unknown" } as const] : []),
     ]),
     staticGenerators: buses.map((bus, i) => ({ name: `Roof ${i}`, bus, pMw: 0.0046, profile: "solar", phase: "unknown", ...solar })),
+    batteries: buses.flatMap((bus, i) => {
+      const battery = { name: `Battery ${i}`, bus, capacityMwh: (6 + 2 * (i % 5)) / 1000, ...BATTERIES[(i / 2) % BATTERIES.length] };
+      return hasBatteries && i % 2 === 0 ? [battery] : [];
+    }),
   });
 }
 

@@ -281,7 +281,9 @@ class Estimate {
   /** Finds out how bad each step can get. */
   finish(): void {
     const { steps, valuesAt } = this.#values;
-    const nothing = Float64Array.from(this.#kept, (_, i) => this.#sizeAt(this.#nothing, i));
+    const nothing = Float64Array.from(this.#kept, (_, i) => {
+      return this.#range.parts === 1 ? this.#nothing[i] : Math.hypot(this.#nothing[2 * i], this.#nothing[2 * i + 1]);
+    });
     const sums = new Float64Array(nothing.length);
     this.#limits = Float64Array.from(steps, (step) => {
       const values = valuesAt(step);
@@ -312,38 +314,22 @@ class Estimate {
       found = found.filter(({ value }, i) => value !== found[i - 1]?.value).slice(0, this.#mostCandidates);
       if (found.length === this.#mostCandidates) least = found.at(-1)!.value;
     };
-    const sums = new Float64Array(this.#nothing.length);
-    // A limit for the worst value at one step is quick to find, because it only needs one number for each column.
-    const none = this.#sizeOf(this.#nothing);
-    const width = this.#values.mean.length;
-    const [above, below] = [new Float64Array(width), new Float64Array(width)];
-    for (let column = 0; column < width; column++) {
-      const row = matrix.subarray(column * sums.length, (column + 1) * sums.length);
-      above[column] = this.#sizeOf(row);
-      below[column] = this.#range.parts === 1 ? -highestOf(row.map((value) => -value)) : -above[column];
-    }
+    let places = new Places(this.#range.parts, this.#values, this.#nothing, matrix);
     for (const place of this.#order) {
       // All steps after this one are even better.
       if (this.#limits[place] <= least) break;
       const step = this.#values.steps[place];
       const values = this.#values.valuesAt(step);
-      let limit = none;
-      for (let column = 0; column < width; column++) limit += values[column] * (values[column] > 0 ? above[column] : below[column]);
-      if (limit <= least) continue;
-      sums.set(this.#nothing);
-      for (let column = 0; column < width; column++) if (values[column] !== 0) addTimesRow(sums, matrix, column, values[column]);
-      const value = this.#sizeOf(sums);
+      if (places.limitWith(values) <= least) continue;
+      const value = places.worstWith(values);
       if (value <= least) continue;
       found.push({ step, value });
-      if (found.length === 2 * this.#mostCandidates) keepTheWorst();
+      if (found.length < 2 * this.#mostCandidates) continue;
+      keepTheWorst();
+      places = places.asBadAs(least);
     }
     keepTheWorst();
     return found;
-  }
-
-  /** How bad the worst one is of those that are left, given only these. */
-  #sizeOf(numbers: Float64Array): number {
-    return this.#range.parts === 1 ? highestOf(numbers) : Math.sqrt(largestSquare(numbers));
   }
 
   /** How bad one of the values is, given everything that is watched. */
@@ -351,11 +337,6 @@ class Estimate {
     const { first, parts, sign } = this.#range;
     const at = first + parts * i;
     return parts === 1 ? sign * numbers[at] : Math.hypot(numbers[at], numbers[at + 1]);
-  }
-
-  /** The same for one of those that are left, given only these. */
-  #sizeAt(numbers: Float64Array, i: number): number {
-    return this.#range.parts === 1 ? numbers[i] : Math.hypot(numbers[2 * i], numbers[2 * i + 1]);
   }
 
   /** The most that a power can add to one of the values per value above 0, and per value below 0. */
@@ -381,6 +362,74 @@ class Estimate {
   }
 }
 
+/** The places that can be the worst once the phases are known. Finds out how bad the worst one of them is at each step. */
+class Places {
+  readonly #parts: Range["parts"];
+  readonly #values: AllValues;
+  /** What is watched at each place without any power, and how much 1 in each column of values adds, with a row for each column. */
+  readonly #nothing: Float64Array;
+  readonly #matrix: Float64Array;
+  readonly #sums: Float64Array;
+  /** The same for the worst place in each row, for values above 0 and for values below 0. */
+  readonly #without: number;
+  readonly #above: Float64Array;
+  readonly #below: Float64Array;
+
+  constructor(parts: Range["parts"], values: AllValues, nothing: Float64Array, matrix: Float64Array) {
+    [this.#parts, this.#values, this.#nothing, this.#matrix] = [parts, values, nothing, matrix];
+    this.#sums = new Float64Array(nothing.length);
+    const rows = Array.from(values.mean, (_, column) => matrix.subarray(column * nothing.length, (column + 1) * nothing.length));
+    this.#without = this.#worstOf(nothing);
+    this.#above = Float64Array.from(rows, (row) => this.#worstOf(row));
+    this.#below = Float64Array.from(rows, (row, i) => (parts === 1 ? -highestOf(row.map((value) => -value)) : -this.#above[i]));
+  }
+
+  /** No place is worse than this. It is quick to find, because it only needs one number for each column. */
+  limitWith(values: Float64Array): number {
+    let limit = this.#without;
+    for (let i = 0; i < values.length; i++) limit += values[i] * (values[i] > 0 ? this.#above[i] : this.#below[i]);
+    return limit;
+  }
+
+  worstWith(values: Float64Array): number {
+    this.#sums.set(this.#nothing);
+    addTimesRows(this.#sums, this.#matrix, values);
+    return this.#worstOf(this.#sums);
+  }
+
+  /** Leaves out the places that are never this bad, whatever the values are. With many columns, that saves most of the time. */
+  asBadAs(least: number): Places {
+    const [parts, width] = [this.#parts, this.#nothing.length];
+    const { highest, lowest } = this.#values;
+    const sizeAt = (numbers: Float64Array, at: number): number =>
+      parts === 1 ? numbers[at] : Math.sqrt(numbers[at] * numbers[at] + numbers[at + 1] * numbers[at + 1]);
+    const left: number[] = [];
+    for (let at = 0; at < width; at += parts) {
+      let most = sizeAt(this.#nothing, at);
+      for (let i = 0; i < highest.length; i++) {
+        const each = sizeAt(this.#matrix, i * width + at);
+        most += Math.max(highest[i] * each, lowest[i] * (parts === 1 ? each : -each));
+      }
+      // Rounding can make a place look a little better than it is.
+      if (most > least - 1e-12 * Math.abs(least)) left.push(at);
+    }
+    if (left.length * parts === width) return this;
+    const pick = (numbers: Float64Array): Float64Array => {
+      const picked = new Float64Array((numbers.length / width) * parts * left.length);
+      let count = 0;
+      for (let row = 0; row < numbers.length; row += width) {
+        for (const at of left) for (let part = 0; part < parts; part++) picked[count++] = numbers[row + at + part];
+      }
+      return picked;
+    };
+    return new Places(parts, this.#values, pick(this.#nothing), pick(this.#matrix));
+  }
+
+  #worstOf(numbers: Float64Array): number {
+    return this.#parts === 1 ? highestOf(numbers) : Math.sqrt(largestSquare(numbers));
+  }
+}
+
 function addTo(sums: Float64Array, numbers: Float64Array, factor: number): void {
   for (let i = 0; i < sums.length; i++) sums[i] += factor * numbers[i];
 }
@@ -393,6 +442,33 @@ function addRow(matrix: Float64Array, row: number, numbers: Float64Array, factor
 function addTimesRow(sums: Float64Array, matrix: Float64Array, row: number, factor: number): void {
   const first = row * sums.length;
   for (let i = 0; i < sums.length; i++) sums[i] += factor * matrix[first + i];
+}
+
+/**
+ * Adds each row times its own factor. Four rows at once take much less time if there are many, such as one for each battery.
+ * They are added in the same order as one by one, so every digit is the same.
+ */
+function addTimesRows(sums: Float64Array, matrix: Float64Array, factors: Float64Array): void {
+  const [width, count] = [sums.length, factors.length];
+  const nextFrom = (row: number): number => {
+    while (row < count && factors[row] === 0) row++;
+    return row;
+  };
+  for (let a = nextFrom(0); a < count; ) {
+    const b = nextFrom(a + 1);
+    const c = nextFrom(b + 1);
+    const d = nextFrom(c + 1);
+    if (d >= count) {
+      for (const row of [a, b, c]) if (row < count) addTimesRow(sums, matrix, row, factors[row]);
+      return;
+    }
+    const [byA, byB, byC, byD] = [factors[a], factors[b], factors[c], factors[d]];
+    const [atA, atB, atC, atD] = [a * width, b * width, c * width, d * width];
+    for (let i = 0; i < width; i++) {
+      sums[i] = sums[i] + byA * matrix[atA + i] + byB * matrix[atB + i] + byC * matrix[atC + i] + byD * matrix[atD + i];
+    }
+    a = nextFrom(d + 1);
+  }
 }
 
 function highestOf(numbers: Float64Array): number {

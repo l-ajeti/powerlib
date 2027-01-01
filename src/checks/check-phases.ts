@@ -8,7 +8,7 @@ import type {
   BusId, ExternalGrid, Generator, Load, StaticGenerator, ThreeWindingTransformer, Transformer,
 } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
-import { KIND_OF, pluralOf } from "../network/grid-json.ts";
+import { KIND_OF, type ListName, pluralOf } from "../network/grid-json.ts";
 import { listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { assumedForReturn, kindOf, whatIsMissing } from "./check-earth-data.ts";
@@ -39,15 +39,19 @@ function onSinglePhases(network: Network, { nodeOfBus, sequences }: GridModel): 
   ];
 }
 
-/** Everything in service whose phase nobody knows. */
-export const onUnknownPhases = ({ loads, staticGenerators }: Network): OnUnknownPhase[] => [
-  ...Array.from(loads, (item) => ({ list: "loads", item }) as const),
-  ...Array.from(staticGenerators, (item) => ({ list: "staticGenerators", item }) as const),
+/** Everything in service whose phase nobody knows. A battery that shares it with static generators is not one of them. */
+export const onUnknownPhases = (network: Network): OnUnknownPhase[] => [
+  ...Array.from(network.loads, (item) => ({ list: "loads", item }) as const),
+  ...Array.from(network.staticGenerators, (item) => ({ list: "staticGenerators", item }) as const),
+  ...batteriesAsLoads(network).filter(({ sharesWith }) => sharesWith.length === 0).map((item) => ({ list: "batteries", item }) as const),
 ].filter(({ item: { inService, phase } }) => inService && phase === "unknown");
 
+/** The lists with equipment that can be on a single phase. */
+export const ON_PHASES = ["loads", "staticGenerators", "batteries"] as const;
+
 export interface OnUnknownPhase {
-  readonly list: "loads" | "staticGenerators";
-  readonly item: Load | StaticGenerator;
+  readonly list: (typeof ON_PHASES)[number];
+  readonly item: Load | StaticGenerator | BatteryAsLoad;
 }
 
 /** Refuses equipment whose phase nobody knows, and says what to do. */
@@ -138,15 +142,17 @@ function assumedEven(network: Network, { nodeOfBus, sequences }: GridModel, part
     loads: [...network.loads].filter(isEven), staticGenerators: [...network.staticGenerators].filter(isEven),
     batteries: batteriesAsLoads(network).filter(isEven),
   };
-  const counts = (["loads", "staticGenerators", "batteries"] as const).flatMap((list) => {
-    const count = even[list].length;
-    const kind = count === 1 ? KIND_OF[list] : pluralOf(KIND_OF[list]);
-    return count === 0 ? [] : [`${count.toLocaleString("en-US")} ${kind.toLowerCase()}`];
-  });
+  const counts = ON_PHASES.flatMap((list) => countOf(list, even[list].length));
   if (counts.length === 0) return [];
   const isSmall = ({ pMw, scaling }: StaticGenerator): boolean => pMw * scaling > 0 && pMw * scaling <= MOST_FOR_SMALL_SOLAR_MW * (1 + 1e-9);
   const hint = even.staticGenerators.some(isSmall) ? " But solar with up to 4.6 kW is often on a single one." : "";
   return [`A third of the power on each phase for ${listed(counts)} without a phase.${hint}`];
+}
+
+/** Such as "1 load" and "1,000 batteries". Nothing for none. */
+export function countOf(list: ListName, count: number): string[] {
+  const kind = count === 1 ? KIND_OF[list] : pluralOf(KIND_OF[list]);
+  return count === 0 ? [] : [`${count.toLocaleString("en-US")} ${kind.toLowerCase()}`];
 }
 
 /** What the neutrals of lines can carry. Grids only say that for the phases. */

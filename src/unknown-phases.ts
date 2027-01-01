@@ -1,8 +1,9 @@
 import { checkGrid } from "./checks/check-grid.ts";
-import { assumedForPhases, onUnknownPhases, type OnUnknownPhase } from "./checks/check-phases.ts";
+import { assumedForPhases, ON_PHASES, onUnknownPhases, type OnUnknownPhase } from "./checks/check-phases.ts";
 import { shortList } from "./checks/findings.ts";
 import { type PowerFlowOptions, runPowerFlow } from "./engine.ts";
 import { phasesByChance, phasesInTurn } from "./model/arrange-phases.ts";
+import { batteriesAsLoads, commonPhase } from "./model/batteries.ts";
 import { PHASES } from "./model/phases.ts";
 import { mvarByPower } from "./model/q-curve.ts";
 import { ratedMvaOf } from "./model/rated-power.ts";
@@ -62,12 +63,14 @@ export function runUnknownPhases(network: Network, options: UnknownPhasesOptions
   const sources = profiles === undefined ? [] : [profiles].flat();
   const timetable = profiles === undefined ? undefined : buildTimetable(grid, sources, { from, to });
   const known = single.checks === false ? undefined : checkGrid(timetable?.rest ?? grid);
-  const { rest, powers, columns } = splitPowers(grid, unknown, timetable);
+  const sharing = sharingPhases(grid, unknown);
+  const { rest, powers, columns } = splitPowers(grid, [...unknown, ...sharing], timetable);
   const repeated = repeatedGrid(rest, single);
   const start = repeated.tapChangers.map(({ item }) => item.tapPos);
   const positionsAt = timetable === undefined || start.length === 0 ? () => start : tapsOverTime(grid, sources, options);
   const over = valuesIn(timetable, columns, positionsAt);
-  const worstWith = calculatorFor(repeated, rest, powers, over, timetable);
+  const worstWithAll = calculatorFor(repeated, rest, powers, over, timetable);
+  const worstWith = (phases: Phases): WorstValues => worstWithAll([...phases, ...sharing.map(({ phaseWith }) => phaseWith(phases))]);
 
   const arrange = (phases: Phases, worst: WorstValues): Arrangement => {
     let own: Network | undefined;
@@ -115,6 +118,24 @@ export function runUnknownPhases(network: Network, options: UnknownPhasesOptions
 
 const keyOf = ({ list, item }: { readonly list: string; readonly item: { readonly id: number } }): string => `${list} ${item.id}`;
 
+/** Something on the phase of static generators at its bus. */
+interface Sharing extends OnUnknownPhase {
+  /** Where it is, given the phases of everything that is unknown. */
+  phaseWith(phases: Phases): Phase | undefined;
+}
+
+/** All batteries whose phase depends on a draw, because they share it with static generators. */
+function sharingPhases(grid: Network, unknown: readonly OnUnknownPhase[]): Sharing[] {
+  const numberOf = new Map(unknown.map((each, number) => [keyOf(each), number]));
+  return batteriesAsLoads(grid).filter(({ inService }) => inService).flatMap((item) => {
+    const others = item.sharesWith.map((solar) => ({ phase: solar.phase, number: numberOf.get(keyOf({ list: "staticGenerators", item: solar })) }));
+    if (others.every(({ number }) => number === undefined)) return [];
+    const phaseWith = (phases: Phases): Phase | undefined =>
+      commonPhase(others.map(({ phase, number }) => (number === undefined ? phase as Phase | undefined : phases[number])));
+    return [{ list: "batteries", item, phaseWith }];
+  });
+}
+
 /** A column that is worked out from another one, which has the number from. */
 interface ExtraColumn {
   readonly from: number;
@@ -146,11 +167,11 @@ function splitPowers(
   }
   for (const number of numberOf.values()) {
     const { list, item: { id } } = unknown[number];
-    // With values over time, its energy can already have changed its power here.
-    const item = (list === "loads" ? rest.loads.get(id as Load["id"]) : rest.staticGenerators.get(id as StaticGenerator["id"])) as Load | StaticGenerator;
+    // With values over time, its energy can already have changed its power here. Over time, every battery follows values.
+    const item = list === "batteries" ? unknown[number].item : tableOf(rest, list).get(id) as Load | StaticGenerator;
     addConstant({ list, item }, number, item.pMw, item.qMvar);
     const rated = "qCurve" in item && item.qCurve !== undefined ? { snMva: ratedMvaOf(item) } : {};
-    tableOf(rest, list).update(id, { pMw: 0, qMvar: 0, mwhPerYear: undefined, ...rated });
+    tableOf(rest, list).update(id, { pMw: 0, qMvar: 0, ...(list === "batteries" ? {} : { mwhPerYear: undefined }), ...rated });
   }
 
   // The reactive power of "cosPhi(P)" only depends on the power. So it can follow values of its own.
@@ -195,8 +216,8 @@ function valuesIn(
  */
 function tapsOverTime(grid: Network, sources: readonly Profiles[], options: UnknownPhasesOptions): ValuesOverTime["positionsAt"] {
   const even = grid.copy();
-  for (const list of ["loads", "staticGenerators"] as const) {
-    for (const { id, phase } of grid[list]) if (phase !== undefined) tableOf(even, list).update(id, { phase: undefined });
+  for (const list of ON_PHASES) {
+    for (const { id, phase } of grid[list]) if (phase !== undefined) tableOf(even, list).update(id, { phase: ofAllPhases(list) });
   }
   const timetable = buildTimetable(even, sources, options);
   const calculator = quickly(timetable, options);
@@ -246,11 +267,14 @@ function calculatorFor(
 
 function withPhases(grid: Network, unknown: readonly OnUnknownPhase[], phases: Phases): Network {
   const copy = grid.copy();
-  unknown.forEach(({ list, item: { id } }, i) => tableOf(copy, list).update(id, { phase: phases[i] }));
+  unknown.forEach(({ list, item: { id } }, i) => tableOf(copy, list).update(id, { phase: phases[i] ?? ofAllPhases(list) }));
   return copy;
 }
 
-/** Loads and generation each get their phases in turn. What is on a known phase counts too. */
+/** What stands for all three phases in each list. */
+const ofAllPhases = (list: OnUnknownPhase["list"]): "all" | undefined => (list === "batteries" ? "all" : undefined);
+
+/** Loads, generation and batteries each get their phases in turn. What is on a known phase counts too. */
 function inTurnAlongStreets(
   model: PhaseModel, rest: Network, unknown: readonly OnUnknownPhase[], powers: readonly PowerOnPhases[], timetable: Timetable | undefined,
 ): Phase[] {
@@ -259,8 +283,10 @@ function inTurnAlongStreets(
     return [keyOf(power), Math.abs(power.mwPerValue * power.item.scaling) * (timetable?.columns[power.column]?.highest ?? 1)];
   }));
   const phases = new Map<string, Phase>();
-  for (const list of ["loads", "staticGenerators"] as const) {
-    const here = Array.from(rest[list] as Iterable<Load | StaticGenerator>).filter(({ inService, phase }) => inService && phase !== undefined);
+  const wanted = new Set(unknown.map(keyOf));
+  for (const list of ON_PHASES) {
+    const all: Iterable<OnUnknownPhase["item"]> = list === "batteries" ? batteriesAsLoads(rest) : rest[list];
+    const here = [...all].filter((item) => item.inService && item.phase !== undefined && (item.phase !== "unknown" || wanted.has(keyOf({ list, item }))));
     const found = phasesInTurn(model, here.map((item) => ({
       bus: item.bus, phase: item.phase === "unknown" ? undefined : item.phase, mw: highestMw.get(keyOf({ list, item })) ?? Math.abs(item.pMw * item.scaling),
     })));
@@ -269,11 +295,12 @@ function inTurnAlongStreets(
   return unknown.map((each) => phases.get(keyOf(each))!);
 }
 
-/** All ways to put all loads on one phase, and all generation on one. Without anything on a known phase, the first one does not matter. */
+/** All ways to put all loads on one phase, and all else on one. Without anything on a known phase, the first one does not matter. */
 function onOnePhase(grid: Network, unknown: readonly OnUnknownPhase[]): Phases[] {
-  const isKnown = ({ inService, phase }: Load | StaticGenerator): boolean => inService && phase !== undefined && phase !== "unknown";
-  const ofLoads = [...grid.loads].some(isKnown) || [...grid.staticGenerators].some(isKnown) ? PHASES : PHASES.slice(0, 1);
-  const hasBoth = new Set(unknown.map(({ list }) => list)).size > 1;
+  const isKnown = ({ inService, phase }: OnUnknownPhase["item"]): boolean => inService && phase !== undefined && phase !== "unknown";
+  const hasKnown = [...grid.loads, ...grid.staticGenerators, ...batteriesAsLoads(grid)].some(isKnown);
+  const ofLoads = hasKnown ? PHASES : PHASES.slice(0, 1);
+  const hasBoth = new Set(unknown.map(({ list }) => list === "loads")).size > 1;
   return ofLoads.flatMap((one) => (hasBoth ? PHASES : [one]).map((other) => unknown.map(({ list }) => (list === "loads" ? one : other))));
 }
 

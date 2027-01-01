@@ -272,6 +272,7 @@ describe("the phase of a battery", () => {
     ["or without a roof", roofs(), {}, undefined],
     ["what it says itself counts more", roofs("L2"), { phase: "L3" }, "L3"],
     ["also if only the battery is on a phase", { loads: [], staticGenerators: [] }, { phase: "b" }, "L2"],
+    ["all three if it says so", roofs("L2"), { phase: "all" }, undefined],
   ])("%s", (_case, grid, battery, expected) => expectPhase(homeWith({ pMw: 0.0015, ...battery }, grid), expected));
 
   test("a roof out of service does not count", () => {

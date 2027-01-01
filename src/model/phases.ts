@@ -12,7 +12,7 @@ export const SINE = Math.sqrt(3) / 2;
 /** Whether anything in service is on a single phase. Only then does each phase need voltages of its own. */
 export function hasPhases({ loads, staticGenerators, batteries }: Network): boolean {
   for (const list of [loads, staticGenerators, batteries]) {
-    for (const { inService, phase } of list) if (phase !== undefined && inService) return true;
+    for (const { inService, phase } of list) if (phase !== undefined && phase !== "all" && inService) return true;
   }
   return false;
 }

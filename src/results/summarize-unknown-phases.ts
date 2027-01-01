@@ -1,7 +1,6 @@
-import { onUnknownPhases } from "../checks/check-phases.ts";
+import { countOf, ON_PHASES, onUnknownPhases } from "../checks/check-phases.ts";
 import { busName } from "../network/describe.ts";
 import type { BusId } from "../network/equipment.ts";
-import { KIND_OF } from "../network/grid-json.ts";
 import { listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { onPhase, SAME_PU } from "./busiest-phase.ts";
@@ -42,14 +41,20 @@ const ROWS = {
   typical: "a typical draw",
   worst: "the worst draw",
   inTurn: "phases in turn along each street",
-  allOnOne: "all loads on one phase, and all generation on one",
+  allOnOne: "all on the same phase",
   evenly: "spread evenly over all three phases",
 } as const;
 type Row = keyof typeof ROWS;
 const ALL_ROWS = Object.keys(ROWS) as Row[];
-/** How many kinds of equipment are on an unknown phase. */
-const kindsIn = ({ network }: UnknownPhasesResult): number => new Set(onUnknownPhases(network).map(({ list }) => list)).size;
-const textOf = (row: Row, kinds: number): string => (row === "allOnOne" && kinds === 1 ? "all on the same phase" : ROWS[row]);
+/** What is on an unknown phase in any of these. */
+const listsIn = (results: readonly UnknownPhasesResult[]): ReadonlySet<string> =>
+  new Set(results.flatMap(({ network }) => onUnknownPhases(network).map(({ list }) => list)));
+function textOf(row: Row, lists: ReadonlySet<string>): string {
+  if (row !== "allOnOne") return ROWS[row];
+  if (!lists.has("loads") || lists.size === 1) return "all on the same phase";
+  const others = lists.has("staticGenerators") ? ["generation"] : [];
+  return `all loads on one phase, and all ${[...others, ...(lists.has("batteries") ? ["batteries"] : [])].join(" and ")} on one`;
+}
 
 const COLUMNS = ["lowest voltage pu", "highest voltage pu", "busiest line %", "busiest transformer %", "most uneven bus %"];
 /** All tables of a comparison together have up to about this many rows. */
@@ -67,13 +72,13 @@ export function summarizeUnknownPhases(result: UnknownPhasesResult, { show = [],
     const usual = isOverTime(inFull) ? summarizeTimeSeries(inFull, { show }) : summarize(evenly.network, inFull, { show });
     return `${howOften(result)} This is the even spread:\n${usual}`;
   }
-  const [counts, kinds] = [countsIn(result), kindsIn(result)];
+  const [counts, lists] = [countsIn(result), listsIn([result])];
   return [
     ...sayWarnings([...failuresIn(result), ...warnings]),
     "",
     `${howOften(result)} These are the worst values ${anywhere(result)}:`,
     ["phases", ...COLUMNS].join(" | "),
-    ...ALL_ROWS.map((row) => [textOf(row, kinds), ...cellsOf(network, result[row])].join(" | ")),
+    ...ALL_ROWS.map((row) => [textOf(row, lists), ...cellsOf(network, result[row])].join(" | ")),
     `Draws beyond a limit, out of ${inThousands(draws.length)}: ${limitsIn(result).map((limit, i) => `${counts[i]} ${limit}`).join(", ")}.`,
     ...sayAssumed(allAssumed(network, assumptions, true), hasTimes(result) ? whatIsAssumed([network]) : ASSUMED),
     ...(inFull === undefined ? [] : ["", "The typical draw in full:", ...everythingIn(typical.network, inFull, show)]),
@@ -103,7 +108,7 @@ export function summarizeVariantsOnPhases(variants: readonly VariantOnPhases[], 
 
 function compareDraws(variants: readonly VariantOnPhases[], drawn: readonly UnknownPhasesResult[]): string[] {
   const [limits] = drawn.map(limitsIn);
-  const kinds = Math.max(...drawn.map(kindsIn));
+  const lists = listsIn(drawn);
   const rows = ALL_ROWS.filter((row) => row !== "typical");
   const [first, ...others] = rows.slice(0, Math.max(1, Math.floor(MOST_ROWS / variants.length)));
   const about = variants.map(({ name, drawn: own, result }) => {
@@ -126,7 +131,7 @@ function compareDraws(variants: readonly VariantOnPhases[], drawn: readonly Unkn
     }),
     ...others.flatMap((row) => [
       "",
-      `${inCapitals(textOf(row, kinds))}:`,
+      `${inCapitals(textOf(row, lists))}:`,
       ["variant", ...COLUMNS].join(" | "),
       ...variants.flatMap(({ name, drawn: own }) => (own ? [[name, ...cellsOf(own.network, own[row], false)].join(" | ")] : [])),
     ]),
@@ -137,10 +142,7 @@ function compareDraws(variants: readonly VariantOnPhases[], drawn: readonly Unkn
 function howOften({ network, draws, evenly }: UnknownPhasesResult): string {
   if (!evenly.converged) return "Even if everything is spread evenly, there is no solution, so the unknown phases were not drawn.";
   const unknown = onUnknownPhases(network);
-  const kinds = (["loads", "staticGenerators"] as const).flatMap((list) => {
-    const count = unknown.filter((each) => each.list === list).length;
-    return count === 0 ? [] : [`${inThousands(count)} ${KIND_OF[list].toLowerCase()}${count === 1 ? "" : "s"}`];
-  });
+  const kinds = ON_PHASES.flatMap((list) => countOf(list, unknown.filter((each) => each.list === list).length));
   const [are, they] = unknown.length === 1 ? ["The phase", "is unknown, so it was"] : ["The phases", "are unknown, so they were"];
   return `${are} of ${listed(kinds)} ${they} drawn by chance ${inThousands(draws.length)} times.`;
 }

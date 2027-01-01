@@ -1097,9 +1097,10 @@ export const gridSchema = {
               "a",
               "b",
               "c",
+              "all",
               "unknown"
             ],
-            description: "The phase that it is on, as for loads. Default: that of the static generators at its bus."
+            description: "The phase that it is on, as for loads, or \"all\" if it uses all three. Default: that of the static generators at its bus, as if they shared an inverter."
           },
           pMw: {
             type: "number",

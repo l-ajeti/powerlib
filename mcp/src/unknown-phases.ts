@@ -29,8 +29,9 @@ export function aboutOneMoment(answer: string, networks: readonly Network[]): st
   return [`${moment} Homes and cars at ${homes} buses never have full power all at once.`, answer, CALCULATE_A_YEAR].join("\n\n");
 }
 
-const phasesIn = ({ loads, staticGenerators }: Network) =>
-  [...loads, ...staticGenerators].flatMap(({ inService, phase }) => (inService && phase !== undefined ? [phase] : []));
+const phasesIn = ({ loads, staticGenerators, batteries }: Network) =>
+  [...loads, ...staticGenerators, ...batteries].flatMap(({ inService, phase }) =>
+    inService && phase !== undefined && phase !== "all" ? [phase] : []);
 /** Whether anything is on a single phase, be it a known one or not. */
 export const hasPhases = (network: Network): boolean => phasesIn(network).length > 0;
 

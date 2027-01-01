@@ -14,15 +14,19 @@ export const USUAL_BATTERY = {
 export const ratedMvaOfBattery = ({ snMva, capacityMwh }: Battery): number => snMva ?? capacityMwh / USUAL_BATTERY.hours;
 
 /** A battery as something that draws power, or feeds it in if that is below 0. */
-export type BatteryAsLoad = Consumer & Pick<Battery, "id" | "profile">;
+export type BatteryAsLoad = Consumer & Pick<Battery, "id" | "profile"> & {
+  /** If it does not say its phase, it is on that of these static generators at its bus, as if they shared an inverter. */
+  readonly sharesWith: readonly StaticGenerator[];
+};
 
-/** All batteries. One that does not say its phase is on that of the static generators at its bus, as if they shared an inverter. */
 export function batteriesAsLoads({ batteries, staticGenerators }: Network): BatteryAsLoad[] {
   if (batteries.size === 0) return [];
-  const phasesAt = new Map<BusId, Array<StaticGenerator["phase"]>>();
-  for (const { inService, bus, phase } of staticGenerators) if (inService) phasesAt.set(bus, [...(phasesAt.get(bus) ?? []), phase]);
-  return Array.from(batteries, ({ id, name, inService, bus, pMw = 0, qMvar, profile, phase = commonPhase(phasesAt.get(bus)) }) => {
-    return { id, name, inService, bus, pMw, qMvar, profile, phase, scaling: 1, ...ALWAYS_THE_SAME };
+  const solarAt = new Map<BusId, StaticGenerator[]>();
+  for (const item of staticGenerators) if (item.inService) solarAt.set(item.bus, [...(solarAt.get(item.bus) ?? []), item]);
+  return Array.from(batteries, ({ id, name, inService, bus, pMw = 0, qMvar, profile, phase: own }) => {
+    const sharesWith = own === undefined ? solarAt.get(bus) ?? [] : [];
+    const phase = own === "all" ? undefined : own ?? commonPhase(sharesWith.map((solar) => solar.phase));
+    return { id, name, inService, bus, pMw, qMvar, profile, phase, sharesWith, scaling: 1, ...ALWAYS_THE_SAME };
   });
 }
 
@@ -30,5 +34,5 @@ export function batteriesAsLoads({ batteries, staticGenerators }: Network): Batt
 export const loadsAndBatteries = (network: Network): Consumer[] => [...allLoads(network), ...batteriesAsLoads(network)];
 
 /** The phase that all of these are on. Undefined, which stands for all three, if they are on different ones. */
-export const commonPhase = <Phase>([first, ...others]: readonly Phase[] = []): Phase | undefined =>
+export const commonPhase = <Phase>([first, ...others]: readonly Phase[]): Phase | undefined =>
   others.every((phase) => phase === first) ? first : undefined;

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
-  type Arrangement, type LoadInput, Network, type Phase, type PowerFlowOptions, type Profiles, runOutages, runPowerFlow, runShortCircuit,
-  runTimeSeries, runUnknownPhases, type StaticGeneratorInput, type TransformerInput, type UnknownPhasesOptions, type WorstValues,
+  type Arrangement, type BatteryInput, type LoadInput, Network, type Phase, type PowerFlowOptions, type Profiles, runOutages, runPowerFlow,
+  runShortCircuit, runTimeSeries, runUnknownPhases, type StaticGeneratorInput, type TransformerInput, type UnknownPhasesOptions,
+  type WorstValues,
 } from "../../src/index.ts";
 import { randomNumbers } from "./random-numbers.ts";
 
@@ -14,6 +15,7 @@ interface Parts {
   /** For each house along the street. */
   loads?: ReadonlyArray<Partial<LoadInput> | undefined>;
   solar?: ReadonlyArray<Partial<StaticGeneratorInput> | undefined>;
+  batteries?: ReadonlyArray<Partial<BatteryInput> | undefined>;
   others?: LoadInput[];
   transformer?: Partial<TransformerInput>;
   metres?: number;
@@ -22,7 +24,7 @@ const charger = { pMw: 0.0037, phase: "unknown" } as const;
 const roof = { pMw: 0.0046, phase: "unknown" } as const;
 
 /** A transformer, and a cable from house to house. */
-function street({ loads = [], solar = [], others = [], transformer, metres = 100 }: Parts): Network {
+function street({ loads = [], solar = [], batteries = [], others = [], transformer, metres = 100 }: Parts): Network {
   const network = new Network();
   for (const [name, vnKv] of [["Station", 20], ["Village", 0.4]] as const) network.addBus({ name, vnKv });
   network.addExternalGrid({ name: "Grid", bus: "Station", sScMaxMva: 500 });
@@ -30,18 +32,19 @@ function street({ loads = [], solar = [], others = [], transformer, metres = 100
     name: "T1", hvBus: "Station", lvBus: "Village", snMva: 0.16, vnHvKv: 20, vnLvKv: 0.4, vkPercent: 4, vkrPercent: 1.4, shiftDegree: 150,
     vectorGroup: "Dyn5", ...transformer,
   } as TransformerInput);
-  for (let i = 0; i < Math.max(loads.length, solar.length, 1); i++) {
+  for (let i = 0; i < Math.max(loads.length, solar.length, batteries.length, 1); i++) {
     network.addBus({ name: `House ${i}`, vnKv: 0.4 });
     network.addLine({ name: `Cable ${i}`, fromBus: i === 0 ? "Village" : `House ${i - 1}`, toBus: `House ${i}`, lengthKm: metres / 1000, ...CABLE });
     if (loads[i]) network.addLoad({ name: `Charger ${i}`, bus: `House ${i}`, ...loads[i] } as LoadInput);
     if (solar[i]) network.addStaticGenerator({ name: `Roof ${i}`, bus: `House ${i}`, ...solar[i] } as StaticGeneratorInput);
+    if (batteries[i]) network.addBattery({ name: `Battery ${i}`, bus: `House ${i}`, capacityMwh: 0.01, ...batteries[i] });
   }
   for (const load of others) network.addLoad(load);
   return network;
 }
 const times = <Value>(count: number, value: Value): Value[] => Array.from({ length: count }, () => value);
-const phasesOf = ({ network }: { network: Network }): Record<string, Phase | "unknown" | undefined> =>
-  Object.fromEntries([...network.loads, ...network.staticGenerators].map(({ name, phase }) => [name, phase]));
+const phasesOf = ({ network }: { network: Network }): Record<string, Phase | "all" | "unknown" | undefined> =>
+  Object.fromEntries([...network.loads, ...network.staticGenerators, ...network.batteries].map(({ name, phase }) => [name, phase]));
 const valuesOf = (worst: WorstValues): Array<number | undefined> => KINDS.map((kind) => worst[kind]?.value);
 const close = (values: ReadonlyArray<number | undefined>, digits = 7): unknown[] =>
   values.map((value) => (value === undefined ? undefined : expect.closeTo(value, digits)));
@@ -192,7 +195,7 @@ describe("phases by chance", () => {
 });
 
 describe("phases in turn", () => {
-  const inTurn = (network: Network): Array<Phase | "unknown" | undefined> => Object.values(phasesOf(runUnknownPhases(network, { draws: 1 }).inTurn));
+  const inTurn = (network: Network): unknown[] => Object.values(phasesOf(runUnknownPhases(network, { draws: 1 }).inTurn));
 
   test("go along the street, for loads and generation each on their own", () => {
     expect(inTurn(street({ loads: times(5, charger), solar: [undefined, roof, undefined, roof] }))).toEqual(["L1", "L2", "L3", "L1", "L2", "L1", "L2"]);
@@ -216,6 +219,92 @@ describe("phases in turn", () => {
     const loads = [{ pMw: 0.011, phase: "L1" }, charger, { ...charger, pMw: 0.0074 }, charger, charger, charger] as const;
     expect(inTurn(street({ loads }))).toEqual(["L1", "L2", "L3", "L2", "L2", "L3"]);
   });
+
+  test("batteries do so as well, apart from those on the phase of their roof", () => {
+    const own = { pMw: 0.005, phase: "unknown" } as const;
+    const network = street({ solar: [undefined, roof, roof, roof], batteries: [own, {}, own, own, { ...own, phase: "L1" }, own] });
+    expect(inTurn(network)).toEqual(["L1", "L2", "L3", "L1", undefined, "L2", "L3", "L1", "L2"]);
+  });
+});
+
+describe("batteries", () => {
+  const own = { pMw: 0.004, qMvar: 0.001, phase: "unknown" } as const;
+  const shared = { pMw: -0.004, qMvar: 0.0005 };
+  /** The phase that the results of a draw show, which is the one of a load with the power of the battery. */
+  const samePhase = (arranged: Arrangement, battery: string, phase: Phase | "all"): void => {
+    const copy = arranged.network.copy();
+    copy.batteries.update(battery, { phase });
+    expect(valuesOf(arranged)).toEqual(close(alone({ network: copy } as Arrangement)));
+  };
+
+  test("are drawn on their own, or go with the roof at their bus", () => {
+    const network = street({ loads: times(5, charger), solar: [roof, roof, { ...roof, phase: "L2" }, roof], batteries: [shared, own, shared, { ...shared, phase: "all" }, own] });
+    const result = runUnknownPhases(network, { ...EXACT, draws: 40 });
+    for (const draw of [...result.draws, result.inTurn, result.typical]) {
+      expect(valuesOf(draw)).toEqual(close(alone(draw)));
+      const phases = phasesOf(draw);
+      // What nobody has said stays open, but counts as the phase of the roof.
+      expect(phases).toMatchObject({ "Battery 0": undefined, "Battery 2": undefined, "Battery 3": "all" });
+      for (const name of ["Battery 1", "Battery 4"]) expect(PHASES).toContain(phases[name]);
+      samePhase(draw, "Battery 0", phases["Roof 0"] as Phase);
+      samePhase(draw, "Battery 2", "L2");
+    }
+    const apart = result.draws.filter((draw) => phasesOf(draw)["Battery 1"] !== phasesOf(draw)["Roof 1"]);
+    expect(apart.length).toBeGreaterThan(15);
+  });
+
+  test("use all three phases if the roofs at their bus are on different ones", () => {
+    const network = street({ solar: [roof], batteries: [{ pMw: -0.005 }] });
+    for (const phase of ["unknown", "L1"] as const) {
+      const both = network.copy();
+      both.addStaticGenerator({ name: "Garage", bus: "House 0", ...roof, phase });
+      const { draws } = runUnknownPhases(both, { ...EXACT, draws: 30 });
+      const same = draws.filter((draw) => {
+        const { "Roof 0": one, Garage: other } = phasesOf(draw);
+        samePhase(draw, "Battery 0", one === other ? one as Phase : "all");
+        return one === other;
+      });
+      expect(same.length).toBeGreaterThan(3);
+      expect(same.length).toBeLessThan(20);
+    }
+  });
+
+  test("do not change which phase anything else gets", () => {
+    const parts = { loads: times(4, charger), solar: times(4, roof) };
+    const without = runUnknownPhases(street(parts), { draws: 30 }).draws.map(phasesOf);
+    const result = runUnknownPhases(street({ ...parts, batteries: [shared, own, shared, own] }), { draws: 30 });
+    expect(result.draws.map(phasesOf)).toMatchObject(without);
+  });
+
+  test("an even spread has all three phases, even next to a roof on a single one", () => {
+    const network = street({ loads: [charger], solar: [{ ...roof, phase: "L1" }], batteries: [own] });
+    const { evenly } = runUnknownPhases(network, { ...EXACT, draws: 1 });
+    expect(phasesOf(evenly)).toEqual({ "Charger 0": undefined, "Roof 0": "L1", "Battery 0": "all" });
+    expect(valuesOf(evenly)).toEqual(close(alone(evenly)));
+  });
+
+  test("with everything on one phase, they go with the generation", () => {
+    const network = street({ loads: [charger, charger], solar: [roof, undefined], batteries: [own, { ...own, pMw: -0.003 }] });
+    const onPhases = (ofLoads: Phase, others: Phase): number[] => {
+      const copy = network.copy();
+      for (const { id } of copy.loads) copy.loads.update(id, { phase: ofLoads });
+      copy.staticGenerators.update("Roof 0", { phase: others });
+      for (const { id } of copy.batteries) copy.batteries.update(id, { phase: others });
+      return alone({ network: copy } as Arrangement);
+    };
+    const all = PHASES.map((others) => onPhases("L1", others));
+    const worst = KINDS.map((_, i) => (i === 0 ? Math.min : Math.max)(...all.map((values) => values[i])));
+    expect(valuesOf(runUnknownPhases(network, { ...EXACT, draws: 1 }).allOnOne)).toEqual(close(worst));
+  });
+
+  test("can be all that is on an unknown phase", () => {
+    const network = street({ loads: [{ pMw: 0.011 }], batteries: [own, own] });
+    const { draws, allOnOne } = runUnknownPhases(network, { ...EXACT, draws: 20 });
+    for (const draw of draws) expect(valuesOf(draw)).toEqual(close(alone(draw)));
+    network.batteries.update("Battery 0", { phase: "L1" });
+    network.batteries.update("Battery 1", { phase: "L1" });
+    expect(valuesOf(allOnOne)).toEqual(close(alone({ network } as Arrangement)));
+  });
 });
 
 describe("over time", () => {
@@ -228,6 +317,7 @@ describe("over time", () => {
   const cars = [1, 2, 1, 2, 2].map((i) => ({ ...charger, pMw: 0.011, qMvar: 0.002, profile: `car ${i}` }));
   const roofs = times(5, { ...roof, pMw: 0.01, profile: "sun" });
   const home = { name: "Home", bus: "House 3", pMw: 0.005, profile: "home" };
+  const unknown = { phase: "unknown" } as const;
 
   test.each<[string, Parts]>([
     ["chargers and solar", { loads: cars, solar: roofs, others: [home] }],
@@ -237,6 +327,10 @@ describe("over time", () => {
     ["loads that depend on the voltage", { loads: cars.map((car) => ({ ...car, constZPPercent: 60, constIQPercent: 30 })), solar: roofs }],
     ["inverters that go by their power", { loads: cars, solar: roofs.map((each, i) => ({ ...each, qCurve: "cosPhi(P)", snMva: i === 1 ? 0.02 : undefined, scaling: i === 2 ? 0.5 : 1 })) }],
     ["inverters that go by the voltage", { loads: cars, solar: roofs.map((each) => ({ ...each, pMw: 0.014, qCurve: "Q(V)" })) }],
+    ["batteries on the phase of their roof", { loads: cars, solar: roofs, batteries: [{}, { charging: "solar peak" }, undefined, { charging: "02:00-05:00" }, { snMva: 0.002 }], others: [home] }],
+    ["batteries on a phase of their own", { loads: cars, solar: roofs, batteries: [unknown, { ...unknown, charging: "solar peak" }, { phase: "all" }, { phase: "L2" }, { ...unknown, charging: "02:00-05:00" }] }],
+    ["batteries with values of their own", { loads: cars, solar: roofs.slice(0, 3), batteries: [{ profile: "home", pMw: -0.004, qMvar: 0.001 }, { ...unknown, profile: "home", pMw: 0.003, qMvar: -0.001 }, { profile: "home" }] }],
+    ["batteries where the roof never changes", { loads: cars, solar: [{ ...roof, pMw: 0.006 }, { ...roof, qCurve: "cosPhi(P)", profile: "sun", pMw: 0.01 }], batteries: [{}, { charging: "solar peak" }] }],
     ["taps that move", { loads: cars, solar: roofs, others: [home], transformer: { tapSide: "hv", tapMin: -6, tapMax: 6, tapStepPercent: 1, controlSide: "lv", vmLowerPu: 0.994, vmUpperPu: 1.006 } }],
   ])("the worst values are the same as in a calculation of every hour, with %s", (_case, parts) => {
     const network = street(parts);
