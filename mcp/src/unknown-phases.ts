@@ -1,4 +1,13 @@
 import { type Network, runUnknownPhases, type UnknownPhasesOptions, type UnknownPhasesResult } from "powerlib";
+import { LONGEST_MS } from "./tool.ts";
+
+/** How much of the time is for drawing unknown phases. The rest is for the one draw that gets calculated in full. */
+export const MS_FOR_DRAWS = 0.6 * LONGEST_MS;
+/** In a large grid, even the fewest draws that say something can take longer. But from here on, too little would be left for the rest. */
+const MOST_MS_FOR_DRAWS = 0.8 * LONGEST_MS;
+
+/** There is no time for the draws of a grid. */
+export class OutOfTime extends Error {}
 
 /** A grid that the usual calculations can use. If nobody knows some phases, it has those of one draw. */
 export interface GridWithPhases {
@@ -15,18 +24,25 @@ export const hasPhases = (network: Network): boolean => phasesIn(network).length
 
 /**
  * Returns a function that draws the unknown phases of one grid after the other. If there is no time for all of them, every
- * grid gets fewer draws.
+ * grid gets fewer draws. If not even that helps, it throws OutOfTime.
  */
-export function phaseDrawer(
-  options: UnknownPhasesOptions, longestMs: number, grids = 1,
-): (network: Network) => UnknownPhasesResult | undefined {
-  const end = performance.now() + longestMs;
+export function phaseDrawer(options: UnknownPhasesOptions, grids = 1): (network: Network) => UnknownPhasesResult | undefined {
+  const start = performance.now();
+  const stopIfLate = (now: number): void => {
+    if (now > start + MOST_MS_FOR_DRAWS) throw new OutOfTime();
+  };
   let left = grids;
   let draws: number | undefined;
+  let longestSoFar = 0;
   return (network) => {
     const shares = left--;
     if (!phasesIn(network).includes("unknown")) return undefined;
-    const drawn = runUnknownPhases(network, { ...options, draws, longestMs: Math.max(1, end - performance.now()) / shares });
+    const before = performance.now();
+    // The others are as large, so they take about as long.
+    stopIfLate(before + longestSoFar);
+    const longestMs = Math.max(1, start + MS_FOR_DRAWS - before) / shares;
+    const drawn = runUnknownPhases(network, { ...options, draws, longestMs, onDraw: () => stopIfLate(performance.now()) });
+    longestSoFar = Math.max(longestSoFar, performance.now() - before);
     draws = drawn.draws.length;
     return drawn;
   };

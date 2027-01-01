@@ -110,7 +110,7 @@ The values over time can come from:
 - **The grid file,** if pandapower has saved values over time in it.
 - **A built-in year.** Without anything else, powerlib takes measured values of homes, heat pumps and solar plants in Germany in 2019, and simulated ones of electric cars. The answer always says so. They are averages, so the peaks of a single home are much higher. [How equipment is modelled](../docs/modelling.md#the-built-in-year) says how much.
 
-An answer never takes longer than about 30 seconds. In very large grids, powerlib only calculates one quarter hour in a few for that, and says so.
+An answer never takes longer than about 30 seconds. In very large grids, powerlib only calculates one quarter hour in a few for that, and says so. If the phases in a town with thousands of homes are unknown, it may tell the AI to split the question.
 
 ## Ask about equipment on a single phase
 

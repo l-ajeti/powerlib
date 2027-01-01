@@ -11,6 +11,11 @@ export interface Tool {
   run(args: Record<string, unknown>): string;
 }
 
+/** Many apps give up on an answer that takes longer than this. */
+export const LONGEST_SECONDS = 30;
+/** What calculations can take of it. The rest is for reading a large grid, and for writing the answer. */
+export const LONGEST_MS = 950 * LONGEST_SECONDS;
+
 /** Something the model can correct. It gets the message as the answer. */
 export class ToolError extends Error {}
 

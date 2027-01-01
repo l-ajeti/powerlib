@@ -46,6 +46,15 @@ const WEEK = { from: "2019-01-07", to: "2019-01-13" };
 const networkOf = (changes: GridChanges): Network => Network.fromJSON(changeGrid(STREET, changes).grid);
 const overWeek = { ...OPTIONS, ...WEEK, profiles: germany2019 };
 
+/** Each look at the clock takes so long from here on. Returns what time it is. */
+function slowClock(ms: number): () => number {
+  let now = 0;
+  const clock = (): number => (now += ms);
+  vi.spyOn(performance, "now").mockImplementation(clock);
+  vi.spyOn(Date, "now").mockImplementation(clock);
+  return () => now;
+}
+
 describe("unknown phases", () => {
   test("are drawn for one moment, as in the library", () => {
     const text = run({ grid: STREET, changes: CARS });
@@ -124,6 +133,27 @@ describe("unknown phases", () => {
     expect(moment).toBe(alone);
   });
 
+  test("get no answer if even a few draws would take too long, but the way to one", () => {
+    const now = slowClock(1100);
+    const text = refusal({ grid: STREET, changes: CARS, overTime: {} });
+    const ids = /\nThe grid is kept as (grid-\w+) with these changes, and as (grid-\w+) without them\.$/.exec(text)!;
+    expect(text).toBe(
+      'Changes:\n- Loads "Charger *" added at 5 of 5 buses with a load (pMw 0.0037, phase "unknown", profile "single car").\n' +
+        "Nothing was calculated, because this takes too long. The grid is large, and phases in it are unknown. First calculate it " +
+        'without phase "unknown", which spreads everything evenly. Then calculate the worst days of that with it, each in a call of ' +
+        `its own, with from and to in overTime.${ids[0]}`,
+    );
+    expect(now()).toBeLessThan(28_000);
+    vi.restoreAllMocks();
+    expect(run({ gridId: ids[1] })).toContain("The phases of 5 loads are unknown");
+    expect(run({ gridId: ids[2] })).not.toContain("unknown");
+    slowClock(1100);
+    expect(refusal({ grid: STREET, changes: CARS })).toContain(
+      '\nNothing was calculated, because this takes too long. The grid is large, and phases in it are unknown. Calculate it without phase ' +
+        '"unknown", which spreads everything evenly. Uneven phases make voltages and loadings worse than that.\nThe grid is kept as grid-',
+    );
+  });
+
   test("do not go together with outages", () => {
     const message = refusal({ grid: STREET, changes: CARS, outages: ["lines"] });
     expect(message).toContain('- Load "Charger House 1": its phase is unknown. Outages need known ones, such as "L1".');
@@ -179,16 +209,48 @@ describe("variants with unknown phases", () => {
   });
 
   test("all get fewer draws if there is no time for more", () => {
-    let now = 0;
-    // Each look at the clock takes 50 ms. The draws of five variants would take 250 seconds.
-    const clock = (): number => (now += 50);
-    vi.spyOn(performance, "now").mockImplementation(clock);
-    vi.spyOn(Date, "now").mockImplementation(clock);
+    // The draws of five variants would take 500 seconds.
+    const now = slowClock(50);
     const many = [1, 2, 3, 4, 5].map((i) => ({ name: `cable ${i}`, ...CARS, lines: [{ name: "*", rOhmPerKm: i / 10 }] }));
     const text = run({ grid: STREET, variants: many });
     const [, count] = /Variant cable 1, cable 2, .*: The phases of 5 loads are unknown, so they were drawn by chance (\d+) times\./.exec(text)!;
     expect(Number(count)).toBeGreaterThan(20);
     expect(Number(count)).toBeLessThan(100);
-    expect(now).toBeLessThan(30_000);
+    expect(now()).toBeLessThan(30_000);
+  });
+
+  // The grid without changes has unknown phases as well, and takes as long as each variant.
+  const withCars = changeGrid(STREET, CARS).grid;
+  const cables = [1, 2, 3].map((i) => ({ name: `cable ${i}`, lines: [{ name: "*", rOhmPerKm: i / 10 }] }));
+
+  test("say how to get the rest if there is only time for the grid without changes", () => {
+    const now = slowClock(550);
+    const text = run({ grid: withCars, variants: cables, overTime: WEEK });
+    expect(text).toMatch(/\n0 \| nothing \| /);
+    // All the time that is left is for this one. That is enough for about 30 of 672 steps.
+    expect(Number(/only one step in (\d+) is calculated/.exec(text)![1])).toBeLessThan(70);
+    expect(text).not.toMatch(/^cable \d \| /m);
+    expect(text).toContain(
+      "\n\nThere was no time for the last 3, from cable 1 on. Send each in a call of its own, as changes instead of variants.",
+    );
+    expect(now()).toBeLessThan(33_000);
+  });
+
+  test("do not start one that cannot end in time", () => {
+    const now = slowClock(290);
+    const text = run({ grid: withCars, variants: cables, overTime: WEEK });
+    expect([...new Set(text.match(/^(0|cable \d) \| /gm))]).toEqual(["0 | ", "cable 1 | "]);
+    expect(text).toContain("\n\nThere was no time for the last 2, from cable 2 on. Send fewer at once.");
+    expect(now()).toBeLessThan(32_000);
+  });
+
+  test("get no answer if there is not even time for the grid without changes", () => {
+    slowClock(1100);
+    expect(refusal({ grid: withCars, variants: cables, overTime: {} })).toMatch(
+      /^Nothing was calculated, because this takes too long\. .* First calculate it without .*\nThe grid is kept as grid-\w+\.$/,
+    );
+    expect(refusal({ grid: withCars, variants: cables })).toMatch(
+      /^Nothing was calculated, because this takes too long\. .* Calculate it without .*\nThe grid is kept as grid-\w+\.$/,
+    );
   });
 });

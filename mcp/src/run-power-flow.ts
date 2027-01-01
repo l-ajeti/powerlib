@@ -1,5 +1,5 @@
 import { type GridChanges, gridSchema, type OutageKind, runPowerFlow } from "powerlib";
-import { compareOutages, compareVariants, MS_FOR_DRAWS, OPTIONS } from "./compare.ts";
+import { compareOutages, compareVariants, OPTIONS } from "./compare.ts";
 import { GRID_FIELDS } from "./describe-grid.ts";
 import { gridAsTables, summarizeWithData } from "./grid-details.ts";
 import type { GridStore } from "./grid-store.ts";
@@ -9,7 +9,7 @@ import { aboutOneMoment } from "./one-moment.ts";
 import { answerOverTime, readOverTime } from "./over-time.ts";
 import { OUTAGES, readOutages, readShow, readVariants } from "./read-arguments.ts";
 import { type Tool, ToolError } from "./tool.ts";
-import { inSameDraw, phaseDrawer } from "./unknown-phases.ts";
+import { inSameDraw, OutOfTime, phaseDrawer } from "./unknown-phases.ts";
 
 const DESCRIPTION = `Calculates voltages, power flows, loading and losses of a three-phase AC grid, also with equipment on a single phase, at one moment or over a day or year (overTime), with the same results as pandapower. Use it for every question that depends on these numbers. Generators stop at minQMvar and maxQMvar.
 
@@ -117,18 +117,30 @@ export const runPowerFlowTool = (store: GridStore): Tool => ({
     }
     const kept = keepGrid(store, given);
     const names = details.filter((name) => name !== "grid");
-    const answer = time === undefined ? answerNow(kept, options, kinds, names) : answerOverTime(kept, options, time, names);
-    const inFull = details.includes("grid") ? [gridAsTables(kept.grid)] : [];
-    return [`gridId: ${kept.id}`, ...kept.done, answer, ...inFull].join("\n");
+    try {
+      const answer = time === undefined ? answerNow(kept, options, kinds, names) : answerOverTime(kept, options, time, names);
+      const inFull = details.includes("grid") ? [gridAsTables(kept.grid)] : [];
+      return [`gridId: ${kept.id}`, ...kept.done, answer, ...inFull].join("\n");
+    } catch (error) {
+      if (!(error instanceof OutOfTime)) throw error;
+      throw new ToolError([...kept.done, TOO_LARGE + howToGoOn(time !== undefined), `The grid is kept as ${kept.ids}.`].join("\n"));
+    }
   },
 });
+
+/** What a model hears if there is not even time for a few draws. Each of these steps takes much less. */
+const TOO_LARGE = "Nothing was calculated, because this takes too long. The grid is large, and phases in it are unknown. ";
+const howToGoOn = (isOverTime: boolean): string => isOverTime
+  ? 'First calculate it without phase "unknown", which spreads everything evenly. Then calculate the worst days of that with it, ' +
+    "each in a call of its own, with from and to in overTime."
+  : 'Calculate it without phase "unknown", which spreads everything evenly. Uneven phases make voltages and loadings worse than that.';
 
 /** The answer about one moment. */
 function answerNow(kept: KeptGrid, variants: readonly GridChanges[], outages: readonly OutageKind[], show: string[]): string {
   if (variants.length > 0) return compareVariants(kept, variants, show);
   if (outages.length > 0) return compareOutages(kept, outages, show);
   const { result: { grid, result } } = calculate(kept, (network) => {
-    const [grid] = inSameDraw([{ network, drawn: phaseDrawer(OPTIONS, MS_FOR_DRAWS)(network) }]);
+    const [grid] = inSameDraw([{ network, drawn: phaseDrawer(OPTIONS)(network) }]);
     return { grid, result: runPowerFlow(grid.network, OPTIONS) };
   });
   return aboutOneMoment(summarizeWithData(grid, result, show), [grid.network], grid.drawn !== undefined);

@@ -6,13 +6,10 @@ import {
 import { detailsOf } from "./grid-details.ts";
 import { calculate, type KeptGrid } from "./kept-grid.ts";
 import { aboutOneMoment } from "./one-moment.ts";
-import { ToolError } from "./tool.ts";
-import { type GridWithPhases, hasPhases, inSameDraw, phaseDrawer } from "./unknown-phases.ts";
+import { LONGEST_MS, LONGEST_SECONDS, ToolError } from "./tool.ts";
+import { type GridWithPhases, hasPhases, inSameDraw, MS_FOR_DRAWS, OutOfTime, phaseDrawer } from "./unknown-phases.ts";
 
 const MOST_VARIANTS = 100;
-export const LONGEST_MS = 30_000;
-/** How much of that is for drawing unknown phases. The rest is for the one draw that gets calculated in full. */
-export const MS_FOR_DRAWS = 0.6 * LONGEST_MS;
 
 /** Whoever gives reactive limits here wants them to count. */
 export const OPTIONS: PowerFlowOptions = { enforceReactiveLimits: true };
@@ -49,8 +46,9 @@ export function compareVariants(kept: KeptGrid, given: readonly GridChanges[], s
   const [first] = mistakes;
   if (first?.place === 0) calculate(kept, () => { throw first.error; });
   if (unfinished.length > 0) {
+    if (calculated.length === 0) throw new OutOfTime();
     const left = unfinished.filter((name) => name !== START).length;
-    const done = `${given.length - left} of ${given.length} in ${LONGEST_MS / 1000} seconds`;
+    const done = `${given.length - left} of ${given.length} in ${LONGEST_SECONDS} seconds`;
     throw new ToolError(`This takes too long, with only ${done}. Send fewer at once.`);
   }
   if (mistakes.length === given.length) throw new ToolError(["Every variant has a mistake:", ...mistakes.map(inList)].join("\n"));
@@ -120,7 +118,7 @@ export function calculateVariants<Result>(
 ): { calculated: Array<Calculated<Result>>; mistakes: Mistake[]; unfinished: string[] } {
   const start = performance.now();
   const all = withStart(nameVariants(given)).map((variant, place) => ({ ...variant, place }));
-  const draw = phaseDrawer(options, MS_FOR_DRAWS, all.length);
+  const draw = phaseDrawer(options, all.length);
   const ready = oneByOne(all, start + MS_FOR_DRAWS, ({ changes }) => {
     const { grid: changed, notes } = changeGrid(grid, changes);
     const network = Network.fromJSON(changed);
@@ -150,6 +148,7 @@ function oneByOne<Given extends Omit<Mistake, "error">, More>(
     try {
       done.push({ ...one, ...action(one, all.length - i) });
     } catch (error) {
+      if (error instanceof OutOfTime) return { done, mistakes, unfinished: all.slice(i) };
       if (!(error instanceof NetworkError)) throw error;
       mistakes.push({ name: one.name, place: one.place, error });
     }

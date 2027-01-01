@@ -3,13 +3,13 @@ import {
   summarizeTimeSeries, summarizeUnknownPhases, summarizeVariants, type TimeSeriesOptions, type TimeSeriesResult,
 } from "powerlib";
 import { germany2019 } from "powerlib/profiles";
-import { aroundTable, calculateVariants, inList, LONGEST_MS, MS_FOR_DRAWS, OPTIONS, START } from "./compare.ts";
+import { aroundTable, calculateVariants, inList, OPTIONS, START } from "./compare.ts";
 import { detailsOf, IN_TYPICAL_DRAW, summarizeWithData } from "./grid-details.ts";
 import { calculate, type KeptGrid, type Refusal } from "./kept-grid.ts";
 import { openFile } from "./open-file.ts";
 import { isObject, readJson, readObject, withoutNulls } from "./read-arguments.ts";
-import { correctable, ToolError } from "./tool.ts";
-import { inSameDraw, phaseDrawer } from "./unknown-phases.ts";
+import { correctable, LONGEST_MS, ToolError } from "./tool.ts";
+import { inSameDraw, OutOfTime, phaseDrawer } from "./unknown-phases.ts";
 
 /** What to calculate over time, with the values from the file that it names. */
 export type OverTime = Pick<TimeSeriesOptions, "from" | "to" | "limits"> & { readonly profiles: readonly Profiles[] };
@@ -98,7 +98,7 @@ export function answerOverTime(kept: KeptGrid, variants: readonly GridChanges[],
   const settings = settingsFor(kept, overTime);
   const { result: { result, drawn } } = calculate(kept, (given) => {
     const start = performance.now();
-    const [{ network, drawn }] = inSameDraw([{ network: given, drawn: phaseDrawer(settings, MS_FOR_DRAWS)(given) }]);
+    const [{ network, drawn }] = inSameDraw([{ network: given, drawn: phaseDrawer(settings)(given) }]);
     return { drawn, result: runTimeSeries(network, { ...settings, longestMs: LONGEST_MS - (performance.now() - start) }) };
   }, refusalWith(overTime.profiles));
   const where = drawn?.evenly.converged ? IN_TYPICAL_DRAW : undefined;
@@ -150,7 +150,7 @@ function compareOverTime(
     if (every === undefined) {
       // The first one also shows how long a year takes. Hours only compare well if all variants go through the same moments.
       const first = runTimeSeries(network, { ...settings, longestMs: leftMs(before) * shareOfFirst(count) });
-      if (first.hours === 0) return first;
+      if (first.hours === 0 || count === 1) return first;
       const after = performance.now();
       every = strideFor(first, (after - before) / first.calculated, count, leftMs(after));
       if (every === 1 && first.every === 1) return first;
@@ -163,6 +163,7 @@ function compareOverTime(
   const isStill = mistakes[0]?.place === 0 && mistakes[0].error.message.includes(NOTHING_FOLLOWS);
   const still = isStill && calculated.length + mistakes.length > 1 ? mistakes.shift() : undefined;
   if (calculated.length === 0) {
+    if (unfinished.length > 0) throw new OutOfTime();
     const list = mistakes.map(inList);
     throw new ToolError(["Every variant has a mistake:", ...list, ...hintAt(overTime.profiles, list.join())].join("\n"));
   }
@@ -177,7 +178,9 @@ function compareOverTime(
   const more = [
     ...(still === undefined ? [] : [`${still.name === START ? "The grid without changes" : `"${still.name}"`} has no row, because no load ` +
       "or generator in it follows any values."]),
-    ...(unfinished.length === 0 ? [] : [`There was no time for the last ${unfinished.length}, from ${unfinished[0]} on. Send fewer at once.`]),
+    ...(unfinished.length === 0 ? [] : [`There was no time for the last ${unfinished.length}, from ${unfinished[0]} on. ` +
+      // With one variant alone, the grid without changes would take all the time again.
+      (calculated.length > 1 ? "Send fewer at once." : "Send each in a call of its own, as changes instead of variants.")]),
   ];
   const next = whatIsNext(calculated.map((variant) => variant.result));
   return aroundTable(calculated, { show: rows }, mistakes, [...more, ...data, ...moments, ...next]);
