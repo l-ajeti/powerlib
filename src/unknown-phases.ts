@@ -4,6 +4,7 @@ import { shortList } from "./checks/findings.ts";
 import { type PowerFlowOptions, runPowerFlow } from "./engine.ts";
 import { phasesByChance, phasesInTurn } from "./model/arrange-phases.ts";
 import { batteriesAsLoads, commonPhase } from "./model/batteries.ts";
+import { atLimits } from "./model/feed-in-limits.ts";
 import { PHASES } from "./model/phases.ts";
 import { mvarByPower } from "./model/q-curve.ts";
 import { ratedMvaOf } from "./model/rated-power.ts";
@@ -59,7 +60,7 @@ export function runUnknownPhases(network: Network, options: UnknownPhasesOptions
   const limits = readLimits(given);
   const count = wanted ?? (profiles === undefined ? 1000 : 100);
   if (!(Number.isInteger(count) && count > 0)) throw new NetworkError(`draws must be a whole number above 0, got ${quoted(count)}.`);
-  const grid = network.copy();
+  const grid = (profiles === undefined ? atLimits(network).grid : network).copy();
   const unknown = onUnknownPhases(grid);
   if (unknown.length === 0) {
     throw new NetworkError('Nothing in service has "unknown" as its phase, so there is nothing to draw. runPowerFlow and runTimeSeries calculate such a grid.');

@@ -369,6 +369,11 @@ export interface StaticGeneratorInput extends CommonInput {
    * pMw, the power is the average of the year.
    */
   mwhPerYear?: number | undefined;
+  /**
+   * The most that may reach the grid from its bus, in percent of pMw, such as 60. What the loads and batteries there draw comes
+   * first, and only the rest is held back. Several static generators at one bus share their limits. Default: no limit.
+   */
+  maxFeedInPercent?: number | undefined;
   /** Rated power in MVA, for qCurve and the highest short-circuit currents. Default: the power it feeds in. */
   snMva?: number | undefined;
   /** Its short-circuit current divided by the rated current. Default 1.2, as usual for inverters. */
@@ -692,6 +697,7 @@ export type Motor = Common & {
 };
 export type StaticGenerator = FixedPower & {
   readonly id: StaticGeneratorId;
+  readonly maxFeedInPercent: number | undefined;
   readonly qCurve: "Q(V)" | "cosPhi(P)" | readonly QCurvePoint[] | undefined;
   readonly snMva: number | undefined;
   readonly k: number | undefined;

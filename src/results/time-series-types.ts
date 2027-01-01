@@ -1,4 +1,6 @@
-import type { BatteryId, BusId, LineId, Phase, ThreeWindingTransformerId, TransformerId } from "../network/equipment.ts";
+import type {
+  BatteryId, BusId, LineId, Phase, StaticGeneratorId, ThreeWindingTransformerId, TransformerId,
+} from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import type { PowerFlowResult } from "./result-types.ts";
 
@@ -60,6 +62,27 @@ export interface BatteryOverTime {
   contentAt(time: string | number): number | undefined;
 }
 
+/** What the limit of a static generator, its maxFeedInPercent, holds back. */
+export interface HeldBack {
+  readonly id: StaticGeneratorId;
+  readonly name: string | undefined;
+  /** Energy that it could make beyond what it does, and that as a share of all it could make. */
+  readonly mwh: number;
+  readonly percent: number;
+  /** For how long it is held back. */
+  readonly hours: number;
+  /**
+   * What the limit is a share of: pMw, or what stands in for it if the energy or the values say how large it is. Undefined if
+   * there is only the energy, and no values. Then, the limit holds nothing back.
+   */
+  readonly sizeMw: number | undefined;
+  /**
+   * The most that would reach the grid from its bus without the limit, in percent of that size. Several with a limit there count
+   * together. Undefined without a size, or without supply.
+   */
+  readonly highestPercent: number | undefined;
+}
+
 /** What homes do with their own solar power. */
 export interface OwnUse {
   /** How many homes this is about. */
@@ -84,6 +107,8 @@ export interface Energy {
   /** What batteries take in, and what they give back. Only if the grid has any. */
   readonly toBatteriesMwh?: number;
   readonly fromBatteriesMwh?: number;
+  /** What static generators could feed in beyond staticGeneratorsMwh, if they had no limits. Only if some of them have one. */
+  readonly heldBackMwh?: number;
 }
 
 /** The highest power behind each energy in MW, such as highestPower.loadsMw. Undefined if there never is any. */
@@ -148,6 +173,8 @@ export interface TimeSeriesResult extends Period {
   readonly threeWindingTransformers: ReadonlyArray<LoadedOverTime<ThreeWindingTransformerId>>;
   /** Only if the grid has any. */
   readonly batteries?: readonly BatteryOverTime[];
+  /** What limits on the feed-in hold back, for each static generator in service that has one. Only if there are any. */
+  readonly heldBack?: readonly HeldBack[];
   /** Each month on its own, if the values have dates or cover a whole year. */
   readonly months: ReadonlyArray<Period & { readonly month: string }>;
   /** Values and results that are unlikely in a real grid, each with the equipment and the probable cause. */

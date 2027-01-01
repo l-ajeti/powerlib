@@ -10,11 +10,14 @@ import type { Network } from "../network/network.ts";
 import type { Gap } from "../results/time-series-types.ts";
 import { type Calendar, greatestCommonDivisor, placesIn, usesAnotherYear } from "./calendar.ts";
 import { type Column, type Follower, type Followers, findFollowers, isDrawn } from "./followers.ts";
+import { holdBack, type WithLimits } from "./held-back.ts";
 import { type Charged, chargeBatteries, type PowerOverTime } from "./homes.ts";
 import type { Profiles } from "./profiles.ts";
 
 /** How much every load, generator and battery draws or feeds in at each step. */
-export interface Timetable extends Pick<Followers, "followers" | "columns" | "constant" | "unused">, Pick<Charged, "schedules"> {
+export interface Timetable extends Pick<Followers, "followers" | "columns" | "constant">, Pick<Charged, "schedules">, Pick<WithLimits, "limited"> {
+  /** What follows values as somebody gave them, before batteries charge and limits hold something back. */
+  readonly found: Followers;
   readonly calendar: Calendar;
   /** The first step to calculate, and the one after the last. */
   readonly first: number;
@@ -41,7 +44,7 @@ export function buildTimetable(
   network: Network, sources: readonly Profiles[], { from, to }: { from?: string | undefined; to?: string | undefined } = {},
 ): Timetable {
   const found = findFollowers(network, sources);
-  const { constant, calendarOf } = found;
+  const { calendarOf } = found;
   const used = [...new Set(found.columns.map(({ source }) => source))].sort((a, b) => a - b);
   const byLength = [...used].sort((a, b) => calendarOf(b).days - calendarOf(a).days);
   const main = calendarOf(used.find((source) => calendarOf(source).kind !== "undated") ?? byLength[0]);
@@ -70,13 +73,17 @@ export function buildTimetable(
     }
     return mw;
   };
-  const { followers, columns, schedules } = chargeBatteries(network, found, calendar, powerOver);
+  const { schedules, ...charged } = chargeBatteries(network, found, calendar, powerOver);
+  const isTypical = ({ source, name }: Column): boolean => sources[source]?.typical?.[name] !== undefined;
+  const { followers, columns, constant, limited, ownColumns, holdBackAt } =
+    holdBack(network, { ...charged, constant: found.constant }, isTypical, powerOver);
   const places = columns.map(({ source }) => placesOf.get(source)!);
   const current = new Float64Array(columns.length);
   let currentStep = -1;
   const valuesAt = (step: number): Float64Array => {
     if (step === currentStep) return current;
-    for (let i = 0; i < columns.length; i++) current[i] = places[i][step] < 0 ? NaN : columns[i].values[places[i][step]];
+    for (let i = 0; i < ownColumns; i++) current[i] = places[i][step] < 0 ? NaN : columns[i].values[places[i][step]];
+    holdBackAt(current);
     currentStep = step;
     return current;
   };
@@ -96,6 +103,12 @@ export function buildTimetable(
   }
   const inverters = ratedByPower(found);
   for (const { item, snMva } of inverters) for (const grid of [whole, rest]) grid.staticGenerators.update(item.id, { snMva });
+  for (const { id, qCurve, maxFeedInPercent } of network.staticGenerators) {
+    if (maxFeedInPercent === undefined) continue;
+    // An inverter that is held back is as large as before.
+    const rated = qCurve === undefined ? {} : { snMva: ratedMvaOf(whole.staticGenerators.get(id)) || undefined };
+    for (const grid of [whole, rest]) grid.staticGenerators.update(id, { maxFeedInPercent: undefined, ...rated });
+  }
   const setPower = (grid: Network, { list, item }: Follower, pMw: number, qMvar: number): void => {
     const others = list === "generators" ? {} : list === "batteries" ? { qMvar } : { qMvar, mwhPerYear: undefined };
     tableOf(grid, list).update(item.id, { pMw, ...others, profile: undefined });
@@ -111,7 +124,7 @@ export function buildTimetable(
     return now;
   };
   return {
-    ...found, followers, columns, schedules, calendar, ...calendar.between(from, to), rest, valuesAt, networkAt,
+    found, followers, columns, constant, schedules, limited, calendar, ...calendar.between(from, to), rest, valuesAt, networkAt,
     powerOver: (power) => powerOver(power, columns),
     hasValues: (step) => !valuesAt(step).some(Number.isNaN),
     loadAt: sumOf((list) => list === "loads"),

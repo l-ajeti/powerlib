@@ -15,9 +15,10 @@ import type { Network } from "./network/network.ts";
 import { greatestCommonDivisor } from "./profiles/calendar.ts";
 import type { Profiles } from "./profiles/profiles.ts";
 import { buildTimetable, gapsIn, type Timetable } from "./profiles/timetable.ts";
-import { Collector, emptyMoment, type MomentValues } from "./results/collect-over-time.ts";
+import { Collector, emptyMoment, ENERGIES, type MomentValues } from "./results/collect-over-time.ts";
+import { allHeldBack, heldBackOver, withHeldBackAt } from "./results/held-back.ts";
 import { batteriesOverTime, ownUseOver } from "./results/homes-over-time.ts";
-import type { PowerFlowResult } from "./results/result-types.ts";
+import type { EngineResult, PowerFlowResult } from "./results/result-types.ts";
 import type { Moment, TimeSeriesLimits, TimeSeriesResult } from "./results/time-series-types.ts";
 import { withPositions } from "./tap-changers.ts";
 
@@ -39,6 +40,7 @@ export interface TimeSeriesOptions extends PowerFlowOptions {
 
 const DEFAULT_LIMITS: TimeSeriesLimits = { loadingPercent: 100, vmLowerPu: 0.9, vmUpperPu: 1.1, unbalancePercent: MOST_UNEVEN };
 const MINUTES_PER_WEEK = 7 * 24 * 60;
+const HELD_BACK = ENERGIES.indexOf("heldBackMwh");
 
 /**
  * Calculates a grid over time, such as a year in steps of 15 minutes. Loads and generators follow the values that their
@@ -73,7 +75,8 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
     }
     return withPositions(timetable.networkAt(step), tapChangers, positionsAt(step));
   };
-  const resultAt = (time: string | number): PowerFlowResult => runPowerFlow(networkAt(time), single);
+  const resultAt = (time: string | number): PowerFlowResult =>
+    withHeldBackAt(timetable, calendar.stepOf(time), runPowerFlow(networkAt(time), single));
 
   const { all, months, buses, lines, transformers, threeWindingTransformers } = collector;
   const failure = failedAt < 0 ? undefined : resultAt(failedAt);
@@ -90,12 +93,14 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
   const steps = gaps.length > 0 ? allSteps.filter(hasValues) : allSteps;
   const hasSupply = (bus: BusId): boolean => buses[bus].highest !== undefined;
   const batteries = batteriesOverTime(grid, timetable, steps, hasSupply);
+  const heldBack = heldBackOver(timetable, steps, hasSupply);
   const ownUse = ownUseOver(grid, timetable, steps);
   return {
     ...all, ...counts, network: grid, limits, from: calendar.timeAt(first), to: calendar.timeAt(end - 1),
     stepMinutes: calendar.stepMinutes, steps: end - first, gaps,
     firstFailure: failure && { step: failedAt, time: calendar.timeAt(failedAt), reason },
-    buses, lines, transformers, threeWindingTransformers, ...(batteries.length > 0 ? { batteries } : {}), months, warnings,
+    buses, lines, transformers, threeWindingTransformers, ...(batteries.length > 0 ? { batteries } : {}),
+    ...(heldBack.length > 0 ? { heldBack } : {}), months, warnings,
     assumptions: [...assumptions, ...timetable.assumptions],
     bus: lookupIn("bus", buses),
     line: lookupIn("line", lines),
@@ -118,7 +123,7 @@ export function checkOverTime(
   network: Network, sources: readonly Profiles[], timetable: Timetable, known: ReturnType<typeof checkGrid>,
   steps: ReadonlyArray<number | undefined>, resultAt: (step: number) => PowerFlowResult,
 ): { warnings: string[]; cause: string | undefined } {
-  const { messages, tooLarge } = checkProfiles(network, sources, timetable);
+  const { messages, tooLarge } = checkProfiles(network, sources, timetable.found);
   const cause = messages.find((message) => tooLarge.some((label) => message.startsWith(`${label}: `)));
   const warnings = [...(known.isConverted ? [] : known.causes), ...known.others, ...messages, ...checkCharging(network, timetable)];
   const said = new Set(warnings.map(gistOf));
@@ -148,13 +153,15 @@ interface AllSteps extends Pick<TimeSeriesResult, "calculated" | "every" | "hour
 
 /** Calculates one step after the other, or only one in a few, and hands the results to the collector. */
 function goThrough(
-  { calendar, first, end, hasValues, loadAt, feedInAt }: Timetable, newCalculator: () => MomentCalculator, collector: Collector,
-  values: MomentValues, { every = 1, longestMs = Infinity, onMoment }: Pick<TimeSeriesOptions, "every" | "longestMs" | "onMoment">,
+  timetable: Timetable, newCalculator: () => MomentCalculator, collector: Collector, values: MomentValues,
+  { every = 1, longestMs = Infinity, onMoment }: Pick<TimeSeriesOptions, "every" | "longestMs" | "onMoment">,
 ): AllSteps {
+  const { calendar, first, end, hasValues, loadAt, feedInAt } = timetable;
   if (!(Number.isInteger(every) && every > 0)) {
     throw new NetworkError(`every must be a whole number above 0, got ${quoted(every)}.`);
   }
   const calculator = newCalculator();
+  const heldBackMwAt = allHeldBack(timetable);
   /** Whether a few steps spread over the rest have no solution either. */
   const isHopeless = (start: number): boolean => {
     const { solve } = newCalculator();
@@ -186,6 +193,7 @@ function goThrough(
     if (calculator.positions !== taps.at(-1)!.positions) taps.push({ step, positions: calculator.positions });
     if (isSolved) {
       calculator.measure(values);
+      values.powerMw[HELD_BACK] = heldBackMwAt(step);
       collector.add(step, count * hoursPerStep, values);
     } else {
       hoursWithoutSolution += count * hoursPerStep;
@@ -193,7 +201,7 @@ function goThrough(
     }
     if (loadAt(step) > highestLoad.mw) highestLoad = { step, mw: loadAt(step) };
     if (feedInAt(step) > highestFeedIn.mw) highestFeedIn = { step, mw: feedInAt(step) };
-    if (onMoment) show(onMoment, step, calendar.timeAt(step), calculator);
+    if (onMoment) show(onMoment, step, calendar.timeAt(step), () => withHeldBackAt(timetable, step, calculator.result()));
   }
   return {
     calculated, every: stride, hoursWithoutValues, hoursWithoutSolution, failedAt: failed[0] ?? -1,
@@ -241,7 +249,7 @@ function strideFor(
 }
 
 /** Hands over one moment. Its results are only worked out if somebody reads them. */
-function show(onMoment: (moment: Moment) => void, step: number, time: string, calculator: MomentCalculator): void {
+function show(onMoment: (moment: Moment) => void, step: number, time: string, resultNow: () => EngineResult): void {
   let isOver = false;
   let result: PowerFlowResult | undefined;
   onMoment({
@@ -249,7 +257,7 @@ function show(onMoment: (moment: Moment) => void, step: number, time: string, ca
     time,
     get result() {
       if (isOver && result === undefined) throw new Error("The result of a moment has to be read inside of onMoment.");
-      return (result ??= { warnings: [], ...calculator.result() });
+      return (result ??= { warnings: [], ...resultNow() });
     },
   });
   isOver = true;

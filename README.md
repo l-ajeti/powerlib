@@ -157,7 +157,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 | `addThreeWindingTransformer` | `hvBus`, `mvBus`, `lvBus`, and either `stdType` or `snHvMva`, `snMvMva`, `snLvMva`, `vnHvKv`, `vnMvKv`, `vnLvKv`, `vkHvPercent`, `vkMvPercent`, `vkLvPercent`, `vkrHvPercent`, `vkrMvPercent`, `vkrLvPercent` | `pfeKw` 0, `i0Percent` 0, `shiftMvDegree` 0, `shiftLvDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `controlSide`, `vmLowerPu`, `vmUpperPu`, `tapAtStarPoint` false |
 | `addLoad` | `bus`, and `pMw` or `mwhPerYear` | `qMvar` 0, `scaling` 1, `profile`, `phase`, `constZPPercent` 0, `constIPPercent` 0, `constZQPercent` 0, `constIQPercent` 0 |
 | `addMotor`: a load that also feeds short circuits | `bus`, `pnMechMw`, `cosPhi` | `efficiencyPercent` 100, `loadingPercent` 100, `scaling` 1 |
-| `addStaticGenerator`: solar, wind, or any other fixed power | `bus`, and `pMw` or `mwhPerYear` | `qMvar` 0, `qCurve`, `scaling` 1, `profile`, `phase` |
+| `addStaticGenerator`: solar, wind, or any other fixed power | `bus`, and `pMw` or `mwhPerYear` | `qMvar` 0, `maxFeedInPercent`, `qCurve`, `scaling` 1, `profile`, `phase` |
 | `addBattery`: one in a home, or any other | `bus`, `capacityMwh` | `snMva` half of `capacityMwh`, `efficiencyPercent` 90, `charging` "own solar", `profile`, `phase` of the solar at its bus, `pMw` 0, `qMvar` 0 |
 | `addGenerator`: holds the voltage at its bus | `bus`, `pMw` | `vmPu` 1, `minQMvar`, `maxQMvar`, `scaling` 1, `profile`, `slack` false |
 | `addShunt`: a capacitor (negative `qMvar`) or reactor | `bus`, `qMvar` | `pMw` 0, `vnKv` of the bus, `step` 1 |
@@ -170,6 +170,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 - A load draws the same power at any voltage. `constZPPercent: 100` makes it a heater, which draws less when the voltage falls. [How loads depend on the voltage](docs/modelling.md#loads-that-depend-on-the-voltage) says what the other shares do.
 - With `phase: "L1"`, a load or static generator is [on a single phase](#equipment-on-a-single-phase). Otherwise, its power is spread evenly over all three.
 - Over a day or a year, a battery [charges and feeds in by itself](#batteries). At a single moment, it only does what `pMw` says, which is negative while it feeds in.
+- With `maxFeedInPercent: 60`, at most 60% of `pMw` reaches the grid from its bus. What the loads and batteries there draw comes first, and only the rest is held back.
 - With `qCurve: "Q(V)"`, a solar inverter [reacts to the voltage](docs/modelling.md#inverters-that-set-their-reactive-power): it draws reactive power when the voltage is high, which lowers it.
 - `lineTypes`, `transformerTypes` and `threeWindingTransformerTypes` list the standard types with their data.
 - Your editor shows what each field means. [How equipment is modelled](docs/modelling.md) has the equations.

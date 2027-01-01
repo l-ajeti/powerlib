@@ -1,5 +1,6 @@
 import { refuseUnknownPhases } from "./checks/check-phases.ts";
 import { engineWithMemory, type PowerFlowOptions, runPowerFlow } from "./engine.ts";
+import { atLimits } from "./model/feed-in-limits.ts";
 import { describe } from "./network/describe.ts";
 import type { GridInput, LineId, TransformerId } from "./network/equipment.ts";
 import { KIND_OF, tableOf } from "./network/grid-json.ts";
@@ -50,7 +51,7 @@ export interface OutageOptions extends PowerFlowOptions {
 export function runOutages(network: Network, kinds: readonly OutageKind[], options: OutageOptions = {}): Outages {
   const { longestMs = Infinity, ...others } = options;
   refuseUnknownPhases(network, 'Outages need known ones, such as "L1".');
-  const whole = network.copy();
+  const whole = atLimits(network).grid.copy();
   const lists = [...new Set(kinds)].flatMap((kind): ReadonlyArray<Outage["list"]> => LISTS[kind]);
   // Without a slack generator nothing would cover the missing power, so it cannot fail, just like an external grid.
   const canFail = ({ inService, slack }: { inService: boolean; slack?: boolean }): boolean => inService && slack !== true;

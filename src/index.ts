@@ -39,7 +39,7 @@ export {
 export { summarizeVariants, type Variant } from "./results/summarize-variants.ts";
 export type { Switchgear } from "./results/switchgear.ts";
 export type {
-  BatteryOverTime, BusOverTime, Energy, Extreme, Gap, HighestPower, LoadedOverTime, Moment, OwnUse, Period,
+  BatteryOverTime, BusOverTime, Energy, Extreme, Gap, HeldBack, HighestPower, LoadedOverTime, Moment, OwnUse, Period,
   TimeSeriesLimits, TimeSeriesResult,
 } from "./results/time-series-types.ts";
 export type { Arrangement, UnknownPhasesResult, WorstValue, WorstValues } from "./results/unknown-phases-types.ts";

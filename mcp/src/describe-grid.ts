@@ -8,7 +8,7 @@ type ItemSchema = {
   readonly required: readonly string[];
 };
 
-/** Few grids have these, so their fields are only named here. In full, they would take up a quarter of all descriptions. */
+/** Few questions are about these, so their fields are only named here. In full, they would take up a quarter of all descriptions. */
 const IN_WORDS: { readonly [List in keyof Lists]?: object } = {
   threeWindingTransformers: {
     type: "array",
@@ -32,9 +32,17 @@ const IN_WORDS: { readonly [List in keyof Lists]?: object } = {
     description:
       "Home batteries, such as capacityMwh 0.01 for 10 kWh. Over time, they cover what loads at their bus need. charging " +
       'says how they fill up: "own solar" (default), as soon as the solar there makes more than that, "solar peak", only with ' +
-      'its highest part, which eases the grid, or from the grid at hours such as "00:00-05:00". Optional: snMva (highest ' +
-      "power, default capacityMwh / 2), efficiencyPercent (default 90), and as in loads inService, profile (in place of " +
-      'charging), phase (or "all", default that of the solar), pMw and qMvar (for one moment, below 0 while feeding in).',
+      "its highest part, which eases the grid and loses less to maxFeedInPercent, or from the grid at hours such as " +
+      '"00:00-05:00". Optional: snMva (highest power, default capacityMwh / 2), efficiencyPercent (default 90), and as in ' +
+      'loads inService, profile (in place of charging), phase (or "all", default that of the solar), pMw and qMvar (for one ' +
+      "moment, below 0 while feeding in).",
+  },
+  switches: {
+    type: "array",
+    items: { type: "object", required: ["name", "bus"] },
+    description:
+      "Between bus and one of these: toBus, line (one that ends there), transformer or threeWindingTransformer. closed: false " +
+      "opens it. A line that is open at one end still has voltage from the other. Lines and transformers do not need one.",
   },
 };
 
@@ -107,6 +115,9 @@ const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<L
   },
   staticGenerators: {
     pMw: "Active power fed in, as a positive number. Only optional with mwhPerYear.",
+    maxFeedInPercent:
+      "Export limit: the most that may reach the grid from its bus, in percent of pMw, such as 60. Loads and batteries there " +
+      "come first. The rest is curtailed.",
     qCurve:
       'Reactive power that an inverter sets by itself: "Q(V)" by the voltage, "cosPhi(P)" by its power, as usual in ' +
       "Germany, or points [vmPu, share of snMva fed in] such as [[0.93, 0.44], [0.97, 0], [1.03, 0], [1.07, -0.44]].",
@@ -124,12 +135,6 @@ const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<L
     scaling: "",
     profile: "",
   },
-  switches: {
-    toBus: "",
-    line: "Name of a line that ends at bus. Open, it still has voltage from its other end.",
-    transformer: "",
-    threeWindingTransformer: "",
-  },
 };
 
 /** What a whole list is, if that is not what powerlib itself says. */
@@ -140,9 +145,6 @@ const WHAT_THEY_ARE: { readonly [List in keyof Lists]?: string } = {
   transformers: TRANSFORMERS,
   loads: LOADS,
   generators: "Holds the voltage at its bus with its reactive power.",
-  switches:
-    "A switch between a bus and one of these: toBus, line, transformer or threeWindingTransformer. Lines and transformers do " +
-    "not need one.",
 };
 
 /** Names are optional in powerlib itself. Here every item needs one, because changes refer to equipment by name. */

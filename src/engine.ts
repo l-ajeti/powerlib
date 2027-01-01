@@ -7,6 +7,7 @@ import { checkResult } from "./checks/check-result.ts";
 import { checkTapChangers } from "./checks/check-tap-changers.ts";
 import { short, shortList } from "./checks/findings.ts";
 import { batteriesAsLoads } from "./model/batteries.ts";
+import { atLimits } from "./model/feed-in-limits.ts";
 import { buildGridModel, type GridModel, nodesOf, PV } from "./model/grid-model.ts";
 import { allLoads } from "./model/loads.ts";
 import { PHASES } from "./model/phases.ts";
@@ -16,6 +17,7 @@ import { describe } from "./network/describe.ts";
 import type { BusId, Generator } from "./network/equipment.ts";
 import type { Network } from "./network/network.ts";
 import { buildResult } from "./results/build-result.ts";
+import { withHeldBack } from "./results/held-back.ts";
 import type { EngineResult, PowerFlowResult } from "./results/result-types.ts";
 import { findSolution, HIGH_PU, highest, type NoSolution } from "./solver/find-solution.ts";
 import { isDoubtful, isNoWorse } from "./solver/is-doubtful.ts";
@@ -146,11 +148,12 @@ export function runPowerFlow(network: Network, options: PowerFlowOptions = {}): 
   const canMove = moveTaps && automaticTaps(network).length > 0;
   const engine = options.engine ?? (canMove ? engineWithMemory() : builtInEngine);
   const solve = (grid: Network): EngineResult => engine.solve(grid, options);
-  const { network: settled, result } = canMove ? settleTaps(network, solve) : { network, result: solve(network) };
+  const { grid, heldBackMw } = atLimits(network);
+  const { network: settled, result } = canMove ? settleTaps(grid, solve) : { network: grid, result: solve(grid) };
   if (result.converged) {
     const unlikely = isConverted ? [] : causes;
     const outcome = checks ? [...checkResult(settled, result), ...(canMove ? checkTapChangers(settled, result) : [])] : [];
-    return { ...result, warnings: [...unlikely, ...others, ...outcome] };
+    return { ...withHeldBack(network, result, heldBackMw), warnings: [...unlikely, ...others, ...outcome] };
   }
   const isTiny = result.carriesPercent > 0 && result.carriesPercent < 2;
   const cause = causes[0] ?? (isTiny ? "pMw and qMvar are in kW and kvar instead of MW and Mvar." : undefined);

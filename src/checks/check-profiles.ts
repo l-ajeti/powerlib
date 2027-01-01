@@ -4,8 +4,8 @@ import { describe } from "../network/describe.ts";
 import { KIND_OF } from "../network/grid-json.ts";
 import { nameForAll } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
+import type { Followers } from "../profiles/followers.ts";
 import type { Profiles } from "../profiles/profiles.ts";
-import type { Timetable } from "../profiles/timetable.ts";
 import { highestLoadKa, powerLimits } from "./check-power.ts";
 import { converted, convertedTwice, Findings, short, shortList } from "./findings.ts";
 
@@ -31,7 +31,7 @@ export interface ProfileWarnings {
 
 /** Warns about values over time that are probably something else than what they count as. */
 export function checkProfiles(
-  network: Network, sources: readonly Profiles[], { followers, columns, constant, unused }: Timetable,
+  network: Network, sources: readonly Profiles[], { followers, columns, constant, unused }: Followers,
 ): ProfileWarnings {
   const unlikely = new Findings();
   const tooLarge: string[] = [];
@@ -42,8 +42,6 @@ export function checkProfiles(
   );
   for (const { list, item, column, size, mwPerValue } of followers) {
     const { name, highest, values, source } = columns[column];
-    // Nobody gave values for this battery.
-    if (source < 0) continue;
     const label = describe(network, KIND_OF[list], item);
     const highestMw = Math.abs(mwPerValue * highest * item.scaling);
     const problem = tooMuch(item.bus, highestMw, highestLoadKa(network, item.bus));
@@ -114,7 +112,7 @@ export function checkProfiles(
   return { messages, tooLarge };
 }
 
-type Constant = Timetable["constant"][number]["item"];
+type Constant = Followers["constant"][number]["item"];
 
 /**
  * In most files, the homes only have their highest power, or that of one moment. If they draw it all year, even a good grid

@@ -36,7 +36,7 @@ const ON_REQUEST = ["months"];
 const IN_WORDS: Readonly<Record<keyof Energy, string>> = {
   loadsMwh: "loads", unsuppliedMwh: "loads without supply", staticGeneratorsMwh: "static generators", generatorsMwh: "generators",
   fromExternalGridsMwh: "from external grids", toExternalGridsMwh: "into external grids", shuntsMwh: "shunts", lossesMwh: "losses",
-  toBatteriesMwh: "into batteries", fromBatteriesMwh: "out of batteries",
+  toBatteriesMwh: "into batteries", fromBatteriesMwh: "out of batteries", heldBackMwh: "held back by limits",
 };
 
 /**

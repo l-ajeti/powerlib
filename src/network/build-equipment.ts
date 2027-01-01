@@ -341,7 +341,7 @@ export function buildStaticGenerator(id: number, input: StaticGeneratorInput, ch
     id: id as StaticGeneratorId,
     ...fixedPower(input, check),
     ...ifGiven(check.positive, input, "snMva", "lrcPu", "maxIkKa"),
-    ...ifGiven(check.notNegative, input, "k", "rx"),
+    ...ifGiven(check.notNegative, input, "maxFeedInPercent", "k", "rx"),
     ...ifGiven(check.peakFactor, input, "kappa"),
     qCurve: input.qCurve === undefined ? undefined : curveIn(input.qCurve, check),
     generatorType: check.oneOf(

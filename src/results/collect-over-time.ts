@@ -9,7 +9,7 @@ import type {
 
 export const ENERGIES = [
   "loadsMwh", "unsuppliedMwh", "staticGeneratorsMwh", "generatorsMwh", "fromExternalGridsMwh", "toExternalGridsMwh",
-  "shuntsMwh", "lossesMwh", "toBatteriesMwh", "fromBatteriesMwh",
+  "shuntsMwh", "lossesMwh", "toBatteriesMwh", "fromBatteriesMwh", "heldBackMwh",
 ] as const satisfies ReadonlyArray<keyof Energy>;
 
 /** What a value can be for: all phases alike, one of them, or the neutral. Arrays have the number of one of these. */
@@ -249,7 +249,7 @@ export class Collector {
   }
 
   #periodOf({ loading, lowest, highest, unbalance, energy, power, ...hours }: PeriodSums): Period {
-    const { lines, transformers, batteries } = this.#network;
+    const { lines, transformers, batteries, staticGenerators } = this.#network;
     const atBus = (peak: Peak): Period["lowestVoltage"] => {
       const extreme = this.#extreme(peak);
       return extreme && { ...extreme, id: peak.index as BusId };
@@ -260,12 +260,15 @@ export class Collector {
       : loading.index < lines.size + transformers.size
         ? ["transformers", lines.size] as const
         : ["threeWindingTransformers", lines.size + transformers.size] as const;
-    const energies = ENERGIES.filter((name) => batteries.size > 0 || !name.includes("Batteries"));
+    const hasLimits = [...staticGenerators].some(({ maxFeedInPercent }) => maxFeedInPercent !== undefined);
+    const energies = [...ENERGIES.entries()].filter(([, name]) => {
+      return name === "heldBackMwh" ? hasLimits : batteries.size > 0 || !name.includes("Batteries");
+    });
     return {
       ...hours, highestLoading: top && { ...top, list, id: loading.index - first },
       lowestVoltage: atBus(lowest), highestVoltage: atBus(highest), highestUnbalance: atBus(unbalance),
-      energy: Object.fromEntries(energies.map((name, i) => [name, energy[i]])) as Record<(typeof ENERGIES)[number], number>,
-      highestPower: Object.fromEntries(energies.map((name, i) => [name.slice(0, -1), this.#extreme(power[i])])) as HighestPower,
+      energy: Object.fromEntries(energies.map(([i, name]) => [name, energy[i]])) as Record<(typeof ENERGIES)[number], number>,
+      highestPower: Object.fromEntries(energies.map(([i, name]) => [name.slice(0, -1), this.#extreme(power[i])])) as HighestPower,
     };
   }
 }

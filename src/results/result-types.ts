@@ -131,6 +131,8 @@ export interface GeneratorResult extends Identity<GeneratorId> {
 export interface StaticGeneratorResult extends Identity<StaticGeneratorId> {
   readonly pMw: number;
   readonly qMvar: number;
+  /** How much more it could feed in without its limit. Only with maxFeedInPercent. */
+  readonly heldBackMw?: number;
 }
 
 /** Power drawn by a load at the actual voltage. */

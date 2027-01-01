@@ -13,6 +13,16 @@ export interface PowerOverTime {
   readonly mwPerValue: Map<number, number>;
 }
 
+/** Several powers as one. */
+export function together(...powers: readonly PowerOverTime[]): PowerOverTime {
+  const sum: PowerOverTime = { alwaysMw: 0, mwPerValue: new Map() };
+  for (const { alwaysMw, mwPerValue } of powers) {
+    sum.alwaysMw += alwaysMw;
+    for (const [column, mw] of mwPerValue) sum.mwPerValue.set(column, (sum.mwPerValue.get(column) ?? 0) + mw);
+  }
+  return sum;
+}
+
 /** All that is at one bus: what its loads draw, what its static generators make, and what its batteries draw. */
 export interface Home {
   readonly loads: PowerOverTime;

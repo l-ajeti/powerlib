@@ -800,6 +800,10 @@ export const gridSchema = {
             type: "number",
             description: "Energy that it feeds in during a year. In a time series, it sets the size instead of pMw. For a single moment without pMw, the power is the average of the year."
           },
+          maxFeedInPercent: {
+            type: "number",
+            description: "The most that may reach the grid from its bus, in percent of pMw, such as 60. What the loads and batteries there draw comes first, and only the rest is held back. Several static generators at one bus share their limits. Default: no limit."
+          },
           snMva: {
             type: "number",
             description: "Rated power in MVA, for qCurve and the highest short-circuit currents. Default: the power it feeds in."

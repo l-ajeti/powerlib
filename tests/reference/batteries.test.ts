@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { type BatteryInput, type BusId, Network, runTimeSeries, type TransformerModel } from "../../src/index.ts";
 import { buildNetwork, type GridFile } from "./grid-file.ts";
+import { byDay, EVERY, furthest, madeUpYear, sumOf, YEAR } from "./made-up-values.ts";
 import { converged, differences } from "./over-time.ts";
 import { read } from "./short-circuit-data.ts";
 
@@ -35,23 +36,7 @@ interface Batteries {
 }
 const { homes, villages } = read<Batteries>("batteries.json");
 
-const [YEAR, DAY, EVERY] = [35_040, 96, 97];
-
-/** tools/reference/batteries.py has the same formulas: what a home needs and what a roof makes, as a share of the highest power. */
-function neededAt(step: number, number: number): number {
-  const evening = Math.exp(-((((step % DAY) / 4 - 18 - (number % 4)) / 2) ** 2));
-  return 0.15 + 0.55 * evening + 0.15 * (1 + Math.sin(1 + number + step * (1.7 + number / 10)));
-}
-function madeAt(step: number, number: number): number {
-  const day = Math.floor(step / DAY);
-  const sun = 0.35 - 0.4 * Math.cos((2 * Math.PI * (day + 10)) / 365) - Math.cos((2 * Math.PI * step) / DAY);
-  return (Math.max(0, sun) * (0.55 + 0.35 * Math.sin(2.4 * day + number) + 0.1 * Math.sin(step * (2.3 + number / 7)))) / 1.75;
-}
-const over = (at: typeof madeAt, number: number): Float64Array => Float64Array.from({ length: YEAR }, (_, step) => at(step, number));
-const profiles = {
-  values: Object.fromEntries(homes.flatMap((_, i) => [[`needed ${i}`, over(neededAt, i)], [`made ${i}`, over(madeAt, i)]])),
-  stepMinutes: 15,
-};
+const profiles = madeUpYear([...homes.keys()]);
 
 test("batteries do the same as in a separate calculation", () => {
   const network = new Network();
@@ -70,16 +55,11 @@ test("batteries do the same as in a separate calculation", () => {
     onMoment: ({ step, result }) => converged(result).batteries!.forEach(({ pMw }, i) => (kw[i][step] = pMw * 1000)),
   });
   homes.flatMap(({ expected }) => expected).forEach(({ charged, discharged, powers }, i) => {
-    const byDay = (sign: number): number[] => Array.from({ length: YEAR / DAY }, (_, day) =>
-      kw[i].subarray(day * DAY, (day + 1) * DAY).reduce((sum, power) => sum + Math.max(0, sign * power) / 4, 0));
-    const furthest = (found: ArrayLike<number>, wanted: readonly number[]): number =>
-      wanted.reduce((most, value, k) => Math.max(most, Math.abs(value - found[k])), 0);
-    expect(furthest(byDay(1), charged)).toBeLessThan(1e-7);
-    expect(furthest(byDay(-1), discharged)).toBeLessThan(1e-7);
+    expect(furthest(byDay(kw[i].map((power) => Math.max(0, power))), charged)).toBeLessThan(1e-7);
+    expect(furthest(byDay(kw[i].map((power) => Math.max(0, -power))), discharged)).toBeLessThan(1e-7);
     expect(furthest(kw[i].filter((_, step) => step % EVERY === 0), powers)).toBeLessThan(1e-7);
-    const sum = (each: readonly number[]): number => each.reduce((total, value) => total + value, 0) / 1000;
-    expect(year.batteries![i].chargedMwh).toBeCloseTo(sum(charged), 8);
-    expect(year.batteries![i].dischargedMwh).toBeCloseTo(sum(discharged), 8);
+    expect(year.batteries![i].chargedMwh).toBeCloseTo(sumOf(charged) / 1000, 8);
+    expect(year.batteries![i].dischargedMwh).toBeCloseTo(sumOf(discharged) / 1000, 8);
   });
 }, 30_000);
 
