@@ -269,7 +269,7 @@ describe("problems with the values", () => {
     ["an unknown profile", () => run({ pMw: 1, profile: "hme" }, { values: { home: [1], shop: [1] }, stepMinutes: 60 }), 'Load "Homes": there are no values named "hme". There are values for "home" and "shop".'],
     [
       "an unknown profile, with values of one's own and others", () => run({ pMw: 1, profile: "cold store" }, [{ values: { "Kühlhaus (kWh)": [1] }, stepMinutes: 60 }, germany2019]),
-      'Load "Homes": there are no values named "cold store". There are values for "Kühlhaus (kWh)", "home", "heat pump", "electric car", "solar", "solar south", ' +
+      'Load "Homes": there are no values named "cold store". There are values for "Kühlhaus (kWh)", "single car", "home", "heat pump", "electric car", "solar", "solar south", ' +
         '"solar east", "solar west", "German load", "German solar", "German onshore wind" and "German offshore wind".',
     ],
     [
@@ -292,6 +292,7 @@ describe("problems with the values", () => {
     ["no whole number of steps", () => run(FOLLOWS, values(24), { every: 1.5 }), "every must be a whole number above 0, got 1.5."],
     ["nothing at this time", () => run(FOLLOWS, values(24), { from: "24:00" }), "There are no values from 24:00 to the end. They go from 00:00 to 23:00."],
     ["a limit as a share", () => run(FOLLOWS, values(24), { limits: { loadingPercent: 0.8 } }), "limits: loadingPercent is 0.8. It is in percent, so a share of 0.8 is 80."],
+    ["uneven phases as a share", () => run(FOLLOWS, values(24), { limits: { unbalancePercent: 0.02 } }), "limits: unbalancePercent is 0.02. It is in percent, so a share of 0.02 is 2."],
     ["a limit in percent", () => run(FOLLOWS, values(24), { limits: { vmUpperPu: 105 } }), "limits: vmUpperPu is 105. It is a share of the nominal voltage, so 105% is 1.05."],
     ["a limit in volts", () => run(FOLLOWS, values(24), { limits: { vmUpperPu: 420 } }), "limits: vmUpperPu is 420. It is a share of the nominal voltage, so 424 V where 400 V is usual is 1.06."],
     ["a mistyped limit", () => run(FOLLOWS, values(24), { limits: { vmUpper: 1.05 } as object }), 'limits: "vmUpper" is not a field here. Did you mean "vmUpperPu"?'],
@@ -396,7 +397,9 @@ describe("results", () => {
       ] }),
       { profiles: HALF_DAYS },
     );
-    expect(bus("Farm")).toEqual({ id: 2, name: "Farm", lowest: undefined, highest: undefined, hoursBelow: 0, hoursAbove: 0 });
+    expect(bus("Farm")).toEqual({
+      id: 2, name: "Farm", lowest: undefined, highest: undefined, hoursBelow: 0, hoursAbove: 0, highestUnbalance: undefined, hoursUnbalanced: 0,
+    });
     expect([energy.loadsMwh, energy.unsuppliedMwh]).toEqual([expect.closeTo(12, 9), expect.closeTo(24, 9)]);
     expect(highestVoltage!.id).toBe(0);
   });

@@ -135,9 +135,9 @@ export const byPhase = <T>(valueFor: (phase: number) => T): Phases<T> =>
 const withinHalfATurn = (degrees: number): number => degrees - 360 * Math.ceil((degrees - 180) / 360);
 
 /** A branch, counted from the first one of a line or transformer, and its end at a bus. */
-type Part = readonly [branch: number, end: End];
+export type Part = readonly [branch: number, end: End];
 /** What the current at each side of a line or transformer adds up from, for two and for three sides. */
-const PARTS_OF_SIDES: { readonly [count in 2 | 3]: ReadonlyArray<readonly Part[]> } = {
+export const PARTS_OF_SIDES: { readonly [count in 2 | 3]: ReadonlyArray<readonly Part[]> } = {
   2: [[[0, 0]], [[0, 1]]],
   3: [0, 1, 2].map((side) => PAIRS.flatMap(([a, b], k): Part[] => (a === side ? [[k, 0]] : b === side ? [[k, 1]] : []))),
 };

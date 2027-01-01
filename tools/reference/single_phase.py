@@ -147,6 +147,7 @@ def build(seed):
 def village():
     """Kerber's village with 57 homes, on phases picked by chance. Its neutrals are as thick as the phases."""
     pick = random.Random("village")
+    random.seed("village")  # pandapower picks some of the cables by chance.
     net = pn.create_kerber_dorfnetz()
     net.load["scaling"] = 0.3
     net.line["r0_ohm_per_km"], net.line["x0_ohm_per_km"] = 4 * net.line.r_ohm_per_km, 4 * net.line.x_ohm_per_km

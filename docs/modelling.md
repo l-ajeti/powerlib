@@ -242,6 +242,7 @@ A load or generator follows the values that its `profile` names. Without a `prof
 | "home" | The mean of 26 measured homes near Hamelin | `mwhPerYear: 3` |
 | "heat pump" | The mean of 7 measured heat pumps in the same place. They take heat from water with 10 to 12 °C. Those that use the air outside need more on cold days | `mwhPerYear: 4.5` |
 | "electric car" | The mean of 200 simulated cars that charge at home with 3.7 kW as soon as they arrive | `mwhPerYear: 2` |
+| "single car" | 50 of these cars, another one for each load. They charge with full power until they have what they need | `pMw`: the power of the charger, such as 0.0037. Without `mwhPerYear`, each needs 2 MWh |
 | "solar" | The mean of the next three, which suits many roofs together. 1 MW of panels feeds in 997 MWh | `pMw`: the power of the panels |
 | "solar south" | A measured plant with a slope of 30°. It is a very good one, with 1,153 MWh | The same |
 | "solar east", "solar west" | Two measured plants with a slope of 10°, with 908 and 930 MWh | The same |
@@ -255,11 +256,22 @@ A load or generator follows the values that its `profile` names. Without a `prof
 | Homes | 15.9 | 7.9 | 6.0 | 4.3 | 3.4 | 3.2 |
 | Heat pumps | 19.6 | 9.9 | 7.1 | | | 5.8 |
 
-For a few homes, calculate one moment with the power that can come together, or use measurements of your own. [The notices](../THIRD-PARTY-NOTICES) name the sources, and [profiles.py](../tools/reference/profiles.py) has every step.
+For a few homes, calculate one moment with the power that can come together, or use measurements of your own.
+
+**Single cars show when several charge at once.** With 3.7 kW and 2 MWh a year, this many do in the highest quarter hour of the year, on average of 100 random groups:
+
+| Chargers | 3 | 5 | 10 | 20 | 50 |
+|---|--:|--:|--:|--:|--:|
+| With "single car", so many charge at once | 3 | 4 | 6 | 9 | 17 |
+| With "electric car", they draw as much as | 0.9 | 1.5 | 2.9 | 5.8 | 14 |
+
+The 50 cars charge at the same times as the 200 they come from: the share of each hour of the day, weekday and month is the same within 0.4 percentage points. With more energy, a car takes longer, and what it needs at the end of the year, it gets in January. From the 51st load on, the same cars come again, a week later each time.
+
+[The notices](../THIRD-PARTY-NOTICES) name the sources, and [profiles.py](../tools/reference/profiles.py) has every step.
 
 ### What a calculation over time leaves out
 
-- **Equipment on one of the three phases,** such as the solar panels of a small roof, or a car that charges with 3.7 kW. In a trial with 57 homes and 4.6 kW of solar on each, all on one phase picked by chance, the voltage rose to as much as 1.051 pu, against 1.025 pu when it is spread evenly. With cars as well, it fell to as little as 0.950 pu instead of 0.981 pu. So at the end of a street, voltages from powerlib look better than they are.
+- **How the things in a home spread over the three phases.** With "home", each phase gets a third. In the same measurements, the busiest phase of a home has 45% of its energy. In a trial with 57 homes, measured ones instead of "home" lowered the lowest voltage by another 1 to 2 V.
 - **Batteries** have no rule for when they charge. Give their power as values over time.
 - **How long a tap changer waits** before it moves. Real ones mostly react within minutes, so it hardly shows in quarter hours.
 

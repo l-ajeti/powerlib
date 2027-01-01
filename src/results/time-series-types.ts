@@ -1,12 +1,14 @@
-import type { BusId, LineId, ThreeWindingTransformerId, TransformerId } from "../network/equipment.ts";
+import type { BusId, LineId, Phase, ThreeWindingTransformerId, TransformerId } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import type { PowerFlowResult } from "./result-types.ts";
 
-/** Limits for counting hours. */
+/** Limits for counting hours. If anything is on a single phase, they apply to each phase, and to the neutral of each line. */
 export interface TimeSeriesLimits {
   readonly loadingPercent: number;
   readonly vmLowerPu: number;
   readonly vmUpperPu: number;
+  /** How uneven the phases may be, as in unbalancePercent of a bus. */
+  readonly unbalancePercent: number;
 }
 
 /** A highest or lowest value, and when it came up first. */
@@ -15,6 +17,8 @@ export interface Extreme {
   /** Start of the step, such as "2025-07-09 12:00". */
   readonly time: string;
   readonly step: number;
+  /** Where it came up, if it is not the same on all three phases. The highest loading of a line can also be in its neutral. */
+  readonly phase?: Phase | "neutral";
 }
 
 export interface BusOverTime {
@@ -26,6 +30,10 @@ export interface BusOverTime {
   /** Hours with a voltage below vmLowerPu, and above vmUpperPu. */
   readonly hoursBelow: number;
   readonly hoursAbove: number;
+  /** How uneven the phases get, in percent. Undefined if nothing is on a single phase. */
+  readonly highestUnbalance: Extreme | undefined;
+  /** Hours with more than unbalancePercent. */
+  readonly hoursUnbalanced: number;
 }
 
 export interface LoadedOverTime<Id> {
@@ -80,6 +88,10 @@ export interface Period {
   /** Hours in which at least one bus has a voltage below vmLowerPu, and above vmUpperPu. */
   readonly hoursBelow: number;
   readonly hoursAbove: number;
+  /** How uneven the phases of any bus get, in percent. Undefined if nothing is on a single phase. */
+  readonly highestUnbalance: (Extreme & { readonly id: BusId }) | undefined;
+  /** Hours in which at least one bus has more than unbalancePercent. */
+  readonly hoursUnbalanced: number;
   readonly energy: Energy;
   readonly highestPower: HighestPower;
 }
@@ -111,7 +123,10 @@ export interface TimeSeriesResult extends Period {
   readonly months: ReadonlyArray<Period & { readonly month: string }>;
   /** Values and results that are unlikely in a real grid, each with the equipment and the probable cause. */
   readonly warnings: readonly string[];
-  /** How the values were read, and what stays constant because there are none for it. */
+  /**
+   * How the values were read, and what stays constant because there are none for it. If anything is on a single phase, also the
+   * usual values that stand in for what the grid does not say about its neutral.
+   */
   readonly assumptions: readonly string[];
   /** Results of one item, by id or by name. */
   bus(ref: BusId | string): BusOverTime;

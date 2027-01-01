@@ -95,12 +95,15 @@ export const inVolts = (vmPu: number, vnKv: number, isPerPhase: boolean): string
 /** Next to 400 V, the standard has 230 V instead of 230.9. Limits such as 253 V go by that. */
 const voltsToNeutral = (vnKv: number): number => (vnKv === 0.4 ? 230 : (1000 * vnKv) / Math.sqrt(3));
 
+/** The unbalancePercent of a bus. Two decimals are enough next to a limit of 2%. */
+export const unevenness = (percent: number): string => percent.toFixed(2);
+
 /** How uneven the phases are, and how much the neutral carries. */
 function phaseLine(network: Network, { buses, lines }: ConvergedPowerFlow): string[] {
   const uneven = buses.filter((bus): bus is BusResult & { unbalancePercent: number } => bus.unbalancePercent !== undefined);
   if (uneven.length === 0) return [];
   const worst = uneven.reduce((most, bus) => (bus.unbalancePercent > most.unbalancePercent ? bus : most));
-  const text = `Phases: up to ${short(worst.unbalancePercent)}% uneven, at ${busName(network, worst.id)} (EN 50160 allows ${MOST_UNEVEN}%).`;
+  const text = `Phases: up to ${unevenness(worst.unbalancePercent)}% uneven, at ${busName(network, worst.id)} (EN 50160 allows ${MOST_UNEVEN}%).`;
   const busiest = lines.reduce((most, { id, neutralKa = 0 }) => (neutralKa > most.neutralKa ? { id, neutralKa } : most), { id: -1, neutralKa: 0 });
   if (busiest.neutralKa === 0) return [text];
   const line = describe(network, "Line", network.lines.get(busiest.id as LineId));
@@ -291,7 +294,7 @@ export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<T
       rows: result.buses.map((bus) => {
         const { id, energised, vmPu, vaDegree, phases, unbalancePercent = 0, pMw, qMvar } = bus;
         const each = phases && PHASES.map((phase) => phases[phase].vmPu.toFixed(4));
-        const voltages = each ? [...each, unbalancePercent.toFixed(2)] : [vmPu.toFixed(4), vaDegree.toFixed(2)];
+        const voltages = each ? [...each, unevenness(unbalancePercent)] : [vmPu.toFixed(4), vaDegree.toFixed(2)];
         const values = energised ? [...voltages, number(pMw), number(qMvar)] : ["no voltage"];
         return { cells: [busName(network, id), ...values], weight: highestOver(bus, (voltage) => Math.abs(voltage - 1)) };
       }),

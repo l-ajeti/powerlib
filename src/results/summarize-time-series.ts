@@ -1,12 +1,16 @@
+import { MOST_UNEVEN } from "../checks/check-phases.ts";
 import { gistOf, short, shortList, withoutNumbers } from "../checks/findings.ts";
+import { hasPhases } from "../model/phases.ts";
 import { busName } from "../network/describe.ts";
 import { NetworkError } from "../network/errors.ts";
 import { listed } from "../network/names.ts";
 import {
-  branchName, limitedIn, loadedName, number, sayAssumed, showTables, type SummaryOptions, type Table, whyUnknown,
+  branchName, inVolts, limitedIn, loadedName, number, sayAssumed, showTables, type SummaryOptions, type Table, unevenness, whyUnknown,
 } from "./summarize.ts";
 import { type Compared, sayWho, sideBySide, whatIsDifferent } from "./summarize-variants.ts";
 import type { BusOverTime, Energy, Extreme, Gap, LoadedOverTime, Period, TimeSeriesResult } from "./time-series-types.ts";
+
+type AtBus = NonNullable<Period["lowestVoltage"]>;
 
 /** A grid over time, as one of several variants. */
 export interface VariantOverTime {
@@ -18,7 +22,9 @@ export interface VariantOverTime {
 }
 
 const CHECK = "check this before you trust the numbers:";
-const ASSUMED = "Assumed about the values over time:";
+/** With equipment on a single phase, something can also be assumed about the neutral. */
+const whatIsAssumed = (results: readonly TimeSeriesResult[]): string =>
+  `Assumed about ${results.some(({ network }) => hasPhases(network)) ? "the grid and " : ""}the values over time:`;
 /** The table of months only comes on request. */
 const ON_REQUEST = ["months"];
 
@@ -33,7 +39,7 @@ const IN_WORDS: Readonly<Record<keyof Energy, string>> = {
  */
 export function summarizeTimeSeries(result: TimeSeriesResult, { show = [] }: SummaryOptions = {}): string {
   const { hours, assumptions } = result;
-  const assumed = sayAssumed(assumptions, ASSUMED);
+  const assumed = sayAssumed(assumptions, whatIsAssumed([result]));
   if (hours === 0) return [...withoutResults(result), ...assumed].join("\n");
   const problems = problemsIn(result);
   const solved = result.hoursWithoutSolution > 0 ? "Solved only in part" : "Solved";
@@ -43,6 +49,7 @@ export function summarizeTimeSeries(result: TimeSeriesResult, { show = [] }: Sum
     spanLine(result),
     loadingLine(result),
     voltageLine(result),
+    ...phaseLine(result),
     energyLine(result),
     ...(show.includes("months") ? [] : monthLines(result)),
     ...assumed,
@@ -56,8 +63,9 @@ export function summarizeVariantsOverTime(variants: readonly VariantOverTime[], 
   if (variants.some(({ result }) => JSON.stringify(result.limits) !== JSON.stringify(limits))) {
     throw new NetworkError("These variants have different limits, so their hours cannot be compared.");
   }
-  const { loadingPercent, vmLowerPu, vmUpperPu } = limits;
+  const { loadingPercent, vmLowerPu, vmUpperPu, unbalancePercent } = limits;
   const solved = variants.filter(({ result }) => result.hours > 0);
+  const onPhases = variants.some(({ result }) => hasPhases(result.network));
   const texts = (textsOf: (result: TimeSeriesResult) => readonly string[], from = variants) =>
     from.map(({ name, result }) => ({ name, texts: textsOf(result) }));
   return [
@@ -65,13 +73,14 @@ export function summarizeVariantsOverTime(variants: readonly VariantOverTime[], 
     ...sayWho("", texts((result) => [spanLine(result)]), variants.length),
     [
       "variant", "what is different", `hours above ${loadingPercent}%`, "highest loading %", "lowest voltage pu",
-      "highest voltage pu", `hours below ${vmLowerPu} pu`, `hours above ${vmUpperPu} pu`, "MWh from external grids",
+      "highest voltage pu", `hours below ${vmLowerPu} pu`, `hours above ${vmUpperPu} pu`,
+      ...(onPhases ? ["phases uneven by at most %", `hours above ${unbalancePercent}%`] : []), "MWh from external grids",
       "MWh into them", "losses MWh",
     ].join(" | "),
-    ...variants.map(overview),
+    ...variants.map((variant) => overview(variant, onPhases)),
     ...sideBySide(solved.map(({ name, result }) => ({ name, values: valuesOf(result) })), show, { onRequest: ON_REQUEST }),
     "",
-    ...sayWho(ASSUMED, texts(({ assumptions }) => assumptions), variants.length),
+    ...sayWho(whatIsAssumed(variants.map(({ result }) => result)), texts(({ assumptions }) => assumptions), variants.length),
   ].join("\n").trimEnd();
 }
 
@@ -102,17 +111,20 @@ function valuesOf(result: TimeSeriesResult): Record<TableName, Compared> {
   };
 }
 
-function overview({ name, notes, result }: VariantOverTime): string {
-  const { hours, network, highestLoading, lowestVoltage, highestVoltage, energy } = result;
+function overview({ name, notes, result }: VariantOverTime, onPhases: boolean): string {
+  const { hours, network, highestLoading, lowestVoltage, highestVoltage, highestUnbalance, energy } = result;
   const start = [name, whatIsDifferent(notes)];
   if (hours === 0) return [...start, withoutResults(result)[0]].join(" | ");
-  const loading = highestLoading && `${percent(highestLoading)} ${branchOf(result, highestLoading)} ${on(highestLoading)}`;
-  const voltage = (extreme: NonNullable<Period["lowestVoltage"]>): string =>
-    `${extreme.value.toFixed(4)} ${busName(network, extreme.id)} ${whenAt(result, extreme)}`;
+  const loading = highestLoading &&
+    `${percent(highestLoading)} ${branchOf(result, highestLoading)}${inBrackets(highestLoading)} ${on(highestLoading)}`;
+  const atBus = (extreme: AtBus, when: string): string => `${busName(network, extreme.id)}${inBrackets(extreme)} ${when}`;
+  const voltage = (extreme: AtBus): string => `${extreme.value.toFixed(4)} ${atBus(extreme, whenAt(result, extreme))}`;
+  // Without anything on a single phase, all three are the same.
+  const uneven = highestUnbalance ? `${unevenness(highestUnbalance.value)} ${atBus(highestUnbalance, on(highestUnbalance))}` : "0";
   return [
     ...start, inHours(result.hoursOverloaded), loading ?? "unknown", voltage(lowestVoltage!), voltage(highestVoltage!),
-    inHours(result.hoursBelow), inHours(result.hoursAbove), inMwh(energy.fromExternalGridsMwh), inMwh(energy.toExternalGridsMwh),
-    inMwh(energy.lossesMwh),
+    inHours(result.hoursBelow), inHours(result.hoursAbove), ...(onPhases ? [uneven, inHours(result.hoursUnbalanced)] : []),
+    inMwh(energy.fromExternalGridsMwh), inMwh(energy.toExternalGridsMwh), inMwh(energy.lossesMwh),
   ].join(" | ");
 }
 
@@ -123,12 +135,16 @@ const countHours = (hours: number): string => `${inHours(hours)} ${inHours(hours
 const inMwh = (mwh: number): string => (isSome(mwh) ? number(mwh) : "0");
 const isSome = (mwh: number): boolean => Math.abs(mwh) > 1e-9;
 const percent = ({ value }: Extreme): string => value.toFixed(1);
+/** The phase that it is about, or the neutral, such as " (L2)". Nothing if all phases are the same. */
+const inBrackets = ({ phase }: Extreme): string => (phase === undefined ? "" : ` (${phase})`);
+/** The same in a table. */
+const inCell = (value: string, { phase }: Extreme): string => (phase === undefined ? value : `${value} ${phase}`);
 /** "on 2025-07-09 12:00", or "at 12:00" within a single day. */
 const on = ({ time }: Extreme): string => `${/^\d\d:/.test(time) ? "at" : "on"} ${time}`;
 
 /** Some voltages never change, such as that of an external grid. */
 const isConstant = ({ lowest, highest }: BusOverTime): boolean => highest!.value - lowest!.value < 1e-6;
-const whenAt = ({ buses }: TimeSeriesResult, extreme: NonNullable<Period["lowestVoltage"]>): string =>
+const whenAt = ({ buses }: TimeSeriesResult, extreme: AtBus): string =>
   isConstant(buses[extreme.id]) ? "all the time" : on(extreme);
 
 const branchOf = ({ network }: TimeSeriesResult, { list, id }: NonNullable<Period["highestLoading"]>): string => {
@@ -194,7 +210,7 @@ function loadingLine(result: TimeSeriesResult): string {
   if (items.length === 0) return `Loading: unknown${why}.`;
   const above = `above ${result.limits.loadingPercent}%`;
   const over = items.filter(({ hours }) => hours > 0).sort((a, b) => b.hours - a.hours || b.highest.value - a.highest.value);
-  const peak = (highest: Extreme): string => `${percent(highest)}% ${on(highest)}`;
+  const peak = (highest: Extreme): string => `${percent(highest)}%${inBrackets(highest)} ${on(highest)}`;
   const each = over.map(({ name, hours, highest }) => `${name} (${countHours(hours)}, highest ${peak(highest)})`);
   const next = items.sort((a, b) => b.highest.value - a.highest.value).slice(0, 3);
   const text = over.length > 0
@@ -204,23 +220,37 @@ function loadingLine(result: TimeSeriesResult): string {
 }
 
 function voltageLine(result: TimeSeriesResult): string {
-  const { network, buses, limits: { vmLowerPu, vmUpperPu }, lowestVoltage, highestVoltage, hoursBelow, hoursAbove } = result;
-  const at = (extreme: NonNullable<Period["lowestVoltage"]>): string => {
+  const { network, limits: { vmLowerPu, vmUpperPu }, lowestVoltage, highestVoltage, hoursBelow, hoursAbove } = result;
+  const at = (extreme: AtBus): string => {
     const { id, value } = extreme;
-    const kv = number(value * network.buses.get(id).vnKv);
-    return `${value.toFixed(4)} pu (${kv} kV) at ${busName(network, id)} ${whenAt(result, extreme)}`;
+    const inUnits = inVolts(value, network.buses.get(id).vnKv, hasPhases(network));
+    return `${value.toFixed(4)} pu (${inUnits}) at ${busName(network, id)}${inBrackets(extreme)} ${whenAt(result, extreme)}`;
   };
-  const beyond = (what: string, hours: number, field: "hoursBelow" | "hoursAbove"): string => {
-    if (hours === 0) return "";
-    const furthest = ({ lowest, highest }: BusOverTime): number => (field === "hoursBelow" ? -lowest!.value : highest!.value);
-    const worst = buses.filter((bus) => bus[field] > 0).sort((a, b) => b[field] - a[field] || furthest(b) - furthest(a));
-    const names = worst.map((bus) => `${busName(network, bus.id)} (${countHours(bus[field])})`);
-    return ` ${what} pu in ${countHours(hours)}: ${shortList(names)}.`;
-  };
+  const beyond = (what: string, hours: number, field: "hoursBelow" | "hoursAbove"): string =>
+    hours === 0 ? "" : ` ${what} pu in ${countHours(hours)}: ${worstBuses(result, field)}.`;
   const verdict = hoursBelow + hoursAbove === 0
     ? ` Always within ${vmLowerPu} to ${vmUpperPu} pu.`
     : `${beyond(`Below ${vmLowerPu}`, hoursBelow, "hoursBelow")}${beyond(`Above ${vmUpperPu}`, hoursAbove, "hoursAbove")}`;
   return `Voltage: from ${at(lowestVoltage!)} to ${at(highestVoltage!)}.${verdict}`;
+}
+
+/** The buses that are beyond a limit, from the most hours to the fewest. */
+function worstBuses({ network, buses }: TimeSeriesResult, field: "hoursBelow" | "hoursAbove" | "hoursUnbalanced"): string {
+  const furthest = ({ lowest, highest, highestUnbalance }: BusOverTime): number =>
+    field === "hoursBelow" ? -lowest!.value : field === "hoursAbove" ? highest!.value : highestUnbalance!.value;
+  const worst = buses.filter((bus) => bus[field] > 0).sort((a, b) => b[field] - a[field] || furthest(b) - furthest(a));
+  return shortList(worst.map((bus) => `${busName(network, bus.id)} (${countHours(bus[field])})`));
+}
+
+/** How uneven the phases get, and for how long that is too much. */
+function phaseLine(result: TimeSeriesResult): string[] {
+  const { network, highestUnbalance, hoursUnbalanced, limits: { unbalancePercent } } = result;
+  if (highestUnbalance === undefined) return [];
+  const [most, where] = [`${unevenness(highestUnbalance.value)}%`, `at ${busName(network, highestUnbalance.id)} ${on(highestUnbalance)}`];
+  const standard = `EN 50160 allows ${MOST_UNEVEN}%`;
+  if (hoursUnbalanced === 0) return [`Phases: at most ${most} uneven, ${where} (${standard}).`];
+  const hours = `${countHours(hoursUnbalanced)}: ${worstBuses(result, "hoursUnbalanced")}`;
+  return [`Phases: more than ${unbalancePercent}% uneven in ${hours}. At most ${most}, ${where}. ${standard}.`];
 }
 
 function energyLine({ energy, highestPower }: TimeSeriesResult): string {
@@ -238,15 +268,16 @@ const fieldsWithEnergy = (energy: Energy): Array<keyof Energy> =>
   (Object.keys(IN_WORDS) as Array<keyof Energy>).filter((field) => isSome(energy[field]));
 
 /** Says in which months the hours beyond a limit are. */
-function monthLines({ months, limits: { loadingPercent, vmLowerPu, vmUpperPu } }: TimeSeriesResult): string[] {
+function monthLines({ months, limits }: TimeSeriesResult): string[] {
+  const { loadingPercent, vmLowerPu, vmUpperPu, unbalancePercent } = limits;
   if (months.length < 2) return [];
-  const line = (what: string, field: "hoursOverloaded" | "hoursBelow" | "hoursAbove"): string[] => {
+  const line = (what: string, field: "hoursOverloaded" | "hoursBelow" | "hoursAbove" | "hoursUnbalanced"): string[] => {
     const some = months.filter((month) => month[field] > 0).map((month) => `${month.month} ${inHours(month[field])}`);
     return some.length === 0 ? [] : [`Hours ${what} by month: ${some.join(", ")}.`];
   };
   return [
     ...line(`above ${loadingPercent}%`, "hoursOverloaded"), ...line(`below ${vmLowerPu} pu`, "hoursBelow"),
-    ...line(`above ${vmUpperPu} pu`, "hoursAbove"),
+    ...line(`above ${vmUpperPu} pu`, "hoursAbove"), ...line(`more than ${unbalancePercent}% uneven`, "hoursUnbalanced"),
   ];
 }
 
@@ -254,8 +285,9 @@ type TableName = "months" | "buses" | "lines" | "transformers" | "threeWindingTr
 
 /** The second cell of each row about a line or transformer has the hours, and the third one the highest loading. */
 function tablesOf(result: TimeSeriesResult): Record<TableName, Table> {
-  const { network, limits: { loadingPercent, vmLowerPu, vmUpperPu }, months, buses, energy } = result;
+  const { network, limits: { loadingPercent, vmLowerPu, vmUpperPu, unbalancePercent }, months, buses, energy } = result;
   const energies = fieldsWithEnergy(energy);
+  const onPhases = hasPhases(network);
   const limited = new Set(limitedIn(network).map(({ item }) => item));
   const branches = (what: string, list: "lines" | "transformers" | "threeWindingTransformers"): Table => ({
     title: `${what}, hours above ${loadingPercent}%, highest loading %, when, losses MWh`,
@@ -265,7 +297,7 @@ function tablesOf(result: TimeSeriesResult): Record<TableName, Table> {
       const isKnown = highest !== undefined && limited.has(item);
       const cells = !item.inService
         ? ["out of service"]
-        : isKnown ? [inHours(hoursOverloaded), percent(highest), highest.time] : ["unknown", "unknown", "-"];
+        : isKnown ? [inHours(hoursOverloaded), inCell(percent(highest), highest), highest.time] : ["unknown", "unknown", "-"];
       if (item.inService) cells.push(inMwh(lossesMwh));
       return { cells: [branchName(network, item), ...cells], weight: isKnown ? hoursOverloaded * 1e4 + highest.value : 0 };
     }),
@@ -274,28 +306,37 @@ function tablesOf(result: TimeSeriesResult): Record<TableName, Table> {
     months: {
       title: [
         `month, hours above ${loadingPercent}%, highest loading %, lowest voltage pu, highest voltage pu`,
-        `hours below ${vmLowerPu} pu, hours above ${vmUpperPu} pu`, ...energies.map((field) => `${IN_WORDS[field]} MWh`),
+        `hours below ${vmLowerPu} pu, hours above ${vmUpperPu} pu`,
+        ...(onPhases ? [`phases uneven by at most %, hours above ${unbalancePercent}%`] : []),
+        ...energies.map((field) => `${IN_WORDS[field]} MWh`),
       ].join(", "),
       order: "with the most hours above the limit",
       rows: months.map((month) => {
-        const { highestLoading, lowestVoltage, highestVoltage } = month;
-        const voltages = [lowestVoltage, highestVoltage].map((extreme) => extreme?.value.toFixed(4) ?? "-");
+        const { highestLoading, lowestVoltage, highestVoltage, highestUnbalance, hoursUnbalanced } = month;
+        const voltages = [lowestVoltage, highestVoltage].map((extreme) => (extreme ? inCell(extreme.value.toFixed(4), extreme) : "-"));
+        const uneven = onPhases ? [highestUnbalance ? unevenness(highestUnbalance.value) : "-", inHours(hoursUnbalanced)] : [];
         const cells = [
-          inHours(month.hoursOverloaded), highestLoading ? percent(highestLoading) : "unknown", ...voltages,
-          inHours(month.hoursBelow), inHours(month.hoursAbove), ...energies.map((field) => inMwh(month.energy[field])),
+          inHours(month.hoursOverloaded), highestLoading ? inCell(percent(highestLoading), highestLoading) : "unknown", ...voltages,
+          inHours(month.hoursBelow), inHours(month.hoursAbove), ...uneven, ...energies.map((field) => inMwh(month.energy[field])),
         ];
         return { cells: [month.month, ...cells], weight: month.hoursOverloaded };
       }),
     },
     buses: {
-      title: `bus, lowest voltage pu, when, highest voltage pu, when, hours below ${vmLowerPu} pu, hours above ${vmUpperPu} pu`,
+      title: [
+        `bus, lowest voltage pu, when, highest voltage pu, when, hours below ${vmLowerPu} pu, hours above ${vmUpperPu} pu`,
+        ...(onPhases ? [`phases uneven by at most %, when, hours above ${unbalancePercent}%`] : []),
+      ].join(", "),
       order: "furthest from 1 pu",
       rows: buses.map((bus) => {
-        const { id, lowest, highest, hoursBelow, hoursAbove } = bus;
+        const { id, lowest, highest, hoursBelow, hoursAbove, highestUnbalance, hoursUnbalanced } = bus;
         const name = busName(network, id);
         if (lowest === undefined || highest === undefined) return { cells: [name, "no voltage"], weight: 0 };
-        const voltages = [lowest, highest].flatMap(({ value, time }) => [value.toFixed(4), isConstant(bus) ? "always" : time]);
-        const cells = [name, ...voltages, inHours(hoursBelow), inHours(hoursAbove)];
+        const voltages = [lowest, highest].flatMap((extreme) => {
+          return [inCell(extreme.value.toFixed(4), extreme), isConstant(bus) ? "always" : extreme.time];
+        });
+        const uneven = highestUnbalance ? [unevenness(highestUnbalance.value), highestUnbalance.time, inHours(hoursUnbalanced)] : [];
+        const cells = [name, ...voltages, inHours(hoursBelow), inHours(hoursAbove), ...uneven];
         return { cells, weight: Math.max(1 - lowest.value, highest.value - 1) };
       }),
     },

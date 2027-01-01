@@ -378,7 +378,7 @@ describe("the summary of a grid with single phases", () => {
 
 Voltage: from 0.988 pu (227 V) at House on L1 to 1.011 pu (233 V) at House on L2. All are within 0.9 to 1.1 pu.
 Loading: all below 100%, highest Line "Cable" 11.5% in the neutral and Transformer "T1" 5.7% on L1.
-Phases: up to 0.295% uneven, at House (EN 50160 allows 2%). Highest current in a neutral: 31.1 A in Line "Cable".
+Phases: up to 0.30% uneven, at House (EN 50160 allows 2%). Highest current in a neutral: 31.1 A in Line "Cable".
 Losses: 0.0000991 MW, 4.5% of the power fed in. Loads draw 0.0067 MW.
 External grid "Grid" supplies 0.0022 MW and 0.0000174 Mvar.
 

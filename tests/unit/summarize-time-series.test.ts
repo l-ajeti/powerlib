@@ -31,6 +31,19 @@ const YEAR: Profiles = {
   stepMinutes: 60, start: "2025-01-01 00:00",
 };
 
+/** A long street with a charger and the panels of a roof, each on a phase of its own, and a home that is spread evenly. */
+const STREET: GridInput = {
+  buses: [{ name: "Station", vnKv: 20 }, { name: "Busbar", vnKv: 0.4 }, { name: "House", vnKv: 0.4 }],
+  externalGrids: [{ name: "Grid", bus: "Station" }],
+  transformers: [{ name: "Transformer", hvBus: "Station", lvBus: "Busbar", stdType: "0.25 MVA 20/0.4 kV" }],
+  lines: [{ name: "Street", fromBus: "Busbar", toBus: "House", lengthKm: 0.8, stdType: "NAYY 4x150 SE" }],
+  loads: [
+    { name: "Home", bus: "House", pMw: 0.003, profile: "home" },
+    { name: "Charger", bus: "House", pMw: 0.006, phase: "L2", profile: "home" },
+  ],
+  staticGenerators: [{ name: "Panels", bus: "House", pMw: 0.0115, phase: "L1", profile: "solar" }],
+};
+
 const run = (grid: GridInput, options: Partial<TimeSeriesOptions> = {}): TimeSeriesResult =>
   runTimeSeries(Network.fromJSON(grid), { profiles: DAY, ...options });
 /** The line that starts with a word. */
@@ -201,6 +214,88 @@ describe("the short answer about a time", () => {
     const some = summarizeTimeSeries(run(many), { show: ["House 7", "Cable"] });
     expect([...table(some, "bus, ").keys()]).toEqual(["bus", "House 7"]);
     expect([...table(some, "line, ").keys()]).toEqual(["line", "Cable"]);
+  });
+});
+
+describe("equipment on a single phase", () => {
+  /** In words, such as "0.9571 pu (220 V)". */
+  const inVolts = (vmPu: number): string => `${vmPu.toFixed(4)} pu (${(230 * vmPu).toFixed(0)} V)`;
+
+  test("gets the phase with each worst moment, and how uneven the phases are", () => {
+    const result = run(STREET);
+    const text = summarizeTimeSeries(result);
+    const { lowestVoltage, highestVoltage, highestLoading, highestUnbalance } = result;
+    expect([lowestVoltage!.phase, highestVoltage!.phase, highestUnbalance!.phase]).toEqual(["L2", "L1", undefined]);
+    // What the panels feed in on L1 also moves the neutral, and that lowers the voltage of L2.
+    expect(line(text, "Voltage")).toBe(
+      `Voltage: from ${inVolts(lowestVoltage!.value)} at House (L2) at 12:00 to ${inVolts(highestVoltage!.value)} at House (L1) ` +
+        "at 12:00. Always within 0.9 to 1.1 pu.",
+    );
+    // What the panels feed in comes back through the neutral, together with what the charger draws from another phase.
+    expect(highestLoading).toMatchObject({ list: "lines", phase: "neutral" });
+    expect(line(text, "Loading")).toBe(
+      `Loading: never above 100%, highest Line "Street" ${highestLoading!.value.toFixed(1)}% (neutral) at 12:00 and ` +
+        `Transformer "Transformer" ${result.transformer("Transformer").highest!.value.toFixed(1)}% (L1) at 12:00.`,
+    );
+    expect(line(text, "Phases")).toBe(`Phases: at most ${highestUnbalance!.value.toFixed(2)}% uneven, at House at 12:00 (EN 50160 allows 2%).`);
+    expect(text).toContain("\n\nAssumed about the grid and the values over time:\n- ");
+  });
+
+  test("adds them to the tables", () => {
+    const result = run(STREET);
+    const text = summarizeTimeSeries(result);
+    const { lowest, highest, highestUnbalance } = result.bus("House");
+    const buses = table(text, "bus, ");
+    expect(buses.get("bus")).toEqual([
+      "lowest voltage pu", "when", "highest voltage pu", "when", "hours below 0.9 pu", "hours above 1.1 pu",
+      "phases uneven by at most %", "when", "hours above 2%",
+    ]);
+    expect(buses.get("House")).toEqual([
+      `${lowest!.value.toFixed(4)} L2`, "12:00", `${highest!.value.toFixed(4)} L1`, "12:00", "0", "0", highestUnbalance!.value.toFixed(2), "12:00", "0",
+    ]);
+    // The wider grid holds all three phases.
+    expect(buses.get("Station")!.slice(0, 7)).toEqual(["1.0000", "always", "1.0000", "always", "0", "0", "0.00"]);
+    expect(table(text, "line, ").get("Street")!.slice(0, 3)).toEqual(["0", `${result.line("Street").highest!.value.toFixed(1)} neutral`, "12:00"]);
+  });
+
+  test("counts the hours with phases that are too uneven", () => {
+    const year = run(STREET, { profiles: YEAR, limits: { unbalancePercent: 0.5 } });
+    const text = summarizeTimeSeries(year);
+    const { highestUnbalance, hoursUnbalanced, months } = year;
+    expect(hoursUnbalanced).toBeGreaterThan(100);
+    expect(year.bus("Busbar").hoursUnbalanced).toBe(0);
+    expect(line(text, "Phases")).toBe(
+      `Phases: more than 0.5% uneven in ${hoursUnbalanced} hours: House (${hoursUnbalanced} hours). ` +
+        `At most ${highestUnbalance!.value.toFixed(2)}%, at House on ${highestUnbalance!.time}. EN 50160 allows 2%.`,
+    );
+    const some = months.filter((month) => month.hoursUnbalanced > 0).map((month) => `${month.month} ${month.hoursUnbalanced}`);
+    expect(some.length).toBeGreaterThan(2);
+    expect(line(text, "Hours more than")).toBe(`Hours more than 0.5% uneven by month: ${some.join(", ")}.`);
+    const july = table(summarizeTimeSeries(year, { show: ["months"] }), "month, ").get("2025-07")!;
+    const { highestLoading, lowestVoltage, highestVoltage, highestUnbalance: most, hoursUnbalanced: hours } = months[6];
+    expect(july.slice(0, 8)).toEqual([
+      "0", `${highestLoading!.value.toFixed(1)} neutral`, `${lowestVoltage!.value.toFixed(4)} L2`, `${highestVoltage!.value.toFixed(4)} L1`, "0", "0",
+      most!.value.toFixed(2), String(hours),
+    ]);
+  });
+
+  test("stands next to a variant that is spread evenly", () => {
+    const evenly = changeGrid(STREET, {
+      loads: [{ name: "Charger", phase: null }], staticGenerators: [{ name: "Panels", phase: null }],
+    });
+    const variants = [{ name: "1", notes: [], result: run(STREET) }, { name: "2", notes: evenly.notes, result: run(evenly.grid) }];
+    const text = summarizeVariantsOverTime(variants);
+    const rows = table(text, "variant | ", " | ");
+    const { highestUnbalance, lowestVoltage, highestLoading } = variants[0].result;
+    expect(rows.get("variant")!.slice(7, 9)).toEqual(["phases uneven by at most %", "hours above 2%"]);
+    expect(rows.get("1")!.slice(7, 9)).toEqual([`${highestUnbalance!.value.toFixed(2)} House at 12:00`, "0"]);
+    expect(rows.get("1")!.slice(2, 4)).toEqual([
+      `${highestLoading!.value.toFixed(1)} Line "Street" (neutral) at 12:00`, `${lowestVoltage!.value.toFixed(4)} House (L2) at 12:00`,
+    ]);
+    expect(rows.get("2")!.slice(7, 9)).toEqual(["0", "0"]);
+    expect(rows.get("2")!.join()).not.toMatch(/\(L\d\)|neutral/);
+    // Only the first one needs to know something about the neutral.
+    expect(text).toMatch(/\n\nAssumed about the grid and the values over time:\n- Variant 1: .*r0OhmPerKm/);
   });
 });
 

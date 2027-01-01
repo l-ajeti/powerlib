@@ -46,13 +46,22 @@ export function checkProfiles(
       unlikely.add(`factor ${column}`, label, `${text} If they are a power, their name has to say so, as in "${name} (kW)".`);
       tooLarge.push(label);
     }
-    const { mwhPerYear: usual, local } = sources[source].typical?.[name] ?? {};
+    const { mwhPerYear: usual, highestMw: most, several, local } = sources[source].typical?.[name] ?? {};
+    const isSingle = Object.hasOwn(sources[source].single ?? {}, name);
     if (local !== undefined && network.buses.get(item.bus).vnKv < REGION_KV) {
       const text = `"${name}" is the mean of a whole country, so its peaks are too low for a single place.`;
       unlikely.add(`country ${name}`, label, `${text} These fit better: ${shortList(local.map((better) => `"${better}"`))}.`);
     }
+    const mw = item.pMw * item.scaling;
+    if (most !== undefined && mw > most) {
+      const isInKw = mw > 50 * most && mw <= 1000 * most;
+      const unit = `It is in MW, so ${short(mw)} kW is ${converted(mw, 0.001)}.`;
+      const better = several === undefined ? "" : ` If this is several at once, "${several}" has the mean of many.`;
+      unlikely.add(`most ${name}`, label, `pMw is ${short(mw)}, but a usual "${name}" has up to ${most}.${isInKw ? ` ${unit}` : better}`);
+      tooLarge.push(label);
+    }
     const mwh = mwhPerYearOf(mwPerValue * columns[column].mean * item.scaling);
-    if (list === "loads" && size === "pMw" && usual !== undefined && mwh > MUCH_MORE * usual) {
+    if (list === "loads" && size === "pMw" && !isSingle && usual !== undefined && mwh > MUCH_MORE * usual) {
       const text = `with "${name}" and pMw ${short(item.pMw)}, it uses ${short(mwh)} MWh a year. A usual one needs about ${usual}.`;
       unlikely.add(`usual ${name}`, label, `${text} If it is a single one, give it mwhPerYear.`);
       tooLarge.push(label);

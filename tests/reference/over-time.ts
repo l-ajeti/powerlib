@@ -13,8 +13,8 @@ export const columns = (steps: number, valueAt: (step: number, column: number) =
 
 /** What sums up results over time, as numbers in a fixed order. */
 export type Summary = Partial<Record<
-  | "lowestVmPu" | "highestVmPu" | "meanVmPu" | "hoursBelow" | "hoursAbove" | "loadingPercent" | "hoursOverloaded" | "lossesMwh"
-  | "hours" | "energyMwh" | "highestMw", readonly number[]
+  | "lowestVmPu" | "highestVmPu" | "meanVmPu" | "hoursBelow" | "hoursAbove" | "unbalancePercent" | "hoursUnbalanced"
+  | "loadingPercent" | "hoursOverloaded" | "lossesMwh" | "hours" | "energyMwh" | "highestMw", readonly number[]
 >>;
 
 export function summaryOf(result: TimeSeriesResult, lists: ReadonlyArray<(typeof BRANCHES)[number]> = BRANCHES): Summary {
@@ -25,10 +25,12 @@ export function summaryOf(result: TimeSeriesResult, lists: ReadonlyArray<(typeof
     highestVmPu: result.buses.map(({ highest }) => highest?.value ?? NaN),
     hoursBelow: result.buses.map((bus) => bus.hoursBelow),
     hoursAbove: result.buses.map((bus) => bus.hoursAbove),
+    unbalancePercent: result.buses.map(({ highestUnbalance }) => highestUnbalance?.value ?? NaN),
+    hoursUnbalanced: result.buses.map((bus) => bus.hoursUnbalanced),
     loadingPercent: branches.map(({ highest }) => highest?.value ?? NaN),
     hoursOverloaded: branches.map((branch) => branch.hoursOverloaded),
     lossesMwh: branches.map((branch) => branch.lossesMwh),
-    hours: [result.hoursOverloaded, result.hoursBelow, result.hoursAbove],
+    hours: [result.hoursOverloaded, result.hoursBelow, result.hoursAbove, result.hoursUnbalanced],
     energyMwh: Object.values(result.energy),
     highestMw: Object.values(result.highestPower).map((peak) => peak?.value ?? 0),
   };
@@ -52,3 +54,10 @@ export function converged(result: PowerFlowResult): ConvergedPowerFlow {
 
 /** Voltages in per unit. NaN without supply. */
 export const voltagesIn = ({ buses }: ConvergedPowerFlow): number[] => buses.map((bus) => (bus.energised ? bus.vmPu : NaN));
+
+/** The lowest or highest voltage among the phases of each bus, for Math.min or Math.max. */
+export const onPhasesOf = ({ buses }: ConvergedPowerFlow, pick: (...values: number[]) => number): number[] =>
+  buses.map(({ energised, vmPu, phases }) => {
+    const each = phases === undefined ? [vmPu] : [phases.L1.vmPu, phases.L2.vmPu, phases.L3.vmPu];
+    return energised ? pick(...each) : NaN;
+  });

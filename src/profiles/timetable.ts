@@ -98,7 +98,7 @@ export function buildTimetable(
     feedInAt: sumOf((list) => list !== "loads"),
     assumptions: [
       ...used.flatMap((source) => sources[source].notes ?? []),
-      ...columns.flatMap(({ source, name }) => sources[source].typical?.[name]?.about ?? []),
+      ...new Set(columns.flatMap(({ source, name }) => sources[source].typical?.[name]?.about ?? [])),
       ...sharedTime(found, calendar, placesOf),
       ...assumptionsIn(network, found, inverters),
     ],
@@ -137,7 +137,8 @@ function ratedByPower({ followers, columns }: Followers): Inverter[] {
   });
 }
 
-const quote = (names: readonly string[]): string => shortList(names.map((name) => `"${name}"`));
+/** Names one after the other. Single loads each have values of their own under the same name, which only counts once. */
+const quote = (names: readonly string[]): string => shortList([...new Set(names)].map((name) => `"${name}"`));
 
 /** Whether the reactive power comes from the ratio of qMvar to pMw. An inverter with a qCurve sets it by itself. */
 const setsRatio = ({ item, column, reactiveColumn, mvarPerValue }: Follower): boolean =>

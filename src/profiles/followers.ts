@@ -1,5 +1,5 @@
-import { Findings, shortList } from "../checks/findings.ts";
-import { averageMw } from "../network/average-power.ts";
+import { Findings, short, shortList } from "../checks/findings.ts";
+import { averageMw, isAverage, mwhPerYearOf } from "../network/average-power.ts";
 import { describe } from "../network/describe.ts";
 import type { Generator, Load, StaticGenerator } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
@@ -11,7 +11,7 @@ import { calendarOf, type Profiles, withoutGaps } from "./profiles.ts";
 import { KILOWATT, type NameAndUnit, powerOf, splitUnit, type Unit } from "./units.ts";
 
 /** An answer can name all values up to this many. */
-const FEW = 12;
+const FEW = 13;
 
 /** What can follow values. If a load and a generator have the same name, values with this name belong to the load. */
 const LISTS = ["loads", "staticGenerators", "generators"] as const;
@@ -46,7 +46,7 @@ export interface Column {
   readonly name: string;
   readonly unit: Unit | undefined;
   /** Without short gaps. NaN where a value is missing. */
-  readonly values: Float64Array;
+  readonly values: Float64Array | Float32Array;
   /** How many values stand in for missing ones. */
   readonly filled: number;
   readonly mean: number;
@@ -84,19 +84,42 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
     }
     return placeOf.get(given)!;
   };
+  /** Values that only this load has. */
+  const columnForOne = (source: number, load: Load, number: number): number => {
+    const name = load.profile!;
+    const values = Float32Array.from(sources[source].single![name](number, hoursPerYear(load, sources[source])));
+    const { size } = calendarFor(source);
+    if (values.length !== size) throw new NetworkError(`"${name}" in single has to make ${size} values, as many as the others, got ${values.length}.`);
+    return columns.push({ source, name, unit: undefined, values, filled: 0, ...averageAndHighest(values) }) - 1;
+  };
 
   const series = sources.map(seriesIn);
   const [ownNames, inKw] = [new Map<number, Set<string>>(), new Set<string>()];
+  /** How many loads before this one have the same profile. Those out of service count too, so that the others keep their values. */
+  const loadsWith = new Map<string, number>();
   for (const list of LISTS) {
     for (const item of network[list]) {
-      if (!item.inService || ("slack" in item && item.slack)) continue;
       const { name, profile } = item;
+      const number = loadsWith.get(profile ?? "") ?? 0;
+      if (list === "loads") loadsWith.set(profile ?? "", number + 1);
+      if (!item.inService || ("slack" in item && item.slack)) continue;
       const isTaken = [...ownNames.values()].some((names) => names.has(name ?? ""));
       const wanted = profile ?? (isTaken ? undefined : name);
       const canUse = (source: number, { active }: PairOfSeries): boolean =>
         profile !== undefined || sources[source].typical?.[active.name] === undefined;
       const found = wanted === undefined ? undefined : find(series, wanted, canUse);
       const label = (): string => describe(network, KIND_OF[list], item);
+      const source = profile === undefined ? -1 : sources.findIndex(({ single = {} }) => Object.hasOwn(single, profile));
+      if (source >= 0 && source < (found?.source ?? Infinity)) {
+        const load = item as Load;
+        const problem = list === "loads" ? whatIsWrong(load, sources[source]) : `"${profile}" only has values for loads.`;
+        if (problem !== undefined) wrong.add(`${profile} ${problem}`, label(), problem);
+        else {
+          const column = columnForOne(source, load, number);
+          followers.push({ list, item, column, reactiveColumn: column, size: "pMw", mwPerValue: load.pMw, mvarPerValue: load.qMvar, mvarAlways: 0 });
+        }
+        continue;
+      }
       if (found === undefined) {
         if (profile === undefined) constant.push({ list, item });
         else {
@@ -107,20 +130,20 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
         }
         continue;
       }
-      const { source, active, reactive } = found;
-      const { stepMinutes } = calendarFor(source);
-      const isInKw = profile === undefined && active.unit === undefined && sources[source].ownNamesInKw === true;
+      const { active, reactive } = found;
+      const { stepMinutes } = calendarFor(found.source);
+      const isInKw = profile === undefined && active.unit === undefined && sources[found.source].ownNamesInKw === true;
       if (isInKw) inKw.add(active.name);
-      const column = columnFor(source, active.name, active);
+      const column = columnFor(found.source, active.name, active);
       const { mean } = columns[column];
       const unit = isInKw ? KILOWATT : active.unit;
       const power = powerPerValue(item, { ...active, unit }, reactive, mean, stepMinutes);
       if (power.size === "mwhPerYear" && !(mean > 0)) {
         wrong.add(`mean ${column}`, label(), `mwhPerYear cannot set its size, because the values of "${active.name}" do not add up to more than 0.`);
       }
-      const reactiveColumn = reactive ? columnFor(source, `${active.name} (reactive power)`, reactive) : column;
+      const reactiveColumn = reactive ? columnFor(found.source, `${active.name} (reactive power)`, reactive) : column;
       followers.push({ list, item, column, reactiveColumn, ...power });
-      if (profile === undefined) ownNames.set(source, (ownNames.get(source) ?? new Set()).add(wanted!));
+      if (profile === undefined) ownNames.set(found.source, (ownNames.get(found.source) ?? new Set()).add(wanted!));
     }
   }
   if (wrong.messages.length > 0) throw new NetworkError(wrong.messages);
@@ -134,7 +157,22 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
   return { followers, columns, constant, calendarOf: calendarFor, unused, inKw: [...inKw] };
 }
 
-const namesIn = (sources: readonly Profiles[]): string[] => [...new Set(sources.flatMap(({ values }) => Object.keys(values)))];
+/** For how many hours a year a single load needs its full power. */
+const hoursPerYear = ({ pMw, mwhPerYear, profile }: Load, { typical }: Profiles): number =>
+  (mwhPerYear ?? typical?.[profile!]?.mwhPerYear ?? 0) / pMw;
+
+/** Why a load cannot have values of its own. */
+function whatIsWrong(load: Load, source: Profiles): string | undefined {
+  const { pMw, profile } = load;
+  if (!(pMw > 0) || isAverage(load)) return `"${profile}" needs pMw, the power while it is on, such as 0.0037 for 3.7 kW.`;
+  const hours = hoursPerYear(load, source);
+  if (hours <= mwhPerYearOf(1)) return undefined;
+  const text = `with pMw ${pMw}, it can use at most ${short(mwhPerYearOf(pMw))} MWh in a year, and not ${short(hours * pMw)}.`;
+  return `${text} pMw is in MW and mwhPerYear in MWh, so 3.7 kW is 0.0037 and 2000 kWh is 2.`;
+}
+
+const namesIn = (sources: readonly Profiles[]): string[] =>
+  [...new Set(sources.flatMap(({ values, single = {} }) => [...Object.keys(single), ...Object.keys(values)]))];
 /** The sources come in the order they were given, so the first names are those that matter most. */
 const valuesFor = (names: readonly string[]): string =>
   names.length === 0 ? "There are none." : `There are values for ${shortList(names.map((name) => `"${name}"`), FEW)}.`;
@@ -179,7 +217,7 @@ function find(
   return undefined;
 }
 
-function averageAndHighest(values: Float64Array): Pick<Column, "mean" | "highest"> {
+function averageAndHighest(values: Column["values"]): Pick<Column, "mean" | "highest"> {
   let [sum, count, highest] = [0, 0, 0];
   for (const value of values) {
     if (Number.isNaN(value)) continue;

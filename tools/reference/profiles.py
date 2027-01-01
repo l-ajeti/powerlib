@@ -34,6 +34,12 @@ LEVELS = "".join(chr(code) for code in range(ord("#"), ord("~") + 1) if chr(code
 PANELS_KW = {"SOUTH": 14.5, "EAST": 19.5, "WEST": 19.5}
 MIX = "solar"
 
+# How many of the simulated cars are also there one by one, and the power in kW with which all of them charge.
+SINGLE_CARS = 50
+CHARGER_KW = 3.7
+# The texts about single cars have one character of LEVELS for a number below this, and two for others.
+ONE_CHARACTER = 78
+
 # The heat pumps take their heat from water in a shared network. Until 10 February 2019 it had 5 instead of 10 to 12 degrees,
 # because its own heating had failed. Many heat pumps needed two to four times as much electricity as they do otherwise.
 NORMAL_AGAIN = "2019-02-12"
@@ -86,18 +92,53 @@ def normal_heat_pumps(heat_pumps):
 
 
 def electric_cars():
-    """The mean power in kW of 200 simulated cars that charge at home as soon as they arrive, with 3.7 kW."""
+    """The power in kW of 200 simulated cars that charge at home as soon as they arrive."""
     with zipfile.ZipFile(SOURCES / "emobpy_timeseries_original.zip") as archive:
         with archive.open("emobpy_timeseries_original.csv") as file:
             table = pd.read_csv(file, header=None, skiprows=3, usecols=[0, 1, 5, 7], names=["time", "car", "at", "kw"])
-    at_home = table.kw.where(table["at"] == "home", 0)
-    mean = at_home.groupby(table.time).mean()
-    mean.index = pd.to_datetime(mean.index)
+    table["kw"] = table.kw.where(table["at"] == "home", 0)
+    cars = table.pivot(index="time", columns="car", values="kw")
+    cars.index = pd.to_datetime(cars.index)
     # The cars drive in 2020. The same day of the week is 364 days later. On the first day of the file, all batteries are half
     # empty and charge at once, so that day does not count.
     times = CLOCK + pd.Timedelta(days=364)
     times = times.where(times >= "2020-01-02", times + pd.Timedelta(days=7))
-    return pd.Series(mean.reindex(times).to_numpy(), CLOCK)
+    return pd.DataFrame(cars.reindex(times).to_numpy(), CLOCK)
+
+
+def shares(power):
+    """How the energy spreads over the hours of a day, the days of a week, and the months."""
+    return [(power.groupby(by).sum() / power.sum()).to_numpy() for by in (CLOCK.hour, CLOCK.dayofweek, CLOCK.month)]
+
+
+def single_cars(cars):
+    """Some cars that together charge at about the same times as all of them, if each gets the same energy."""
+    # The others hardly ever charge at home.
+    often = cars.loc[:, kwh(cars) > 250]
+    wanted, each = np.concatenate(shares(cars.mean(axis=1))), np.array([np.concatenate(shares(often[car])) for car in often])
+    chance = np.random.default_rng(1)
+    groups = [chance.choice(len(each), SINGLE_CARS, replace=False) for _ in range(20_000)]
+    return often.iloc[:, min(groups, key=lambda group: np.sum((each[group].mean(axis=0) - wanted) ** 2 / wanted))]
+
+
+def sessions(power):
+    """When a car starts to charge, as quarter hours since the last time, and what it needs then, as half quarter hours with
+    full power."""
+    share = (power / CHARGER_KW).to_numpy()
+    is_on = share > 1e-3
+    starts = np.flatnonzero(is_on & ~np.r_[False, is_on[:-1]])
+    needs = np.maximum(1, np.rint(2 * np.add.reduceat(share, starts))).astype(int)
+    return np.column_stack([np.diff(starts, prepend=0), needs])
+
+
+def as_text(numbers):
+    """Small numbers as one character each. Large ones have two: the first one is among the last of all characters."""
+    def one(number):
+        if number < ONE_CHARACTER:
+            return LEVELS[number]
+        first, second = divmod(number - ONE_CHARACTER, len(LEVELS))
+        return LEVELS[ONE_CHARACTER + first] + LEVELS[second]
+    return "".join(map(one, numbers))
 
 
 def germany():
@@ -123,11 +164,13 @@ def pack(values):
 def main():
     homes, heat_pumps, solar = measured()
     homes, heat_pumps = normal_homes(homes), normal_heat_pumps(heat_pumps)
-    cars = electric_cars()
+    all_cars = electric_cars()
+    cars = single_cars(all_cars)
     power, installed = germany()
 
     # Loads as a share of their highest quarter hour, and what plants feed in as a share of the installed power.
-    in_kw = {"home": from_utc(homes.mean(axis=1)), "heat pump": from_utc(heat_pumps.mean(axis=1)), "electric car": cars}
+    in_kw = {"home": from_utc(homes.mean(axis=1)), "heat pump": from_utc(heat_pumps.mean(axis=1)),
+             "electric car": all_cars.mean(axis=1)}
     profiles = {name: values / values.max() for name, values in in_kw.items()}
     plants = {f"solar {side.lower()}": from_utc(solar[side]) / PANELS_KW[side] for side in PANELS_KW}
     # Many roofs together face all of these ways. The file has no room for this one, because powerlib can work it out.
@@ -151,6 +194,15 @@ export const LEVELS = {json.dumps(LEVELS)};
 export const PACKED = {{
 {chr(10).join(rows)}
 }};
+
+/**
+ * {SINGLE_CARS} of the simulated cars. Each text stands for two numbers in turn: how many quarter hours after the last time the car starts
+ * to charge, and what it needs then, in half quarter hours with full power. Numbers from {ONE_CHARACTER} on take two characters.
+ */
+export const ONE_CHARACTER = {ONE_CHARACTER};
+export const CARS = [
+{chr(10).join(f"  {json.dumps(as_text(sessions(cars[car]).ravel()))}," for car in cars)}
+];
 """)
 
     # What the test of the unpacked values needs, straight from the sources.
@@ -159,6 +211,18 @@ export const PACKED = {{
                      "months": [round(float(month), 6) for month in values.groupby(values.index.month).mean()],
                      "values": {str(time)[:16]: round(float(values[time]), 6) for time in times}}
               for name, values in profiles.items()}
+    # How the energy of all 200 cars spreads over time. Of the single ones, how many hours each charges with full power, and a
+    # few of them in detail.
+    def rounded(numbers, digits):
+        return [round(float(number), digits) for number in numbers]
+    hours = cars / 4 / CHARGER_KW
+    checks["single car"] = {
+        "all": dict(zip(["byHour", "byWeekday", "byMonth"], [rounded(each, 5) for each in shares(all_cars.mean(axis=1))])),
+        "hours": rounded(hours.sum(), 3),
+        "some": [{"car": n, "times": len(sessions(cars[car])), "starts": [str(time)[:16] for time in CLOCK[np.cumsum(sessions(cars[car])[:5, 0])]],
+                  "hoursByMonth": rounded(hours[car].groupby(CLOCK.month).sum(), 3)}
+                 for n, car in enumerate(cars) if n % 10 == 0],
+    }
     CHECKS.write_text(json.dumps(checks, indent=1) + "\n")
 
     print(f"{homes.shape[1]} homes: {', '.join(homes)}\n{heat_pumps.shape[1]} heat pumps: {', '.join(heat_pumps)}")
@@ -168,6 +232,13 @@ export const PACKED = {{
     for name, values in profiles.items():
         if name not in in_kw:
             print(f"{name}: {kwh(values):.0f} hours at full power, highest {values.max():.3f} on {values.idxmax()}")
+    own = kwh(cars)
+    at_once = (all_cars > 0).sum(axis=1).max(), (cars > 0).sum(axis=1).max()
+    print(f"single cars: {own.mean():.0f} kWh a year on average, from {own.min():.0f} to {own.max():.0f}. At most {at_once[1]} of {SINGLE_CARS} "
+          f"charge at once, and {at_once[0]} of all {all_cars.shape[1]}")
+    each = cars / own
+    for what, expected, found in zip(("hour", "weekday", "month"), shares(all_cars.mean(axis=1)), shares(each.mean(axis=1))):
+        print(f"  share of the energy by {what}: off by at most {100 * np.max(np.abs(found - expected)):.2f} of {100 * expected.max():.1f} percent")
     print("TWh in 2019:", (power.sum() / 4e6).round(1).to_dict())
     print("What the mean of all homes hides, highest quarter hour of 100 random groups, in times their mean:")
     chance = np.random.default_rng(1)

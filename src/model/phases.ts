@@ -15,6 +15,14 @@ export function hasPhases({ loads, staticGenerators }: Network): boolean {
   return false;
 }
 
+/** The size of the part that turns motors (positive sequence), given three voltages that start with that of L1. */
+export function usualPart(re: ArrayLike<number>, im: ArrayLike<number>, first: number): number {
+  const [one, two, three] = [first, first + 1, first + 2];
+  const real = re[one] - (re[two] + re[three]) / 2 - SINE * (im[two] - im[three]);
+  const imaginary = im[one] - (im[two] + im[three]) / 2 + SINE * (re[two] - re[three]);
+  return Math.hypot(real, imaginary) / 3;
+}
+
 /**
  * What lines and transformers do with three currents that differ from phase to phase. Any three are the sum of three simpler
  * sets, and none of these sets knows of the others:

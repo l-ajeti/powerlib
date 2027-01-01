@@ -10,7 +10,7 @@ export interface VoltageAt {
 }
 
 /** Phases that differ by less in per unit count as the same. */
-const SAME_PU = 1e-6;
+export const SAME_PU = 1e-6;
 
 /** The voltages that limits apply to: those of each phase, or the one that all of them have. */
 export function voltagesAt({ id, vmPu, phases }: BusResult): readonly VoltageAt[] {
@@ -30,15 +30,21 @@ export const highestOver = ({ vmPu, phases }: BusResult, valueAt: (vmPu: number)
 export const onPhase = (phase: Phase | undefined): string => (phase === undefined ? "" : ` on ${phase}`);
 
 /** Less than this in percentage points does not make one phase busier than the others. */
-const SAME_PERCENT = 0.05;
+export const SAME_PERCENT = 0.05;
 
-/** " on L2" or " in the neutral", where the loading of a line or transformer is highest. Nothing if it is the same everywhere. */
-export function busiestConductor(
+/** Where the loading of a line or transformer is highest. Undefined if it is the same everywhere. */
+export function busiestOf(
   { loadingPercent, phases }: { loadingPercent: number | undefined; phases?: Phases<{ loadingPercent: number | undefined }> },
-): string {
-  if (phases === undefined || loadingPercent === undefined) return "";
+): Phase | "neutral" | undefined {
+  if (phases === undefined || loadingPercent === undefined) return undefined;
   const loadings = PHASES.map((phase) => phases[phase].loadingPercent ?? 0);
   const busiest = loadings.indexOf(loadingPercent);
-  if (busiest < 0) return " in the neutral";
-  return loadingPercent - Math.min(...loadings) < SAME_PERCENT ? "" : onPhase(PHASES[busiest]);
+  if (busiest < 0) return "neutral";
+  return loadingPercent - Math.min(...loadings) < SAME_PERCENT ? undefined : PHASES[busiest];
+}
+
+/** The same in words: " on L2", " in the neutral", or nothing. */
+export function busiestConductor(result: Parameters<typeof busiestOf>[0]): string {
+  const busiest = busiestOf(result);
+  return busiest === "neutral" ? " in the neutral" : onPhase(busiest);
 }

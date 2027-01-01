@@ -390,7 +390,7 @@ describe("mistakes in overTime", () => {
 
   test("the grid is kept, so that only the corrections have to be sent", () => {
     const message = refusal({ grid: STREET, changes: { loads: [{ name: "*", profile: "Hom" }] }, overTime: { profiles: { Home: DAY.home } } });
-    expect(message).toContain('Load "Home at House 1": there are no values named "Hom". There are values for "Home", "home", "heat pump", ');
+    expect(message).toContain('Load "Home at House 1": there are no values named "Hom". There are values for "Home", "single car", "home", "heat pump", ');
     expect(message).toContain("Send its gridId with overTime, and only the corrections as changes.");
     const changes = { loads: [{ name: "*", profile: "Home" }] };
     expect(run({ gridId: idIn(message), changes, overTime: { profiles: { Home: DAY.home } } })).toContain("Solved, no warnings.");

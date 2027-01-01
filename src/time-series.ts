@@ -1,8 +1,10 @@
 import { checkGrid } from "./checks/check-grid.ts";
 import { checkPercent } from "./checks/check-line.ts";
+import { assumedForPhases, MOST_UNEVEN } from "./checks/check-phases.ts";
 import { checkProfiles } from "./checks/check-profiles.ts";
+import { unevenPhases } from "./checks/check-result.ts";
 import { converted, gistOf } from "./checks/findings.ts";
-import { type PowerFlowOptions, runPowerFlow } from "./engine.ts";
+import { modelOf, type PowerFlowOptions, runPowerFlow } from "./engine.ts";
 import { hasPhases } from "./model/phases.ts";
 import { type MomentCalculator, quickly, withEngine } from "./moments.ts";
 import { NetworkError } from "./network/errors.ts";
@@ -22,7 +24,7 @@ export interface TimeSeriesOptions extends PowerFlowOptions {
   /** Calculates only a part, such as from "2025-07-01" to "2025-07-31". Default: all steps. */
   from?: string | undefined;
   to?: string | undefined;
-  /** What counts as too much. Default: a loading above 100%, and voltages below 0.9 or above 1.1 pu. */
+  /** What counts as too much. Default: a loading above 100%, voltages below 0.9 or above 1.1 pu, and phases over 2% uneven. */
   limits?: Partial<TimeSeriesLimits> | undefined;
   /** Calculates only one step in this many. It then also stands for the ones after it. Default 1. */
   every?: number | undefined;
@@ -32,7 +34,7 @@ export interface TimeSeriesOptions extends PowerFlowOptions {
   onMoment?: ((moment: Moment) => void) | undefined;
 }
 
-const DEFAULT_LIMITS: TimeSeriesLimits = { loadingPercent: 100, vmLowerPu: 0.9, vmUpperPu: 1.1 };
+const DEFAULT_LIMITS: TimeSeriesLimits = { loadingPercent: 100, vmLowerPu: 0.9, vmUpperPu: 1.1, unbalancePercent: MOST_UNEVEN };
 const MINUTES_PER_WEEK = 7 * 24 * 60;
 
 /**
@@ -45,7 +47,6 @@ const MINUTES_PER_WEEK = 7 * 24 * 60;
 export function runTimeSeries(network: Network, options: TimeSeriesOptions): TimeSeriesResult {
   const { profiles, from, to, limits: given, every, longestMs, onMoment, ...single } = options;
   const limits = readLimits(given);
-  if (hasPhases(network)) throw new NetworkError("Over time, all equipment has to be spread evenly over the phases for now, without phase.");
   const [grid, sources] = [network.copy(), [profiles].flat()];
   const timetable = buildTimetable(grid, sources, { from, to });
   const { checks = true, engine } = single;
@@ -84,18 +85,23 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
     // What is wrong with the values shows best where they, or the results, are the furthest from normal.
     const furthest = [...peaks, ...[all.lowestVoltage, all.highestVoltage, all.highestLoading].map((peak) => peak?.step ?? -1)];
     for (const step of new Set(furthest.filter((step) => step >= 0))) {
-      const more = (step === failedAt ? failure! : resultAt(step)).warnings.filter((warning) => {
-        return !said.has(gistOf(warning)) && !tooLarge.some((label) => warning.startsWith(`${label}: pMw `));
+      const result = step === failedAt ? failure! : resultAt(step);
+      // The hours above the limit say more about this.
+      const counted = result.converged ? unevenPhases(grid, result) : [];
+      const more = result.warnings.filter((warning) => {
+        return !said.has(gistOf(warning)) && !counted.includes(warning) && !tooLarge.some((label) => warning.startsWith(`${label}: pMw `));
       });
       warnings.push(...more.map((warning) => `At ${calendar.timeAt(step)}: ${warning}`));
       for (const warning of more) said.add(gistOf(warning));
     }
   }
+  const assumptions = hasPhases(grid) ? assumedForPhases(timetable.rest, modelOf(timetable.rest, single)) : [];
   return {
     ...all, ...counts, network: grid, limits, from: calendar.timeAt(first), to: calendar.timeAt(end - 1),
     stepMinutes: calendar.stepMinutes, steps: end - first, gaps: counts.hoursWithoutValues > 0 ? gapsIn(timetable) : [],
     firstFailure: failure && { step: failedAt, time: calendar.timeAt(failedAt), reason },
-    buses, lines, transformers, threeWindingTransformers, months, warnings, assumptions: timetable.assumptions,
+    buses, lines, transformers, threeWindingTransformers, months, warnings,
+    assumptions: [...assumptions, ...timetable.assumptions],
     bus: lookupIn("bus", buses),
     line: lookupIn("line", lines),
     transformer: lookupIn("transformer", transformers),
@@ -172,16 +178,20 @@ function goThrough(
 
 function readLimits(given: Partial<TimeSeriesLimits> = {}): TimeSeriesLimits {
   const limits = { ...DEFAULT_LIMITS, ...given };
-  const { loadingPercent, vmLowerPu, vmUpperPu } = limits;
+  const { loadingPercent, vmLowerPu, vmUpperPu, unbalancePercent } = limits;
   const problems = unknownFields(given, Object.keys(DEFAULT_LIMITS));
-  for (const [field, value] of Object.entries({ loadingPercent, vmLowerPu, vmUpperPu })) {
+  for (const [field, value] of Object.entries({ loadingPercent, vmLowerPu, vmUpperPu, unbalancePercent })) {
     if (!Number.isFinite(value)) problems.push(`${field} must be a number, got ${quoted(value)}.`);
-    else if (field !== "loadingPercent" && value > 2) {
+    else if (field.startsWith("vm") && value > 2) {
       const example = value < 200 ? `${value}% is ${converted(value, 0.01)}` : "424 V where 400 V is usual is 1.06";
       problems.push(`${field} is ${value}. It is a share of the nominal voltage, so ${example}.`);
     }
   }
   checkPercent("loadingPercent", loadingPercent, (_rule, text) => problems.push(text));
+  if (unbalancePercent > 0 && unbalancePercent < 0.1) {
+    const share = `a share of ${unbalancePercent} is ${converted(unbalancePercent, 100)}`;
+    problems.push(`unbalancePercent is ${unbalancePercent}. It is in percent, so ${share}.`);
+  }
   if (vmLowerPu > vmUpperPu) problems.push(`vmLowerPu (${vmLowerPu}) is above vmUpperPu (${vmUpperPu}).`);
   if (problems.length > 0) throw new NetworkError(problems.map((problem) => `limits: ${problem}`));
   return limits;

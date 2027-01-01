@@ -33,13 +33,28 @@ export interface Profiles {
   readonly notes?: readonly string[] | undefined;
   /** For values that stand for a kind of equipment, such as homes. Only equipment that names them as its profile follows them. */
   readonly typical?: Readonly<Record<string, TypicalValues>> | undefined;
+  /** Values under more names, which are different for every load that names them as its profile, such as those of single cars. */
+  readonly single?: Readonly<Record<string, ValuesForOne>> | undefined;
 }
+
+/**
+ * Makes the values for one load. They are shares of its pMw, which is the power while it is on, and add up to so many hours a
+ * year at full power. The loads with this profile have numbers from 0 on, so that each can get values of its own.
+ */
+export type ValuesForOne = (number: number, hoursPerYear: number) => ArrayLike<number>;
 
 export interface TypicalValues {
   /** Where the values come from and what to know about them, as a full sentence. The results repeat it if they are used. */
   readonly about: string;
-  /** How much energy a usual one uses in a year. The results warn if a load needs more than three times as much. */
+  /**
+   * How much energy a usual one uses in a year. The results warn if a load needs more than three times as much. Among the
+   * values for single ones, it is what a load gets that has no mwhPerYear.
+   */
   readonly mwhPerYear?: number | undefined;
+  /** The highest pMw of a single one. The results warn if a load has more. */
+  readonly highestMw?: number | undefined;
+  /** For a single one: the name of values that fit better if a load stands for several. */
+  readonly several?: string | undefined;
   /**
    * For the mean of a whole country: names of values that fit a single place better. The results warn if something at less
    * than 60 kV follows the mean.

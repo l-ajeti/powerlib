@@ -43,14 +43,17 @@ export function checkResult(network: Network, result: Solved): string[] {
     const hint = "Check its rating and the power that flows through it.";
     warnings.push(`${first}: ${short(overloaded[0].loadingPercent)}% loaded. ${hint}${andOthers(others)}`);
   }
-  const uneven = result.buses.filter(({ unbalancePercent = 0 }) => unbalancePercent > MOST_UNEVEN)
+  return [...warnings, ...unevenPhases(network, result), ...generatorsBeyondLimits(network, result)];
+}
+
+/** Warns about phases that are more uneven than they may be. */
+export function unevenPhases(network: Network, { buses }: Solved): string[] {
+  const uneven = buses.filter(({ unbalancePercent = 0 }) => unbalancePercent > MOST_UNEVEN)
     .sort((a, b) => b.unbalancePercent! - a.unbalancePercent!);
-  if (uneven.length > 0) {
-    const [first, ...others] = uneven.map((bus) => describe(network, "Bus", bus));
-    const limit = `Europe's standard for voltage quality (EN 50160) allows ${MOST_UNEVEN}%. Check if too much is on the same phase.`;
-    warnings.push(`${first}: its phases are ${short(uneven[0].unbalancePercent!)}% uneven. ${limit}${andOthers(others)}`);
-  }
-  return [...warnings, ...generatorsBeyondLimits(network, result)];
+  if (uneven.length === 0) return [];
+  const [first, ...others] = uneven.map((bus) => describe(network, "Bus", bus));
+  const limit = `Europe's standard for voltage quality (EN 50160) allows ${MOST_UNEVEN}%. Check if too much is on the same phase.`;
+  return [`${first}: its phases are ${short(uneven[0].unbalancePercent!)}% uneven. ${limit}${andOthers(others)}`];
 }
 
 /** Warns about generators that hold their voltage with more reactive power than they can supply. */

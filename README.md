@@ -236,7 +236,7 @@ The values can come from here:
 | A CSV file, from a meter or a spreadsheet | `readProfiles(text)`. The first column has the times, and the title of each other one is the name of its values, maybe with a unit: `"Shop (kWh)"` |
 | A pandapower file that has some inside | `readGridFile(text)` returns them as `profiles` |
 | Your own numbers | `{ values: { shop: [0.1, 0.1, 0.3] }, stepMinutes: 480 }`. Those of a single day count for every day |
-| The built-in year | `germany2019` from `powerlib/profiles`: "home", "heat pump", "electric car", "solar", and wind, solar and load of all of Germany. [What these averages hide](docs/modelling.md#the-built-in-year) matters most for single homes |
+| The built-in year | `germany2019` from `powerlib/profiles`: "home", "heat pump", "electric car", "solar", and wind, solar and load of all of Germany. [What these averages hide](docs/modelling.md#the-built-in-year) matters most for single homes. With "single car", each charger gets a car of its own |
 
 - **Values without a unit** multiply `pMw`. With `mwhPerYear` instead, they are scaled so that a year adds up to that energy.
 - **Values in kW, MW, kWh or MWh** take the place of `pMw`.
@@ -248,7 +248,7 @@ The values can come from here:
 | Over time | Default | |
 |---|---|---|
 | `from`, `to` | all steps | Calculates only a part, such as from `"2025-07-01"` to `"2025-07-31"` |
-| `limits` | a loading above 100%, and voltages below 0.9 or above 1.1 pu | What counts as too much: `loadingPercent`, `vmLowerPu`, `vmUpperPu` |
+| `limits` | a loading above 100%, voltages below 0.9 or above 1.1 pu, and phases over 2% uneven | What counts as too much: `loadingPercent`, `vmLowerPu`, `vmUpperPu`, `unbalancePercent` |
 | `every` | 1 | Calculates only one step in this many, which stands for the ones after it |
 | `longestMs` | no limit | If it would take longer than this, it goes on with one step in a few |
 | `onMoment` | nothing | Gets every moment with all of its results. Only the most important ones are kept |

@@ -1,14 +1,16 @@
 import {
   explainFailure, type FailedGrid, modelOf, type PowerFlowEngine, type PowerFlowOptions, settingsFor,
 } from "./engine.ts";
-import { changeBranch } from "./model/admittance.ts";
-import { buildBranches, type GridModel } from "./model/grid-model.ts";
+import { type AdmittanceMatrix, type Branches, changeBranch } from "./model/admittance.ts";
+import { buildBranches, type GridModel, nodesOf } from "./model/grid-model.ts";
 import { drawnParts } from "./model/loads.ts";
+import { PHASES, usualPart, writePhases } from "./model/phases.ts";
 import { activeMva, type Inverter, mvarByPower } from "./model/q-curve.ts";
 import { ratedMvaOf } from "./model/rated-power.ts";
 import { findSupply } from "./model/supply.ts";
 import { firstPairOf, PAIRS } from "./model/three-windings.ts";
-import type { Load, StaticGenerator, ThreeWindingTransformer } from "./network/equipment.ts";
+import { buildZeroSequence } from "./model/zero-sequence.ts";
+import type { BusId, Load, StaticGenerator, ThreeWindingTransformer } from "./network/equipment.ts";
 import type { Network } from "./network/network.ts";
 import type { Follower } from "./profiles/followers.ts";
 import type { Timetable } from "./profiles/timetable.ts";
@@ -69,6 +71,10 @@ export function quickly(timetable: Timetable, options: PowerFlowOptions): Moment
   const setPowers = powersIn(model, rest, followers);
   const setTaps = tapsIn(model, rest, tapChangers, options);
   const measure = watchSolver(model, solver, rest, followers);
+  const voltageAt = (bus: BusId): number => {
+    const node = model.nodeOfBus[bus];
+    return model.sequences === undefined ? solver.vm[node] : usualPart(solver.re, solver.im, node);
+  };
 
   let positions: readonly number[] = tapChangers.map(({ item }) => item.tapPos);
   let step = NaN;
@@ -92,7 +98,7 @@ export function quickly(timetable: Timetable, options: PowerFlowOptions): Moment
       setPowers(timetable.valuesAt(step));
       const settled = moveTaps(tapChangers, positions, (tried) => {
         setTaps(tried);
-        return solve() ? (bus) => solver.vm[model.nodeOfBus[bus]] : undefined;
+        return solve() ? voltageAt : undefined;
       });
       if (failure === undefined) positions = settled;
       else setTaps(positions);
@@ -108,20 +114,27 @@ export function quickly(timetable: Timetable, options: PowerFlowOptions): Moment
 
 /** Returns a function that sets the powers in a model to those of one moment, in place. */
 function powersIn(model: GridModel, network: Network, followers: readonly Follower[]): (values: Float64Array) => void {
-  const { p, pI, pZ, q, qI, qZ, inverters, nodeOfBus, baseMva } = model;
+  const { p, pI, pZ, q, qI, qZ, inverters, nodeOfBus, baseMva, sequences } = model;
+  const perPlace = sequences === undefined ? 1 : PHASES.length;
   const [active, reactive] = [[p, pI, pZ], [q, qI, qZ]].map((sums) => {
     return sums.map((sum) => ({ sum, always: sum.slice(), nodes: [] as number[], columns: [] as number[], factors: [] as number[] }));
   });
   /** Static generators that set their reactive power by themselves. It only follows the voltage at those with an inverter here. */
-  const curves: Array<{ node: number; column: number; mwPerValue: number; ratedMva: number; inverter: Inverter | undefined }> = [];
+  const curves: Array<{
+    node: number; column: number; mwPerValue: number; ratedMva: number; baseMva: number; inverter: Inverter | undefined;
+  }> = [];
   for (const { list, item, column, mwPerValue, reactiveColumn, mvarPerValue } of followers) {
-    const node = nodeOfBus[item.bus];
-    if (node < 0) continue;
+    if (nodeOfBus[item.bus] < 0) continue;
+    const nodesOfItem = nodesOf(model, item);
+    /** What 1 pu at one of its nodes stands for, as in buildGridModel. */
+    const mvaPerPu = (baseMva * nodesOfItem.length) / perPlace;
     const hasCurve = list === "staticGenerators" && (item as StaticGenerator).qCurve !== undefined;
     if (hasCurve) {
       const ratedMva = ratedMvaOf(network.staticGenerators.get(item.id as StaticGenerator["id"]));
-      const inverter = inverters[node]?.find(({ id }) => id === item.id);
-      curves.push({ node, column, mwPerValue: mwPerValue * item.scaling, ratedMva, inverter });
+      for (const node of nodesOfItem) {
+        const inverter = inverters[node]?.find(({ id }) => id === item.id);
+        curves.push({ node, column, mwPerValue: mwPerValue * item.scaling, ratedMva, baseMva: mvaPerPu, inverter });
+      }
     }
     // What feeds in is a load below 0 that does not depend on the voltage.
     const direction = list === "loads" ? -1 : 1;
@@ -130,9 +143,11 @@ function powersIn(model: GridModel, network: Network, followers: readonly Follow
     for (const [sums, amounts, from] of [[active, parts.p, column], [reactive, parts.q, reactiveColumn]] as const) {
       sums.forEach(({ nodes, columns, factors }, i) => {
         if (amounts[i] === 0) return;
-        nodes.push(node);
-        columns.push(from);
-        factors.push((direction * amounts[i]) / baseMva);
+        for (const node of nodesOfItem) {
+          nodes.push(node);
+          columns.push(from);
+          factors.push((direction * amounts[i]) / mvaPerPu);
+        }
       });
     }
   }
@@ -142,10 +157,10 @@ function powersIn(model: GridModel, network: Network, followers: readonly Follow
       sum.set(always);
       for (let i = 0; i < nodes.length; i++) sum[nodes[i]] += values[columns[i]] * factors[i];
     }
-    for (const { node, column, mwPerValue, ratedMva, inverter } of curves) {
+    for (const { node, column, mwPerValue, ratedMva, baseMva: mvaPerPu, inverter } of curves) {
       const pMw = values[column] * mwPerValue;
-      if (inverter) inverter.size = activeMva(ratedMva, pMw) / baseMva;
-      else q[node] += mvarByPower(ratedMva, pMw) / baseMva;
+      if (inverter) inverter.size = activeMva(ratedMva, pMw) / mvaPerPu;
+      else q[node] += mvarByPower(ratedMva, pMw) / mvaPerPu;
     }
   };
 }
@@ -154,32 +169,44 @@ const NO_SHARES = { constZPPercent: 0, constIPPercent: 0, constZQPercent: 0, con
 
 /** Returns a function that moves the taps in a model, in place. */
 function tapsIn(
-  { admittance, branches }: GridModel, network: Network, tapChangers: readonly AutomaticTaps[], options: PowerFlowOptions,
+  { admittance, branches, sequences }: GridModel, network: Network, tapChangers: readonly AutomaticTaps[], options: PowerFlowOptions,
 ): (positions: readonly number[]) => void {
   const supply = findSupply(network);
+  /** All matrices that depend on the taps, with the branches that they are made of. */
+  const parts: ReadonlyArray<readonly [AdmittanceMatrix, Branches]> = sequences === undefined
+    ? [[admittance, branches]]
+    : [[sequences.usual, branches], [sequences.zero.admittance, sequences.zero.branches]];
   const places = tapChangers.map(({ list, item }) => {
     return list === "transformers"
       ? { first: network.lines.size + item.id, count: 1 }
       : { first: firstPairOf(network, item as ThreeWindingTransformer), count: PAIRS.length };
   });
-  /** The branches of a transformer at one of its tap positions. */
-  const branchesAt = (i: number, tapPos: number): Float64Array => {
+  /** The branches of a transformer at one of its tap positions, for each of these matrices. */
+  const branchesAt = (i: number, tapPos: number): Float64Array[] => {
     const { list, item } = tapChangers[i];
     const only = { lines: [], transformers: [], threeWindingTransformers: [], [list]: [{ ...item, tapPos }] };
-    const { y } = buildBranches(network, supply, options.transformerModel ?? network.transformerModel, only);
-    return y.slice(8 * places[i].first, 8 * (places[i].first + places[i].count));
+    const all = [buildBranches(network, supply, options.transformerModel ?? network.transformerModel, only)];
+    if (sequences !== undefined) {
+      const positions = tapChangers.map((other, k) => (k === i ? tapPos : other.item.tapPos));
+      all.push(buildZeroSequence(withPositions(network, tapChangers, positions), supply).branches);
+    }
+    return all.map(({ y }) => y.slice(8 * places[i].first, 8 * (places[i].first + places[i].count)));
   };
-  const known = tapChangers.map(() => new Map<number, Float64Array>());
+  const known = tapChangers.map(() => new Map<number, Float64Array[]>());
   const current = tapChangers.map(({ item }) => item.tapPos);
   return (positions) => {
+    let hasMoved = false;
     positions.forEach((tapPos, i) => {
       if (tapPos === current[i]) return;
       if (!known[i].has(tapPos)) known[i].set(tapPos, branchesAt(i, tapPos));
-      const values = known[i].get(tapPos)!;
-      for (let k = 0; k < places[i].count; k++) {
-        changeBranch(admittance, branches, places[i].first + k, values.subarray(8 * k, 8 * k + 8));
-      }
+      known[i].get(tapPos)!.forEach((values, part) => {
+        for (let k = 0; k < places[i].count; k++) {
+          changeBranch(...parts[part], places[i].first + k, values.subarray(8 * k, 8 * k + 8));
+        }
+      });
       current[i] = tapPos;
+      hasMoved = true;
     });
+    if (hasMoved && sequences !== undefined) writePhases(admittance, sequences);
   };
 }
