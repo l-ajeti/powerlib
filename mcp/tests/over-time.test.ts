@@ -258,6 +258,17 @@ describe("variants over time", () => {
     expect(text).toMatch(/\nSolar \| [^|]* \| 0 \| 34\.8 Line "Cable 1" on /);
   });
 
+  test.each([0.7, 0.8])("go through every step if there is time for that, such as with %d ms for each", (ms) => {
+    let now = 0;
+    const clock = (): number => (now += ms);
+    vi.spyOn(performance, "now").mockImplementation(clock);
+    vi.spyOn(Date, "now").mockImplementation(clock);
+    const year = Object.fromEntries(Object.entries(DAY).map(([name, values]) => [name, Array.from({ length: 8760 }, (_, i) => values[i % 24])]));
+    expect(run({ grid: STREET, variants, overTime: { profiles: year } })).not.toContain("To save time");
+    expect(now).toBeGreaterThan(3 * 8760 * ms);
+    expect(now).toBeLessThan(25_000);
+  });
+
   test("that would take too long are named", () => {
     let now = 0;
     vi.spyOn(performance, "now").mockImplementation(() => (now += 500));

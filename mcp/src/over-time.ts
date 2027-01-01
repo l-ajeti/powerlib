@@ -129,7 +129,7 @@ function compareOverTime(
     const leftMs = (now: number): number => Math.max(1, LONGEST_MS - (now - start));
     if (every === undefined) {
       // The first one also shows how long a year takes. Hours only compare well if all variants go through the same moments.
-      const first = runTimeSeries(network, { ...settings, longestMs: leftMs(before) / 5 });
+      const first = runTimeSeries(network, { ...settings, longestMs: leftMs(before) * shareOfFirst(count) });
       if (first.hours === 0) return first;
       const after = performance.now();
       every = strideFor(first, (after - before) / first.calculated, count, leftMs(after));
@@ -161,9 +161,18 @@ function compareOverTime(
   return aroundTable(summarizeVariantsOnPhases(calculated, { show: rows }), mistakes, [...more, ...data, ...moments]);
 }
 
-/** One step in how many there is time for, with this many variants and this time for each step. */
-function strideFor({ steps, stepMinutes }: TimeSeriesResult, msPerStep: number, variants: number, leftMs: number): number {
-  let every = Math.ceil((msPerStep * steps * variants) / (0.7 * leftMs));
+/** Nobody knows exactly how long the others take, so this share of the time has to be enough for them. */
+const SAFE = 0.7;
+/** What the first of this many variants can take so that there is time for every step of all others. */
+const shareOfFirst = (variants: number): number => Math.max(0.2, SAFE / (variants - 1 + SAFE));
+
+/** One step in how many there is time for, with this time for each of them, after the first of this many variants. */
+function strideFor(first: TimeSeriesResult, msPerStep: number, variants: number, leftMs: number): number {
+  const { steps, stepMinutes } = first;
+  const wholeMs = msPerStep * steps;
+  // If the first one has every step, it is done. Otherwise, all of them start again.
+  if (first.every === 1 && wholeMs * (variants - 1) <= SAFE * leftMs) return 1;
+  let every = Math.ceil((wholeMs * variants) / (SAFE * leftMs));
   // Every time of the day and every day of the week has to come up equally often.
   const perWeek = (7 * MINUTES_PER_DAY) / stepMinutes;
   while ([2, 3, 5, 7].some((prime) => perWeek % prime === 0 && every % prime === 0)) every++;
