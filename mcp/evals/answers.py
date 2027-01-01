@@ -1,5 +1,7 @@
 """Work out the right answers to the questions with pandapower, and save them in answers.json.
 
+Where phases are drawn by chance, power-grid-model does it thousands of times, and pandapower checks a few.
+
 Tables are read from the questions themselves, so that both always hold the same numbers. The grid files are in files/,
 and those from MATPOWER in tools/reference/more/matpower/. Without the latter, their answers stay as they are.
 
@@ -48,6 +50,11 @@ FAIR_OVER_TIME = {
     "loading from the power in MVA, not from the current": {"loading": "power"},
     "loading at the less loaded end of a line": {"line_end": min},
     "heat pumps in the other homes": {"first_pump": 1},
+}
+FAIR_ON_PHASES = {
+    "230 V to the neutral for 400 V between the phases, as in the standard": {"to_neutral": 230},
+    "chargers in the other homes": {"first_charger": 1},
+    "the core of the transformer and the grid behind the supply give way": {"gives_way": True},
 }
 way = {}
 
@@ -1058,6 +1065,213 @@ def wallboxes():
     volts = 1000 * kv(net, "homes")
     return {"sure": bool(volts > 360), "lowestV": volts}
 
+# The questions about equipment on a single phase
+
+PHASES = ["L1", "L2", "L3"]
+
+
+def with_neutral(net):
+    """Adds what a current in the neutral meets. All four wires of a NAYY cable are equal, and village transformers are Dyn."""
+    for field in ("r", "x"):
+        net.line[f"{field}0_ohm_per_km"] = 4 * net.line[f"{field}_ohm_per_km"]
+    net.line["c0_nf_per_km"] = net.line.c_nf_per_km
+    for column, value in {"vector_group": "Dyn", "vk0_percent": net.trafo.vk_percent, "vkr0_percent": net.trafo.vkr_percent}.items():
+        net.trafo[column] = value
+    return without_give(net)
+
+
+def without_give(net):
+    """In pandapower, the grid behind the supply and the core of a transformer give way a little. powerlib leaves both out."""
+    # The rehearsal runs this file in a sandbox without the others, so only these questions need them.
+    sys.path.insert(0, str(HERE.parents[1] / "tools/reference"))
+    from single_phase import HOLDS, NO_CORE
+
+    for table, columns in ((net.trafo, NO_CORE), (net.ext_grid, HOLDS)):
+        for column, value in columns.items():
+            table[column] = value
+    return net
+
+
+def draw(net, buses, mva):
+    """What is drawn at each bus on each phase, as complex numbers."""
+    net.asymmetric_load.drop(net.asymmetric_load.index, inplace=True)
+    for bus, drawn in zip(buses, mva):
+        pp.create_asymmetric_load(net, bus, *np.real(drawn), *np.imag(drawn))
+
+
+def solve_phases(net):
+    """Voltages between phase and neutral in V, for every bus and phase."""
+    net.sn_mva = 0.001  # Its last steps stop at 3e-8 per unit, so a small base makes them more precise.
+    pp.runpp_3ph(net, tolerance_mva=1e-10, max_iteration=100, trafo_model="t")
+    return volts_of(net, net.res_bus_3ph[["vm_a_pu", "vm_b_pu", "vm_c_pu"]].to_numpy())
+
+
+def volts_of(net, pu):
+    to_neutral = [way.get("to_neutral", 400 / math.sqrt(3)) if kv == 0.4 else 1000 * kv / math.sqrt(3) for kv in net.bus.vn_kv]
+    return pu * np.array(to_neutral)[:, None]
+
+
+def solve_many(net, buses, mva, checks=3):
+    """The same for many cases at once, as complex numbers, and the loading of the transformer on its busiest phase in %.
+
+    power-grid-model takes microseconds for each, and pandapower milliseconds. So pandapower only checks a few of them.
+    """
+    from independent import equipment_of
+    from power_grid_model import ComponentType as Kind, DatasetType, LoadGenType, initialize_array
+    from single_phase import as_json
+
+    net.asymmetric_load.drop(net.asymmetric_load.index, inplace=True)
+    equipment, numbers = equipment_of(as_json("", net), "pi")
+    nothing = dict(type=LoadGenType.const_power, p_specified=[0] * 3, q_specified=[0] * 3)
+    loads = [equipment.add(Kind.asym_load, node=numbers["buses"][bus], status=1, **nothing) for bus in buses]
+    update = initialize_array(DatasetType.update, Kind.asym_load, mva.shape[:2])
+    update["id"], update["p_specified"], update["q_specified"] = loads, 1e6 * mva.real, 1e6 * mva.imag
+    found = equipment.model(net.f_hz).calculate_power_flow(
+        update_data={Kind.asym_load: update}, symmetric=False, error_tolerance=1e-10, max_iterations=50, threading=8,
+        output_component_types={Kind.node: ["u_pu", "u_angle"], Kind.transformer: ["i_from", "i_to"]})
+    places = [row["id"] for row in equipment.rows[Kind.node]]
+    order = [places.index(numbers["buses"][bus]) for bus in net.bus.index]
+    volts = volts_of(net, (found[Kind.node]["u_pu"] * np.exp(1j * found[Kind.node]["u_angle"]))[:, order])
+    loading = np.zeros(len(mva))
+    if len(net.trafo):
+        rated = net.trafo.sn_mva[0] * 1e3 / math.sqrt(3) / net.trafo[["vn_hv_kv", "vn_lv_kv"]].loc[0]
+        ends = [found[Kind.transformer][end].max(axis=(1, 2)) / amps for end, amps in zip(("i_from", "i_to"), rated)]
+        loading = 100 * np.max(ends, axis=0)
+    for case in [int(abs(volts).min(axis=(1, 2)).argmin()), 0, len(mva) // 2][:checks]:
+        draw(net, buses, mva[case])
+        assert np.allclose(solve_phases(net), abs(volts[case]), rtol=3e-5), (case, solve_phases(net) / abs(volts[case]) - 1)
+        assert np.allclose(net.res_trafo_3ph.loading_percent, loading[case], rtol=1e-3), (case, net.res_trafo_3ph, loading[case])
+    return volts, loading
+
+
+def on_phase(numbers, mw):
+    """This much on the phase with this number, and nothing on the others."""
+    return mw * (np.asarray(numbers)[..., None] == [0, 1, 2])
+
+
+@lru_cache
+def single_cars(hours):
+    """What the single cars that come with powerlib draw, as a share of their power, if each charges for this many hours a year."""
+    code = BUILT_IN.read_text()
+    letters = json.loads(re.search('LEVELS = (".*");', code)[1])
+    short = int(re.search(r"ONE_CHARACTER = (\d+);", code)[1])
+    cars = []
+    for packed in re.findall(r'^  (".*"),$', re.search(r"CARS = \[(.*?)^\]", code, re.DOTALL | re.MULTILINE)[1], re.MULTILINE):
+        levels = iter([letters.index(letter) for letter in json.loads(packed)])
+        numbers = [level if level < short else short + (level - short) * len(letters) + next(levels) for level in levels]
+        needs = np.zeros(len(QUARTERS))
+        needs[np.cumsum(numbers[::2])] = numbers[1::2]
+        # It charges with full power until it has all that it needs. Two years in a row, because the first one starts with nothing.
+        arrived = np.tile(needs * 4 * hours / needs.sum(), 2)
+        behind = np.cumsum(arrived - 1)
+        waiting = behind - np.minimum(np.minimum.accumulate(behind), 0)
+        cars.append((arrived + np.append(0, waiting[:-1]) - waiting)[len(QUARTERS):])
+    return np.array(cars)
+
+
+def village_phases():
+    net = with_neutral(open_file("village"))
+    homes, kvar_per_kw = list(net.load.bus), (net.load.q_mvar / net.load.p_mw).iloc[0]
+    net.load.drop(net.load.index, inplace=True)
+    home, sun = in_mw("home", 3.5), 0.0046 * built_in("solar")
+    # Voltage and loading are the highest when most is fed in. In 24 draws, these quarter hours gave the same as the whole year.
+    quarters = np.argsort(home - sun)[:400]
+    home, sun, pick = home[quarters], sun[quarters], np.random.default_rng(1)
+    with_charger = np.arange(len(homes))[way.get("first_charger", 0) :: 2]
+    cars = 0.0037 * single_cars(2 / 0.0037)[: len(with_charger), quarters].T
+
+    def highest(of_sun, number):
+        """The highest voltage in V and the highest loading in %, with each inverter on this phase and the chargers on any."""
+        mva = np.repeat(home[:, None, None] * (1 + 1j * kvar_per_kw) / 3, 3, axis=2) - on_phase(of_sun, 1) * sun[:, None, None]
+        mva[:, with_charger] += on_phase(pick.integers(3, size=len(with_charger)), 1) * cars[:, :, None]
+        volts, loading = solve_many(net, homes, mva, checks=3 if number == 0 else 0)
+        return abs(volts[:, net.bus.vn_kv < 1]).max(), loading.max()
+
+    volts, loading = np.array([highest(pick.integers(3, size=len(homes)), number) for number in range(500)]).T
+    same, _ = np.array([highest(np.zeros(len(homes)), number) for number in range(50)]).T
+    # Then the phases of the chargers hardly matter any more.
+    assert np.ptp(same) < 2, same
+    return {"highestV": np.quantile(volts, 0.95), "transformerPercent": np.quantile(loading, 0.95), "samePhaseV": same.max()}
+
+
+def evening_cars():
+    homes = [f"home {number}" for number in range(1, 6)]
+    net = grid(station=0.4, **{home.replace(" ", "_"): 0.4 for home in homes})
+    supply(net, "station", 0.4)
+    for start, home, km in zip(["station", *homes], homes, [0.2, *[0.045] * 4]):
+        line(net, start, home, km, "NAYY 4x50 SE")
+    with_neutral(net)
+
+    def solved(phases):
+        mw = np.full((5, 3), 0.0012 / 3)
+        for home, phase in phases.items():
+            mw[home - 1, PHASES.index(phase)] += 0.0037
+        draw(net, [at(net, home) for home in homes], mw)
+        return solve_phases(net)
+
+    volts = solved({1: "L1", 2: "L2", 3: "L1", 5: "L1"})[-1]
+    amps = 1000 * net.res_line_3ph.i_n_from_ka[0]
+    moved = solved({1: "L1", 2: "L2", 3: "L1", 5: "L3"})
+    return {"l1V": volts[0], "l2V": volts[1], "l3V": volts[2], "neutralA": amps, "lowestV": moved.min()}
+
+
+def charger_phase():
+    net = open_file("hamlet")
+    if not way.get("gives_way"):
+        without_give(net)
+    lowest = {}
+    for phase, letter in zip(PHASES, "abc"):
+        charger = pp.create_asymmetric_load(net, at(net, "Home 8"), **{f"p_{letter}_mw": 0.0037})
+        lowest[phase] = solve_phases(net)[net.bus.vn_kv < 1].min()
+        net.asymmetric_load.drop(charger, inplace=True)
+    best = max(lowest, key=lowest.get)
+    return {"phase": best, "lowestV": lowest[best], "worstV": min(lowest.values())}
+
+
+def street_chargers():
+    homes = [f"home {number}" for number in range(1, 19)]
+
+    def lowest(cable, phases):
+        """The lowest voltage in V if the chargers are on these phases, for many cases."""
+        net = grid(line=20, station=0.4, **{home.replace(" ", "_"): 0.4 for home in homes})
+        supply(net, "line", 20)
+        transformer(net, "line", "station", "0.4 MVA 20/0.4 kV")
+        for start, home in zip(["station", *homes], homes):
+            line(net, start, home, 0.1 if start == "station" else 0.03, cable)
+        mw = 0.0015 / 3 + on_phase(phases, 0.0037)
+        volts, _ = solve_many(with_neutral(net), [at(net, home) for home in homes], mw + 0j)
+        return abs(volts[:, net.bus.vn_kv < 1]).min(axis=(1, 2))
+
+    by_chance = np.random.default_rng(1).integers(3, size=(20_000, 18))
+    thicker = np.quantile(lowest("NAYY 4x150 SE", by_chance), 0.05)
+    in_turn = lowest("NAYY 4x120 SE", np.arange(18)[None] % 3)[0]
+    return {"thickerCable": bool(thicker >= 207), "thickerCableV": thicker, "inTurn": bool(in_turn >= 207), "inTurnV": in_turn}
+
+
+def end_of_cable(metres, mva):
+    """Voltages between phase and neutral in V at the end of a cable, for many cases."""
+    net = grid(station=0.4, end=0.4)
+    supply(net, "station", 0.4)
+    line(net, "station", "end", metres / 1000, "NAYY 4x50 SE")
+    volts, _ = solve_many(with_neutral(net), [at(net, "end")], mva[:, None, :] + 0j)
+    return volts[:, 1]
+
+
+def holiday_park():
+    mw = pd.read_csv(HERE / "files/holiday-park.csv").iloc[:, 1:].to_numpy() / 1e6
+    volts = end_of_cable(300, mw)
+    turn = np.exp(2j * math.pi / 3)
+    uneven = abs(volts @ [1, turn**2, turn]) / abs(volts @ [1, turn, turn**2])
+    evenly = end_of_cable(300, np.repeat(mw.mean(axis=1, keepdims=True), 3, axis=1))
+    return {"lowestV": abs(volts).min(), "hoursBelow": (abs(volts).min(axis=1) < 207).sum() / 4,
+            "hoursUneven": (uneven > 0.02).sum() / 4, "evenlyV": abs(evenly).min()}
+
+
+def sockets():
+    # Nobody knows the phases, so all of them can be on the same one.
+    volts = abs(end_of_cable(180, 12 * on_phase([0], 0.0023))).min()
+    return {"sure": bool(volts >= 207), "lowestV": volts}
+
 
 QUESTIONS = [
     village_voltage, car_park_cable, barn_solar, ring_losses, bakery_typo,
@@ -1077,9 +1291,10 @@ QUESTIONS_FOR_VERSION_0_4 = [
     longest_cable, star_points, new_connection, earthing_resistor, transformer_failure, turbine_choice, heaters,
 ]
 QUESTIONS_OVER_TIME = [village_year, cold_store, school_day, barn_year, wind_lines, wallboxes]
+QUESTIONS_ABOUT_PHASES = [village_phases, evening_cars, charger_phase, street_chargers, holiday_park, sockets]
 FAIR_FOR = [
     (QUESTIONS, FAIR), (QUESTIONS_ABOUT_FILES, FAIR_FOR_FILES), (QUESTIONS_ABOUT_SHORT_CIRCUITS, FAIR_FOR_SHORT_CIRCUITS),
-    (QUESTIONS_FOR_VERSION_0_4, FAIR_FOR_VERSION_0_4), (QUESTIONS_OVER_TIME, FAIR_OVER_TIME),
+    (QUESTIONS_FOR_VERSION_0_4, FAIR_FOR_VERSION_0_4), (QUESTIONS_OVER_TIME, FAIR_OVER_TIME), (QUESTIONS_ABOUT_PHASES, FAIR_ON_PHASES),
 ]
 
 

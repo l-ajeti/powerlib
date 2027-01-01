@@ -1,0 +1,3 @@
+Our holiday park is connected to a transformer station through a 300 m cable of the type NAYY 4x50 SE. At the station, the voltage is always at 400 V between the phases. ~/Documents/holiday-park.csv has what our meter recorded in August on each of the three phases. You can take a cos phi of 1.
+
+How low did the voltage between phase and neutral get in the park? For how many hours was it below 207 V on any phase, and for how many hours were the voltages of the three phases more than 2% uneven? That's the limit in EN 50160. And how low would the voltage have got if the same power had always been spread evenly over the three phases?

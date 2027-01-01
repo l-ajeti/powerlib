@@ -8,6 +8,8 @@ export interface Field {
   readonly within?: number;
   /** For values that depend on how the model deals with a mistake in the question. */
   readonly unscored?: true;
+  /** Phases that nobody knows are drawn by chance, so this is a little different with other draws. */
+  readonly byChance?: true;
 }
 
 export interface Task {
@@ -20,7 +22,7 @@ export interface Task {
   readonly fairDoubt?: RegExp;
 }
 
-export type TaskSet = "practice" | "final" | "files" | "short-circuits" | "version-0.4" | "over-time";
+export type TaskSet = "practice" | "final" | "files" | "short-circuits" | "version-0.4" | "over-time" | "single-phase";
 /** null means that there is no right answer, only the insight that powerlib cannot give one. */
 export type Value = number | boolean | string | null;
 
@@ -31,8 +33,8 @@ const MATPOWER = "../../tools/reference/more/matpower";
  * Practice tasks may be used to improve powerlib. The final ones are only for the result, so that it stays honest.
  * Both sets have the same kinds of questions: first five about distribution grids, then five about transmission grids.
  * The third set has questions about grid files, the fourth about short circuits, the fifth about what came with version
- * 0.4: faults to earth, and equipment that depends on the voltage, and the sixth about a day or a year. They are only asked
- * with powerlib.
+ * 0.4: faults to earth, and equipment that depends on the voltage, the sixth about a day or a year, and the seventh about
+ * equipment on a single phase. They are only asked with powerlib.
  */
 export const TASKS: Record<TaskSet, Record<string, Task>> = {
   practice: {
@@ -366,6 +368,62 @@ export const TASKS: Record<TaskSet, Record<string, Task>> = {
       fields: {
         sure: { says: "true if the voltage at the homes is sure to stay above 360 V all year, otherwise false" },
         lowestV: { says: "lowest line-to-line voltage that the homes can get in V", within: 1 },
+      },
+    },
+  },
+  "single-phase": {
+    "village-phases": {
+      file: "files/village.json",
+      fields: {
+        highestV: {
+          says: "highest voltage between phase and neutral in a year that we can be 95% sure of not exceeding, in V", within: 3, byChance: true,
+        },
+        transformerPercent: {
+          says: "highest loading of the transformer on its busiest phase that we can be 95% sure of not exceeding, in %", within: 10, byChance: true,
+        },
+        samePhaseV: { says: "highest voltage between phase and neutral if all inverters are on the same phase, in V", within: 2 },
+      },
+    },
+    "evening-cars": {
+      fields: {
+        l1V: { says: "voltage between L1 and neutral at the fifth home in V", within: 1 },
+        l2V: { says: "the same for L2", within: 1 },
+        l3V: { says: "the same for L3", within: 1 },
+        neutralA: { says: "current in the neutral between the station and the first home in A", within: 0.5 },
+        lowestV: { says: "lowest voltage between phase and neutral in the lane if the fifth car charges on L3, in V", within: 1 },
+      },
+    },
+    "charger-phase": {
+      file: "files/hamlet.json",
+      fields: {
+        phase: { says: "best phase for the charger: L1, L2 or L3" },
+        lowestV: { says: "lowest voltage between phase and neutral in the hamlet with the charger on that phase in V", within: 1 },
+        worstV: { says: "the same with the charger on the worst phase", within: 1 },
+      },
+    },
+    "street-chargers": {
+      fields: {
+        thickerCable: { says: "true if the thicker cable is enough with any phases, otherwise false" },
+        thickerCableV: {
+          says: "voltage between phase and neutral in V that we can be 95% sure of with the thicker cable and any phases", within: 2, byChance: true,
+        },
+        inTurn: { says: "true if today's cable is enough with the phases in turn, otherwise false" },
+        inTurnV: { says: "lowest voltage between phase and neutral with today's cable and the phases in turn in V", within: 1 },
+      },
+    },
+    "holiday-park": {
+      file: "files/holiday-park.csv",
+      fields: {
+        lowestV: { says: "lowest voltage between phase and neutral in the park in August in V", within: 1 },
+        hoursBelow: { says: "hours in which the voltage of any phase was below 207 V", within: 0.5 },
+        hoursUneven: { says: "hours in which the voltages were more than 2% uneven", within: 0.5 },
+        evenlyV: { says: "lowest voltage between phase and neutral with the same power spread evenly in V", within: 1 },
+      },
+    },
+    sockets: {
+      fields: {
+        sure: { says: "true if no car can get less than 207 V, otherwise false" },
+        lowestV: { says: "lowest voltage that a car could get in V", within: 1 },
       },
     },
   },

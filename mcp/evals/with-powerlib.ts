@@ -4,9 +4,9 @@
  */
 import { readFileSync } from "node:fs";
 import {
-  changeGrid, type ConvergedPowerFlow, type GridChanges, type GridInput, type LineTypeName, Network, type Profiles,
-  readGridFile, readProfiles, runOutages, runPowerFlow, runShortCircuit, runTimeSeries, type ShortCircuitOptions,
-  summarizeShortCircuit, type Switchgear, type TimeSeriesOptions, type TimeSeriesResult,
+  type BusResult, changeGrid, type ConvergedPowerFlow, type GridChanges, type GridInput, type LineTypeName, Network, type Phase,
+  type Profiles, readGridFile, readProfiles, runOutages, runPowerFlow, runShortCircuit, runTimeSeries, runUnknownPhases,
+  type ShortCircuitOptions, summarizeShortCircuit, type Switchgear, type TimeSeriesOptions, type TimeSeriesResult,
 } from "powerlib";
 import { germany2019 } from "powerlib/profiles";
 import { ALL_TASKS, readQuestion, type Value } from "./tasks.ts";
@@ -40,6 +40,17 @@ const load = (bus: string, pMw: number, qMvar: number) => ({ name: bus, bus, pMw
 /** A load with its cos phi, inductive. */
 const loadAt = (cosPhi: number, bus: string, pMw: number) => load(bus, pMw, pMw * Math.tan(Math.acos(cosPhi)));
 const off = (name: string) => ({ name, inService: false });
+/** Homes along a street, and the cables between them. The first one starts at the station. */
+const homesIn = (count: number) => Array.from({ length: count }, (_, i) => `Home ${i + 1}`);
+const streetOf = (homes: string[], firstKm: number, nextKm: number, stdType: string) =>
+  homes.map((home, i) => line(i === 0 ? "Station" : homes[i - 1], home, i === 0 ? firstKm : nextKm, stdType));
+const PHASES: readonly Phase[] = ["L1", "L2", "L3"];
+/** Between phase and neutral in V, in a grid with 400 V. */
+const toNeutral = (vmPu: number): number => (400 / Math.sqrt(3)) * vmPu;
+const voltsAt = ({ phases }: BusResult): number[] => PHASES.map((phase) => toNeutral(phases![phase].vmPu));
+/** The lowest one behind the transformer station. */
+const lowestIn = ({ buses }: ConvergedPowerFlow): number =>
+  Math.min(...buses.filter(({ name }) => name!.startsWith("Home")).flatMap(voltsAt));
 
 /** The grid in the file that a question is about. */
 export const gridOf = (id: string): GridInput =>
@@ -851,6 +862,107 @@ export const SOLUTIONS: Record<string, Solution> = {
     answer: (run) => {
       const volts = 400 * run().bus("Homes").vmPu;
       return { sure: volts > 360, lowestV: volts };
+    },
+  },
+
+  "village-phases": {
+    get grid() {
+      return changeGrid(gridOf("village-phases"), {
+        loads: [
+          { name: "*", profile: "home", mwhPerYear: 3.5 },
+          { name: "Charger *", every: 2, pMw: 0.0037, phase: "unknown", profile: "single car" },
+        ],
+        staticGenerators: [{ name: "Inverter *", every: 1, pMw: 0.0046, phase: "unknown", profile: "solar" }],
+      }).grid;
+    },
+    answer: (_run, grid) => {
+      const { in95Of100, allOnOne } = runUnknownPhases(Network.fromJSON(grid), { ...OPTIONS, profiles: germany2019 });
+      return {
+        highestV: toNeutral(in95Of100.highestVoltage!.value), transformerPercent: in95Of100.busiestTransformer!.value,
+        samePhaseV: toNeutral(allOnOne.highestVoltage!.value),
+      };
+    },
+  },
+
+  "evening-cars": {
+    grid: {
+      buses: buses(0.4, "Station", ...homesIn(5)),
+      externalGrids: [supply("Station", 0.4, 0.4)],
+      lines: streetOf(homesIn(5), 0.2, 0.045, "NAYY 4x50 SE"),
+      loads: [
+        ...homesIn(5).map((home) => load(home, 0.0012, 0)),
+        ...([[1, "L1"], [2, "L2"], [3, "L1"], [5, "L1"]] as const).map(([home, phase]) => (
+          { name: `Car ${home}`, bus: `Home ${home}`, pMw: 0.0037, phase }
+        )),
+      ],
+    },
+    answer: (run) => {
+      const tonight = run();
+      const [l1V, l2V, l3V] = voltsAt(tonight.bus("Home 5"));
+      const neutralA = 1000 * tonight.line("Station - Home 1").neutralKa!;
+      return { l1V, l2V, l3V, neutralA, lowestV: lowestIn(run({ loads: [{ name: "Car 5", phase: "L3" }] })) };
+    },
+  },
+
+  "charger-phase": {
+    get grid() { return gridOf("charger-phase"); },
+    answer: (run) => {
+      const tried = PHASES.map((phase) => ({
+        phase, volts: lowestIn(run({ loads: [{ name: "Charger", bus: "Home 8", pMw: 0.0037, phase }] })),
+      }));
+      const [worst, , best] = tried.sort((a, b) => a.volts - b.volts);
+      return { phase: best.phase, lowestV: best.volts, worstV: worst.volts };
+    },
+  },
+
+  "street-chargers": {
+    grid: {
+      buses: [...buses(20, "Grid"), ...buses(0.4, "Station", ...homesIn(18))],
+      externalGrids: [supply("Grid", 20, 20)],
+      transformers: [{ name: "Transformer", hvBus: "Grid", lvBus: "Station", stdType: "0.4 MVA 20/0.4 kV" }],
+      lines: streetOf(homesIn(18), 0.1, 0.03, "NAYY 4x120 SE"),
+      loads: homesIn(18).flatMap((home) => [
+        load(home, 0.0015, 0), { name: `Charger at ${home}`, bus: home, pMw: 0.0037, phase: "unknown" as const },
+      ]),
+    },
+    answer: (run, grid) => {
+      const { grid: thicker } = changeGrid(grid, { lines: [{ name: "*", stdType: STREET }] });
+      const thickerCableV = toNeutral(runUnknownPhases(Network.fromJSON(thicker), OPTIONS).in95Of100.lowestVoltage!.value);
+      const inTurn = homesIn(18).map((home, i) => ({ name: `Charger at ${home}`, phase: PHASES[i % 3] }));
+      const inTurnV = lowestIn(run({ loads: inTurn }));
+      return { thickerCable: thickerCableV >= 207, thickerCableV, inTurn: inTurnV >= 207, inTurnV };
+    },
+  },
+
+  "holiday-park": {
+    grid: {
+      buses: buses(0.4, "Station", "Park"),
+      externalGrids: [supply("Station", 0.4, 0.4)],
+      lines: [line("Station", "Park", 0.3, "NAYY 4x50 SE")],
+      loads: PHASES.map((phase) => ({ name: `Park ${phase}`, bus: "Park", pMw: 0.001, phase, profile: phase })),
+    },
+    overTime: { profiles: "~/Documents/holiday-park.csv", limits: { vmLowerPu: 207 / toNeutral(1) } },
+    answer: (_run, grid) => {
+      const profiles = readProfiles(readFileSync(new URL(ALL_TASKS["holiday-park"].file!, import.meta.url), "utf8"));
+      const park = overTime(grid, { profiles, limits: { vmLowerPu: 207 / toNeutral(1) } }).bus("Park");
+      const evenly = { ...grid, loads: grid.loads!.map(({ phase: _, ...drawn }) => drawn) };
+      return {
+        lowestV: toNeutral(park.lowest!.value), hoursBelow: park.hoursBelow, hoursUneven: park.hoursUnbalanced,
+        evenlyV: toNeutral(overTime(evenly, { profiles }).lowestVoltage!.value),
+      };
+    },
+  },
+
+  sockets: {
+    grid: {
+      buses: buses(0.4, "Station", "Car park"),
+      externalGrids: [supply("Station", 0.4, 0.4)],
+      lines: [line("Station", "Car park", 0.18, "NAYY 4x50 SE")],
+      loads: from(1, 12).map((socket) => ({ name: `Socket ${socket}`, bus: "Car park", pMw: 0.0023, phase: "unknown" })),
+    },
+    answer: (_run, grid) => {
+      const volts = toNeutral(runUnknownPhases(Network.fromJSON(grid), OPTIONS).allOnOne.lowestVoltage!.value);
+      return { sure: volts >= 207, lowestV: volts };
     },
   },
 };

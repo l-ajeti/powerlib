@@ -448,5 +448,105 @@
       "sure": false,
       "lowestV": 349.72
     }
+  },
+  "village-phases": {
+    "right": {
+      "highestV": 248.73,
+      "transformerPercent": 76.871,
+      "samePhaseV": 262.71
+    },
+    "alsoFair": {
+      "230 V to the neutral for 400 V between the phases, as in the standard": {
+        "highestV": 247.72,
+        "transformerPercent": 76.871,
+        "samePhaseV": 261.64
+      },
+      "chargers in the other homes": {
+        "highestV": 248.12,
+        "transformerPercent": 77.137,
+        "samePhaseV": 262.78
+      }
+    }
+  },
+  "evening-cars": {
+    "right": {
+      "l1V": 210.77,
+      "l2V": 230.33,
+      "l3V": 234.76,
+      "neutralA": 45.957,
+      "lowestV": 221.84
+    },
+    "alsoFair": {
+      "230 V to the neutral for 400 V between the phases, as in the standard": {
+        "l1V": 209.91,
+        "l2V": 229.4,
+        "l3V": 233.81,
+        "neutralA": 45.957,
+        "lowestV": 220.94
+      }
+    }
+  },
+  "charger-phase": {
+    "right": {
+      "phase": "L3",
+      "lowestV": 226.06,
+      "worstV": 220.79
+    },
+    "alsoFair": {
+      "230 V to the neutral for 400 V between the phases, as in the standard": {
+        "phase": "L3",
+        "lowestV": 225.14,
+        "worstV": 219.9
+      },
+      "the core of the transformer and the grid behind the supply give way": {
+        "phase": "L3",
+        "lowestV": 226.07,
+        "worstV": 220.94
+      }
+    }
+  },
+  "street-chargers": {
+    "right": {
+      "thickerCable": false,
+      "thickerCableV": 201.37,
+      "inTurn": true,
+      "inTurnV": 215.33
+    },
+    "alsoFair": {
+      "230 V to the neutral for 400 V between the phases, as in the standard": {
+        "thickerCable": false,
+        "thickerCableV": 200.55,
+        "inTurn": true,
+        "inTurnV": 214.45
+      }
+    }
+  },
+  "holiday-park": {
+    "right": {
+      "lowestV": 196.44,
+      "hoursBelow": 10.75,
+      "hoursUneven": 2.0,
+      "evenlyV": 223.2
+    },
+    "alsoFair": {
+      "230 V to the neutral for 400 V between the phases, as in the standard": {
+        "lowestV": 195.64,
+        "hoursBelow": 13.0,
+        "hoursUneven": 2.0,
+        "evenlyV": 222.29
+      }
+    }
+  },
+  "sockets": {
+    "right": {
+      "sure": false,
+      "lowestV": 198.82
+    },
+    "alsoFair": {
+      "230 V to the neutral for 400 V between the phases, as in the standard": {
+        "sure": false,
+        "lowestV": 198.01
+      }
+    }
   }
 }

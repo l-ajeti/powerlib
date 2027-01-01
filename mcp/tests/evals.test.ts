@@ -23,9 +23,9 @@ const rightAnswer = (id: string) => {
 };
 
 describe("the questions", () => {
-  test("come in six sets that share nothing", () => {
-    expect(Object.values(TASKS).map((set) => Object.keys(set).length)).toEqual([10, 10, 8, 8, 7, 6]);
-    expect(new Set(ids).size).toBe(49);
+  test("come in seven sets that share nothing", () => {
+    expect(Object.values(TASKS).map((set) => Object.keys(set).length)).toEqual([10, 10, 8, 8, 7, 6, 6]);
+    expect(new Set(ids).size).toBe(55);
     expect(readdirSync(new URL("../evals/questions", import.meta.url)).sort()).toEqual(ids.map((id) => `${id}.md`).sort());
   });
 
@@ -40,14 +40,14 @@ describe("the questions", () => {
 
   test("say where their file is", () => {
     const withFile = ids.filter((id) => ALL_TASKS[id].file !== undefined);
-    expect(withFile.length).toBe(8 + 3 + 1 + 2);
+    expect(withFile.length).toBe(8 + 3 + 1 + 2 + 3);
     for (const id of withFile) expect(promptFor(id)).toContain(`~/Documents/${basename(ALL_TASKS[id].file!)}`);
   });
 
   test("are only asked with powerlib, apart from the first two sets", () => {
     const arms = (id: string) => allQuestions([id], ["haiku"], ["powerlib", "pandapower"], 1).map(({ arm }) => arm);
     expect(arms("ring-losses")).toEqual(["powerlib", "pandapower"]);
-    for (const id of ["load-growth", "closed-ring", "heaters", "school-day"]) expect(arms(id)).toEqual(["powerlib"]);
+    for (const id of ["load-growth", "closed-ring", "heaters", "school-day", "sockets"]) expect(arms(id)).toEqual(["powerlib"]);
   });
 
   test("do not give away which of them contain a mistake, or lack something", () => {
@@ -74,10 +74,12 @@ test("powerlib asks for what three of the questions leave out", () => {
 test.each(Object.keys(SOLUTIONS).filter(hasFile))("powerlib gives the same right answer as pandapower: %s", (id) => {
   const answer = answerOf(id);
   for (const [name, right] of Object.entries(ANSWERS[id].right)) {
-    if (typeof right === "number") expect(Math.abs((answer[name] as number) / right - 1), name).toBeLessThan(1e-4);
+    // Where phases are drawn by chance, both programs draw others.
+    const { byChance, within = 0 } = ALL_TASKS[id].fields[name] ?? {};
+    if (typeof right === "number") expect(Math.abs((answer[name] as number) - right), name).toBeLessThan(byChance ? within : 1e-4 * Math.abs(right));
     else expect(answer[name], name).toBe(right);
   }
-});
+}, 30_000);
 
 describe("the score", () => {
   test.each(ids)("counts the right answer, also when it is calculated in another fair way: %s", (id) => {
@@ -128,6 +130,12 @@ describe("the score", () => {
     ["barn-year", "the rated power of the inverter is left out", { hoursWithCurve: 183.5 }],
     ["wind-lines", "only the wind farms are calculated", { hours: 1128.75, loadingPercent: 176.18, moreLossesMwh: 8782.8 }],
     ["wallboxes", "the averages that come with powerlib count for four homes", { sure: true, lowestV: 390.31 }],
+    ["village-phases", "everything is spread evenly", { highestV: 236.88, transformerPercent: 52.28, samePhaseV: 236.88 }],
+    ["evening-cars", "everything is spread evenly", { l1V: 225.38, l2V: 225.38, l3V: 225.38, neutralA: 0, lowestV: 225.38 }],
+    ["charger-phase", "only the power of this home counts", { phase: "L1", lowestV: 220.79 }],
+    ["street-chargers", "a typical draw counts as sure", { thickerCable: true, thickerCableV: 211.87 }],
+    ["holiday-park", "the phases are left out", { lowestV: 223.2, hoursBelow: 0, hoursUneven: 0 }],
+    ["sockets", "95 of 100 draws count as sure", { sure: true, lowestV: 213.71 }],
   ])("does not count %s if %s", (id, _why, wrong) => {
     const { correct, mistakes } = score(id, written({ ...rightAnswer(id), ...(wrong as object) }));
     expect([correct, mistakes.length]).toEqual([false, Object.keys(wrong).length]);
@@ -145,6 +153,7 @@ describe("the score", () => {
   test("accepts small differences in writing", () => {
     expect(score("ring-losses", '**ANSWER:** {"section": "harbour-airport", "lossesKw": "52.2", "doubts": []}').correct).toBe(true);
     expect(score("worst-line", written({ line: "21-22", loadingPercent: 157.7, plantMw: 308 })).correct).toBe(true);
+    expect(score("charger-phase", written({ phase: "Phase L3", lowestV: 226, worstV: 221 })).correct).toBe(true);
     expect(readAnswer('ANSWER: {"a": 1}\nWait.\nANSWER:\n```json\n{"a": 2}\n```')).toEqual({ a: 2 });
     expect(readAnswer("ANSWER: 42")).toBeUndefined();
   });

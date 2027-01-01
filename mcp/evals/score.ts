@@ -79,6 +79,6 @@ function matches({ fields }: Task, name: string, given: unknown, right: Value): 
 }
 
 const show = (value: unknown) => (value === undefined ? "missing" : JSON.stringify(value));
-/** The name without what kind of equipment it is, because "21-22" and "line 21-22" mean the same line. */
-const plain = (name: string) => name.toLowerCase().replace(/\b(bus|line|switch|transformer)\b|[^a-z0-9]/g, "");
+/** The name without what it is, because "21-22" and "line 21-22" mean the same line. */
+const plain = (name: string) => name.toLowerCase().replace(/\b(bus|line|switch|transformer|phase)\b|[^a-z0-9]/g, "");
 const mentions = (text: string, name: string) => new RegExp(`\\b${name}\\b`, "i").test(text);
