@@ -17,6 +17,7 @@ What other tools calculate, so that the tests need no Python. `npm run reference
 | `power-grid-model-short-circuits.json` | The current right after the fault from power-grid-model, for 36 of the grids in `grids/` | `independent_short_circuits.py` |
 | `earth-faults.json`, `random-earth-faults.json` | What these grids, and 200 random ones, need for faults to earth on top of that, and pandapower's currents from one line to earth | `earth_faults.py` |
 | `power-grid-model-earth-faults.json` | The currents of one and of two lines to earth from power-grid-model, for 33 of these grids | `independent_earth_faults.py` |
+| `power-grid-model-solar-plants.json` | One phase at earth in a power flow of power-grid-model, in a 20 kV grid with and without its 153 solar plants | `independent_earth_faults.py` |
 | `single-phase.json` | A village and the IEEE's test grid for low voltage in Europe with equipment on a single phase, and what pandapower and power-grid-model find for each phase | `single_phase.py` |
 | `random-single-phase.json` | The same for 200 random grids. power-grid-model solves all of them, and pandapower 102 | `single_phase.py` |
 | `time-series.json` | 15 of these grids over time from pandapower and power-grid-model, up to a whole year. Two are the village with equipment on a single phase | `time_series.py` |
@@ -51,6 +52,7 @@ The scripts are in `tools/reference`. The data from pandapower is covered by its
   - with an impedance at a star point if both sides of the transformer are earthed, because pandapower [splits it up](https://github.com/e2nIEE/pandapower/issues/3206).
   - with three windings and no delta winding among them, because that depends on the core, which pandapower leaves out.
   - right at the generator of a power station, where the standard has other corrections.
+  - with inverters, because pandapower adds their current as in a fault between three phases. They are out of service there. Where no star point is earthed, powerlib has the same currents with them in service.
 - **For power-grid-model, every source has a bus of its own.** It gets faults to earth [right at a source](https://github.com/PowerGridModel/power-grid-model/issues/1753) wrong. In grids with loops, all transformers have the same number in their connection, such as the 5 in Dyn5. Otherwise it lets currents flow in circles.
 - **With single phases, a few things are switched off.** In pandapower, the voltage of an external grid and the core of a transformer give way a little if the phases differ. powerlib leaves both out, so the grids here have a huge short-circuit power and no current through the core.
 - **Some grids with single phases are not compared with pandapower**, or not in every way:

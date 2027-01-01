@@ -72,8 +72,12 @@ export function runShortCircuit(network: Network, options: ShortCircuitOptions =
     const z0: Complex | undefined = earth && [earth.impedance.re[node] * toOhm, earth.impedance.im[node] * toOhm];
     const perKv = currentPerKv(fault, z1, z0);
     const drivingKv = (voltageFactor(vnKv, which) * (unitAt.get(node)?.generator.vnKv ?? vnKv)) / Math.sqrt(3);
-    // The current of inverters raises the voltage at the fault, which then drives more current through it.
-    const invertersKv = (Math.hypot(...z1) * inverterMva[node]) / (Math.sqrt(3) * vnKv);
+    const isUnearthed = earth && (z0?.[0] === Infinity || earth.isUnearthed[node] === 1);
+    // The current of inverters raises the voltage at the fault, which then drives more current through it. But if one line
+    // touches the earth and no star point is earthed, the voltages between the lines stay as they are. Inverters do not
+    // notice that.
+    const isNoticed = fault !== "1ph" || !isUnearthed;
+    const invertersKv = isNoticed ? (Math.hypot(...z1) * inverterMva[node]) / (Math.sqrt(3) * vnKv) : 0;
     const ikssKa = (drivingKv + invertersKv) * perKv.line;
     const kappa = peakFactor(peakImpedance.re[node], peakImpedance.im[node]);
     return {
@@ -87,7 +91,7 @@ export function runShortCircuit(network: Network, options: ShortCircuitOptions =
       xkOhm: z1[1],
       rk0Ohm: z0?.[0],
       xk0Ohm: z0?.[1],
-      isUnearthed: earth && (z0?.[0] === Infinity || earth.isUnearthed[node] === 1),
+      isUnearthed,
     };
   };
   const buses = Array.from(network.buses, ({ id, name, vnKv }): ShortCircuitBusResult => {

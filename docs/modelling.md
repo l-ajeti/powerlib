@@ -397,7 +397,7 @@ without oltc  K_SO = U / U_G · U_T low / U_T high · (1 - ptPercent / 100) · c
 
 For a fault between the two, right at the generator, each has its own factor again, and the rated voltage of the generator drives the fault.
 
-**Inverters** that carry all of the power limit their current themselves, so they have no impedance. Each one adds `k · snMva / (√3 · vnKv)` at its own bus. At another bus it is less, by the impedance between the two buses divided by the one at the fault. The sizes of all currents are added up, whatever their angles are. Inverters do not count for `"min"`.
+**Inverters** that carry all of the power limit their current themselves, so they have no impedance. Each one adds `k · snMva / (√3 · vnKv)` at its own bus. At another bus it is less, by the impedance between the two buses divided by the one at the fault. The sizes of all currents are added up, whatever their angles are. Inverters do not count for `"min"`. For one phase at earth, they only count where [a star point is earthed](#faults-to-earth).
 
 ### Faults to earth
 
@@ -419,7 +419,9 @@ The star points of generators count as not earthed, which `assumptions` lists. W
 
 The impedance of transformers comes from `vk0Percent` and `vkr0Percent`, and is multiplied by the same K_T as the usual one. Like `vkPercent`, `vk0Percent` can be negative. In YNyn0d5 with two windings, the delta winding is inside and has no bus. `mag0Percent` stands for it then.
 
-**If no star point is earthed,** or only through a coil that makes up for the capacitance of the lines, `isUnearthed` is true. So little flows then that the grid can often stay in service, so this is no short circuit.
+**If no star point is earthed,** or only through a coil that makes up for the capacitance of the lines, `isUnearthed` is true. So little flows then that the grid can often stay in service, so this is no short circuit. The voltages between the phases stay as they are, so inverters do not notice such a fault and add nothing.
+
+With a resistor at the star point, they hardly notice it either. But that is a short circuit, so powerlib counts them as in any other. This is on the safe side for the highest current: in a 20 kV grid with 22 MW of solar power, they add 5 to 10% that way, and less than 0.4% in a power flow with one phase at earth.
 
 Hardly any file has all of these values. This is what powerlib takes for missing ones, and `assumptions` lists them:
 
@@ -572,6 +574,7 @@ The currents match those of pandapower 3.5.6 as well, apart from the cases below
 
 The next ones are only about faults from one phase to earth. pandapower has no peak and no heat for them, and no faults from two phases to earth.
 
+- **Inverters.** pandapower adds their current as in a fault between three phases. In a 20 kV grid with 153 solar plants and no earthed star point, that makes up to 3.7 times as much. powerlib adds nothing there, and a power flow with one phase at earth [confirms that](validation.md#how-results-are-checked).
 - **Parts of a grid without any way to earth.** They [make pandapower's currents wrong](https://github.com/e2nIEE/pandapower/issues/3337) in other parts too, by up to 97%.
 - **Zigzag windings.** pandapower [has a wrong factor](https://github.com/e2nIEE/pandapower/pull/3207) for Yzn. It takes Zd as earthed, and powerlib only with an N.
 - **A star point with a resistor or coil in YNyn.** pandapower [divides its impedance](https://github.com/e2nIEE/pandapower/issues/3206) between both sides of the transformer. In powerlib, each star point has its own.

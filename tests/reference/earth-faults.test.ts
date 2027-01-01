@@ -25,6 +25,9 @@ interface Independent {
   runs: Array<Pick<Run, "case" | "lv_tol_percent"> & Record<"one_line" | "two_lines" | "two_lines_in_earth", Array<number | null>>>;
 }
 
+/** The currents in kA if one phase touches the earth in its power flow, with and without the solar plants of a 20 kV grid. */
+type NextToSolarPlants = Pick<Independent, "transformers"> & Record<"with" | "without", Array<number | null>>;
+
 type Files = Record<string, { data: AddedData }>;
 const randomGrids = readRandomGrids();
 const ALLOWED = 1e-9;
@@ -33,15 +36,18 @@ const CASES: Array<[string, string, string, (name: string) => GridFile]> = [
   ["random", "random-earth-faults.json", "random-short-circuits.json", (name) => randomGrids.get(name)!],
 ];
 
-function expectSameCurrents(network: Network, { case: extreme, lv_tol_percent: lvTolPercent, ...expected }: Run, leftOut: number[]) {
+/** With onlyUnearthed, it leaves out the buses where a fault to earth is a short circuit. */
+function expectSameCurrents(
+  network: Network, { case: extreme, lv_tol_percent: lvTolPercent, ...expected }: Run, leftOut: number[], onlyUnearthed = false,
+) {
   const { buses, missing, assumptions } = runShortCircuit(network, { fault: "1ph", case: extreme, lvTolPercent });
   // The made-up data is complete. Only star points without an impedance have nothing that says so.
   expect([missing, assumptions.filter((text) => !/star point|K_T/.test(text))]).toEqual([[], []]);
   let compared = 0;
-  buses.forEach(({ energised, ikssKa, rk0Ohm, xk0Ohm }, i) => {
+  buses.forEach(({ energised, ikssKa, rk0Ohm, xk0Ohm, isUnearthed }, i) => {
     const ikss = expected.ikss_ka[i];
     expect(energised, `bus ${i}`).toBe(ikss !== null);
-    if (ikss === null || leftOut.includes(i)) return;
+    if (ikss === null || leftOut.includes(i) || (onlyUnearthed && !isUnearthed)) return;
     if (ikss === 0) {
       expect([ikssKa, rk0Ohm, xk0Ohm], `bus ${i}`).toEqual([0, Infinity, Infinity]);
       return;
@@ -59,7 +65,10 @@ for (const [kind, file, sources, gridOf] of CASES) {
   const found = Object.entries(read<Record<string, EarthFaults>>(file));
 
   test.each(found)("%s: faults to earth match pandapower", (name, { data, runs, left_out }) => {
-    const network = withoutInverters(withData(gridOf(name), added[name].data, data));
+    const network = withData(gridOf(name), added[name].data, data);
+    // They are out of service in pandapower, which makes no difference where no star point is earthed.
+    for (const run of runs) expectSameCurrents(network, run, left_out, true);
+    withoutInverters(network);
     for (const run of runs) expectSameCurrents(network, run, left_out);
   });
 
@@ -96,5 +105,17 @@ describe("power-grid-model", () => {
       compare("two lines, in the earth", two.buses.map(({ ikEarthKa }) => ikEarthKa), expected.two_lines_in_earth);
     }
     expect(compared).toBeGreaterThan(0);
+  });
+
+  // Its short circuits leave out inverters, so this is an ordinary power flow. No star point is earthed there.
+  test.each(["with", "without"] as const)("one phase at earth has the same current %s solar plants nearby", (plants) => {
+    const { transformers, ...expected } = read<NextToSolarPlants>("power-grid-model-solar-plants.json");
+    const { motors: _, ...usual } = sources.mv_oberrhein.data;
+    const network = withData(readGrid("mv_oberrhein"), usual, { ...others.mv_oberrhein.data, transformers });
+    if (plants === "without") withoutInverters(network);
+    const { buses } = runShortCircuit(network, { fault: "1ph" });
+    const ratios = expected[plants].flatMap((ka, i) => (ka === null ? [] : [buses[i].ikssKa / ka]));
+    expect(ratios).toHaveLength(177);
+    for (const ratio of ratios) expect(Math.abs(ratio - 1)).toBeLessThan(1e-3);
   });
 });

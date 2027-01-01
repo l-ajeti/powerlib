@@ -136,6 +136,8 @@ describe("currents to earth", () => {
 describe("without an earthed star point", () => {
   /** What the capacitance of all cables lets through. */
   const capacitiveKa = 1.1 * 20 * ROOT3 * 2 * Math.PI * 50 * CAPACITANCE;
+  /** A coil with this reactance at the star point takes all of it away. */
+  const resonance = 1 / (3 * 2 * Math.PI * 50 * CAPACITANCE);
 
   test("only the capacitance of the cables leads to earth", () => {
     const network = substation({ vectorGroup: "YNd5" });
@@ -160,7 +162,6 @@ describe("without an earthed star point", () => {
   });
 
   test("a coil at the star point takes most of the current away", () => {
-    const resonance = 1 / (3 * 2 * Math.PI * 50 * CAPACITANCE);
     for (const [share, left] of [[0.9, 0.1], [1.2, 0.2], [2.5, 1.5]]) {
       const { ikssKa, isUnearthed } = at(substation({ xnLvOhm: resonance / share }), "Busbar");
       expect(ikssKa / capacitiveKa, `a coil for ${share} times the current`).toBeCloseTo(left, 1);
@@ -183,6 +184,35 @@ describe("without an earthed star point", () => {
     expect(at(substation({ xnLvOhm: 12.7 }), "Busbar").isUnearthed).toBe(false);
     // Even one that only lets as much through as the cables.
     expect(at(substation({ rnLvOhm: 12_700 / 95 }), "Busbar").isUnearthed).toBe(false);
+  });
+
+  /** What an inverter in the village adds at 110 kV, at the busbar, in the village, and at the open end of a line, in kA. */
+  function addedByInverter(
+    transformer: Partial<TransformerInput>, options: ShortCircuitOptions, field: "ikssKa" | "ipKa" | "ithKa",
+  ): number[] {
+    const [without, inverter] = [false, true].map((inService) => {
+      const network = substation(transformer);
+      network.addStaticGenerator({ bus: "Village", pMw: 5, k: 1.2, inService });
+      network.addSwitch({ bus: "Mill", line: "To the mill", closed: false });
+      const { bus, openEnds } = runShortCircuit(network, options);
+      return [bus("High"), bus("Busbar"), bus("Village"), ...openEnds].map((place) => place[field]);
+    });
+    return inverter.map((ka, i) => ka - without[i]);
+  }
+
+  test.each(["ikssKa", "ipKa", "ithKa"] as const)("inverters do not notice one line at earth (%s)", (field) => {
+    for (const transformer of [{ vectorGroup: "YNd5" }, { xnLvOhm: resonance / 0.9 }]) {
+      const [high, ...others] = addedByInverter(transformer, ONE, field);
+      expect(others).toEqual([0, 0, 0]);
+      // The star point at 110 kV is earthed.
+      expect(high).toBeGreaterThan(0);
+      // They notice two lines at earth, because no voltage is left between those.
+      for (const fault of ["2ph", "2ph-earth"] as const) {
+        expect(Math.min(...addedByInverter(transformer, { fault }, field)), fault).toBeGreaterThan(0);
+      }
+    }
+    // With a resistor, it is a short circuit, and they count as in any other.
+    expect(Math.min(...addedByInverter({ rnLvOhm: 12.7 }, ONE, field))).toBeGreaterThan(0);
   });
 
   test("an earthing transformer leads to earth", () => {

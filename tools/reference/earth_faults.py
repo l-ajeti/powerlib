@@ -1,8 +1,8 @@
 """Faults from one line to earth in pandapower, for the same grids as the other short circuits.
 
 The files only hold what the grids need on top of the data for those, and the results. All of these values are made up, and
-different for each piece of equipment, so that a mix-up shows. Inverters are out of service, because pandapower cannot
-combine them with such faults.
+different for each piece of equipment, so that a mix-up shows. Inverters are out of service, because pandapower adds their
+current as in a fault between three phases.
 """
 import importlib
 import json

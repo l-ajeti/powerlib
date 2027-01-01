@@ -9,6 +9,10 @@ New:
 - **50 single cars** in the built-in year, as `profile: "single car"`. Each charges with full power until it has what it needs. "electric car" is still the mean of 200, which suits many of them together.
 - **It notices mistakes here too,** such as 11 kW or more on a single phase, or a single phase at 20 kV, where there is no neutral. It also warns if the phases are more than 2% uneven, which is the limit in the standard EN 50160.
 
+Corrected:
+
+- **Currents to earth near solar plants** were too high where no star point is earthed, or only through a coil. Inverters do not notice when one phase touches the earth there, so they add nothing now. In a 20 kV grid with 153 solar plants, 125 to 222 A flow. Before, powerlib said 131 to 243 A. This goes for the highest currents with `fault: "1ph"` since version 0.4.
+
 Better:
 
 - If an AI app compares a few options over a year, powerlib goes through every quarter hour if there is time for that. Before, it sometimes only took one in a few.
