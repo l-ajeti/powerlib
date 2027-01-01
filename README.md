@@ -6,9 +6,10 @@ powerlib calculates voltages, loadings, losses and short-circuit currents in ele
 - **It opens grid files** from [pandapower](https://www.pandapower.org) and [MATPOWER](https://matpower.org), and says what it converted or left out.
 - **It calculates a whole year.** You learn how many hours something is overloaded, when the worst moment is, and how much energy gets lost. The values come from your own files, or from a real year that is built in, with homes, heat pumps, electric cars, solar and wind.
 - **It knows that a street has three phases.** Sockets, small solar roofs and slow car chargers only use one of them. If nobody knows which one, powerlib draws the phases by chance, and says what to expect.
+- **It knows what home batteries do.** You only say how large they are. powerlib works out when each one charges from its own roof, and whether that helps the grid.
 - **It notices mistakes,** such as kW in place of MW, or a transformer connected the wrong way round. It names the equipment and the probable cause.
-- **It is checked.** Results match pandapower in more than 250 grids with up to 9,241 buses, and MATPOWER's equations in 76 grids with up to 13,659. Single phases and calculations over time match both pandapower and power-grid-model, and short circuits the published examples for their standard.
-- **AI models get it right.** Three of them gave [90 of 90](mcp/evals/results/final.md) right answers to questions about grids, [24 of 24](mcp/evals/results/files-2.md) about grid files, [24 of 24](mcp/evals/results/short-circuits.md) about short circuits, [23 of 24](mcp/evals/results/version-0.4.md) about faults to earth and tap changers, [22 of 24](mcp/evals/results/over-time.md) about a day or a year, and [24 of 24](mcp/evals/results/single-phase.md) in the latest round, mostly about single phases.
+- **It is checked.** Results match pandapower in more than 250 grids with up to 9,241 buses, and MATPOWER's equations in 76 grids with up to 13,659. Single phases and calculations over time match both pandapower and power-grid-model, short circuits the published examples for their standard, and batteries a second calculation that was written separately.
+- **AI models get it right.** Three of them gave [90 of 90](mcp/evals/results/final.md) right answers to questions about grids, [24 of 24](mcp/evals/results/files-2.md) about grid files, [24 of 24](mcp/evals/results/short-circuits.md) about short circuits, [23 of 24](mcp/evals/results/version-0.4.md) about faults to earth and tap changers, [22 of 24](mcp/evals/results/over-time.md) about a day or a year, [24 of 24](mcp/evals/results/single-phase.md) about single phases, and [23 of 24](mcp/evals/results/batteries.md) in the latest round, mostly about batteries.
 - **It is small and fast.** It has no dependencies, runs in Node and in the browser, and takes milliseconds, or about a second for a whole year.
 
 ## Ask an AI about a grid
@@ -32,6 +33,10 @@ Or about a whole year:
 Or about what only uses one of the three phases:
 
 > The grid of our village is in ~/Documents/village.json. Every second home gets a 3.7 kW charger on a single phase, and every roof has 4.6 kW of solar. Does the voltage at the end of the street stay within 10%, and how loaded is the transformer on its busiest phase?
+
+Or about batteries:
+
+> The grid of our village is in ~/Documents/village.json. Every roof has 4.6 kW of solar, and every second home gets a 10 kWh battery. How much does that lower the highest voltage and the load on the transformer over a year, and how much less power flows back?
 
 Or about short circuits:
 
@@ -100,7 +105,7 @@ for (const pMw of [0.35, 0.4, 0.45]) {
 In a web page without a build step, import it from a CDN, inside `<script type="module">`:
 
 ```js
-import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.6/dist/index.js";
+import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.7/dist/index.js";
 ```
 
 ## Read a grid file
@@ -153,6 +158,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 | `addLoad` | `bus`, and `pMw` or `mwhPerYear` | `qMvar` 0, `scaling` 1, `profile`, `phase`, `constZPPercent` 0, `constIPPercent` 0, `constZQPercent` 0, `constIQPercent` 0 |
 | `addMotor`: a load that also feeds short circuits | `bus`, `pnMechMw`, `cosPhi` | `efficiencyPercent` 100, `loadingPercent` 100, `scaling` 1 |
 | `addStaticGenerator`: solar, wind, or any other fixed power | `bus`, and `pMw` or `mwhPerYear` | `qMvar` 0, `qCurve`, `scaling` 1, `profile`, `phase` |
+| `addBattery`: one in a home, or any other | `bus`, `capacityMwh` | `snMva` half of `capacityMwh`, `efficiencyPercent` 90, `charging` "own solar", `profile`, `phase` of the solar at its bus, `pMw` 0, `qMvar` 0 |
 | `addGenerator`: holds the voltage at its bus | `bus`, `pMw` | `vmPu` 1, `minQMvar`, `maxQMvar`, `scaling` 1, `profile`, `slack` false |
 | `addShunt`: a capacitor (negative `qMvar`) or reactor | `bus`, `qMvar` | `pMw` 0, `vnKv` of the bus, `step` 1 |
 | `addEarthingTransformer`: only connects its bus to earth, often through a coil. It matters for faults to earth | `bus`, `x0Ohm` | `r0Ohm` 0, `rnOhm` 0, `xnOhm` 0 |
@@ -163,6 +169,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 - With `controlSide: "lv"`, the taps of a transformer [move by themselves](docs/modelling.md#taps-that-move-by-themselves) to keep the voltage on that side between `vmLowerPu` and `vmUpperPu`.
 - A load draws the same power at any voltage. `constZPPercent: 100` makes it a heater, which draws less when the voltage falls. [How loads depend on the voltage](docs/modelling.md#loads-that-depend-on-the-voltage) says what the other shares do.
 - With `phase: "L1"`, a load or static generator is [on a single phase](#equipment-on-a-single-phase). Otherwise, its power is spread evenly over all three.
+- Over a day or a year, a battery [charges and feeds in by itself](#batteries). At a single moment, it only does what `pMw` says, which is negative while it feeds in.
 - With `qCurve: "Q(V)"`, a solar inverter [reacts to the voltage](docs/modelling.md#inverters-that-set-their-reactive-power): it draws reactive power when the voltage is high, which lowers it.
 - `lineTypes`, `transformerTypes` and `threeWindingTransformerTypes` list the standard types with their data.
 - Your editor shows what each field means. [How equipment is modelled](docs/modelling.md) has the equations.
@@ -262,6 +269,49 @@ The values can come from here:
 
 The result has `hoursOverloaded`, `hoursAbove`, `hoursBelow` and `energy`. `highestLoading`, `highestVoltage` and `lowestVoltage` have a `value` and a `time`, and are `undefined` if nothing could be calculated. `months` has the same for every month. `year.line(name)`, `year.bus(name)` and so on have it for one piece of equipment, and `year.resultAt("2019-05-29 13:30")` everything about one moment. If something is [on a single phase](#equipment-on-a-single-phase), `highestUnbalance` and `hoursUnbalanced` say how uneven the phases get.
 
+## Batteries
+
+Over a day or a year, powerlib works out by itself what a battery does. It only needs to know where the battery is and how much it holds. Here, every roof of the village gets 4.6 kW of solar, and every second home a battery with 10 kWh. For three ways to charge, this prints the highest loading of the transformer, the energy that flows back into the wider grid, and how much of their solar power the homes use themselves:
+
+```ts
+import { readFileSync } from "node:fs";
+import { changeGrid, Network, readGridFile, runTimeSeries } from "powerlib";
+import { germany2019 } from "powerlib/profiles";
+
+const village = readGridFile(readFileSync("village.json", "utf8")).grid;
+for (const charging of ["own solar", "solar peak", "00:00-05:00"]) {
+  const { grid } = changeGrid(village, {
+    loads: [{ name: "*", profile: "home", mwhPerYear: 3.5 }],
+    staticGenerators: [{ name: "Solar *", every: 1, pMw: 0.0046, profile: "solar" }],
+    batteries: [{ name: "Battery *", every: 2, capacityMwh: 0.01, charging }],
+  });
+  const year = runTimeSeries(Network.fromJSON(grid), { profiles: germany2019 });
+  const [loading, back] = [year.highestLoading?.value.toFixed(0), year.energy.toExternalGridsMwh.toFixed(0)];
+  console.log(`${charging}: transformer ${loading}%, ${back} MWh back, ${year.ownUse()?.percent.toFixed(0)}% own use`);
+}
+```
+
+```text
+own solar: transformer 54%, 137 MWh back, 46% own use
+solar peak: transformer 42%, 137 MWh back, 46% own use
+00:00-05:00: transformer 54%, 164 MWh back, 36% own use
+```
+
+Without batteries, it is 54%, 172 MWh and 33%. So these batteries store a lot of solar power, but do nothing for the transformer: on the worst day, they have been full since 10:00, and the sun is strongest at 13:30. That changes if they wait for the sunniest hours.
+
+| `charging` | What a battery does |
+|---|---|
+| `"own solar"`, the default | It takes what the solar at its bus makes beyond what the home uses, and gives it back when the sun is gone. Most home batteries do this |
+| `"solar peak"` | The same, but it waits for the sunniest hours, so that it gets full just in time. This is the best case: powerlib knows how sunny each day will be, and a real battery only has a forecast |
+| Hours, such as `"00:00-05:00"` | It fills up from the grid in these hours, because power is cheap then. At all other times, it does the same as with "own solar" |
+
+- **Its home is everything at the same bus,** such as the home itself, its roof and a heat pump.
+- **Only its size is needed.** Without more, 10 kWh charge with up to 5 kW, and 90% of the energy comes back out. `year.assumptions` names these values.
+- **With `profile`** in place of `charging`, it follows values of your own: positive while it charges, and negative while it feeds in.
+- **Many batteries can also do harm.** If every home here fills one up from midnight to 5:00, all of them start at once, and the transformer reaches 80%.
+
+`year.battery(name)` says how much a battery takes in (`chargedMwh`) and gives back (`dischargedMwh`), on how many days it gets full (`daysFull`), what it holds at some time (`contentAt(time)`), and since when it has been full then (`fullSince(time)`). `year.ownUse()` is for all homes with solar, and `year.ownUse(["loadbus_1_1"])` for some of them. [How batteries are modelled](docs/modelling.md#batteries) has the details.
+
 ## Equipment on a single phase
 
 A socket, a small solar roof, or a car that charges with up to 4.6 kW usually only uses one of the three phases. `phase` says which one. Here, a car charges at the end of 300 m of cable:
@@ -326,7 +376,7 @@ All on the same phase: 1.138 pu, 163%
 
 So in 95 of 100 draws, the voltage stays at 248 V or below for the whole year, and the busiest phase of the transformer at 83% or below. If everybody picked the same phase, both would be too high. This takes about 4 seconds.
 
-Each of these also has the `lowestVoltage`, the `busiestLine` and the `highestUnbalance`, which says how uneven the phases get. `typical` is the draw in the middle, `evenly` has everything spread over all three phases, and `draws` holds all of them. Each draw has its grid as `network`, to take a closer look. `summarizeUnknownPhases` puts all of this into words. [Phases that nobody knows](docs/modelling.md#phases-that-nobody-knows) has the details.
+Each of these also has the `lowestVoltage`, the `busiestLine` and the `highestUnbalance`, which says how uneven the phases get. `typical` is the draw in the middle, `evenly` has everything spread over all three phases, and `draws` holds all of them. Each draw has its grid as `network`, to take a closer look. [Batteries](#batteries) are on the phase of the roof at their bus, as if they shared an inverter, unless they have a `phase` of their own, or "all". `summarizeUnknownPhases` puts all of this into words. [Phases that nobody knows](docs/modelling.md#phases-that-nobody-knows) has the details.
 
 Besides those [below](#options), `runUnknownPhases` takes these options. `from`, `to` and `limits` are the same as over time:
 
@@ -413,6 +463,7 @@ The grid needs some more data. Without a value that has no default here, there i
 | `addGenerator` | `snMva`, `xdssPu`, `vnKv` of the bus, `cosPhi` 0.8, `rdssOhm` as usual for `xdssPu`, `pgPercent` 0, `powerStationTrafo`. An inverter has `k` instead |
 | `addMotor` | `lrcPu`, `vnKv` of the bus, `rx` 0.42 up to 1 kV and 0.1 above, `cosPhiN` as `cosPhi`, `efficiencyNPercent` as `efficiencyPercent` |
 | `addStaticGenerator` | `snMva` as `pMw` and `qMvar`, `k` 1.2, `generatorType` "current_source", which is an inverter. Wind turbines without a full one are "async", with `lrcPu`, or "async_doubly_fed", with `maxIkKa` and `kappa` 1.7. Both have `rx` 0.1 |
+| `addBattery` | `k` 1.2. It counts as an inverter with its `snMva` |
 | `addLine` | `endtempDegree` 80 |
 | `addTransformer` | `oltc` false, `ptPercent` 0 |
 
@@ -439,8 +490,9 @@ With [equipment on a single phase](#equipment-on-a-single-phase), these values a
 | `result.generator(name)` | What it feeds in: `pMw`, `qMvar`, and `limitedBy` if it runs at a limit |
 | `result.staticGenerator(name)` | What it feeds in: `pMw`, `qMvar`. With a curve, its reactive power goes by the voltage or by its active power |
 | `result.load(name)` | What it draws at the voltage of its bus: `pMw`, `qMvar` |
+| `result.battery(name)` | What it draws: `pMw`, `qMvar`. Negative while it feeds in |
 | `result.shunt(name)` | What it draws: `pMw`, `qMvar` |
-| `result.totals` | `generationMw`, `loadMw`, `unsuppliedLoadMw`, `shuntMw`, `lossesMw` |
+| `result.totals` | `generationMw`, `loadMw`, `unsuppliedLoadMw`, `shuntMw`, `lossesMw`, and `batteriesMw` if there are batteries |
 
 `result.buses`, `result.lines` and so on hold the results of all equipment of a kind. An overload is not a warning, so look at `loadingPercent`. It is `undefined` for lines without `maxIKa`.
 
@@ -497,7 +549,7 @@ Start from the [MCP server](mcp/src/run-power-flow.ts). What it uses is part of 
 
 ## What it leaves out
 
-Equipment between two phases, optimisation, and rules for when a battery charges. [Equipment on a single phase](docs/modelling.md#equipment-on-a-single-phase) and [calculations over time](docs/modelling.md#what-a-calculation-over-time-leaves-out) leave out a few more things.
+Equipment between two phases, optimisation, and batteries that plan ahead for prices that change every hour. [Equipment on a single phase](docs/modelling.md#equipment-on-a-single-phase) and [calculations over time](docs/modelling.md#what-a-calculation-over-time-leaves-out) leave out a few more things.
 
 ## More
 

@@ -131,6 +131,22 @@ Two more things about the grid matter for this:
 
 powerlib reads both from the file, if it has them. If neither the file nor your question says so, powerlib assumes equal wires and the connection that is usual in Europe, and the answer tells you. A thinner neutral makes the voltages worse. With one half as thick, the 248 V in this village would be 254 V, which is too much.
 
+## Ask about batteries
+
+> The grid of our village is in ~/Documents/village.json, and a home uses about 3.5 MWh a year. Every roof has 4.6 kW of solar, and every second home gets a 10 kWh battery that charges from its own roof first. How much does that lower the highest voltage and the load on the transformer over a year, and how much less power flows back?
+
+Neither of the two gets any lower. On the worst day of the year, the batteries have been full since 10:00, and the sun is strongest at 13:30. But over the year, 20% less energy flows back: 137 instead of 172 MWh. You can try it with [village.json](evals/files/village.json) too.
+
+You only need to say how large a battery is. powerlib works out when it charges, for every quarter hour. There are three ways:
+
+- **From its own roof,** as soon as that makes more than the home uses. Most home batteries do this, so powerlib does it too if you say nothing else.
+- **In the sunniest hours.** In this village, the transformer then reaches 42% instead of 54%. This is the best case, because powerlib knows how sunny each day will be, and a real battery only has a forecast.
+- **At cheap hours,** such as from midnight to 5:00. If every home in this village did that, all batteries would start at once, and the transformer would reach 80% at midnight.
+
+One question can compare all of them. For everything that you don't mention, powerlib takes usual values: 10 kWh charge with up to 5 kW, and 90% of the energy comes back out. The answer names them, and also says how much of their solar power the homes use themselves. If the roofs are on a single phase that nobody knows, say so. Each battery is then on the phase of its roof.
+
+Ask about a whole year, or at least a day. In a single moment, a battery does nothing unless you say how much power it takes or gives.
+
 ## Ask about short circuits
 
 > Take the grid in ~/Documents/oberrhein.json. The 110 kV grid has a short-circuit power of 5,000 MVA. How high is the short-circuit current at each bus, and can 20 kV switchgear for 16 kA and a peak of 40 kA take it?
@@ -154,7 +170,7 @@ If something is missing, powerlib names it, so that the AI can ask you for it. I
 
 | Tool | What it does |
 |---|---|
-| `run_power_flow` | Calculates a grid, from the question or from a file, at one moment or over a day or year. If something is on a single phase, it calculates each phase. It remembers the grid, so the next question only has to send what changes. One call can compare up to 100 variants, or take out every line, transformer or generator in turn. |
+| `run_power_flow` | Calculates a grid, from the question or from a file, at one moment or over a day or year. If something is on a single phase, it calculates each phase, and over time, it works out when batteries charge. It remembers the grid, so the next question only has to send what changes. One call can compare up to 100 variants, or take out every line, transformer or generator in turn. |
 | `run_short_circuit` | Calculates the short-circuit current at every bus after IEC 60909, between phases and to earth, and whether switchgear can take it. The grid needs some more data for that. If any is missing, the answer names all of it. |
 | `find_standard_types` | Lists standard cables, overhead lines and transformers with their data. |
 
@@ -177,6 +193,8 @@ Eight questions about version 0.4, such as faults to earth and tap changers, got
 Six questions about a day or a year, and two older ones, got [22 of 24](evals/results/over-time.md) right answers. One model used the solar power of all of Germany for a single roof, which powerlib warns about now. Another one calculated with a hotter cable, because the question was not clear.
 
 Six questions about equipment on a single phase, and two older ones, were [answered right](evals/results/single-phase.md) in 24 of 24 cases. All models told powerlib what is on a single phase, even where a question only mentioned ordinary sockets.
+
+Six questions about batteries, and two older ones, got [23 of 24](evals/results/batteries.md) right answers. In the other one, a model gave each home a thousandth of the energy it needs. powerlib warns about that now.
 
 ## Licence
 

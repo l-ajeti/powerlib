@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import * as powerlib from "../src/index.ts";
 import { gridSchema, Network, runPowerFlow, runShortCircuit } from "../src/index.ts";
+import { batteriesAsLoads, USUAL_BATTERY } from "../src/model/batteries.ts";
 import * as profiles from "../src/profiles/germany-2019.ts";
 
 const ROOT = new URL("..", import.meta.url);
@@ -52,7 +53,7 @@ describe("the tables in the README match the code", () => {
     vnKv: 20, bus: "A", fromBus: "A", toBus: "B", hvBus: "A", mvBus: "C", lvBus: "B", lengthKm: 1, rOhmPerKm: 0.2,
     xOhmPerKm: 0.1, cNfPerKm: 200, snMva: 1, vnHvKv: 20, vnMvKv: 20, vnLvKv: 20, vkPercent: 6, vkrPercent: 1, pMw: 1,
     qMvar: 1, snHvMva: 1, snMvMva: 1, snLvMva: 1, vkHvPercent: 6, vkMvPercent: 6, vkLvPercent: 6, vkrHvPercent: 1,
-    vkrMvPercent: 1, vkrLvPercent: 1, pnMechMw: 1, cosPhi: 0.9, x0Ohm: 30,
+    vkrMvPercent: 1, vkrLvPercent: 1, pnMechMw: 1, cosPhi: 0.9, x0Ohm: 30, capacityMwh: 0.01,
   };
   type List = Exclude<keyof typeof gridSchema.properties, "name" | "frequencyHz" | "transformerModel">;
   const lists = Object.entries(gridSchema.properties).filter(([, { type }]) => type === "array").map(([list]) => list as List);
@@ -75,9 +76,11 @@ describe("the tables in the README match the code", () => {
     expect([...new Set(documented)].sort()).toEqual(known.sort());
     expect(codeIn(required)).toEqual(expect.arrayContaining(items.required.filter((field) => field !== "name")));
 
-    const built = (net[list] as { get(id: never): object }).get(id);
-    for (const [, field, value] of optional.matchAll(/`(\w+)` (\d+|true|false|"\w+")/g)) {
-      expect(built).toHaveProperty(field, JSON.parse(value));
+    const built = Object.entries((net[list] as { get(id: never): object }).get(id)).filter(([, value]) => value !== undefined);
+    // A battery only gets its usual values later, because the results name those that nobody has given.
+    const usual = list === "batteries" ? { ...USUAL_BATTERY, ...batteriesAsLoads(net)[0] } : {};
+    for (const [, field, value] of optional.matchAll(/`(\w+)` (\d+|true|false|"[\w ]+")/g)) {
+      expect({ ...usual, ...Object.fromEntries(built) }).toHaveProperty(field, JSON.parse(value));
     }
   });
 
@@ -97,9 +100,10 @@ describe("the tables in the README match the code", () => {
       staticGenerators: [{ name: "X", bus: "Y", pMw: 0.1 }],
       loads: [{ name: "X", bus: "Z", pMw: 0.1 }],
       shunts: [{ name: "X", bus: "Y", qMvar: -0.1 }],
+      batteries: [{ name: "X", bus: "Z", capacityMwh: 0.01 }],
     }));
     const rows = table("| | Fields |").map(([what, fields]) => [codeIn(what)[0], codeIn(fields)] as const);
-    expect(rows.length).toBe(10);
+    expect(rows.length).toBe(11);
     for (const [what, fields] of rows) {
       const item = new Function("result", "name", `return ${what};`)(result, "X") as object;
       expect([what, ...Object.keys(item).filter((key) => key !== "id" && key !== "name").sort()]).toEqual([what, ...fields.sort()]);

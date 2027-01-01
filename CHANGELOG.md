@@ -1,5 +1,26 @@
 # Changes
 
+## 0.7.0
+
+New:
+
+- **Home batteries.** `addBattery` only needs the bus and the size. Over a day or a year, powerlib works out by itself when each battery charges: from its own roof as soon as there is solar power to spare, only in the sunniest hours, or at cheap hours that you name. In an AI app, just ask, also about several ways to charge at once, and if nobody knows the phases.
+- **What that changes.** The results say how often a battery gets full, since when it has been full at the worst moment, and how much of their solar power the homes use themselves, with `ownUse()`. This also works without batteries.
+- **It notices mistakes here too,** such as 10 MWh instead of 10 kWh. If a battery never charges, it says why.
+
+Better:
+
+- **Unknown phases take less time.** For a village, 100 draws of a whole year now take 2 seconds instead of 4.
+- **AI apps can ask more about large grids with unknown phases.** In a town with 2,940 buses, three options at once ended with an empty error. Now powerlib says how to split the question. If only some of the options have unknown phases, it also skips fewer quarter hours.
+- powerlib warns if somebody has converted kWh to MWh twice, such as for a home that uses 0.0035 MWh a year.
+
+Different, if you use powerlib in code:
+
+- In grids from pandapower files, a storage with a size becomes a battery. Before, it became a load. At a single moment, all voltages and currents stay the same. Over time, it charges by itself, unless the file has values for it.
+- Results have `battery(name)`. `batteries`, `totals.batteriesMw` and the energy to and from batteries are only there if the grid has any.
+- An engine of your own also has to return `battery()`. It gets grids with batteries too, and has to return `batteries` and `totals.batteriesMw` for them.
+- `runUnknownPhases` has the option `onDraw`, to follow its progress or to stop it.
+
 ## 0.6.0
 
 New:

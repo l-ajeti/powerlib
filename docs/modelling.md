@@ -207,7 +207,7 @@ Each has the lowest and highest voltage of the grid, the busiest line and transf
 
 - **The same grid always gets the same draws.** Each phase only depends on the name of the equipment and the number of the draw. So if a thicker cable gives a better result, that is the cable and not luck.
 - **More draws are more certain,** most of all for loadings. In sets of 100 draws for a village with 57 homes, the highest voltage in `in95Of100` was between 246 and 249 V, and the busiest transformer between 71 and 83%. In sets of 1,000, it was 247 to 248 V and 75 to 78%. So if a value is close to a limit, take more `draws`.
-- **What has a known phase keeps it.** Only the rest is drawn.
+- **What has a known phase keeps it.** Only the rest is drawn. A battery without a `phase` goes with the solar at its bus.
 - **Over time,** powerlib first estimates every step: near a solution, each voltage and current changes in proportion to each power. Then it calculates those that look worst, until no other looks any worse. [Compared with a calculation of every step](validation.md#unknown-phases), this finds the same values.
 - **Taps that move by themselves** go by what all three phases have in common. The estimate takes their positions from an even spread, and the calculation then moves them as usual.
 
@@ -288,6 +288,43 @@ powerlib warns if that is most of the load. This easily happens with the homes i
 - **When the clock changes,** nothing is moved. The day in March has 23 hours and the one in October 25, if the file has them that way.
 - **In a CSV file,** `readProfiles` finds out by itself how dates and numbers are written. `notes` says what was not clear, such as whether 1.200 means 1.2 or 1,200. It turns the readings of a meter, which only ever go up, into the energy of each step.
 
+### Batteries
+
+Over time, powerlib works out what a battery does before it calculates the grid. That is possible because it only depends on the battery's own home: everything else at the same bus, added up over all three phases, as one meter does.
+
+| `charging` | What the battery takes |
+|---|---|
+| `"own solar"`, the default | All the solar power that the home does not use, as soon as there is any |
+| `"solar peak"` | Only the part of it that is above a certain power. For each day, powerlib looks for the lowest one with which everything above it still fits in. Once the battery is full, it looks for a new one for the rest of the day |
+| Hours, such as `"00:00-05:00"` | As much as it can from the grid in these hours, until it is full. At all other times, the same as with "own solar" |
+
+With all of them, it covers what the home needs beyond its solar power, and never feeds into the grid.
+
+```text
+content = content + power · hours · √(efficiencyPercent / 100)    while it charges
+content = content - power · hours / √(efficiencyPercent / 100)    while it feeds in
+```
+
+| If you do not say it | powerlib takes |
+|---|---|
+| `snMva`, its highest power in and out | Enough to fill it up in two hours, so 5 kW for 10 kWh |
+| `efficiencyPercent`, how much of the energy comes back out | 90 |
+| `phase` | That of the static generators at its bus, as if they shared an inverter. All three if there are none, or if they are on different ones. `"all"` is always all three |
+
+`assumptions` names these values. Others hardly change the results: with them, a home with 4.6 kW of solar and a 10 kWh battery uses 59% of its solar power itself. With 80 or 95% and with 2.5 or 10 kW, it is 58 to 61%.
+
+- **It ends with as much as it has started with,** as if the same time came again and again. So nobody has to say how full it is at the start.
+- **Several batteries at one bus:** equal ones share what is there, as if each had a home of its own. Different ones take turns, and the next one gets what is left.
+- **Several homes at one bus:** the battery covers all of them together, and `assumptions` says so.
+- **Values of your own,** in its `profile`, take the place of `charging`. They are positive while it charges. Values without a unit multiply `pMw`, or `snMva` without one. powerlib follows them even if the battery could not hold that much.
+- **Where a value of its home is missing,** it does nothing and keeps what it has.
+- **If powerlib skips steps,** it still works out every one for the batteries.
+- **At a single moment,** it does nothing unless it has a `pMw`.
+
+`ownUse()` counts the solar power that homes use at once or put into their battery, and divides it by all that their roofs make. So what a battery loses counts as used.
+
+**"solar peak" is the best case,** because it knows how sunny each day will be. In a trial with the simplest forecast, which says that today will be like yesterday, about half of the effect was left on sunny days, and nothing at the worst moment of the year.
+
 ### What gets counted
 
 - **Every step counts with its full length,** so with quarter hours, `hoursOverloaded` goes in steps of 0.25.
@@ -335,8 +372,8 @@ The 50 cars charge at the same times as the 200 they come from: the share of eac
 
 ### What a calculation over time leaves out
 
-- **How the things in a home spread over the three phases.** With "home", each phase gets a third. In the same measurements, the busiest phase of a home has 45% of its energy. In a trial with 57 homes, measured ones instead of "home" lowered the lowest voltage by another 1 to 2 V.
-- **Batteries** have no rule for when they charge. Give their power as values over time.
+- **How the things in a home spread over the three phases.** With "home", each phase gets a third. In the same measurements, the busiest phase of a home has 45% of its energy. In a trial with 57 homes, measured ones instead of "home" lowered the lowest voltage by another 4 to 8 V. Where every second home also had a charger, it was 1 to 2 V, because the chargers matter more.
+- **What batteries can do beyond this,** such as plan ahead for prices that change every hour, react to the voltage, or serve a whole street. They can follow values of your own for that. What they use themselves, how they age, and a reserve for power cuts are left out too.
 - **How long a tap changer waits** before it moves. Real ones mostly react within minutes, so it hardly shows in quarter hours.
 
 ## Short circuits
@@ -399,7 +436,7 @@ without oltc  K_SO = U / U_G · U_T low / U_T high · (1 - ptPercent / 100) · c
 
 For a fault between the two, right at the generator, each has its own factor again, and the rated voltage of the generator drives the fault.
 
-**Inverters** that carry all of the power limit their current themselves, so they have no impedance. Each one adds `k · snMva / (√3 · vnKv)` at its own bus. At another bus it is less, by the impedance between the two buses divided by the one at the fault. The sizes of all currents are added up, whatever their angles are. Inverters do not count for `"min"`. For one phase at earth, they only count where [a star point is earthed](#faults-to-earth).
+**Inverters** that carry all of the power limit their current themselves, so they have no impedance. Each one adds `k · snMva / (√3 · vnKv)` at its own bus. At another bus it is less, by the impedance between the two buses divided by the one at the fault. The sizes of all currents are added up, whatever their angles are. Batteries count as inverters as well, whether they are full or empty. Inverters do not count for `"min"`. For one phase at earth, they only count where [a star point is earthed](#faults-to-earth).
 
 ### Faults to earth
 
@@ -467,7 +504,7 @@ It reads what pandapower 2.0 or newer has saved with `to_json`. Open older files
 | In the file | In powerlib |
 |---|---|
 | Buses, lines, transformers, loads, motors, static generators, generators, external grids, shunts, switches | The same |
-| Storage | Load |
+| Storage | Battery, if `max_e_mwh` is above `min_e_mwh`. It [charges by itself over time](#batteries), unless the file has values for it. At a single moment, it has the power that is in the file. Without a size, it is a load |
 | Load or static generator with another power on each phase | One for each phase that has any. It is spread evenly if it is connected between two phases (`type` is "delta"), or above 1 kV, unless `x0x_max` of the external grid says that there is a neutral |
 | SVC | Generator without active power, with the limits of its firing angle. If the file says that this angle stays the same, a shunt |
 | STATCOM | Generator without active power, and without limits, because the file has none. If the file says that its inner voltage stays the same, a generator behind a line |
