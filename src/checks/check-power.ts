@@ -1,9 +1,13 @@
 import { motorAsLoad } from "../model/loads.ts";
+import { PHASES } from "../model/phases.ts";
+import { isLowVoltage } from "../model/short-circuit-case.ts";
 import { isConnected, type Supply } from "../model/supply.ts";
 import { firstPairOf } from "../model/three-windings.ts";
 import { isAverage } from "../network/average-power.ts";
 import { busName, describe } from "../network/describe.ts";
-import type { BusId, Line, Load, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
+import type {
+  BusId, Line, Load, Phase, StaticGenerator, ThreeWindingTransformer, Transformer,
+} from "../network/equipment.ts";
 import { KIND_OF } from "../network/grid-json.ts";
 import type { Named } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
@@ -94,6 +98,29 @@ export function checkPower(
     }
   }
   for (const shunt of network.shunts) if (shunt.inService) check("Shunt", shunt, 6);
+  checkSinglePhases(network, warnings);
+}
+
+/** From this power on, equipment at low voltage usually has all three phases. */
+const USUALLY_THREE_PHASES_KW = 11;
+
+/** Warns about a lot of power on a single phase, unless the other two have some there as well, such as in a large building. */
+function checkSinglePhases(network: Network, warnings: Findings): void {
+  const used = new Map<BusId, Set<Phase>>();
+  const large: Array<{ kind: string; item: Load | StaticGenerator; kw: number }> = [];
+  for (const [kind, list] of [["Load", network.loads], ["Static generator", network.staticGenerators]] as const) {
+    for (const item of list) {
+      const kw = 1000 * Math.abs(item.pMw * item.scaling);
+      if (!item.inService || item.phase === undefined || kw === 0) continue;
+      used.set(item.bus, (used.get(item.bus) ?? new Set()).add(item.phase));
+      if (kw >= USUALLY_THREE_PHASES_KW && isLowVoltage(network.buses.get(item.bus).vnKv)) large.push({ kind, item, kw });
+    }
+  }
+  for (const { kind, item, kw } of large) {
+    if (used.get(item.bus)!.size === PHASES.length) continue;
+    const usual = `From ${USUALLY_THREE_PHASES_KW} kW on, equipment usually has all three, such as chargers for cars.`;
+    warnings.add("single phase", describe(network, kind, item), `it has ${short(kw)} kW on a single phase. ${usual} If so, leave out phase.`);
+  }
 }
 
 /** Returns a function that says why this much power cannot be right at a bus, if it cannot. */

@@ -4,6 +4,7 @@ import type { Network } from "../network/network.ts";
 import { onPhase, sortedVoltages, type VoltageAt } from "../results/busiest-phase.ts";
 import type { EngineResult } from "../results/result-types.ts";
 import { biggestStep } from "./biggest-step.ts";
+import { MOST_UNEVEN } from "./check-phases.ts";
 import { andOthers, Findings, short } from "./findings.ts";
 
 type Solved = Extract<EngineResult, { converged: true }>;
@@ -41,6 +42,13 @@ export function checkResult(network: Network, result: Solved): string[] {
     const [first, ...others] = overloaded.map(({ kind, item }) => describe(network, kind, item));
     const hint = "Check its rating and the power that flows through it.";
     warnings.push(`${first}: ${short(overloaded[0].loadingPercent)}% loaded. ${hint}${andOthers(others)}`);
+  }
+  const uneven = result.buses.filter(({ unbalancePercent = 0 }) => unbalancePercent > MOST_UNEVEN)
+    .sort((a, b) => b.unbalancePercent! - a.unbalancePercent!);
+  if (uneven.length > 0) {
+    const [first, ...others] = uneven.map((bus) => describe(network, "Bus", bus));
+    const limit = `Europe's standard for voltage quality (EN 50160) allows ${MOST_UNEVEN}%. Check if too much is on the same phase.`;
+    warnings.push(`${first}: its phases are ${short(uneven[0].unbalancePercent!)}% uneven. ${limit}${andOthers(others)}`);
   }
   return [...warnings, ...generatorsBeyondLimits(network, result)];
 }

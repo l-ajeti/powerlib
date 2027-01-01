@@ -31,6 +31,7 @@ from scipy.sparse.linalg import splu
 import generate  # also corrects the sign of i0_percent in pandapower
 import earth_faults  # and faults to earth
 import short_circuits as sc  # and short circuits
+from single_phase import HOLDS, NO_CORE
 from small_grids import CABLE, OVERHEAD, buses
 
 HERE = Path(__file__).resolve().parent
@@ -421,6 +422,50 @@ def pi_circuit():
     return net
 
 
+def single_phases():
+    """A street with another power on each phase, in every way that a file can say it."""
+    net = pp.create_empty_network()
+    a, b = buses(net, 2, 20)
+    c, d, e, f, g = buses(net, 5, 0.4)
+    pp.create_ext_grid(net, a, vm_pu=1.01, **MEDIUM)
+    pp.create_line_from_parameters(net, a, b, length_km=2, endtemp_degree=160, r0_ohm_per_km=0.7, x0_ohm_per_km=0.35,
+                                   c0_nf_per_km=210, **CABLE)
+    pp.create_transformer_from_parameters(
+        net, b, c, sn_mva=0.25, vn_hv_kv=20, vn_lv_kv=0.4, vk_percent=4, vkr_percent=1.3, pfe_kw=0.6, i0_percent=0.5,
+        shift_degree=150, vector_group="Dyn", vk0_percent=3.9, vkr0_percent=1.25, mag0_percent=900, mag0_rx=0.3, si0_hv_partial=0.5)
+    for first, second, km in ((c, d, 0.15), (d, e, 0.1), (d, f, 0.2), (c, g, 0.3)):
+        pp.create_line_from_parameters(net, first, second, length_km=km, r_ohm_per_km=0.206, x_ohm_per_km=0.08, c_nf_per_km=260,
+                                       max_i_ka=0.27, endtemp_degree=70, r0_ohm_per_km=0.82, x0_ohm_per_km=0.31, c0_nf_per_km=240)
+    pp.create_asymmetric_load(net, d, p_b_mw=0.0037, name="Charger")
+    pp.create_asymmetric_load(net, e, p_a_mw=0.004, p_b_mw=0.001, p_c_mw=0.0025, q_a_mvar=0.001, q_c_mvar=-0.0005, name="Home", scaling=0.9)
+    pp.create_asymmetric_load(net, f, p_a_mw=0.002, q_c_mvar=0.0015)
+    pp.create_asymmetric_load(net, f, p_a_mw=0.003, p_b_mw=0.003, p_c_mw=0.003, q_a_mvar=0.001, q_b_mvar=0.001, q_c_mvar=0.001)
+    pp.create_asymmetric_load(net, g, p_a_mw=9, in_service=False)
+    pp.create_asymmetric_load(net, g, p_a_mw=0.002, p_b_mw=0.001, type="delta", in_service=False, name="Welder")
+    pp.create_asymmetric_sgen(net, e, p_c_mw=0.0046, sn_mva=0.005, name="Roof")
+    pp.create_asymmetric_sgen(net, g, p_a_mw=0.006, p_b_mw=0.003, p_c_mw=0.0015, q_a_mvar=-0.002, q_b_mvar=-0.001, q_c_mvar=-0.0005,
+                              sn_mva=0.012, name="Barn")
+    pp.create_load(net, f, p_mw=0.008, q_mvar=0.002)
+    pp.create_sgen(net, g, p_mw=0.01, q_mvar=0.001, sn_mva=0.011, k=1.2, type="wye")
+    return net, on_each_phase
+
+
+def on_each_phase(net):
+    """Adds what pandapower finds for each phase, in tables such as res_bus_3ph.
+
+    If the phases differ, the wider grid and the core of a transformer give way a little in pandapower. In powerlib they do not, so
+    they are as good as gone here. single_phase.py says more about it.
+    """
+    other = copy.deepcopy(net)
+    for table, values in ((other.ext_grid, HOLDS), (other.trafo, NO_CORE)):
+        for column, value in values.items():
+            table[column] = value
+    other.sn_mva = 0.001
+    pp.runpp_3ph(other, tolerance_mva=1e-10, max_iteration=100, trafo_model="t")
+    for table in ("bus", "line", "trafo", "ext_grid"):
+        net[f"res_{table}_3ph"] = other[f"res_{table}_3ph"]
+
+
 def over_time(net, controlled=None):
     """Adds pandapower's own results over time, in tables such as res_over_time_bus. The rest stays as it is."""
     controlled = controlled or copy.deepcopy(net)
@@ -486,7 +531,7 @@ def values_like_simbench():
 
 
 SMALL_FILES = [loads, svc_and_statcom, wards, impedances, dc_lines, switches, slack_generator, short_circuits, faults_to_earth,
-               tap_changers, tap_controllers, shunt_steps, names, not_possible_but_off, pi_circuit, values_over_time,
+               tap_changers, tap_controllers, shunt_steps, names, not_possible_but_off, pi_circuit, single_phases, values_over_time,
                values_like_simbench]
 # Which currents go into the files, in tables such as res_bus_sc_3ph_max.
 FAULTS = [("3ph", "max"), ("2ph", "min")]
@@ -510,7 +555,8 @@ def for_currents(net):
     other.impedance[[column for column in ("gf_pu", "bf_pu", "gt_pu", "bt_pu") if column in other.impedance]] = 0.0
     for item in net.asymmetric_sgen.itertuples():
         p, q = item.p_a_mw + item.p_b_mw + item.p_c_mw, item.q_a_mvar + item.q_b_mvar + item.q_c_mvar
-        pp.create_sgen(other, item.bus, p_mw=p, q_mvar=q, sn_mva=math.hypot(p, q), k=1.2, in_service=item.in_service)
+        size = item.sn_mva if item.sn_mva > 0 else math.hypot(p, q)
+        pp.create_sgen(other, item.bus, p_mw=p, q_mvar=q, sn_mva=size, k=1.2, in_service=item.in_service)
     return other
 
 

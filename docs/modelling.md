@@ -390,7 +390,7 @@ It reads what pandapower 2.0 or newer has saved with `to_json`. Open older files
 |---|---|
 | Buses, lines, transformers, loads, motors, static generators, generators, external grids, shunts, switches | The same |
 | Storage | Load |
-| Single-phase load or generator | The same power, spread evenly over the three phases |
+| Load or static generator with another power on each phase | One for each phase that has any. It is spread evenly if it is connected between two phases (`type` is "delta"), or above 1 kV, unless `x0x_max` of the external grid says that there is a neutral |
 | SVC | Generator without active power, with the limits of its firing angle. If the file says that this angle stays the same, a shunt |
 | STATCOM | Generator without active power, and without limits, because the file has none. If the file says that its inner voltage stays the same, a generator behind a line |
 | Ward, which stands for the grid behind a bus | Load and shunt. An extended ward also has a generator behind a line, at a bus that is no real place |

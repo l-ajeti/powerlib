@@ -323,6 +323,52 @@ describe("where there is no neutral", () => {
   });
 });
 
+describe("warnings", () => {
+  const warningsFor = (parts: Parts): readonly string[] => runPowerFlow(village(parts)).warnings;
+  const LARGE = "it has 11 kW on a single phase. From 11 kW on, equipment usually has all three, such as chargers for cars. If so, leave out phase.";
+
+  test("come from 11 kW on a single phase", () => {
+    const [load, solar] = [{ ...CHARGER, pMw: 0.011 }, { name: "Roof", bus: "House", pMw: 0.011, phase: "L1" } as const];
+    expect(warningsFor({ loads: [load] })).toEqual([`Load "Charger": ${LARGE}`]);
+    expect(warningsFor({ loads: [load, { ...load, name: "Other", bus: "Village" }] })).toEqual([
+      `Load "Charger": ${LARGE} The same goes for Load "Other".`,
+    ]);
+    expect(warningsFor({ solar: [solar] })).toEqual([`Static generator "Roof": ${LARGE}`]);
+    expect(warningsFor({ loads: [{ ...load, pMw: 0.022, scaling: 0.5 }] })).toHaveLength(1);
+    for (const less of [{ pMw: 0.0109 }, { scaling: 0.9 }, { inService: false }, { phase: undefined }]) {
+      expect(warningsFor({ loads: [{ ...load, ...less }] })).toEqual([]);
+    }
+  });
+
+  test("do not come for a building that has some on every phase", () => {
+    const loads = PHASES.map((phase, i) => ({ name: `Hall ${phase}`, bus: "Village", pMw: 0.02 + 0.005 * i, phase }));
+    expect(warningsFor({ loads })).toEqual([]);
+    expect(warningsFor({ loads: loads.slice(1) })).toHaveLength(2);
+  });
+
+  test("do not come at medium voltage, where much more is usual", () => {
+    const loads = [{ name: "Village street", bus: "Station", pMw: 0.05, phase: "L2" }] as const;
+    expect(warningsFor({ loads: [...loads], grid: { x0xMax: 1 } })).toEqual([]);
+  });
+
+  test("come above the 2% that the standard for voltage quality allows", () => {
+    const uneven = (pMw: number): { percent: number; warnings: readonly string[] } => {
+      const loads = [1, 2, 3, 4, 5].map((i) => ({ ...CHARGER, name: `Charger ${i}`, pMw: pMw / 5 }));
+      const result = runPowerFlow(village({ loads }));
+      if (!result.converged) throw new Error(result.reason);
+      return { percent: result.bus("House").unbalancePercent!, warnings: result.warnings };
+    };
+    const [below, above] = [uneven(0.042), uneven(0.045)];
+    expect(below.percent).toBeLessThan(2);
+    expect(below.warnings).toEqual([]);
+    expect(above.percent).toBeGreaterThan(2);
+    expect(above.warnings).toEqual([
+      `Bus "House": its phases are ${above.percent.toPrecision(3)}% uneven. Europe's standard for voltage quality (EN 50160) ` +
+        "allows 2%. Check if too much is on the same phase.",
+    ]);
+  });
+});
+
 describe("the summary of a grid with single phases", () => {
   const unknown = { line: { r0OhmPerKm: undefined, x0OhmPerKm: undefined } };
 

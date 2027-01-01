@@ -475,6 +475,75 @@ describe("loads that depend on the voltage", () => {
   });
 });
 
+describe("power on each phase", () => {
+  const AT_LOW_VOLTAGE = { bus: [{ vn_kv: 0.4 }, { vn_kv: 0.4 }], load: [] };
+  const on = (a: number, b: number, c: number): Row => ({ bus: 1, p_a_mw: a, p_b_mw: b, p_c_mw: c, q_a_mvar: 0, q_b_mvar: 0, q_c_mvar: 0 });
+  const notesAbout = (text: string): string[] => readGridFile(text).notes.filter((note) => note.startsWith("asymmetric"));
+
+  test("is one load with the same name if only one phase has any", () => {
+    const text = saved({ ...AT_LOW_VOLTAGE, asymmetric_load: [{ ...on(0, 0.0037, 0), name: "Charger", scaling: 0.5, in_service: false }] });
+    const load = { name: "Charger", bus: "bus 1", scaling: 0.5, inService: false, phase: "L2", pMw: 0.0037, qMvar: 0 };
+    expect(readGridFile(text).grid.loads).toEqual([load]);
+    expect(notesAbout(text)).toEqual([]);
+  });
+
+  test("is one load for each phase that has any, and a note says what they are called", () => {
+    const home = { ...on(0.002, 0, 0.001), q_b_mvar: 0.0005, name: "Home", scaling: 1 };
+    const text = saved({ ...AT_LOW_VOLTAGE, asymmetric_load: [home, { ...on(0.001, 0.002, 0), scaling: 1 }] });
+    expect(readGridFile(text).grid.loads).toEqual([
+      { name: "Home L1", bus: "bus 1", phase: "L1", pMw: 0.002, qMvar: 0 },
+      { name: "Home L2", bus: "bus 1", phase: "L2", pMw: 0, qMvar: 0.0005 },
+      { name: "Home L3", bus: "bus 1", phase: "L3", pMw: 0.001, qMvar: 0 },
+      { name: "asymmetric_load 1 L1", bus: "bus 1", phase: "L1", pMw: 0.001, qMvar: 0 },
+      { name: "asymmetric_load 1 L2", bus: "bus 1", phase: "L2", pMw: 0.002, qMvar: 0 },
+    ]);
+    expect(notesAbout(text)).toEqual([
+      'asymmetric_load "Home" and asymmetric_load 1: each phase is a load of its own here, with L1, L2 or L3 at the end of its name.',
+    ]);
+  });
+
+  test("is spread evenly if it is the same on all of them", () => {
+    const rows = [on(0.25, 0.25, 0.25), { ...on(0, 0, 0), type: "delta" }, { ...on(0.5, 0.5, 0.5), type: "delta" }];
+    const text = saved({ ...AT_LOW_VOLTAGE, asymmetric_load: rows.map((row) => ({ ...row, scaling: 1 })) });
+    expect(readGridFile(text).grid.loads?.map(({ pMw, phase }) => [pMw, phase])).toEqual([[0.75, undefined], [0, undefined], [1.5, undefined]]);
+    expect(notesAbout(text)).toEqual([]);
+  });
+
+  test("is spread evenly if the file says that it is between two phases, or if there is no neutral", () => {
+    const delta = { ...on(0.25, 0.5, 0), name: "Welder", type: "delta", scaling: 1 };
+    expect(readGridFile(saved({ ...AT_LOW_VOLTAGE, asymmetric_load: [delta] })).grid.loads).toMatchObject([{ name: "Welder", pMw: 0.75 }]);
+    const evenly = "calculated with the power spread evenly over the three phases, because";
+    expect(notesAbout(saved({ ...AT_LOW_VOLTAGE, asymmetric_load: [delta] }))).toEqual([
+      `asymmetric_load "Welder": ${evenly} it is connected between them (type "delta").`,
+    ]);
+
+    const village = { load: [], asymmetric_sgen: [{ ...on(0.25, 0.5, 0), sn_mva: 1, scaling: 1 }] };
+    const { staticGenerators } = readGridFile(saved(village)).grid;
+    expect(staticGenerators).toEqual([{ name: "asymmetric_sgen 0", bus: "bus 1", pMw: 0.75, qMvar: 0, snMva: 1 }]);
+    expect(notesAbout(saved(village))).toEqual([
+      `asymmetric_sgen 0: ${evenly} grids with 20 kV usually have no neutral, and the file does not say otherwise (x0x_max of ext_grid).`,
+    ]);
+    const withNeutral = saved({ ...village, ext_grid: [{ bus: 0, vm_pu: 1, x0x_max: 1, r0x0_max: 0.1 }] });
+    expect(readGridFile(withNeutral).grid.staticGenerators?.map(({ phase }) => phase)).toEqual(["L1", "L2"]);
+    expect(runPowerFlow(Network.fromJSON(readGridFile(withNeutral).grid))).toMatchObject({ converged: true });
+  });
+
+  test("shares the rated power of a static generator, unless each phase has one in the file", () => {
+    const ratings = (row: Row): unknown[] => {
+      const { grid } = readGridFile(saved({ ...AT_LOW_VOLTAGE, asymmetric_sgen: [{ ...on(0.003, 0.001, 0), scaling: 1, ...row }] }));
+      return grid.staticGenerators!.map(({ snMva }) => snMva);
+    };
+    expect(ratings({ sn_mva: 0.006 })).toEqual([expect.closeTo(0.0045, 12), expect.closeTo(0.0015, 12)]);
+    expect(ratings({ sn_mva: 0.006, sn_a_mva: 0.005, sn_b_mva: 0.002 })).toEqual([0.005, 0.002]);
+    expect(ratings({})).toEqual([undefined, undefined]);
+  });
+
+  test("of a phase that is missing in the file is refused by name", () => {
+    const text = saved({ ...AT_LOW_VOLTAGE, asymmetric_load: [{ ...on(0.003, 0.001, 0), p_c_mw: null, name: "Home", scaling: 1 }] });
+    expect(() => Network.fromJSON(readGridFile(text).grid)).toThrow('"Home L3"');
+  });
+});
+
 describe("equipment that holds a voltage", () => {
   // At 20 kV, the coil draws up to 40 Mvar, and the capacitor next to it feeds in 20.
   const svc = { bus: 1, x_l_ohm: 10, x_cvar_ohm: -20, set_vm_pu: 1.01, thyristor_firing_angle_degree: 130, name: "SVC" };

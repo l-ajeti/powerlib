@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { readGridFile } from "../../src/index.ts";
-import { compareCurrents, compareOverTime, compareWithSaved } from "./saved-results.ts";
+import { compareCurrents, compareOnPhases, compareOverTime, compareWithSaved } from "./saved-results.ts";
 
 const FOLDER = new URL("./pandapower/", import.meta.url);
 const files = readdirSync(FOLDER).filter((file) => file.endsWith(".json"));
@@ -14,6 +14,15 @@ describe("files that pandapower has saved give the results that it has saved wit
     expect(worst.length).toBeGreaterThanOrEqual(6);
     expect(worst.filter(({ error, allowed }) => !(error <= allowed))).toEqual([]);
   });
+});
+
+test("a file with another power on each phase gives what pandapower has calculated for each of them", () => {
+  const text = read("single_phases.json");
+  const { worst, compared } = compareOnPhases(readGridFile(text), text);
+  expect(compared).toBe(7 * 7 + 5 * 19 + 21);
+  const ALLOWED = { pu: 1e-10, degree: 1e-8, mw: 1e-10, mvar: 1e-10, ka: 1e-9, percent: 1e-7 };
+  const unitOf = (column: string) => column.slice(column.lastIndexOf("_") + 1) as keyof typeof ALLOWED;
+  expect(Object.entries(worst).filter(([column, error]) => !(error <= ALLOWED[unitOf(column)]))).toEqual([]);
 });
 
 describe("values over time in files give what pandapower has calculated with them, at each step", () => {

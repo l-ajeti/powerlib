@@ -1,12 +1,19 @@
 import {
-  type ConvergedPowerFlow, type Fault, type GridFile, Network, type PowerFlowOptions, runPowerFlow, runShortCircuit,
-  runTimeSeries, type TimeSeriesResult,
+  type ConvergedPowerFlow, type Fault, type GridFile, type GridInput, Network, type Phase, type Phases, type PowerFlowOptions,
+  runPowerFlow, runShortCircuit, runTimeSeries, type TimeSeriesResult,
 } from "../../src/index.ts";
 import { contentOf, Tables } from "../../src/files/pandapower-tables.ts";
 import { parseJson } from "../../src/files/parse-json.ts";
 import { type Deviation, worstDeviations } from "../reference/grid-file.ts";
 
 const camel = (column: string): string => column.replace(/_(\w)/g, (_, letter: string) => letter.toUpperCase());
+
+/** Without any phase, as pandapower does unless it is asked for the phases (runpp_3ph). */
+const spreadEvenly = ({ loads = [], staticGenerators = [], ...grid }: GridInput): GridInput => ({
+  ...grid,
+  loads: loads.map((load) => ({ ...load, phase: undefined })),
+  staticGenerators: staticGenerators.map((generator) => ({ ...generator, phase: undefined })),
+});
 
 /**
  * Compares powerlib's results for a pandapower file with those that pandapower has saved, in the same file or in another.
@@ -16,7 +23,7 @@ const camel = (column: string): string => column.replace(/_(\w)/g, (_, letter: s
 export function compareWithSaved(
   name: string, { grid }: GridFile, saved: string, options: PowerFlowOptions = { moveTaps: false },
 ): { result: ConvergedPowerFlow; worst: Deviation[] } {
-  const result = runPowerFlow(Network.fromJSON(grid), options);
+  const result = runPowerFlow(Network.fromJSON(spreadEvenly(grid)), options);
   if (!result.converged) throw new Error(`${name}: ${result.reason}`);
   const tables = new Tables(contentOf(parseJson(saved) as Record<string, unknown>));
 
@@ -70,6 +77,43 @@ export function compareOverTime(
     },
   });
   return { result, steps: expected.bus.length, worst };
+}
+
+/** Columns such as p_a_from_mw in tables such as res_line_3ph, without the letter of the phase. */
+const ON_PHASES = {
+  bus: ["vm_pu", "va_degree"],
+  line: ["p_from_mw", "q_from_mvar", "p_to_mw", "q_to_mvar", "i_from_ka", "i_to_ka"],
+  trafo: ["p_hv_mw", "q_hv_mvar", "p_lv_mw", "q_lv_mvar", "i_hv_ka", "i_lv_ka", "loading_percent"],
+} as const;
+
+/**
+ * Compares the results of each phase with those that pandapower has saved in such tables. Returns the largest difference for each
+ * column, and how many values there were.
+ */
+export function compareOnPhases({ grid }: GridFile, saved: string): { worst: Record<string, number>; compared: number } {
+  const tables = new Tables(contentOf(parseJson(saved) as Record<string, unknown>));
+  const result = runPowerFlow(Network.fromJSON(grid), { toleranceMva: 1e-11 });
+  if (!result.converged) throw new Error(result.reason);
+  const ours = { bus: result.buses, line: result.lines, trafo: result.transformers };
+  const worst: Record<string, number> = {};
+  let compared = 0;
+  const note = (column: string, actual: number | undefined, expected: unknown): void => {
+    worst[column] = Math.max(worst[column] ?? 0, Math.abs(actual! - Number(expected)));
+    compared++;
+  };
+  for (const table of ["bus", "line", "trafo"] as const) {
+    tables.rows(`res_${table}_3ph`).forEach((row, i) => {
+      const { phases } = ours[table][i] as { phases: Phases<Record<string, number>> };
+      for (const column of ON_PHASES[table]) {
+        for (const [letter, phase] of [["a", "L1"], ["b", "L2"], ["c", "L3"]] as ReadonlyArray<[string, Phase]>) {
+          note(`${table} ${column}`, phases[phase][camel(column)], row[column.replace("_", `_${letter}_`)]);
+        }
+      }
+      if (table === "bus") note("unbalance_percent", result.buses[i].unbalancePercent, row.unbalance_percent);
+      if (table === "line") note("i_n_ka", result.lines[i].neutralKa, Math.max(Number(row.i_n_from_ka), Number(row.i_n_to_ka)));
+    });
+  }
+  return { worst, compared };
 }
 
 /** A current that powerlib calculates in another way than pandapower. */

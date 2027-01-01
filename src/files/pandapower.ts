@@ -5,6 +5,7 @@ import { listed } from "../network/names.ts";
 import type { Profiles } from "../profiles/profiles.ts";
 import { clean, GridDraft } from "./grid-draft.ts";
 import { canMove, isInverterControl, isTapControl, readTapControls } from "./pandapower-controllers.ts";
+import { splitByPhase } from "./pandapower-phases.ts";
 import { type FileProfiles, readFileProfiles } from "./pandapower-profiles.ts";
 import { ASYNC, DOUBLY_FED, forShortCircuits, impedanceToEarth } from "./pandapower-short-circuits.ts";
 import { readTaps } from "./pandapower-taps.ts";
@@ -150,11 +151,16 @@ function convertersFor(
     item.addImpedance(r, x, () => ({ fromBus: busName(bus), toBus: inside() }));
   };
 
-  const addThreePhases = (list: ListName, row: Row, item: Item, more = {}): void => {
-    const total = (power: string, unit: string): number =>
-      ["a", "b", "c"].map((phase) => numberIn(row[`${power}_${phase}_${unit}`])).reduce((a, b) => a + b);
-    item.add(list, "bus scaling", () => ({ pMw: total("p", "mw"), qMvar: total("q", "mvar"), ...more }));
-    item.note("calculated with the power spread evenly over the three phases.");
+  const saysNeutral = (row: Row): boolean => ["x0xMax", "x0xMin"].some((field) => field in forShortCircuits("ext_grid", row));
+  const hasNeutral = tables.rows("ext_grid").some((row) => row.in_service !== false && saysNeutral(row));
+  const addOnPhases = (list: "loads" | "staticGenerators", row: Row, item: Item): void => {
+    const [isLoad, vnKv] = [list === "loads", kvOf.get(row.bus as number) ?? NaN];
+    const { parts, note } = splitByPhase(row, isLoad ? "load" : "static generator", vnKv, hasNeutral);
+    for (const { snMva, ...part } of parts) {
+      const rating = isLoad ? {} : forShortCircuits("asymmetric_sgen", { ...row, sn_mva: snMva });
+      item.add(list, "bus scaling", () => ({ ...part, ...rating }), parts.length === 1 ? "" : ` ${part.phase}`);
+    }
+    if (note !== undefined) item.note(note);
   };
 
   return {
@@ -241,8 +247,8 @@ function convertersFor(
       item.add("loads", "bus scaling", () => ({ pMw: p, qMvar: Math.sqrt((p / cosPhi) ** 2 - p ** 2) }));
       item.note(`calculated as a load, because of its values. ${NOT_IN_SHORT_CIRCUITS}`);
     },
-    asymmetric_load: (row, item) => addThreePhases("loads", row, item),
-    asymmetric_sgen: (row, item) => addThreePhases("staticGenerators", row, item, forShortCircuits("asymmetric_sgen", row)),
+    asymmetric_load: (row, item) => addOnPhases("loads", row, item),
+    asymmetric_sgen: (row, item) => addOnPhases("staticGenerators", row, item),
     ward: (row, item) => {
       item.add("loads", "bus", () => ({ pMw: row.ps_mw, qMvar: row.qs_mvar }));
       item.add("shunts", "bus", () => ({ pMw: row.pz_mw, qMvar: row.qz_mvar }));
