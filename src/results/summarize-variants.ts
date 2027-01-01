@@ -7,7 +7,7 @@ import type { Network } from "../network/network.ts";
 import { onPhase, sortedVoltages, type VoltageAt } from "./busiest-phase.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
 import {
-  ASSUMED, CHECK, inCapitals, isWanted, loadedName, loadingsOf, number, SHORT_TABLE, type SummaryOptions, type Table, tablesOf,
+  ASSUMED, CHECK, inCapitals, inVolts, isWanted, loadedName, loadingsOf, number, SHORT_TABLE, type SummaryOptions, type Table, tablesOf,
 } from "./summarize.ts";
 
 /** One of several versions of a grid. */
@@ -57,7 +57,7 @@ export function compareVariants(variants: readonly Variant[], options: SummaryOp
     warnings: sayWho(CHECK_FIRST, warnings, variants.length),
     tables: [
       "variant | what is different | voltage pu | highest loading % | losses MW",
-      ...variants.map(overview),
+      ...variants.map((variant) => overview(variant, hasPhases)),
       // Taps are only worth a table if some of them end at different positions.
       ...sideBySide(solved, options.show ?? [], { ifDifferent: ["tapChangers"] }),
     ],
@@ -152,10 +152,10 @@ function fixedTap(network: Network, name: string): string | undefined {
   return tapPos === undefined ? undefined : String(tapPos);
 }
 
-function overview({ name, notes, network, result }: Variant): string {
+function overview({ name, notes, network, result }: Variant, hasPhases: boolean): string {
   const start = [name, whatIsDifferent(notes)];
   if (!result.converged) return [...start, `no solution. ${result.reason}`].join(" | ");
-  return [...start, voltageCell(network, result), loadingCell(network, result), number(result.totals.lossesMw)].join(" | ");
+  return [...start, voltageCell(network, result, hasPhases), loadingCell(network, result), number(result.totals.lossesMw)].join(" | ");
 }
 
 /** The first few changes, or "nothing". */
@@ -167,12 +167,17 @@ export function whatIsDifferent(notes: readonly string[]): string {
   return [...inFull, ...(left > 0 ? [`${left} more changes`] : [])].join("; ");
 }
 
-/** "0.8712 Village to 1.0200 Station and 3 more outside 0.9 to 1.1, none at Mill (0.05 MW of load cut off)" */
-function voltageCell(network: Network, { buses, totals }: ConvergedPowerFlow): string {
+/**
+ * "0.8712 Village to 1.0200 Station and 3 more outside 0.9 to 1.1, none at Mill (0.05 MW of load cut off)". If any variant has
+ * different phases, "0.8712 (200 V) Village on L1", because that is against the neutral.
+ */
+function voltageCell(network: Network, { buses, totals }: ConvergedPowerFlow, hasPhases: boolean): string {
   const voltages = sortedVoltages(buses);
   const [lowest, highest] = [voltages[0], voltages[voltages.length - 1]];
   const without = buses.filter(({ id, energised }) => !energised && network.buses.get(id).inService);
-  const at = ({ id, vmPu, phase }: VoltageAt): string => `${vmPu.toFixed(4)} ${busName(network, id)}${onPhase(phase)}`;
+  const volts = ({ id, vmPu }: VoltageAt): string => (hasPhases ? ` (${inVolts(vmPu, network.buses.get(id).vnKv, true)})` : "");
+  const at = (voltage: VoltageAt): string =>
+    `${voltage.vmPu.toFixed(4)}${volts(voltage)} ${busName(network, voltage.id)}${onPhase(voltage.phase)}`;
   const range = voltages.length === 0 ? "" : `${at(lowest)} to ${at(highest)}`;
   const beyond = new Set(voltages.filter(({ vmPu }) => vmPu < 0.9 || vmPu > 1.1).map(({ id }) => id));
   const more = [...beyond].filter((id) => id !== lowest.id && id !== highest.id).length;

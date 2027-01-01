@@ -399,15 +399,15 @@ transformer, loading % of its busiest phase, MW and Mvar into the high-voltage s
 T1, 5.7, 0.002199, 0.00001743, 0`);
   });
 
-  test("keeps the usual form next to variants without any", () => {
+  test("shows volts against the neutral in all variants, also in those without any", () => {
     const even = village({ loads: [{ name: "Charger", bus: "House", pMw: 0.0037 }], ...unknown });
     const single = village({ loads: [CHARGER], ...unknown });
     const text = summarizeVariants([
       { name: "0", notes: [], network: even, result: runPowerFlow(even) },
       { name: "A", notes: ["Charger on L1"], network: single, result: runPowerFlow(single) },
     ]);
-    expect(text).toContain("0 | nothing | 0.9986 House to 1.0000 Station | 2.0 Line \"Cable\" | ");
-    expect(text).toContain("A | Charger on L1 | 0.9916 House on L1 to 1.0021 House on L");
+    expect(text).toContain("0 | nothing | 0.9986 (230 V) House to 1.0000 (20 kV) Station | 2.0 Line \"Cable\" | ");
+    expect(text).toContain("A | Charger on L1 | 0.9916 (228 V) House on L1 to 1.0021 (230 V) House on L");
     expect(text).toContain("voltage pu of the phases | Station | Village | House\n0 | 1.0000 | 1.0000 | 0.9986\nA | 1.0000 | 1.0000 | 0.9916 to 1.0021");
     expect(text.endsWith('\n\nAssumed, because the grid does not say it:\n- Variant A: 4 times rOhmPerKm and xOhmPerKm as r0OhmPerKm and x0OhmPerKm, which fits a neutral as thick as the phases, for Line "Cable".')).toBe(true);
   });
