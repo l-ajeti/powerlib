@@ -443,6 +443,18 @@ describe("how many draws", () => {
     expect(runUnknownPhases(network, { profiles: { values: { "Charger 0": [1, 0], "Charger 1": [0, 1] }, stepMinutes: 60 } }).draws).toHaveLength(100);
   });
 
+  test("are counted while it calculates, and an error can stop it", () => {
+    const done: number[] = [];
+    const { draws } = runUnknownPhases(network, { draws: 4, onDraw: (count) => void done.push(count) });
+    expect(draws).toHaveLength(4);
+    // An even spread, in turn and all on one phase come first.
+    expect(done).toEqual([0, 0, 0, 0, 1, 2, 3]);
+    const stop = (count: number): void => {
+      if (count === 2) throw new Error("That is enough.");
+    };
+    expect(() => runUnknownPhases(network, { draws: 4, onDraw: stop })).toThrow("That is enough.");
+  });
+
   test.each([0, -5, 1.5, NaN, "10"])("cannot be %s", (draws) => {
     expect(problemWith(() => runUnknownPhases(network, { draws: draws as number }))).toMatch(/^draws must be a whole number above 0, got .+\.$/);
   });

@@ -9,6 +9,7 @@ import { type LoadedItem, loadedItems } from "./results/measure-moment.ts";
 import { PhaseFlows, type PhaseModel } from "./results/phase-flows.ts";
 import { type Kind, KINDS } from "./results/worst-values.ts";
 import type { Moves } from "./solver/repeated-solver.ts";
+import { WorstPlace } from "./worst-place.ts";
 
 /** How many steps are worth a closer look for each kind of value, without and with inverters that go by the voltage. */
 const MOST_CANDIDATES = 100;
@@ -55,7 +56,7 @@ export function worstStepsFinder(
   // Everything that is watched as it would be without any power, and at two steps with a lot of it.
   const { state, at: start } = near;
   const nothing = state.slice();
-  const samples = busiestSteps(powers, values).map((step) => ({ at: values.valuesAt(step).slice(), numbers: new Float64Array(watched.size) }));
+  const samples = busiestSteps(powers, values).map((i) => ({ at: values.at(i), numbers: new Float64Array(watched.size) }));
   const most = hasCurves(grid) ? MOST_WITH_CURVES : MOST_CANDIDATES;
   const estimates = KINDS.map((kind) => new Estimate(watched.ranges[kind], values, most));
   near.forEachEffect((effect) => {
@@ -162,11 +163,13 @@ function linearise(
 const mvarPerValueOf = ({ list, item, mvarPerValue }: Follower): number =>
   list === "staticGenerators" && (item as StaticGenerator).qCurve !== undefined ? 0 : mvarPerValue;
 
-/** The values of all columns, and then how far each tap changer is from its start. */
+/** The values of all columns at all steps, and then how far each tap changer is from its start. */
 interface AllValues {
   readonly steps: Int32Array;
-  /** The next call overwrites the array. */
-  valuesAt(step: number): Float64Array;
+  /** One row for each step. It starts with a 1, for what there is without any power. */
+  readonly rows: Float64Array;
+  /** The values in the row with this number. */
+  at(i: number): Float64Array;
   readonly mean: Float64Array;
   readonly highest: Float64Array;
   readonly lowest: Float64Array;
@@ -174,35 +177,34 @@ interface AllValues {
 
 function withTaps({ steps, valuesAt, positionsAt }: ValuesOverTime, { tapChangers }: RepeatedGrid): AllValues {
   const count = valuesAt(steps[0]).length;
-  const all = new Float64Array(count + tapChangers.length);
-  const allAt = (step: number): Float64Array => {
-    all.set(valuesAt(step));
-    if (tapChangers.length > 0) positionsAt(step).forEach((position, i) => void (all[count + i] = position - tapChangers[i].item.tapPos));
-    return all;
-  };
-  const [mean, highest, lowest] = [new Float64Array(all.length), new Float64Array(all.length), new Float64Array(all.length)];
-  for (const step of steps) {
-    allAt(step).forEach((value, i) => {
+  const width = count + tapChangers.length;
+  const rows = new Float64Array(steps.length * (1 + width));
+  const [mean, highest, lowest] = [new Float64Array(width), new Float64Array(width), new Float64Array(width)];
+  for (let i = 0, at = 0; i < steps.length; i++) {
+    const taps = tapChangers.length === 0 ? [] : positionsAt(steps[i]).map((position, k) => position - tapChangers[k].item.tapPos);
+    rows[at++] = 1;
+    for (const [column, value] of [...valuesAt(steps[i]), ...taps].entries()) {
+      rows[at++] = value;
       // Taps are at their start in the state that everything else is added to.
-      if (i < count) mean[i] += value / steps.length;
-      highest[i] = Math.max(highest[i], value);
-      lowest[i] = Math.min(lowest[i], value);
-    });
+      if (column < count) mean[column] += value / steps.length;
+      highest[column] = Math.max(highest[column], value);
+      lowest[column] = Math.min(lowest[column], value);
+    }
   }
-  return { steps, valuesAt: allAt, mean, highest, lowest };
+  return { steps, rows, at: (i) => rows.subarray(i * (1 + width) + 1, (i + 1) * (1 + width)), mean, highest, lowest };
 }
 
-/** The step at which the followers draw the most together, and the one at which they feed in the most. */
-function busiestSteps(powers: readonly PowerOnPhases[], { steps, valuesAt }: AllValues): number[] {
-  const mw = new Float64Array(valuesAt(steps[0]).length);
+/** Two rows: where the followers draw the most together, and where they feed in the most. */
+function busiestSteps(powers: readonly PowerOnPhases[], { steps, at, mean }: AllValues): number[] {
+  const mw = new Float64Array(mean.length);
   for (const { list, item, column, mwPerValue } of powers) mw[column] += (isDrawn(list) ? -1 : 1) * mwPerValue * item.scaling;
-  let [drawn, fedIn] = [{ step: steps[0], mw: Infinity }, { step: steps[0], mw: -Infinity }];
-  for (const step of steps) {
-    const sum = valuesAt(step).reduce((total, value, i) => total + value * mw[i], 0);
-    if (sum < drawn.mw) drawn = { step, mw: sum };
-    if (sum > fedIn.mw) fedIn = { step, mw: sum };
+  let [drawn, fedIn] = [{ row: 0, mw: Infinity }, { row: 0, mw: -Infinity }];
+  for (const row of steps.keys()) {
+    const sum = at(row).reduce((total, value, column) => total + value * mw[column], 0);
+    if (sum < drawn.mw) drawn = { row, mw: sum };
+    if (sum > fedIn.mw) fedIn = { row, mw: sum };
   }
-  return [drawn.step, fedIn.step];
+  return [drawn.row, fedIn.row];
 }
 
 /** Some of the numbers that are watched, which belong to one kind of value. */
@@ -214,6 +216,8 @@ interface Range {
   readonly parts: 1 | 2;
   /** -1 if low values are the bad ones. */
   readonly sign: 1 | -1;
+  /** The numbers of all values, with those of neighbours close to each other. */
+  readonly inOrder: readonly number[];
 }
 
 /** Estimates one kind of value at every step. */
@@ -225,12 +229,11 @@ class Estimate {
   readonly #reach: Float64Array;
   /** Those that can be the worst ones. */
   #kept = new Int32Array(0);
-  // From here on, only for those. All matrices have one row for each column of values.
-  /** Without any power. */
-  #nothing: Float64Array = new Float64Array(0);
+  // From here on, only for those. All matrices have the same rows as the values have columns: first what there is without any
+  // power, and then what changes with each column of values.
   /** What everything with a known phase changes. */
   #known: Float64Array = new Float64Array(0);
-  readonly #unknown: Array<{ readonly number: number; readonly column: number; readonly ways: Float64Array[] }> = [];
+  readonly #unknown: Array<{ readonly number: number; readonly row: number; readonly ways: Float64Array[] }> = [];
   /** The most that everything together can add for a value above 0, and the same for a value below 0. */
   #above: Float64Array = new Float64Array(0);
   #below: Float64Array = new Float64Array(0);
@@ -256,42 +259,43 @@ class Estimate {
 
   /** Leaves out what can never be the worst. With any phases, something is at least as bad as if everything was spread evenly. */
   select(nothing: Float64Array, evenly: readonly Float64Array[]): void {
-    const all = [...Array(this.#range.count).keys()];
+    const all = this.#range.inOrder;
     const least = Math.max(...evenly.map((numbers) => Math.max(...all.map((i) => this.#badness(numbers, i)))));
     this.#kept = Int32Array.from(all.filter((i) => this.#badness(nothing, i) + this.#reach[i] > least - 1e-9));
-    this.#nothing = this.#pick(nothing, 1);
-    const width = this.#values.mean.length;
-    this.#known = new Float64Array(width * this.#nothing.length);
-    this.#above = new Float64Array(width * this.#kept.length);
-    this.#below = new Float64Array(width * this.#kept.length);
+    const rows = 1 + this.#values.mean.length;
+    this.#known = new Float64Array(rows * this.#range.parts * this.#kept.length);
+    this.#known.set(this.#pick(nothing, 1));
+    this.#above = new Float64Array(rows * this.#kept.length);
+    this.#above.set(Array.from(this.#kept, (i) => this.#badness(nothing, i)));
+    this.#below = this.#above.slice();
   }
 
   /** Second round: takes what each power does to those that are left. */
   add({ number, column, factor, ways }: Effect): void {
-    if (number === undefined) addRow(this.#known, column, this.#pick(ways[0], factor), 1);
-    else this.#unknown.push({ number, column, ways: ways.map((way) => this.#pick(way, factor)) });
+    const row = 1 + column;
+    if (number === undefined) addRow(this.#known, row, this.#pick(ways[0], factor), 1);
+    else this.#unknown.push({ number, row, ways: ways.map((way) => this.#pick(way, factor)) });
     const width = this.#kept.length;
     for (let i = 0; i < width; i++) {
       const [above, below] = this.#most(ways, factor, this.#kept[i]);
-      this.#above[column * width + i] += above;
-      this.#below[column * width + i] += below;
+      this.#above[row * width + i] += above;
+      this.#below[row * width + i] += below;
     }
   }
 
-  /** Finds out how bad each step can get. */
+  /** Finds out how bad each step can get. That is quick, because it only takes the worst place for each row. */
   finish(): void {
-    const { steps, valuesAt } = this.#values;
-    const nothing = Float64Array.from(this.#kept, (_, i) => {
-      return this.#range.parts === 1 ? this.#nothing[i] : Math.hypot(this.#nothing[2 * i], this.#nothing[2 * i + 1]);
-    });
-    const sums = new Float64Array(nothing.length);
-    this.#limits = Float64Array.from(steps, (step) => {
-      const values = valuesAt(step);
-      sums.set(nothing);
-      for (let column = 0; column < values.length; column++) {
-        if (values[column] !== 0) addTimesRow(sums, values[column] > 0 ? this.#above : this.#below, column, values[column]);
-      }
-      return highestOf(sums);
+    const { steps, rows, mean } = this.#values;
+    const [count, width] = [1 + mean.length, this.#kept.length];
+    const rowsOf = (matrix: Float64Array): Float64Array[] =>
+      Array.from({ length: count }, (_, row) => matrix.subarray(row * width, (row + 1) * width));
+    const above = rowsOf(this.#above).map((row) => row.reduce((a, b) => Math.max(a, b), -Infinity));
+    const below = rowsOf(this.#below).map((row) => row.reduce((a, b) => Math.min(a, b), Infinity));
+    [this.#above, this.#below] = [new Float64Array(0), new Float64Array(0)];
+    this.#limits = Float64Array.from(steps, (_, i) => {
+      let limit = 0;
+      for (let row = 0, at = i * count; row < count; row++, at++) limit += rows[at] * (rows[at] > 0 ? above[row] : below[row]);
+      return limit;
     });
     this.#order = Int32Array.from(steps.keys()).sort((a, b) => this.#limits[b] - this.#limits[a] || a - b);
   }
@@ -301,11 +305,14 @@ class Estimate {
     let found: Candidate[] = [];
     if (this.#kept.length === 0) return found;
     const matrix = this.#known.slice();
-    for (const { number, column, ways } of this.#unknown) {
+    for (const { number, row, ways } of this.#unknown) {
       const phase = phases[number];
-      if (phase === undefined) for (const way of ways) addRow(matrix, column, way, 1 / ways.length);
-      else addRow(matrix, column, ways[PHASES.indexOf(phase)], 1);
+      if (phase === undefined) for (const way of ways) addRow(matrix, row, way, 1 / ways.length);
+      else addRow(matrix, row, ways[PHASES.indexOf(phase)], 1);
     }
+    const { steps, rows, mean } = this.#values;
+    const count = 1 + mean.length;
+    const places = new WorstPlace(this.#range.parts, count, matrix);
     /** All steps that are worse than this are among those found so far. */
     let least = -Infinity;
     const keepTheWorst = (): void => {
@@ -314,19 +321,13 @@ class Estimate {
       found = found.filter(({ value }, i) => value !== found[i - 1]?.value).slice(0, this.#mostCandidates);
       if (found.length === this.#mostCandidates) least = found.at(-1)!.value;
     };
-    let places = new Places(this.#range.parts, this.#values, this.#nothing, matrix);
-    for (const place of this.#order) {
+    for (const i of this.#order) {
       // All steps after this one are even better.
-      if (this.#limits[place] <= least) break;
-      const step = this.#values.steps[place];
-      const values = this.#values.valuesAt(step);
-      if (places.limitWith(values) <= least) continue;
-      const value = places.worstWith(values);
+      if (this.#limits[i] <= least) break;
+      const value = places.worstWith(rows, i * count, least);
       if (value <= least) continue;
-      found.push({ step, value });
-      if (found.length < 2 * this.#mostCandidates) continue;
-      keepTheWorst();
-      places = places.asBadAs(least);
+      found.push({ step: steps[i], value });
+      if (found.length === 2 * this.#mostCandidates) keepTheWorst();
     }
     keepTheWorst();
     return found;
@@ -362,74 +363,6 @@ class Estimate {
   }
 }
 
-/** The places that can be the worst once the phases are known. Finds out how bad the worst one of them is at each step. */
-class Places {
-  readonly #parts: Range["parts"];
-  readonly #values: AllValues;
-  /** What is watched at each place without any power, and how much 1 in each column of values adds, with a row for each column. */
-  readonly #nothing: Float64Array;
-  readonly #matrix: Float64Array;
-  readonly #sums: Float64Array;
-  /** The same for the worst place in each row, for values above 0 and for values below 0. */
-  readonly #without: number;
-  readonly #above: Float64Array;
-  readonly #below: Float64Array;
-
-  constructor(parts: Range["parts"], values: AllValues, nothing: Float64Array, matrix: Float64Array) {
-    [this.#parts, this.#values, this.#nothing, this.#matrix] = [parts, values, nothing, matrix];
-    this.#sums = new Float64Array(nothing.length);
-    const rows = Array.from(values.mean, (_, column) => matrix.subarray(column * nothing.length, (column + 1) * nothing.length));
-    this.#without = this.#worstOf(nothing);
-    this.#above = Float64Array.from(rows, (row) => this.#worstOf(row));
-    this.#below = Float64Array.from(rows, (row, i) => (parts === 1 ? -highestOf(row.map((value) => -value)) : -this.#above[i]));
-  }
-
-  /** No place is worse than this. It is quick to find, because it only needs one number for each column. */
-  limitWith(values: Float64Array): number {
-    let limit = this.#without;
-    for (let i = 0; i < values.length; i++) limit += values[i] * (values[i] > 0 ? this.#above[i] : this.#below[i]);
-    return limit;
-  }
-
-  worstWith(values: Float64Array): number {
-    this.#sums.set(this.#nothing);
-    addTimesRows(this.#sums, this.#matrix, values);
-    return this.#worstOf(this.#sums);
-  }
-
-  /** Leaves out the places that are never this bad, whatever the values are. With many columns, that saves most of the time. */
-  asBadAs(least: number): Places {
-    const [parts, width] = [this.#parts, this.#nothing.length];
-    const { highest, lowest } = this.#values;
-    const sizeAt = (numbers: Float64Array, at: number): number =>
-      parts === 1 ? numbers[at] : Math.sqrt(numbers[at] * numbers[at] + numbers[at + 1] * numbers[at + 1]);
-    const left: number[] = [];
-    for (let at = 0; at < width; at += parts) {
-      let most = sizeAt(this.#nothing, at);
-      for (let i = 0; i < highest.length; i++) {
-        const each = sizeAt(this.#matrix, i * width + at);
-        most += Math.max(highest[i] * each, lowest[i] * (parts === 1 ? each : -each));
-      }
-      // Rounding can make a place look a little better than it is.
-      if (most > least - 1e-12 * Math.abs(least)) left.push(at);
-    }
-    if (left.length * parts === width) return this;
-    const pick = (numbers: Float64Array): Float64Array => {
-      const picked = new Float64Array((numbers.length / width) * parts * left.length);
-      let count = 0;
-      for (let row = 0; row < numbers.length; row += width) {
-        for (const at of left) for (let part = 0; part < parts; part++) picked[count++] = numbers[row + at + part];
-      }
-      return picked;
-    };
-    return new Places(parts, this.#values, pick(this.#nothing), pick(this.#matrix));
-  }
-
-  #worstOf(numbers: Float64Array): number {
-    return this.#parts === 1 ? highestOf(numbers) : Math.sqrt(largestSquare(numbers));
-  }
-}
-
 function addTo(sums: Float64Array, numbers: Float64Array, factor: number): void {
   for (let i = 0; i < sums.length; i++) sums[i] += factor * numbers[i];
 }
@@ -437,54 +370,6 @@ function addTo(sums: Float64Array, numbers: Float64Array, factor: number): void 
 function addRow(matrix: Float64Array, row: number, numbers: Float64Array, factor: number): void {
   const first = row * numbers.length;
   for (let i = 0; i < numbers.length; i++) matrix[first + i] += factor * numbers[i];
-}
-
-function addTimesRow(sums: Float64Array, matrix: Float64Array, row: number, factor: number): void {
-  const first = row * sums.length;
-  for (let i = 0; i < sums.length; i++) sums[i] += factor * matrix[first + i];
-}
-
-/**
- * Adds each row times its own factor. Four rows at once take much less time if there are many, such as one for each battery.
- * They are added in the same order as one by one, so every digit is the same.
- */
-function addTimesRows(sums: Float64Array, matrix: Float64Array, factors: Float64Array): void {
-  const [width, count] = [sums.length, factors.length];
-  const nextFrom = (row: number): number => {
-    while (row < count && factors[row] === 0) row++;
-    return row;
-  };
-  for (let a = nextFrom(0); a < count; ) {
-    const b = nextFrom(a + 1);
-    const c = nextFrom(b + 1);
-    const d = nextFrom(c + 1);
-    if (d >= count) {
-      for (const row of [a, b, c]) if (row < count) addTimesRow(sums, matrix, row, factors[row]);
-      return;
-    }
-    const [byA, byB, byC, byD] = [factors[a], factors[b], factors[c], factors[d]];
-    const [atA, atB, atC, atD] = [a * width, b * width, c * width, d * width];
-    for (let i = 0; i < width; i++) {
-      sums[i] = sums[i] + byA * matrix[atA + i] + byB * matrix[atB + i] + byC * matrix[atC + i] + byD * matrix[atD + i];
-    }
-    a = nextFrom(d + 1);
-  }
-}
-
-function highestOf(numbers: Float64Array): number {
-  let highest = -Infinity;
-  for (let i = 0; i < numbers.length; i++) if (numbers[i] > highest) highest = numbers[i];
-  return highest;
-}
-
-/** The square of the largest size, given real and imaginary parts one after the other. */
-function largestSquare(numbers: Float64Array): number {
-  let largest = 0;
-  for (let i = 0; i < numbers.length; i += 2) {
-    const square = numbers[i] * numbers[i] + numbers[i + 1] * numbers[i + 1];
-    if (square > largest) largest = square;
-  }
-  return largest;
 }
 
 /** Everything that can be the worst, as numbers that change in proportion to the voltages. */
@@ -511,17 +396,24 @@ function whatToWatch(model: PhaseModel, network: Network): Watched {
   const [items, isLimited] = [loadedItems(network), limitedIn(network)];
   const ofLines = linesThatMatter(model, lines.size, used, items, isLimited).map((i) => ({ ...items[i], sides: items[i].sides.slice(0, 1) }));
   const ofTransformers = items.filter((_, i) => i >= lines.size && isLimited[i] === 1);
-  const currentsIn = (some: readonly LoadedItem[]): number => some.reduce((sum, { sides, conductors }) => sum + sides.length * conductors.length, 0);
 
+  const positions = alongStreets(model);
   let size = 0;
-  const range = (values: number, parts: 1 | 2, sign: 1 | -1 = 1): Range => {
+  /** Takes the position of each value, and its phase or conductor. Values with the same one are more alike. */
+  const range = (values: ReadonlyArray<{ position: number; k: number }>, parts: 1 | 2, sign: 1 | -1 = 1): Range => {
     const first = size;
-    size += parts * values;
-    return { first, count: values, parts, sign };
+    size += parts * values.length;
+    const inOrder = [...values.keys()].sort((a, b) => values[a].k - values[b].k || values[a].position - values[b].position);
+    return { first, count: values.length, parts, sign, inOrder };
   };
-  const highestVoltage = range(PHASES.length * places.length, 1);
+  const currentsIn = (some: readonly LoadedItem[]) => some.flatMap(({ sides, conductors }) => sides.flatMap(({ parts: [[branch]] }) => {
+    const position = Math.max(positions[from[branch]], positions[to[branch]]);
+    return conductors.map((_, k) => ({ position, k }));
+  }));
+  const highestVoltage = range(places.flatMap((place) => PHASES.map((_, k) => ({ position: positions[place], k }))), 1);
   const ranges = {
-    highestVoltage, lowestVoltage: { ...highestVoltage, sign: -1 as const }, highestUnbalance: range(places.length, 2),
+    highestVoltage, lowestVoltage: { ...highestVoltage, sign: -1 as const },
+    highestUnbalance: range(places.map((place) => ({ position: positions[place], k: 0 })), 2),
     busiestLine: range(currentsIn(ofLines), 2), busiestTransformer: range(currentsIn(ofTransformers), 2),
   };
   const flows = new PhaseFlows(model);
@@ -549,6 +441,28 @@ function whatToWatch(model: PhaseModel, network: Network): Watched {
       return numbers;
     },
   };
+}
+
+/** Where each place comes on a walk through the grid that follows one street after the other. Neighbours are close to each other. */
+function alongStreets({ nodeCount, branches: { from, to, count } }: PhaseModel): Int32Array {
+  const next = Array.from({ length: nodeCount / PHASES.length }, (): number[] => []);
+  for (let k = 0; k < count; k++) {
+    if (from[k] < 0 || to[k] < 0) continue;
+    next[from[k]].push(to[k]);
+    next[to[k]].push(from[k]);
+  }
+  const positions = new Int32Array(next.length).fill(-1);
+  let passed = 0;
+  for (const begin of next.keys()) {
+    const ahead = [begin];
+    while (ahead.length > 0) {
+      const place = ahead.pop()!;
+      if (positions[place] >= 0) continue;
+      positions[place] = passed++;
+      ahead.push(...next[place]);
+    }
+  }
+  return positions;
 }
 
 /**

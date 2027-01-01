@@ -32,6 +32,11 @@ export interface UnknownPhasesOptions extends Omit<PowerFlowOptions, "engine">, 
   profiles?: Profiles | readonly Profiles[] | undefined;
   /** If all draws would take longer than this, there are fewer of them, but at least 20. Default: no limit. */
   longestMs?: number | undefined;
+  /**
+   * Called before each draw with how many are done. What comes first counts too: an even spread, phases in turn, and all on the
+   * same one. An error from it stops the calculation. Default: nothing.
+   */
+  onDraw?: ((done: number) => void) | undefined;
 }
 
 /** With fewer, nothing could be said about 95 of 100. */
@@ -49,7 +54,7 @@ type Phases = ReadonlyArray<Phase | undefined>;
  * Over time, it estimates every step of every draw, and only calculates those that can be the worst ones.
  */
 export function runUnknownPhases(network: Network, options: UnknownPhasesOptions = {}): UnknownPhasesResult {
-  const { draws: wanted, profiles, from, to, limits: given, longestMs = Infinity, ...single } = options;
+  const { draws: wanted, profiles, from, to, limits: given, longestMs = Infinity, onDraw, ...single } = options;
   const begin = Date.now();
   const limits = readLimits(given);
   const count = wanted ?? (profiles === undefined ? 1000 : 100);
@@ -70,7 +75,11 @@ export function runUnknownPhases(network: Network, options: UnknownPhasesOptions
   const positionsAt = timetable === undefined || start.length === 0 ? () => start : tapsOverTime(grid, sources, options);
   const over = valuesIn(timetable, columns, positionsAt);
   const worstWithAll = calculatorFor(repeated, rest, powers, over, timetable);
-  const worstWith = (phases: Phases): WorstValues => worstWithAll([...phases, ...sharing.map(({ phaseWith }) => phaseWith(phases))]);
+  const draws: Arrangement[] = [];
+  const worstWith = (phases: Phases): WorstValues => {
+    onDraw?.(draws.length);
+    return worstWithAll([...phases, ...sharing.map(({ phaseWith }) => phaseWith(phases))]);
+  };
 
   const arrange = (phases: Phases, worst: WorstValues): Arrangement => {
     let own: Network | undefined;
@@ -84,7 +93,6 @@ export function runUnknownPhases(network: Network, options: UnknownPhasesOptions
   const inTurn = arrange(turns, calculate(turns));
   const allOnOne = onOnePhase(grid, unknown).map(calculate).reduce(worse);
   const byChance = phasesByChance(unknown.map(({ list, item: { id, name } }) => `${list} ${name ?? id}`));
-  const draws: Arrangement[] = [];
   const phasesOf: Phases[] = [];
   while (draws.length < count && (draws.length < FEWEST_DRAWS || Date.now() - begin < longestMs)) {
     const phases = byChance(draws.length);
