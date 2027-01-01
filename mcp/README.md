@@ -112,6 +112,21 @@ The values over time can come from:
 
 An answer never takes longer than about 30 seconds. In very large grids, powerlib only calculates one quarter hour in a few for that, and says so.
 
+## Ask about equipment on a single phase
+
+> The grid of our village is in ~/Documents/village.json, and a home uses about 3.5 MWh a year. Every second one gets a 3.7 kW charger on a single phase, and every roof has 4.6 kW of solar, also on a single phase. Does the voltage stay within 10% over a year, and how loaded is the transformer on its busiest phase?
+
+Most likely it does. In 95 of 100 draws, the voltage stays between 220 and 248 V, and the busiest phase of the transformer never gets above 83%. It only goes wrong if everybody picks the same phase: that leads to 262 V and 163%. To try it yourself, download [village.json](evals/files/village.json) first.
+
+If you know which phase something is on, say so, such as "L2". If nobody knows, powerlib draws the phases by chance, 100 times for a year and 1,000 times for one moment. It also takes them in turn from house to house, which only leads to 239 V and 54% here. What you don't mention as single-phase is spread evenly over all three.
+
+Two more things about the grid matter for this:
+
+- **how thick the neutral is,** the fourth wire of a low-voltage cable
+- **how the windings of the transformer are connected,** such as Dyn5. Its nameplate says that
+
+If neither your question nor the file says so, powerlib assumes a neutral as thick as the other wires, and the connection that is usual in Europe. The answer lists both. With a neutral half as thick, the 248 V in this village would be 254 V, which is too much.
+
 ## Ask about short circuits
 
 > Take the grid in ~/Documents/oberrhein.json. The 110 kV grid has a short-circuit power of 5,000 MVA. How high is the short-circuit current at each bus, and can 20 kV switchgear for 16 kA and a peak of 40 kA take it?
@@ -135,7 +150,7 @@ If something is missing, powerlib names it, so that the AI can ask you for it. I
 
 | Tool | What it does |
 |---|---|
-| `run_power_flow` | Calculates a grid, from the question or from a file, at one moment or over a day or year. It remembers the grid, so the next question only has to send what changes. One call can compare up to 100 variants, or take out every line, transformer or generator in turn. |
+| `run_power_flow` | Calculates a grid, from the question or from a file, at one moment or over a day or year. If something is on a single phase, it calculates each phase. It remembers the grid, so the next question only has to send what changes. One call can compare up to 100 variants, or take out every line, transformer or generator in turn. |
 | `run_short_circuit` | Calculates the short-circuit current at every bus after IEC 60909, between phases and to earth, and whether switchgear can take it. The grid needs some more data for that. If any is missing, the answer names all of it. |
 | `find_standard_types` | Lists standard cables, overhead lines and transformers with their data. |
 
@@ -156,6 +171,8 @@ Eight questions about short circuits were [answered right](evals/results/short-c
 Eight questions about version 0.4, such as faults to earth and tap changers, got [23 of 24](evals/results/version-0.4.md) right answers. In the other one, the question was not clear, and a model left a part of the answer open.
 
 Six questions about a day or a year, and two older ones, got [22 of 24](evals/results/over-time.md) right answers. One model used the solar power of all of Germany for a single roof, which powerlib warns about now. Another one calculated with a hotter cable, because the question was not clear.
+
+Six questions about equipment on a single phase, and two older ones, were [answered right](evals/results/single-phase.md) in 24 of 24 cases. All models told powerlib what is on a single phase, even where a question only mentioned ordinary sockets.
 
 ## Licence
 

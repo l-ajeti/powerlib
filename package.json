@@ -1,6 +1,6 @@
 {
   "name": "powerlib",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Power flow and short circuits for electricity grids, at one moment or over a whole year: voltages, loadings, losses and fault currents. For AI apps, Node and the browser.",
   "keywords": [
     "power-flow",
@@ -8,6 +8,8 @@
     "short-circuit",
     "iec-60909",
     "time-series",
+    "three-phase",
+    "unbalanced-load-flow",
     "power-systems",
     "electricity-grid",
     "electrical-engineering",
@@ -48,7 +50,7 @@
     "reference": "cd tools/reference && for script in generate outages limits standard_types independent random_grids tap_changers inverters short_circuits independent_short_circuits earth_faults independent_earth_faults single_phase more_equipment time_series files matpower; do .venv/bin/python $script.py || exit 1; done",
     "schema": "node tools/grid-schema.ts",
     "package": "node tools/package.ts",
-    "bench": "node tools/bench.ts && node tools/bench-short-circuits.ts && node tools/compare-files.ts && node tools/bench-outages.ts && node tools/bench-time-series.ts && node tools/bench-unknown-phases.ts"
+    "bench": "node tools/bench.ts && node tools/bench-short-circuits.ts && node tools/compare-files.ts && node tools/bench-outages.ts && node tools/bench-time-series.ts && node tools/bench-single-phase.ts && node tools/bench-unknown-phases.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

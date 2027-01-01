@@ -1,5 +1,9 @@
 """Grids with equipment on a single phase, calculated by pandapower and by power-grid-model.
 
+    single_phase.py          the grids for the tests, as listed here
+    single_phase.py more     these two and 19 of pandapower's example grids for low voltage, with more digits, for npm run bench
+    single_phase.py times    how long both programs take for them, one after the other
+
 - 200 random grids of low and medium voltage. Every second one only has what pandapower can do here, so both solve it. The
   others also have zigzag windings, three windings, shunts, joined buses and loads that depend on the voltage.
 - Kerber's village, which AI models also get in our tests, with solar on every roof and a charger at every second home
@@ -13,7 +17,12 @@ import json
 import math
 import random
 import re
+import statistics
+import sys
+import time
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
+from pathlib import Path
 
 import numpy as np
 import pandapower as pp
@@ -27,6 +36,8 @@ from independent import equipment_of, with_shares
 from random_grids import compact
 
 COUNT = 200
+MORE = Path(__file__).parent / "more" / "single-phase"
+TIMES = "times.json"
 PHASES = {"L1": "a", "L2": "b", "L3": "c"}
 HOLDS = dict(s_sc_max_mva=1e12, rx_max=0.1, x0x_max=1.0, r0x0_max=0.1)
 NO_CORE = dict(mag0_percent=1e12, mag0_rx=0.0, si0_hv_partial=0.5)
@@ -144,12 +155,8 @@ def build(seed):
     return net
 
 
-def village():
-    """Kerber's village with 57 homes, on phases picked by chance. Its neutrals are as thick as the phases."""
-    pick = random.Random("village")
-    random.seed("village")  # pandapower picks some of the cables by chance.
-    net = pn.create_kerber_dorfnetz()
-    net.load["scaling"] = 0.3
+def with_neutral(net):
+    """Gives every cable a neutral as thick as the phases, and every transformer the usual connection."""
     net.line["r0_ohm_per_km"], net.line["x0_ohm_per_km"] = 4 * net.line.r_ohm_per_km, 4 * net.line.x_ohm_per_km
     net.line["c0_nf_per_km"] = net.line.c_nf_per_km
     for column, value in {"vector_group": "Dyn", "vk0_percent": net.trafo.vk_percent, "vkr0_percent": net.trafo.vkr_percent,
@@ -157,6 +164,15 @@ def village():
         net.trafo[column] = value
     for column, value in HOLDS.items():
         net.ext_grid[column] = value
+    return net
+
+
+def village():
+    """Kerber's village with 57 homes, on phases picked by chance. Its neutrals are as thick as the phases."""
+    pick = random.Random("village")
+    random.seed("village")  # pandapower picks some of the cables by chance.
+    net = with_neutral(pn.create_kerber_dorfnetz())
+    net.load["scaling"] = 0.3
     for number, bus in enumerate(list(net.load.bus)):
         on_one_phase(net, "sgen", bus, pick.choice(list(PHASES)), 0.0046, scaling=0.25)
         if number % 2 == 0:
@@ -172,6 +188,32 @@ def ieee():
     for column, value in HOLDS.items():
         net.ext_grid[column] = value
     return net
+
+
+EXAMPLES = [
+    "create_dickert_lv_network", "create_cigre_network_lv", "create_kerber_landnetz_freileitung_1",
+    "create_kerber_landnetz_freileitung_2", "create_kerber_landnetz_kabel_1", "create_kerber_landnetz_kabel_2",
+    "create_kerber_vorstadtnetz_kabel_1", "create_kerber_vorstadtnetz_kabel_2", "kb_extrem_landnetz_freileitung",
+    "kb_extrem_landnetz_kabel", "kb_extrem_landnetz_freileitung_trafo", "kb_extrem_landnetz_kabel_trafo", "kb_extrem_dorfnetz",
+    "kb_extrem_dorfnetz_trafo", "kb_extrem_vorstadtnetz_1", "kb_extrem_vorstadtnetz_2", "kb_extrem_vorstadtnetz_trafo_1",
+    "kb_extrem_vorstadtnetz_trafo_2", "lv_schutterwald",
+]
+
+
+def example(name):
+    """One of these grids, with every load on a phase picked by chance. Some would collapse with more than half of their load."""
+    pick = random.Random(name)
+    random.seed(name)
+    net = with_neutral(getattr(pn, name)())
+    for _, item in net.load.iterrows():
+        on_one_phase(net, "load", int(item.bus), pick.choice(list(PHASES)), item.p_mw, item.q_mvar,
+                     scaling=item.scaling / 2, in_service=bool(item.in_service))
+    net.load.drop(net.load.index, inplace=True)
+    return net
+
+
+MORE_GRIDS = {"village": village, "ieee_european_lv": ieee,
+              **{name.replace("create_", ""): partial(example, name) for name in EXAMPLES}}
 
 
 def as_json(name, net):
@@ -238,14 +280,14 @@ def written(values, digits):
     return [[float(f"{value:.{digits}g}") if math.isfinite(value) else None for value in row] for row in np.asarray(values).tolist()]
 
 
-def solve(name, net, is_plain):
+def solve(name, net, is_plain, digits=(10, 8)):
     """A grid with what both programs find, or only power-grid-model. pandapower is less precise, so it gets fewer digits."""
     grid = as_json(name, net)
     if not is_plain:
         grid = with_shares(grid)
-    expected = {"power-grid-model": {key: written(values, 10) for key, values in from_power_grid_model(grid).items()}}
+    expected = {"power-grid-model": {key: written(values, digits[0]) for key, values in from_power_grid_model(grid).items()}}
     if is_plain:
-        expected["pandapower"] = {key: written(values, 8) for key, values in from_pandapower(net).items()}
+        expected["pandapower"] = {key: written(values, digits[1]) for key, values in from_pandapower(net).items()}
     return compact({key: value for key, value in grid.items() if value != []}) | {"expected": expected}
 
 
@@ -261,7 +303,43 @@ def solve_one(seed):
         return "no load for pandapower"
 
 
-def main():
+def save_more(name):
+    net = MORE_GRIDS[name]()
+    (MORE / f"{name}.json").write_text(text(solve(name, net, True, digits=(16, 16))) + "\n")
+    return f"{name:40} {len(net.bus):5} buses, {len(net.asymmetric_load):4} loads on a single phase"
+
+
+def milliseconds(work):
+    times = []
+    for _ in range(10):
+        start = time.perf_counter()
+        work()
+        times.append(1000 * (time.perf_counter() - start))
+    return statistics.median(times)
+
+
+def measure():
+    """The time for one calculation in both programs, without building the grid."""
+    times = {}
+    for name, build in MORE_GRIDS.items():
+        net = build()
+        grid = as_json(name, net)
+        model = equipment_of(grid, "pi")[0].model(grid["frequencyHz"])
+        times[name] = {"pandapower": milliseconds(lambda: runpp_3ph(net)),
+                       "power-grid-model": milliseconds(lambda: model.calculate_power_flow(symmetric=False))}
+        print(f"{name:40} {len(net.bus):5} buses", {program: round(ms, 2) for program, ms in times[name].items()}, flush=True)
+    (MORE / TIMES).write_text(json.dumps(times))
+
+
+def main(what):
+    if what == ["times"]:
+        return measure()
+    if what == ["more"]:
+        MORE.mkdir(parents=True, exist_ok=True)
+        with ProcessPoolExecutor(8) as pool:
+            for line in pool.map(save_more, MORE_GRIDS):
+                print(line, flush=True)
+        return None
     with ProcessPoolExecutor(8) as pool:
         known = [pool.submit(solve, name, build(), True) for name, build in (("village", village), ("ieee", ieee))]
         found = list(pool.map(solve_one, range(COUNT + 20), chunksize=5))
@@ -275,4 +353,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

@@ -528,6 +528,12 @@ The results match those of pandapower 3.5.6, apart from these cases. [Short circ
 - **The cable NAYY 4x120 SE.** pandapower's resistance is 11% too low. powerlib has 0.253 ohm per km, as in cable catalogues.
 - **Standard overhead lines for 220 and 380 kV.** pandapower mixes the reactance of a bundle with the resistance and current limit of a single conductor. powerlib has the data of the whole bundle, under names such as `490-AL1/64-ST1A 4-bundle 380.0`.
 - **Reactive limits.** Once pandapower has stopped a generator at a limit, it never lets it hold its voltage again. That can leave generators at a limit that contradicts their voltage, or end without a solution where there is one.
+- **Equipment on a single phase.** powerlib gives the same results for each phase as pandapower's `runpp_3ph`, apart from these cases:
+  - In pandapower, the voltage of an external grid and the core of a transformer give way a little if the phases differ. powerlib leaves both out. In the IEEE's test grid for low voltage in Europe, that made up to 0.14 V difference.
+  - The loading of a line also counts its neutral in powerlib.
+  - powerlib also calculates transformers with a zigzag winding or with three windings here.
+  - A static generator on all three phases feeds in nothing in pandapower, unless its `type` is "wye".
+  - With a shunt, pandapower lets the current that all three phases have in common into the earth. In powerlib, only a neutral brings it back.
 - **Static generators.** With reactive limits on, pandapower limits these too. In powerlib their reactive power is always the given one, or that of their `qCurve`.
 - **Inverters that set their reactive power.** They do the same as with pandapower's `DERController`, apart from three things:
   - pandapower's go on feeding in or drawing reactive power when they have no active power. In powerlib, they are off then.

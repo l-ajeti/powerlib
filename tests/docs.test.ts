@@ -40,7 +40,7 @@ describe("the examples in the README print what it says", () => {
     const log = (...words: unknown[]): unknown => printed.at(-1)!.push(words.join(" "));
     new Function("modules", "printed", "console", code)(modules, printed, { log });
     expect(printed.at(-1)!.join("\n")).toBe(examples[i].output);
-  });
+  }, 30_000); // Drawing phases for a whole year takes some seconds.
 });
 
 describe("the tables in the README match the code", () => {
@@ -117,8 +117,9 @@ describe("the tables in the README match the code", () => {
     ["| Option | Default | |", "PowerFlowOptions", "src/engine.ts"],
     ["| For short circuits | Default | |", "ShortCircuitOptions", "src/short-circuit.ts"],
     ["| Over time | Default | |", "TimeSeriesOptions", "src/time-series.ts"],
+    ["| With unknown phases | Default | |", "UnknownPhasesOptions", "src/unknown-phases.ts"],
   ])("the options in %s", (title, type, file) => {
-    const [, options] = new RegExp(`interface ${type}(?: extends \\w+)? \\{\\n([^]*?)\\n\\}`).exec(read(file))!;
+    const [, options] = new RegExp(`interface ${type}(?: extends [^{]+)? \\{\\n([^]*?)\\n\\}`).exec(read(file))!;
     const documented = [...options.matchAll(/\/\*\*([^]*?)\*\/\s+(\w+)\?:/g)].map(([, comment, name]) => [name, comment]);
     const rows = table(title).map(([name, value]) => [codeIn(name)[0], value.replaceAll("`", "")]);
     expect(rows.map(([name]) => name).sort()).toEqual(documented.map(([name]) => name).sort());

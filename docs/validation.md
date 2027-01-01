@@ -6,15 +6,21 @@ powerlib should give the results that people already trust from other tools, and
 
 Every run of the tests compares powerlib with four other sources:
 
-- **pandapower 3.5.6:** 40 grids with 2 to 1,354 buses and 200 random ones with every kind of equipment, in every voltage, angle, power, current and loading. A voltage may differ by 1e-6 pu and an angle by 1e-4 degrees. Everything else may differ by 1e-6 or by a millionth of its value, whichever is larger. The admittance matrix has to match too. So do 145 outages, grids whose generators can no longer hold their voltage, and 17 small files with everything that powerlib converts. In 200 more random grids, taps move by themselves. Every one of them ends at the same position. Another 193 have loads that depend on the voltage, 191 have inverters that react to the voltage or to their own power, and 184 an SVC or a STATCOM. One mistake in pandapower is corrected for this, see [below](#accuracy-and-time).
+- **pandapower 3.5.6:** 40 grids with 2 to 1,354 buses and 200 random ones with every kind of equipment, in every voltage, angle, power, current and loading. A voltage may differ by 1e-6 pu and an angle by 1e-4 degrees. Everything else may differ by 1e-6 or by a millionth of its value, whichever is larger. The admittance matrix has to match too. So do 145 outages, grids whose generators can no longer hold their voltage, and 18 small files with everything that powerlib converts. In 200 more random grids, taps move by themselves. Every one of them ends at the same position. Another 193 have loads that depend on the voltage, 191 have inverters that react to the voltage or to their own power, and 184 an SVC or a STATCOM. One mistake in pandapower is corrected for this, see [below](#accuracy-and-time).
 - **power-grid-model 1.13:** 34 of these grids, with the circuits for transformers that it supports. This is a separate program with its own equations, so it would show a mistake that powerlib shares with pandapower. The same grids are compared once more with loads that depend on the voltage. No voltage differs by more than 4e-9 pu.
 - **MATPOWER's own equations:** six small case files with everything that such a file can hold, and the power at both ends of each line and transformer.
 - **The published solutions of the IEEE test cases** with 14, 30, 57 and 118 buses, built straight from the original files. They were calculated decades ago and have only three digits, so this is a coarse check. All voltages are within 0.0014 pu and 0.44 degrees, apart from [two misprints](../tests/reference/README.md#misprints-in-the-ieee-files), and the same generators reach their limits.
 
-[Calculations over time](modelling.md#over-time) are compared in every run too:
+[Equipment on a single phase](modelling.md#equipment-on-a-single-phase) is compared in every run too. The voltage, the power and the current of each phase have to match, and how uneven they are:
 
-- **pandapower 3.5.6:** 1,500 quarter hours in each of ten cases, among them taps that move by themselves, generators at their limits, and heaters.
-- **power-grid-model 1.13:** three grids with all 35,040 quarter hours of a year.
+- **power-grid-model 1.13:** a village with 116 buses, the IEEE's test grid for low voltage in Europe with 907 buses, and 200 random grids with every kind of equipment. No voltage differs by more than 1e-9 pu.
+- **pandapower 3.5.6:** the same two grids, and the 102 random ones whose equipment it supports here. It is set to be more precise than usual, and no voltage differs by more than 5e-8 pu. It also confirms the current in the neutral, and a file with another power on each phase.
+- **Unknown phases:** in 40 of the random grids, two draws each are compared with a calculation of every moment.
+
+[Calculations over time](modelling.md#over-time) also have such comparisons:
+
+- **pandapower 3.5.6:** 1,500 quarter hours in each of ten cases, among them taps that move by themselves, generators at their limits, and heaters. Another 1,000 are in the village with equipment on a single phase.
+- **power-grid-model 1.13:** this village and three more grids with all 35,040 quarter hours of a year.
 - **What pandapower itself calculates over time,** for two files that have the values inside.
 - **powerlib without time:** in 40 grids, six of them also with reactive limits, every moment has the same results as when it is calculated alone.
 - **The sources of the built-in year:** samples of all its values, and the energy of each month.
@@ -33,7 +39,7 @@ The tests also check what has to be true in any grid, without a reference:
 - The power balance at every bus, generation equal to load plus losses, and the solver's derivatives against numerical ones.
 - That the voltages are the ones a real grid would reach. The equations can have other solutions too. So almost 500 random feeders are compared with the voltages that follow when their load grows from zero in small steps.
 
-Some checks take longer, or need data that is too large for this repository. They last ran on 29 to 31 December 2026:
+Some checks take longer, or need data that is too large for this repository. They last ran between 29 December 2026 and 1 January 2027:
 
 | Check | Result |
 |---|---|
@@ -55,10 +61,12 @@ Some checks take longer, or need data that is too large for this repository. The
 | 113 grid files, most of them without all data for short circuits | powerlib names exactly what is missing, compared with a separate script |
 | 24 attempts of AI models at questions about short circuits | [All right](../mcp/evals/results/short-circuits.md) |
 | A year of a village with solar inverters that react to the voltage or to their own power, 1,236 moments of it in pandapower | Same results, with voltages within 1.1e-8 pu, and always on the same side of 100% loading |
-| 1,513 power flows, 4,979 outages and 2,268 short circuits, once with version 0.4.0 and once with this one | Not one digit of their 2.4 million numbers has changed |
+| 5,046 calculations of grids without anything on a single phase, once with version 0.5.0 and once with this one: power flows, outages, short circuits, and grids over time | Not one digit of their 7.8 million numbers has changed |
+| 651 calls that AI models made in earlier tests, sent to version 0.5.0 and to this one | 647 answers are the same letter by letter. The other four refuse the input, as before, and name one more thing that would work |
 | The energy of the built-in year | Load, solar and wind of Germany are within 1.5% of what its grid regulator [published](https://www.bundesnetzagentur.de/SharedDocs/Pressemitteilungen/DE/2021/20210102_smard.html), before it revised its data. The three solar plants feed in 3 to 11% less than the [sunshine of their place](https://power.larc.nasa.gov) would give without any losses |
 | 24 attempts of AI models at questions about version 0.4 | [23 right](../mcp/evals/results/version-0.4.md). In the other one, the question was not clear, and a part of the answer stayed open |
 | 24 attempts of AI models, most of them at questions about a day or a year | [22 right](../mcp/evals/results/over-time.md). One model used the solar power of all of Germany for a single roof, which powerlib warns about now. Another one calculated with a hotter cable, because the question was not clear |
+| 24 attempts of AI models, most of them at questions about equipment on a single phase | [All right](../mcp/evals/results/single-phase.md) |
 
 ## Accuracy and time
 
@@ -66,44 +74,44 @@ The table shows the largest difference from pandapower in each grid, and how lon
 
 | Grid | Buses | Voltage (pu) | Angle (degrees) | Power (MW, Mvar) | First (ms) | Repeated (ms) | pandapower (ms) |
 |---|--:|--:|--:|--:|--:|--:|--:|
-| dickert_lv | 3 | 6e-12 | 3e-10 | 3e-11 | 2.3 | 0.01 | 5.1 |
-| case4gs | 4 | 1e-12 | 2e-11 | 3e-9 | 8.5 | 0.03 | 5.6 |
-| case5 | 5 | 5e-13 | 2e-11 | 2e-9 | 8.7 | 0.03 | 5.6 |
-| case6ww | 6 | 2e-13 | 2e-11 | 3e-10 | 2.3 | 0.02 | 5.5 |
-| example_simple | 7 | 1e-12 | 8e-10 | 3e-9 | 9.1 | 0.03 | 7.3 |
-| case9 | 9 | 4e-11 | 1e-9 | 3e-8 | 2.6 | 0.03 | 6.0 |
-| cigre_hv | 13 | 1e-13 | 2e-11 | 1e-7 | 3.1 | 0.06 | 7.6 |
-| case14 | 14 | 5e-10 | 5e-8 | 4e-7 | 3.1 | 0.06 | 7.0 |
-| cigre_mv | 15 | 1e-14 | 4e-13 | 9e-13 | 3.2 | 0.06 | 7.0 |
-| kerber_landnetz_freileitung_1 | 15 | 2e-11 | 2e-9 | 4e-11 | 3.0 | 0.05 | 5.8 |
-| kerber_landnetz_kabel_1 | 18 | 1e-12 | 8e-11 | 2e-12 | 3.0 | 0.05 | 5.7 |
-| case24_ieee_rts | 24 | 6e-11 | 3e-9 | 6e-8 | 10 | 0.16 | 7.3 |
-| GBreducednetwork | 29 | 5e-15 | 9e-13 | 1e-9 | 11 | 0.30 | 6.9 |
-| case30 | 30 | 9e-12 | 6e-10 | 8e-9 | 3.6 | 0.10 | 6.1 |
-| case_ieee30 | 30 | 3e-10 | 2e-8 | 3e-7 | 11 | 0.16 | 7.0 |
-| case33bw | 33 | 3e-9 | 1e-7 | 1e-7 | 3.4 | 0.10 | 5.0 |
-| case39 | 39 | 6e-13 | 1e-10 | 3e-9 | 11 | 0.15 | 7.2 |
+| dickert_lv | 3 | 6e-12 | 3e-10 | 3e-11 | 2.8 | 0.01 | 5.1 |
+| case4gs | 4 | 1e-12 | 2e-11 | 3e-9 | 9.1 | 0.03 | 5.6 |
+| case5 | 5 | 5e-13 | 2e-11 | 2e-9 | 9.4 | 0.03 | 5.6 |
+| case6ww | 6 | 2e-13 | 2e-11 | 3e-10 | 2.8 | 0.03 | 5.5 |
+| example_simple | 7 | 1e-12 | 8e-10 | 3e-9 | 9.6 | 0.03 | 7.3 |
+| case9 | 9 | 4e-11 | 1e-9 | 3e-8 | 2.8 | 0.04 | 6.0 |
+| cigre_hv | 13 | 1e-13 | 2e-11 | 1e-7 | 3.6 | 0.06 | 7.6 |
+| case14 | 14 | 5e-10 | 5e-8 | 4e-7 | 3.6 | 0.06 | 7.0 |
+| cigre_mv | 15 | 1e-14 | 4e-13 | 9e-13 | 3.5 | 0.06 | 7.0 |
+| kerber_landnetz_freileitung_1 | 15 | 2e-11 | 2e-9 | 4e-11 | 3.4 | 0.05 | 5.8 |
+| kerber_landnetz_kabel_1 | 18 | 1e-12 | 8e-11 | 2e-12 | 3.6 | 0.06 | 5.7 |
+| case24_ieee_rts | 24 | 6e-11 | 3e-9 | 6e-8 | 11 | 0.17 | 7.3 |
+| GBreducednetwork | 29 | 5e-15 | 9e-13 | 1e-9 | 13 | 0.32 | 6.9 |
+| case30 | 30 | 9e-12 | 6e-10 | 8e-9 | 4.0 | 0.11 | 6.1 |
+| case_ieee30 | 30 | 3e-10 | 2e-8 | 3e-7 | 12 | 0.16 | 7.0 |
+| case33bw | 33 | 3e-9 | 1e-7 | 1e-7 | 3.6 | 0.10 | 5.0 |
+| case39 | 39 | 6e-13 | 1e-10 | 3e-9 | 11 | 0.16 | 7.2 |
 | cigre_lv | 44 | 8e-10 | 5e-8 | 2e-9 | 11 | 0.49 | 6.1 |
-| case57 | 57 | 3e-9 | 2e-7 | 1e-7 | 12 | 0.28 | 7.9 |
-| case89pegase | 89 | 5e-14 | 6e-13 | 2e-10 | 7.3 | 0.57 | 9.0 |
-| kerber_dorfnetz | 116 | 2e-11 | 2e-9 | 7e-11 | 5.4 | 0.27 | 7.0 |
-| case118 | 118 | 1e-10 | 2e-8 | 5e-7 | 14 | 0.45 | 8.0 |
-| case145 | 145 | 9e-15 | 4e-13 | 1e-10 | 17 | 1.1 | 10 |
-| mv_oberrhein | 179 | 2e-13 | 9e-12 | 2e-11 | 7.3 | 0.56 | 8.1 |
-| iceland | 189 | 1e-12 | 1e-11 | 3e-10 | 15 | 0.82 | 9.7 |
-| case_illinois200 | 200 | 1e-11 | 1e-9 | 1e-7 | 16 | 1.0 | 9.2 |
-| kerber_vorstadtnetz_kabel_1 | 294 | 5e-14 | 5e-12 | 2e-13 | 8.7 | 0.68 | 7.4 |
-| case300 | 300 | 1e-11 | 2e-9 | 2e-8 | 22 | 1.5 | 11 |
-| case1354pegase | 1,354 | 4e-14 | 4e-12 | 5e-10 | 32 | 6.3 | 25 |
-| case1888rte | 1,888 | 4e-13 | 2e-11 | 8e-10 | 64 | 20 | 35 |
-| GBnetwork | 2,224 | 4e-12 | 9e-11 | 5e-9 | 42 | 12 | 37 |
-| case2848rte | 2,848 | 7e-13 | 2e-11 | 2e-9 | 50 | 18 | 50 |
-| case2869pegase | 2,869 | 4e-13 | 3e-11 | 3e-9 | 47 | 17 | 48 |
-| case3120sp | 3,120 | 6e-13 | 2e-11 | 1e-9 | 59 | 22 | 54 |
-| case6470rte | 6,470 | 3e-12 | 6e-11 | 4e-8 | 562 | 493 | 111 |
-| case6495rte | 6,495 | 8e-13 | 1e-11 | 1e-9 | 561 | 493 | 126 |
-| case6515rte | 6,515 | 5e-13 | 1e-11 | 8e-10 | 611 | 542 | 142 |
-| case9241pegase | 9,241 | 5e-13 | 3e-11 | 6e-10 | 123 | 74 | 176 |
+| case57 | 57 | 3e-9 | 2e-7 | 1e-7 | 13 | 0.30 | 7.9 |
+| case89pegase | 89 | 5e-14 | 6e-13 | 2e-10 | 8.5 | 0.59 | 9.0 |
+| kerber_dorfnetz | 116 | 2e-11 | 2e-9 | 7e-11 | 7.2 | 0.29 | 7.0 |
+| case118 | 118 | 1e-10 | 2e-8 | 5e-7 | 14 | 0.49 | 8.0 |
+| case145 | 145 | 9e-15 | 4e-13 | 1e-10 | 18 | 1.1 | 10 |
+| mv_oberrhein | 179 | 2e-13 | 9e-12 | 2e-11 | 7.7 | 0.60 | 8.1 |
+| iceland | 189 | 1e-12 | 1e-11 | 3e-10 | 16 | 0.88 | 9.7 |
+| case_illinois200 | 200 | 1e-11 | 1e-9 | 1e-7 | 16 | 1.2 | 9.2 |
+| kerber_vorstadtnetz_kabel_1 | 294 | 5e-14 | 5e-12 | 2e-13 | 9.7 | 0.73 | 7.4 |
+| case300 | 300 | 1e-11 | 2e-9 | 2e-8 | 23 | 1.6 | 11 |
+| case1354pegase | 1,354 | 4e-14 | 4e-12 | 5e-10 | 35 | 6.9 | 25 |
+| case1888rte | 1,888 | 4e-13 | 2e-11 | 8e-10 | 63 | 22 | 35 |
+| GBnetwork | 2,224 | 4e-12 | 9e-11 | 5e-9 | 45 | 14 | 37 |
+| case2848rte | 2,848 | 7e-13 | 2e-11 | 2e-9 | 54 | 20 | 50 |
+| case2869pegase | 2,869 | 4e-13 | 3e-11 | 3e-9 | 50 | 19 | 48 |
+| case3120sp | 3,120 | 6e-13 | 2e-11 | 1e-9 | 64 | 24 | 54 |
+| case6470rte | 6,470 | 3e-12 | 6e-11 | 4e-8 | 600 | 510 | 111 |
+| case6495rte | 6,495 | 8e-13 | 1e-11 | 1e-9 | 602 | 512 | 126 |
+| case6515rte | 6,515 | 5e-13 | 1e-11 | 8e-10 | 644 | 576 | 142 |
+| case9241pegase | 9,241 | 5e-13 | 3e-11 | 6e-10 | 137 | 78 | 176 |
 
 - **First** is the first calculation in a new process. **Repeated** is the middle one of at least 15 after that, and for pandapower the middle one of ten.
 - The times include checking the input and calculating all results, but not reading a file.
@@ -118,12 +126,12 @@ The table shows the largest difference from pandapower in each grid, and how lon
 
 | Grid | Buses | Outages | Together (ms each) | Alone (ms each) | Compared | Largest difference (pu) |
 |---|--:|--:|--:|--:|--:|--:|
-| case118 | 118 | 186 | 0.5 | 1.2 | 10 | 1e-12 |
-| case1354pegase | 1,354 | 1,991 | 4.2 | 22.3 | 76 | 3e-12 |
-| case2869pegase | 2,869 | 4,582 | 13.0 | 80.2 | 24 | 9e-13 |
-| case3120sp | 3,120 | 3,693 | 24.1 | 169.4 | 13 | 6e-12 |
-| GBnetwork | 2,224 | 3,207 | 7.9 | 77.8 | 34 | 7e-12 |
-| lv_schutterwald | 2,940 | 3,014 | 5.0 | 5.7 | 77 | 7e-9 |
+| case118 | 118 | 186 | 0.6 | 1.3 | 10 | 1e-12 |
+| case1354pegase | 1,354 | 1,991 | 4.6 | 23.6 | 70 | 3e-12 |
+| case2869pegase | 2,869 | 4,582 | 13.8 | 84.3 | 23 | 3e-13 |
+| case3120sp | 3,120 | 3,693 | 25.9 | 182.2 | 12 | 6e-12 |
+| GBnetwork | 2,224 | 3,207 | 8.2 | 82.1 | 33 | 7e-12 |
+| lv_schutterwald | 2,940 | 3,014 | 5.4 | 6.1 | 70 | 7e-9 |
 
 - **Together** is the average time of an outage in `runOutages`, and **alone** that of `runPowerFlow` for the same grid.
 - Each grid had 8 seconds, which is not enough for all outages in the larger ones. One in 20 was calculated both ways.
@@ -136,13 +144,37 @@ The table shows the largest difference from pandapower in each grid, and how lon
 |---|--:|--:|--:|--:|--:|--:|--:|
 | cigre_mv | 15 | 35,040 | 0.2 | 0.006 | 0.1 | 40 | 4e-10 |
 | cigre_lv | 44 | 35,040 | 0.5 | 0.013 | 0.2 | 40 | 1e-8 |
-| mv_oberrhein | 179 | 35,040 | 1.9 | 0.055 | 0.6 | 40 | 2e-10 |
-| case118 | 118 | 35,040 | 1.8 | 0.050 | 1.3 | 40 | 5e-12 |
-| case1354pegase | 1,354 | 7,307 | 12.6 | 1.720 | 20.5 | 40 | 6e-12 |
-| lv_schutterwald | 2,940 | 35,040 | 25.8 | 0.736 | 6.5 | 40 | 2e-8 |
+| mv_oberrhein | 179 | 35,040 | 2.0 | 0.056 | 0.6 | 40 | 2e-10 |
+| case118 | 118 | 35,040 | 1.8 | 0.051 | 1.3 | 40 | 5e-12 |
+| case1354pegase | 1,354 | 7,303 | 12.8 | 1.759 | 20.8 | 40 | 6e-12 |
+| lv_schutterwald | 2,940 | 35,040 | 26.2 | 0.749 | 7.0 | 40 | 2e-8 |
 
 - Each grid had 30 seconds, as in AI apps. A whole year of case1354pegase would take about a minute, so powerlib went on with one quarter hour in five, and said so.
 - **Other programs:** for a year of a grid with 44 to 179 buses, pandapower would take about 6 minutes, or 1.4 to 2 minutes in its fast mode without losses. That is worked out from 1,500 quarter hours. power-grid-model took 0.2 to 2.2 seconds for grids with 15 to 179 buses on one core of the processor, and about a tenth of that on all of them.
+
+### Equipment on a single phase
+
+This table compares the voltages of each phase with pandapower and power-grid-model. In the village, homes use all three phases, and each charger and solar roof a single one. In ieee_european_lv, every load is on the phase that the IEEE gives it. In the other grids, chance has picked the phase of each load.
+
+| Grid | Buses | pandapower (pu) | power-grid-model (pu) | Neutral (A) | First (ms) | Repeated (ms) | pandapower (ms) | power-grid-model (ms) |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| 10 small grids | 3 to 56 | 9e-10 | 2e-11 | 1e-6 | 21 | 1.3 | 38 | 0.13 |
+| village | 116 | 3e-12 | 5e-12 | 6e-9 | 18 | 1.8 | 25 | 0.19 |
+| kb_extrem_dorfnetz | 118 | 2e-10 | 2e-13 | 1e-7 | 17 | 1.8 | 28 | 0.22 |
+| kb_extrem_dorfnetz_trafo | 236 | 5e-11 | 2e-13 | 7e-8 | 22 | 3.4 | 31 | 0.43 |
+| kerber_vorstadtnetz_kabel_2 | 290 | 1e-12 | 1e-13 | 2e-9 | 24 | 4.2 | 26 | 0.36 |
+| kb_extrem_vorstadtnetz_1 | 292 | 2e-11 | 2e-11 | 3e-8 | 24 | 4.3 | 29 | 0.41 |
+| kb_extrem_vorstadtnetz_2 | 292 | 1e-10 | 2e-12 | 2e-7 | 23 | 4.3 | 26 | 0.39 |
+| kerber_vorstadtnetz_kabel_1 | 294 | 4e-12 | 3e-13 | 9e-9 | 24 | 4.3 | 26 | 0.39 |
+| kb_extrem_vorstadtnetz_trafo_1 | 384 | 3e-11 | 5e-13 | 6e-8 | 26 | 5.8 | 29 | 0.49 |
+| kb_extrem_vorstadtnetz_trafo_2 | 386 | 1e-10 | 1e-12 | 1e-7 | 27 | 5.9 | 32 | 0.50 |
+| ieee_european_lv | 907 | 3e-10 | 3e-10 | 1e-7 | 53 | 21 | 33 | 1.1 |
+| lv_schutterwald | 2,940 | 5e-12 | 1e-12 | 6e-9 | 100 | 55 | 204 | 3.6 |
+
+- **The columns in pu** have the largest difference of any voltage from that program. **Neutral** has the largest one of any current in a neutral, from pandapower. All angles are within 3e-8 degrees of pandapower's, and power is within 2e-10 MW or Mvar.
+- The times are measured as above. power-grid-model is written in C++ and made for speed, so it is 8 to 20 times as fast.
+- pandapower's external grids hold their voltage here, and its transformers have no core, as in powerlib. [Without that](modelling.md#where-powerlib-differs-from-pandapower), voltages differ by up to 0.0006 pu.
+- The grids with loads picked by chance have half of their usual load, because some of them would collapse with more.
 
 ### Unknown phases
 
@@ -151,9 +183,9 @@ The table shows the largest difference from pandapower in each grid, and how lon
 | Grid | Buses | 100 draws of a year (s) | Compared | Different | Voltage (pu) | Percent |
 |---|--:|--:|--:|--:|--:|--:|
 | cigre_lv | 44 | 0.8 | 200 | 0 | 2e-9 | 3e-7 |
-| village | 116 | 3.4 | 200 | 0 | 3e-9 | 9e-7 |
-| village, Q(V) | 116 | 7.2 | 200 | 0 | 2e-9 | 4e-7 |
-| ieee_european_lv | 907 | 8.0 | 200 | 0 | 7e-9 | 2e-6 |
+| village | 116 | 3.6 | 200 | 0 | 3e-9 | 9e-7 |
+| village, Q(V) | 116 | 7.5 | 200 | 0 | 2e-9 | 4e-7 |
+| ieee_european_lv | 907 | 8.3 | 200 | 0 | 7e-9 | 2e-6 |
 
 - **Compared** are the lowest and highest voltage, the busiest line and transformer, and the highest unevenness of each draw. The last two columns have the largest differences, for voltages and for the others. In ieee_european_lv, one week was compared.
 - In the second village, all solar inverters react to the voltage.
@@ -165,34 +197,34 @@ This table compares `runShortCircuit` with pandapower in its example grids, with
 
 | Grid | Buses | Ik'' | ip | Ith | First (ms) | Repeated (ms) | pandapower (ms) |
 |---|--:|--:|--:|--:|--:|--:|--:|
-| 31 small grids | 3 to 89 | 1e-13 | 1e-13 | 1e-13 | 9.6 | 0.44 | 7.7 |
-| kerber_dorfnetz | 116 | 9e-15 | 1e-14 | 1e-14 | 3.4 | 0.15 | 4.6 |
-| case118 | 118 | 7e-15 | 8e-15 | 8e-15 | 3.8 | 0.18 | 8.2 |
-| kb_extrem_dorfnetz | 118 | 7e-15 | 8e-15 | 7e-15 | 3.4 | 0.14 | 4.6 |
-| case145 | 145 | 3e-14 | 3e-14 | 3e-14 | 13 | 0.54 | 20 |
-| mv_oberrhein | 179 | 1e-13 | 1e-13 | 1e-13 | 5.6 | 0.60 | 9.6 |
-| iceland | 189 | 4e-13 | 5e-13 | 4e-13 | 4.9 | 0.34 | 81 |
-| case_illinois200 | 200 | 5e-14 | 5e-14 | 5e-14 | 5.1 | 0.38 | 94 |
-| kb_extrem_dorfnetz_trafo | 236 | 3e-14 | 3e-14 | 3e-14 | 4.1 | 0.29 | 15 |
-| kerber_vorstadtnetz_kabel_2 | 290 | 4e-14 | 4e-14 | 4e-14 | 4.5 | 0.35 | 24 |
-| kb_extrem_vorstadtnetz_1 | 292 | 1e-13 | 1e-13 | 1e-13 | 4.6 | 0.36 | 25 |
-| kb_extrem_vorstadtnetz_2 | 292 | 3e-14 | 3e-14 | 3e-14 | 4.5 | 0.35 | 24 |
-| kerber_vorstadtnetz_kabel_1 | 294 | 3e-14 | 3e-14 | 3e-14 | 4.6 | 0.36 | 25 |
+| 31 small grids | 3 to 89 | 1e-13 | 1e-13 | 1e-13 | 10 | 0.44 | 7.7 |
+| kerber_dorfnetz | 116 | 9e-15 | 1e-14 | 1e-14 | 3.1 | 0.15 | 4.6 |
+| case118 | 118 | 7e-15 | 8e-15 | 8e-15 | 3.9 | 0.19 | 8.2 |
+| kb_extrem_dorfnetz | 118 | 7e-15 | 8e-15 | 7e-15 | 3.2 | 0.15 | 4.6 |
+| case145 | 145 | 3e-14 | 3e-14 | 3e-14 | 13 | 0.57 | 20 |
+| mv_oberrhein | 179 | 1e-13 | 1e-13 | 1e-13 | 5.5 | 0.61 | 9.6 |
+| iceland | 189 | 4e-13 | 5e-13 | 4e-13 | 4.8 | 0.35 | 81 |
+| case_illinois200 | 200 | 5e-14 | 5e-14 | 5e-14 | 5.4 | 0.37 | 94 |
+| kb_extrem_dorfnetz_trafo | 236 | 3e-14 | 3e-14 | 3e-14 | 4.2 | 0.29 | 15 |
+| kerber_vorstadtnetz_kabel_2 | 290 | 4e-14 | 4e-14 | 4e-14 | 4.9 | 0.35 | 24 |
+| kb_extrem_vorstadtnetz_1 | 292 | 1e-13 | 1e-13 | 1e-13 | 4.8 | 0.35 | 25 |
+| kb_extrem_vorstadtnetz_2 | 292 | 3e-14 | 3e-14 | 3e-14 | 4.7 | 0.36 | 24 |
+| kerber_vorstadtnetz_kabel_1 | 294 | 3e-14 | 3e-14 | 3e-14 | 4.8 | 0.36 | 25 |
 | case300 | 300 | 8e-14 | 9e-14 | 8e-14 | 13 | 0.64 | 259 |
-| kb_extrem_vorstadtnetz_trafo_1 | 384 | 1e-13 | 1e-13 | 1e-13 | 5.2 | 0.47 | 49 |
-| kb_extrem_vorstadtnetz_trafo_2 | 386 | 3e-14 | 3e-14 | 3e-14 | 5.0 | 0.47 | 49 |
-| ieee_european_lv_asymmetric | 907 | 2e-12 | 2e-12 | 2e-12 | 20 | 6.5 | 481 |
-| case1354pegase | 1,354 | 9e-14 | 8e-14 | 1e-13 | 15 | 3.5 | 16,464 |
-| case1888rte | 1,888 | 3e-13 | 3e-13 | 3e-13 | 26 | 6.2 | 4,396 |
-| GBnetwork | 2,224 | 2e-12 | 2e-12 | 2e-12 | 22 | 6.9 | 7,328 |
-| case2848rte | 2,848 | 3e-13 | 3e-13 | 3e-13 | 40 | 16 | 11,234 |
-| case2869pegase | 2,869 | 6e-14 | 8e-14 | 6e-14 | 35 | 15 | 12,936 |
-| lv_schutterwald | 2,940 | 1e-13 | 1e-13 | 1e-13 | 17 | 4.4 | 791 |
-| case3120sp | 3,120 | 4e-13 | 4e-13 | 4e-13 | 29 | 11 | 14,340 |
-| case6470rte | 6,470 | 5e-13 | 4e-13 | 4e-13 | 104 | 72 | 60,422 |
-| case6495rte | 6,495 | 7e-13 | 6e-13 | 6e-13 | 101 | 63 | 62,020 |
-| case6515rte | 6,515 | 7e-13 | 7e-13 | 7e-13 | 101 | 62 | 63,711 |
-| case9241pegase | 9,241 | 3e-13 | 3e-13 | 3e-13 | 141 | 111 | 121,364 |
+| kb_extrem_vorstadtnetz_trafo_1 | 384 | 1e-13 | 1e-13 | 1e-13 | 4.9 | 0.47 | 49 |
+| kb_extrem_vorstadtnetz_trafo_2 | 386 | 3e-14 | 3e-14 | 3e-14 | 4.9 | 0.49 | 49 |
+| ieee_european_lv_asymmetric | 907 | 2e-12 | 2e-12 | 2e-12 | 20 | 6.8 | 481 |
+| case1354pegase | 1,354 | 9e-14 | 8e-14 | 1e-13 | 16 | 4.2 | 16,464 |
+| case1888rte | 1,888 | 3e-13 | 3e-13 | 3e-13 | 30 | 7.2 | 4,396 |
+| GBnetwork | 2,224 | 2e-12 | 2e-12 | 2e-12 | 24 | 7.0 | 7,328 |
+| case2848rte | 2,848 | 3e-13 | 3e-13 | 3e-13 | 47 | 17 | 11,234 |
+| case2869pegase | 2,869 | 6e-14 | 8e-14 | 6e-14 | 34 | 16 | 12,936 |
+| lv_schutterwald | 2,940 | 1e-13 | 1e-13 | 1e-13 | 19 | 4.4 | 791 |
+| case3120sp | 3,120 | 4e-13 | 4e-13 | 4e-13 | 30 | 10 | 14,340 |
+| case6470rte | 6,470 | 5e-13 | 4e-13 | 4e-13 | 105 | 72 | 60,422 |
+| case6495rte | 6,495 | 7e-13 | 6e-13 | 6e-13 | 100 | 64 | 62,020 |
+| case6515rte | 6,515 | 7e-13 | 7e-13 | 7e-13 | 97 | 62 | 63,711 |
+| case9241pegase | 9,241 | 3e-13 | 3e-13 | 3e-13 | 143 | 113 | 121,364 |
 
 - The times are for the highest currents at all buses, measured as above. In larger grids, pandapower ran fewer than ten times, and only once where it takes more than ten seconds. The first row has the longest times of its grids.
 - pandapower starts over for each generator with a transformer of its own. The made-up data has ten of them in most of the larger grids. Without them, pandapower takes about a tenth of the time: 11 s for case9241pegase in place of 121 s.
@@ -203,41 +235,41 @@ The next table is for faults from one phase to earth in the same grids, with mad
 
 | Grid | Buses | Highest | Lowest | First (ms) | Repeated (ms) | pandapower (ms) |
 |---|--:|--:|--:|--:|--:|--:|
-| 31 small grids | 3 to 89 | 2e-10 | 2e-11 | 11 | 0.50 | 7.1 |
-| kerber_dorfnetz | 116 | 7e-15 | 7e-15 | 5.5 | 0.25 | 5.8 |
-| case118 | 118 | 5e-15 | 1e-14 | 6.5 | 0.37 | 8.1 |
-| kb_extrem_dorfnetz | 118 | 2e-14 | 8e-15 | 5.5 | 0.26 | 5.7 |
-| case145 | 145 | 2e-14 | 3e-14 | 15 | 1.0 | 10 |
-| mv_oberrhein | 179 | 7e-12 | 5e-13 | 5.6 | 0.41 | 11 |
-| iceland | 189 | 1e-11 | 2e-11 | 7.5 | 0.79 | 13 |
-| case_illinois200 | 200 | 3e-14 | 2e-14 | 7.2 | 0.73 | 14 |
-| kb_extrem_dorfnetz_trafo | 236 | 0 | 7e-16 | 5.6 | 0.43 | 17 |
-| kerber_vorstadtnetz_kabel_2 | 290 | 5e-14 | 1e-14 | 6.6 | 0.62 | 26 |
-| kb_extrem_vorstadtnetz_1 | 292 | 4e-14 | 2e-14 | 6.7 | 0.63 | 27 |
-| kb_extrem_vorstadtnetz_2 | 292 | 1e-13 | 6e-14 | 7.0 | 0.63 | 27 |
-| kerber_vorstadtnetz_kabel_1 | 294 | 2e-14 | 4e-14 | 6.5 | 0.63 | 27 |
+| 31 small grids | 3 to 89 | 2e-10 | 2e-11 | 12 | 0.50 | 7.1 |
+| kerber_dorfnetz | 116 | 7e-15 | 7e-15 | 4.8 | 0.26 | 5.8 |
+| case118 | 118 | 5e-15 | 1e-14 | 6.3 | 0.39 | 8.1 |
+| kb_extrem_dorfnetz | 118 | 2e-14 | 8e-15 | 5.3 | 0.26 | 5.7 |
+| case145 | 145 | 2e-14 | 3e-14 | 15 | 1.1 | 10 |
+| mv_oberrhein | 179 | 7e-12 | 5e-13 | 5.8 | 0.43 | 11 |
+| iceland | 189 | 1e-11 | 2e-11 | 7.6 | 0.81 | 13 |
+| case_illinois200 | 200 | 3e-14 | 2e-14 | 7.6 | 0.74 | 14 |
+| kb_extrem_dorfnetz_trafo | 236 | 0 | 7e-16 | 5.7 | 0.43 | 17 |
+| kerber_vorstadtnetz_kabel_2 | 290 | 5e-14 | 1e-14 | 7.0 | 0.63 | 26 |
+| kb_extrem_vorstadtnetz_1 | 292 | 4e-14 | 2e-14 | 7.0 | 0.64 | 27 |
+| kb_extrem_vorstadtnetz_2 | 292 | 1e-13 | 6e-14 | 6.9 | 0.63 | 27 |
+| kerber_vorstadtnetz_kabel_1 | 294 | 2e-14 | 4e-14 | 7.1 | 0.62 | 27 |
 | case300 | 300 | 2e-11 | 9e-12 | 16 | 1.2 | 30 |
-| kb_extrem_vorstadtnetz_trafo_1 | 384 | 2e-14 | 2e-14 | 7.4 | 0.83 | 50 |
+| kb_extrem_vorstadtnetz_trafo_1 | 384 | 2e-14 | 2e-14 | 7.1 | 0.84 | 50 |
 | kb_extrem_vorstadtnetz_trafo_2 | 386 | 6e-10 | 2e-10 | 7.5 | 0.83 | 51 |
 | ieee_european_lv_asymmetric | 907 | 2e-12 | 4e-12 | 24 | 7.5 | 475 |
-| case1354pegase | 1,354 | 3e-13 | 3e-13 | 18 | 5.6 | 1,491 |
-| case1888rte | 1,888 | 2e-13 | 6e-13 | 31 | 8.8 | 402 |
-| GBnetwork | 2,224 | 2e-11 | 4e-11 | 34 | 12 | 691 |
-| case2848rte | 2,848 | 8e-11 | 1e-10 | 39 | 12 | 1,091 |
+| case1354pegase | 1,354 | 3e-13 | 3e-13 | 18 | 5.2 | 1,491 |
+| case1888rte | 1,888 | 2e-13 | 6e-13 | 32 | 8.9 | 402 |
+| GBnetwork | 2,224 | 2e-11 | 4e-11 | 36 | 12 | 691 |
+| case2848rte | 2,848 | 8e-11 | 1e-10 | 39 | 13 | 1,091 |
 | case2869pegase | 2,869 | 4e-13 | 4e-13 | 32 | 14 | 1,146 |
-| lv_schutterwald | 2,940 | 1e-13 | 6e-14 | 23 | 7.1 | 753 |
-| case3120sp | 3,120 | 5e-13 | 5e-13 | 31 | 11 | 1,256 |
-| case6470rte | 6,470 | 9e-11 | 7e-11 | 77 | 29 | 5,079 |
-| case6495rte | 6,495 | 2e-11 | 4e-11 | 70 | 30 | 5,270 |
-| case6515rte | 6,515 | 2e-11 | 2e-11 | 69 | 29 | 5,423 |
-| case9241pegase | 9,241 | 1e-12 | 2e-12 | 90 | 49 | 10,241 |
+| lv_schutterwald | 2,940 | 1e-13 | 6e-14 | 24 | 7.0 | 753 |
+| case3120sp | 3,120 | 5e-13 | 5e-13 | 30 | 13 | 1,256 |
+| case6470rte | 6,470 | 9e-11 | 7e-11 | 72 | 30 | 5,079 |
+| case6495rte | 6,495 | 2e-11 | 4e-11 | 71 | 30 | 5,270 |
+| case6515rte | 6,515 | 2e-11 | 2e-11 | 70 | 29 | 5,423 |
+| case9241pegase | 9,241 | 1e-12 | 2e-12 | 90 | 54 | 10,241 |
 
 - 96,898 of the 102,362 currents are above 0. The others are in parts of a grid that nothing connects to earth.
 - The times are for the highest currents, as above.
 - These grids have no inverters, which pandapower cannot combine with such faults, and no generators with a transformer of their own, where it leaves out a correction.
 - Two more points in pandapower are corrected here: parts of a grid without any way to earth, which make other currents too low, and a way to earth at generators that is not in the data. With unchanged pandapower, 29 of the 58 grids match.
 
-To repeat these tables and the comparison of files, run `npm run bench`. For all grids, first run `.venv/bin/python more_grids.py`, `files.py more` and `files.py times` in `tools/reference`. [Another page](../tests/files/README.md) says where the other files come from.
+To repeat these tables and the comparison of files, run `npm run bench`. For all grids, first run `.venv/bin/python more_grids.py`, `files.py more`, `files.py times`, `single_phase.py more` and `single_phase.py times` in `tools/reference`. [Another page](../tests/files/README.md) says where the other files come from.
 
 ## What can still go wrong
 
@@ -249,5 +281,7 @@ To repeat these tables and the comparison of files, run `npm run bench`. For all
 - **Faults to earth depend on data that is often missing.** For low-voltage cables, powerlib then assumes a fourth conductor as thick as the others. In a published 400 V example, this gives 2% to 22% less current than the real values, which is on the safe side for fuses. Behind older cables with a thinner fourth conductor, the current can be lower than powerlib says, so they need their own values.
 - **Some parts of short circuits have fewer checks.** power-grid-model has no peak and no heat, and leaves out inverters. For faults to earth, pandapower has neither of the two, and the published example only has the peak. If several kinds of sources share a bus, pandapower mixes them up, so only examples worked out by hand check that.
 - **Results over time are only as good as the values.** The built-in ones are averages from one region of Germany, or from all of it, and from a single year. A few homes have higher peaks together, and a sunnier year has more hours with too much solar power.
-- **At the end of a street, voltages look better than they are,** because powerlib spreads all power evenly over the three phases. In a trial with solar panels and cars on one phase each, voltages were [up to 0.03 pu worse](modelling.md#what-a-calculation-over-time-leaves-out).
+- **Without `phase`, voltages at the end of a street look better than they are,** because powerlib spreads the power evenly over the three phases. In a village with solar panels and cars, the highest voltage of a year was 236 V that way, and 242 V in a typical draw of their phases. What homes use is always spread evenly in the built-in year. Measured homes lowered the lowest voltage by [another 1 to 2 V](modelling.md#what-a-calculation-over-time-leaves-out).
+- **Single phases depend on data that is often missing.** powerlib then assumes a neutral as thick as the phases, and says so. In the same village, 95 of 100 draws stay at 248 V or below. With a neutral half as thick, it would be 254 V, which is above the limit of 253 V.
+- **Nothing is compared with voltages that someone has measured in a real grid,** only with other programs and published examples.
 - **The equations leave things out,** see [how equipment is modelled](modelling.md).

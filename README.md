@@ -5,8 +5,10 @@ powerlib calculates voltages, loadings, losses and short-circuit currents in ele
 - **Real equipment.** Cables have a type and a length, transformers a nameplate, and loads are in MW. 51 standard lines and 16 standard transformers are built in.
 - **It opens grid files** from [pandapower](https://www.pandapower.org) and [MATPOWER](https://matpower.org), and says what it converted or left out.
 - **It calculates a whole year.** You learn how many hours something is overloaded, when the worst moment is, and how much energy gets lost. The values come from your own files, or from a real year that is built in, with homes, heat pumps, electric cars, solar and wind.
+- **It knows that a street has three phases.** Sockets, small solar roofs and slow car chargers only use one of them. If nobody knows which one, powerlib draws the phases by chance, and says what to expect.
 - **It notices mistakes,** such as kW in place of MW, or a transformer connected the wrong way round. It names the equipment and the probable cause.
-- **It is checked.** Results match pandapower in more than 250 grids with up to 9,241 buses, and MATPOWER's equations in 76 grids with up to 13,659. Calculations over time match both pandapower and power-grid-model, and short circuits the published examples for their standard. In its tests, three AI models gave [90 of 90](mcp/evals/results/final.md) right answers to questions about grids, [24 of 24](mcp/evals/results/files-2.md) about grid files, [24 of 24](mcp/evals/results/short-circuits.md) about short circuits, [23 of 24](mcp/evals/results/version-0.4.md) about faults to earth and tap changers, and [22 of 24](mcp/evals/results/over-time.md) in the latest round, mostly about a day or a year.
+- **It is checked.** Results match pandapower in more than 250 grids with up to 9,241 buses, and MATPOWER's equations in 76 grids with up to 13,659. Single phases and calculations over time match both pandapower and power-grid-model, and short circuits the published examples for their standard.
+- **AI models get it right.** Three of them gave [90 of 90](mcp/evals/results/final.md) right answers to questions about grids, [24 of 24](mcp/evals/results/files-2.md) about grid files, [24 of 24](mcp/evals/results/short-circuits.md) about short circuits, [23 of 24](mcp/evals/results/version-0.4.md) about faults to earth and tap changers, [22 of 24](mcp/evals/results/over-time.md) about a day or a year, and [24 of 24](mcp/evals/results/single-phase.md) in the latest round, mostly about single phases.
 - **It is small and fast.** It has no dependencies, runs in Node and in the browser, and takes milliseconds, or about a second for a whole year.
 
 ## Ask an AI about a grid
@@ -26,6 +28,10 @@ Or about a grid that you have in a file:
 Or about a whole year:
 
 > The grid of our village is in ~/Documents/village.json. How many hours a year is the transformer overloaded if every second home gets a heat pump, and how high does the voltage rise on sunny days? Every roof will have 10 kW of solar.
+
+Or about what only uses one of the three phases:
+
+> The grid of our village is in ~/Documents/village.json. Every second home gets a 3.7 kW charger on a single phase, and every roof has 4.6 kW of solar. Does the voltage at the end of the street stay within 10%, and how loaded is the transformer on its busiest phase?
 
 Or about short circuits:
 
@@ -94,7 +100,7 @@ for (const pMw of [0.35, 0.4, 0.45]) {
 In a web page without a build step, import it from a CDN, inside `<script type="module">`:
 
 ```js
-import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.5/dist/index.js";
+import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.6/dist/index.js";
 ```
 
 ## Read a grid file
@@ -156,6 +162,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 - `inService: false` takes a piece of equipment out, and `true` puts it back.
 - With `controlSide: "lv"`, the taps of a transformer [move by themselves](docs/modelling.md#taps-that-move-by-themselves) to keep the voltage on that side between `vmLowerPu` and `vmUpperPu`.
 - A load draws the same power at any voltage. `constZPPercent: 100` makes it a heater, which draws less when the voltage falls. [How loads depend on the voltage](docs/modelling.md#loads-that-depend-on-the-voltage) says what the other shares do.
+- With `phase: "L1"`, a load or static generator is [on a single phase](#equipment-on-a-single-phase). Otherwise, its power is spread evenly over all three.
 - With `qCurve: "Q(V)"`, a solar inverter [reacts to the voltage](docs/modelling.md#inverters-that-set-their-reactive-power): it draws reactive power when the voltage is high, which lowers it.
 - `lineTypes`, `transformerTypes` and `threeWindingTransformerTypes` list the standard types with their data.
 - Your editor shows what each field means. [How equipment is modelled](docs/modelling.md) has the equations.
@@ -253,7 +260,79 @@ The values can come from here:
 | `longestMs` | no limit | If it would take longer than this, it goes on with one step in a few |
 | `onMoment` | nothing | Gets every moment with all of its results. Only the most important ones are kept |
 
-The result has `hoursOverloaded`, `hoursAbove`, `hoursBelow` and `energy`. `highestLoading`, `highestVoltage` and `lowestVoltage` have a `value` and a `time`, and are `undefined` if nothing could be calculated. `months` has the same for every month. `year.line(name)`, `year.bus(name)` and so on have it for one piece of equipment, and `year.resultAt("2019-05-29 13:30")` everything about one moment.
+The result has `hoursOverloaded`, `hoursAbove`, `hoursBelow` and `energy`. `highestLoading`, `highestVoltage` and `lowestVoltage` have a `value` and a `time`, and are `undefined` if nothing could be calculated. `months` has the same for every month. `year.line(name)`, `year.bus(name)` and so on have it for one piece of equipment, and `year.resultAt("2019-05-29 13:30")` everything about one moment. If something is [on a single phase](#equipment-on-a-single-phase), `highestUnbalance` and `hoursUnbalanced` say how uneven the phases get.
+
+## Equipment on a single phase
+
+A socket, a small solar roof, or a car that charges with up to 4.6 kW usually only uses one of the three phases. `phase` says which one. Here, a car charges at the end of 300 m of cable:
+
+```ts
+import { Network, runPowerFlow } from "powerlib";
+
+const net = Network.fromJSON({
+  buses: [{ name: "Station", vnKv: 0.4 }, { name: "Home", vnKv: 0.4 }],
+  externalGrids: [{ bus: "Station" }],
+  lines: [{ fromBus: "Station", toBus: "Home", lengthKm: 0.3, stdType: "NAYY 4x50 SE" }],
+  loads: [{ name: "Charger", bus: "Home", pMw: 0.0037, phase: "L1" }],
+});
+const result = runPowerFlow(net);
+if (result.converged) {
+  const { phases } = result.bus("Home");
+  console.log("L1:", phases?.L1.vmPu.toFixed(3), "pu");
+  console.log("L2:", phases?.L2.vmPu.toFixed(3), "pu");
+  console.log("L3:", phases?.L3.vmPu.toFixed(3), "pu");
+}
+```
+
+```text
+L1: 0.973 pu
+L2: 1.008 pu
+L3: 1.005 pu
+```
+
+These are the voltages between each phase and the neutral, where 1 pu is 230 V. Without `phase`, the same charger would only lower the voltage to 0.996 pu, on all three.
+
+Mostly, nobody knows which phase the electrician has picked. Then it is `phase: "unknown"`. `runUnknownPhases` draws the phases by chance, 1,000 times for one moment or 100 times over a whole year. It also takes them in turn along each street, and puts everything on the same one:
+
+```ts
+import { readFileSync } from "node:fs";
+import { changeGrid, Network, readGridFile, runUnknownPhases } from "powerlib";
+import { germany2019 } from "powerlib/profiles";
+
+const village = readGridFile(readFileSync("village.json", "utf8")).grid;
+const { grid } = changeGrid(village, {
+  loads: [
+    { name: "*", profile: "home", mwhPerYear: 3.5 },
+    { name: "Charger *", every: 2, pMw: 0.0037, profile: "single car", phase: "unknown" },
+  ],
+  staticGenerators: [{ name: "Solar *", every: 1, pMw: 0.0046, profile: "solar", phase: "unknown" }],
+});
+const { in95Of100, worst, inTurn, allOnOne } = runUnknownPhases(Network.fromJSON(grid), { profiles: germany2019 });
+
+const found = { "95 of 100 draws": in95Of100, "The worst draw": worst, "In turn": inTurn, "All on the same phase": allOnOne };
+for (const [what, { highestVoltage, busiestTransformer }] of Object.entries(found)) {
+  console.log(`${what}: ${highestVoltage?.value.toFixed(3)} pu, ${busiestTransformer?.value.toFixed(0)}%`);
+}
+```
+
+```text
+95 of 100 draws: 1.076 pu, 83%
+The worst draw: 1.082 pu, 88%
+In turn: 1.038 pu, 54%
+All on the same phase: 1.138 pu, 163%
+```
+
+So in 95 of 100 draws, the voltage stays at 248 V or below for the whole year, and the busiest phase of the transformer at 83% or below. It would only go wrong if everybody picked the same phase. This takes about 4 seconds.
+
+Each of these also has the `lowestVoltage`, the `busiestLine` and the `highestUnbalance`, which says how uneven the phases get. `typical` is the draw in the middle, `evenly` has everything spread over all three phases, and `draws` holds all of them. Each draw has its grid as `network`, to take a closer look. `summarizeUnknownPhases` puts all of this into words. [Phases that nobody knows](docs/modelling.md#phases-that-nobody-knows) has the details, and what is assumed if a grid does not say how thick the neutral is.
+
+Besides those [below](#options), `runUnknownPhases` takes these options. `from`, `to` and `limits` are the same as over time:
+
+| With unknown phases | Default | |
+|---|---|---|
+| `draws` | 1000 for one moment, and 100 over time | How many times the phases are drawn |
+| `profiles` | none | Values over time, as for `runTimeSeries`. Without them, it calculates one moment |
+| `longestMs` | no limit | If all draws would take longer than this, there are fewer of them, but at least 20 |
 
 ## Short circuits
 
@@ -343,6 +422,8 @@ Faults to earth depend on how the transformers are connected, and that has no de
 | `addLine` | `r0OhmPerKm` and `x0OhmPerKm`, up to 1 kV 4 times the usual ones, `c0NfPerKm` as `cNfPerKm` for cables and half of it for overhead lines |
 | `addExternalGrid` | `x0xMax`, `x0xMin` as `x0xMax`, `r0x0Max` 0.1, `r0x0Min` as `r0x0Max`. In place of `x0xMax` and `x0xMin`, the known currents `ik1MaxKa` and `ik1MinKa` |
 
+With [equipment on a single phase](#equipment-on-a-single-phase), these values also count without a fault. What is missing gets usual values there, and `result.assumptions` names them.
+
 ## Read the results
 
 | | Fields |
@@ -359,6 +440,8 @@ Faults to earth depend on how the transformers are connected, and that has no de
 | `result.totals` | `generationMw`, `loadMw`, `unsuppliedLoadMw`, `shuntMw`, `lossesMw` |
 
 `result.buses`, `result.lines` and so on hold the results of all equipment of a kind. An overload is not a warning, so look at `loadingPercent`. It is `undefined` for lines without `maxIKa`.
+
+If something in service has a `phase`, the results of buses, lines and transformers also have `phases`, with the values of `L1`, `L2` and `L3`. `loadingPercent` is that of the busiest one. Buses have `unbalancePercent`, and lines the current in their neutral as `neutralKa`.
 
 ## When something is wrong
 
@@ -406,12 +489,12 @@ Start from the [MCP server](mcp/src/run-power-flow.ts). What it uses is part of 
 
 - `gridSchema` describes a grid for an AI model.
 - `readGridFile` reads a file, and `changeGrid(grid, changes)` changes a grid by name. `{ loads: [{ name: "*", pMw: "+20%" }] }` raises the active power of all loads by 20%.
-- `runPowerFlow`, `runOutages`, `runTimeSeries` and `runShortCircuit` calculate.
-- `summarize`, `summarizeVariants`, `summarizeOutages`, `summarizeTimeSeries`, `summarizeVariantsOverTime` and `summarizeShortCircuit` put the results into words, with the worst first.
+- `runPowerFlow`, `runOutages`, `runTimeSeries`, `runUnknownPhases` and `runShortCircuit` calculate.
+- `summarize`, `summarizeVariants`, `summarizeOutages`, `summarizeTimeSeries`, `summarizeVariantsOverTime`, `summarizeUnknownPhases`, `summarizeVariantsOnPhases` and `summarizeShortCircuit` put the results into words, with the worst first.
 
 ## What it leaves out
 
-Unbalanced grids, optimisation, and rules for when a battery charges. [Over time](docs/modelling.md#what-a-calculation-over-time-leaves-out) says what that means for a street with solar panels and chargers on a single phase.
+Equipment between two phases, optimisation, and rules for when a battery charges. [Equipment on a single phase](docs/modelling.md#equipment-on-a-single-phase) and [calculations over time](docs/modelling.md#what-a-calculation-over-time-leaves-out) leave out a few more things.
 
 ## More
 

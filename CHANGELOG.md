@@ -1,5 +1,24 @@
 # Changes
 
+## 0.6.0
+
+New:
+
+- **Equipment on a single phase.** With `phase: "L1"`, a load or static generator only uses that phase, like sockets, small solar roofs and slow car chargers. Each phase then has its own voltage and current. The results also say how uneven the phases are, and how much flows in the neutral. This works for one moment and over time.
+- **Phases that nobody knows.** With `phase: "unknown"`, `runUnknownPhases` draws the phases by chance many times, for one moment or a whole year. It says what 95 of 100 draws stay within, and what happens if the phases are taken in turn, or if everything is on the same one. In an AI app, just ask, also about several options at once.
+- **50 single cars** in the built-in year, as `profile: "single car"`. Each charges with full power until it has what it needs. "electric car" is still the mean of 200, which suits many of them together.
+- **It notices mistakes here too,** such as 11 kW or more on a single phase, or a single phase at 20 kV, where there is no neutral. It also warns if the phases are more than 2% uneven, which is the limit in the standard EN 50160.
+
+Better:
+
+- If an AI app compares a few options over a year, powerlib goes through every quarter hour if there is time for that. Before, it sometimes only took one in a few.
+
+Different, if you use powerlib in code:
+
+- In grids from pandapower files, a load with another power on each phase becomes one load for each, such as "Shop L1". The same goes for static generators. Before, powerlib spread them evenly.
+- `limits` of `runTimeSeries` also has `unbalancePercent`. `hoursUnbalanced` counts the hours above it.
+- An engine of your own also gets grids with a `phase`. Results have `phases`, `unbalancePercent` and `neutralKa` then.
+
 ## 0.5.0
 
 New:
