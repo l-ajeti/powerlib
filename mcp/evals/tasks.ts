@@ -434,7 +434,7 @@ export const TASKS: Record<TaskSet, Record<string, Task>> = {
         highestV: { says: "highest line-to-line voltage in the low-voltage grid in a year with the batteries in V", within: 1 },
         transformerPercent: { says: "highest loading of the transformer in a year with the batteries in %", within: 1 },
         pointsLower: { says: "how many percentage points lower that is than without the batteries", within: 0.5 },
-        lessBackMwh: { says: "how much less energy flows back into the 20 kV grid in a year because of the batteries in MWh", within: 2 },
+        lessBackMwh: { says: "how much less energy flows back into the 10 kV grid in a year because of the batteries in MWh", within: 2 },
       },
     },
     "battery-settings": {

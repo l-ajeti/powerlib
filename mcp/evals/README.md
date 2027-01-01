@@ -15,7 +15,7 @@ They are in [questions](questions), exactly as the models get them. Half are abo
 - **Version 0.4:** seven questions about faults to earth, tap changers, wind turbines and loads that depend on the voltage, for the same purpose. One of them leaves out how the grid is earthed.
 - **Over time:** six questions about a day or a year, for the same purpose. The values come from the year that is built in, from a file with a month of two meters, or from the question. One is about only four homes, where the built-in averages would hide the worst case.
 - **Single phase:** six questions about chargers, sockets and small solar roofs that only use one of the three phases, for the same purpose. In three of them, nobody knows which one. Two of these want to be 95% sure, and the third one wants to be certain.
-- **Batteries:** six questions about home batteries and one on a farm, for the same purpose. Five are about a whole year, and the sixth is about two moments. In one of the files, a battery is a thousand times too large.
+- **Batteries:** six questions about batteries in homes and on a farm, for the same purpose. Five are about a whole year, and one is about two moments. In one of the files, a battery is a thousand times too large.
 
 [tasks.ts](tasks.ts) says what each answer has to contain, and how far off a number may be.
 
@@ -44,6 +44,7 @@ The questions worst-line and line-maintenance are about `case39.m` and `case1354
 - [Questions about version 0.4, 30 December 2026](results/version-0.4.md): 23 of 24 right. The other one left a part of the answer open, because the question was not clear.
 - [Questions about a day or a year, 31 December 2026](results/over-time.md): 22 of 24 right. One model used the average of all of Germany for a single roof, which powerlib warns about now. Another one calculated with a hotter cable, because the question was not clear.
 - [Questions about equipment on a single phase, 1 January 2027](results/single-phase.md): 24 of 24 right.
+- [Questions about batteries, 1 January 2027](results/batteries.md): 23 of 24 right. One model gave homes a thousandth of the energy they need, which powerlib warns about now.
 
 The final questions have been used now. Measuring powerlib again after larger changes needs new ones. Two of them, island-city and phase-shifter, also name standard lines that powerlib has corrected since.
 

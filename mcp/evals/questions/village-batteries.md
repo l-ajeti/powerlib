@@ -2,4 +2,4 @@
 
 Every roof has 4.6 kW of solar, and the roofs face all directions. Now every second home gets a battery with 10 kWh, which charges from its own roof first.
 
-How much do the batteries lower the highest voltage and the load on the transformer over a year? And how much less power flows back into the 20 kV grid?
+How much do the batteries lower the highest voltage and the load on the transformer over a year? And how much less power flows back into the 10 kV grid?
