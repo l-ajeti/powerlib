@@ -1,4 +1,5 @@
 import { biggestStep } from "./checks/biggest-step.ts";
+import { idleIn } from "./checks/check-batteries.ts";
 import { checkGrid } from "./checks/check-grid.ts";
 import { checkPhases, refuseUnknownPhases } from "./checks/check-phases.ts";
 import { averagesIn } from "./checks/check-power.ts";
@@ -141,7 +142,7 @@ export function runPowerFlow(network: Network, options: PowerFlowOptions = {}): 
   const { checks = true, moveTaps = true } = options;
   refuseUnknownPhases(network);
   const { causes, isConverted, ...found } = checks ? checkGrid(network) : { causes: [], others: [], isConverted: false };
-  const others = [...found.others, ...(checks ? averagesIn(network) : [])];
+  const others = [...found.others, ...(checks ? [...averagesIn(network), ...idleIn(network)] : [])];
   const canMove = moveTaps && automaticTaps(network).length > 0;
   const engine = options.engine ?? (canMove ? engineWithMemory() : builtInEngine);
   const solve = (grid: Network): EngineResult => engine.solve(grid, options);

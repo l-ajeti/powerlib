@@ -4,7 +4,7 @@ import type { Profiles } from "../profiles/profiles.ts";
 import { splitUnit } from "../profiles/units.ts";
 import { clean, type GridDraft } from "./grid-draft.ts";
 import { isConstControl, plain, stateOf } from "./pandapower-controllers.ts";
-import { contentOf, isTable, numberIn, type Row, type Tables } from "./pandapower-tables.ts";
+import { capacityIn, contentOf, isTable, numberIn, type Row, type Tables } from "./pandapower-tables.ts";
 import { type Steps, stepsFromCount, stepsFromText, stepsFromTimes } from "./steps.ts";
 
 /** Values over time in a pandapower file. */
@@ -71,7 +71,8 @@ function readConstControls(tables: Tables, draft: GridDraft): FileProfiles {
   for (const table of TABLES) {
     for (const row of tables.rows(table)) {
       const columns = columnsOf.get(`${table} ${row.index}`);
-      if (columns !== undefined) fields.set(`${table} ${row.index}`, follow(rules, row, columns));
+      const isBattery = table === "storage" && capacityIn(row) !== undefined;
+      if (columns !== undefined) fields.set(`${table} ${row.index}`, follow(rules, row, columns, isBattery));
     }
   }
   return { profiles: fields.size === 0 ? [] : [rules.finish(first!)], fields, controllers, notes: [] };
@@ -116,21 +117,25 @@ interface Column {
 }
 
 /** Works out which values equipment follows if some of its columns change over time. Returns what it needs for that. */
-function follow(rules: Rules, row: Row, { p_mw: p, q_mvar: q, scaling }: Record<string, Column | undefined>): object {
+function follow(
+  rules: Rules, row: Row, { p_mw: p, q_mvar: q, scaling }: Record<string, Column | undefined>, isBattery: boolean,
+): object {
   const [pMw, qMvar, given] = [numberIn(row.p_mw, 0), numberIn(row.q_mvar, 0), numberIn(row.scaling, 1)];
   // The scaling in the file multiplies everything. If it is 0, such as after a calculation that ended at night, the values
   // have to say it all.
   const isOff = scaling !== undefined && given === 0;
   const share: Read = (step) => (scaling === undefined ? 1 : scaling.read(step) / (isOff ? 1 : given));
+  // Batteries have no scaling, so it has to be in the values.
+  const inValues = isBattery && !isOff ? given : 1;
   const [isInMw, isInMvar] = [p !== undefined || isOff, q !== undefined || isOff];
-  const active: Read = (step) => (p?.read(step) ?? (isOff ? pMw : 1)) * share(step);
-  const reactive: Read = (step) => (q?.read(step) ?? (isOff ? qMvar : 1)) * share(step);
+  const active: Read = (step) => (isInMw ? (p?.read(step) ?? pMw) * inValues : 1) * share(step);
+  const reactive: Read = (step) => (isInMvar ? (q?.read(step) ?? qMvar) * inValues : 1) * share(step);
   const isConstant = !isInMvar && scaling === undefined;
-  const key = [p?.key, q?.key, scaling?.key, scaling && given, isOff && [pMw, qMvar]].join(" / ");
+  const key = [p?.key, q?.key, scaling?.key, scaling && given, isOff && [pMw, qMvar], inValues].join(" / ");
   const rule = { key, name: (p ?? scaling ?? q)!.name, active, isInMw, isInMvar };
   // Without a power of its own, only the scaling changes, and that keeps the ratio of the two.
   const profile = rules.add({ ...rule, reactive: isConstant ? undefined : isInMw || isInMvar ? reactive : active }, qMvar);
-  return { profile, ...(isOff && { pMw: 0, qMvar: 0, scaling: 1 }) };
+  return { profile, ...(isOff && { pMw: 0, qMvar: 0, ...(!isBattery && { scaling: 1 }) }) };
 }
 
 /** What the power of some equipment follows. */

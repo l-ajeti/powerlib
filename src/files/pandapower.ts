@@ -11,7 +11,7 @@ import { splitByPhase } from "./pandapower-phases.ts";
 import { type FileProfiles, readFileProfiles } from "./pandapower-profiles.ts";
 import { ASYNC, DOUBLY_FED, forShortCircuits, impedanceToEarth } from "./pandapower-short-circuits.ts";
 import { readTaps } from "./pandapower-taps.ts";
-import { camel, contentOf, numberIn, type Row, Tables } from "./pandapower-tables.ts";
+import { camel, capacityIn, contentOf, numberIn, type Row, Tables } from "./pandapower-tables.ts";
 import type { GridFile } from "./read-grid-file.ts";
 
 /** Reads a grid that pandapower 2.0 or newer has saved with to_json. */
@@ -110,7 +110,7 @@ type Convert = (row: Row, item: Item) => void;
 /** What becomes of a row in each table. For equipment that powerlib does not have, this is what pandapower does too. */
 function convertersFor(
   net: Record<string, unknown>, tables: Tables, options: Record<string, unknown>, draft: GridDraft,
-  { controllers }: FileProfiles,
+  { controllers, fields }: FileProfiles,
 ): Record<string, Convert> {
   const kvOf = new Map(tables.rows("bus").map(({ index, vn_kv }) => [index, numberIn(vn_kv)]));
   const busName = (number: unknown): string => draft.nameOf("buses", "bus", number);
@@ -248,9 +248,23 @@ function convertersFor(
       });
       item.note("the step cannot be changed, because the file has other values for each step.");
     },
-    storage: (_, item) => {
-      item.add("loads", "bus p_mw q_mvar scaling");
-      item.note(`calculated as a load, which is negative while it feeds in. ${NOT_IN_SHORT_CIRCUITS}`);
+    storage: (row, item) => {
+      const capacityMwh = capacityIn(row);
+      if (capacityMwh === undefined) {
+        item.add("loads", "bus p_mw q_mvar scaling");
+        const why = "because the file does not say how much it can hold (max_e_mwh)";
+        item.note(`calculated as a load, which is negative while it feeds in, ${why}. ${NOT_IN_SHORT_CIRCUITS}`);
+        return;
+      }
+      const [scaling, snMva] = [numberIn(row.scaling, 1), numberIn(row.sn_mva)];
+      // Without a phase, it would be on that of the generation at its bus. In pandapower, every storage uses all three.
+      const isBesideOthers = tables.rows("asymmetric_sgen").some(({ bus }) => bus === row.bus);
+      item.add("batteries", "bus", () => ({
+        capacityMwh, ...(snMva > 0 && { snMva }), ...(isBesideOthers && { phase: "all" }),
+        pMw: numberIn(row.p_mw, 0) * scaling, qMvar: numberIn(row.q_mvar, 0) * scaling, k: 0,
+      }));
+      const does = fields.has(`storage ${row.index}`) ? "follows the values in the file over time" : "charges by itself over time";
+      item.note(`calculated as a battery, which ${does}. ${NOT_IN_SHORT_CIRCUITS}`);
     },
     motor: (row, item) => {
       const [rated, cosPhi, efficiency, loading] =

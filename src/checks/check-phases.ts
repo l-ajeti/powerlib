@@ -140,7 +140,7 @@ function assumedEven(network: Network, { nodeOfBus, sequences }: GridModel, part
     inService && phase === undefined && nodeOfBus[bus] >= 0 && parts.has(sequences!.zero.partOf[nodeOfBus[bus] / 3]);
   const even = {
     loads: [...network.loads].filter(isEven), staticGenerators: [...network.staticGenerators].filter(isEven),
-    batteries: batteriesAsLoads(network).filter(isEven),
+    batteries: batteriesAsLoads(network).filter((item) => isEven(item) && network.batteries.get(item.id).phase === undefined),
   };
   const counts = ON_PHASES.flatMap((list) => countOf(list, even[list].length));
   if (counts.length === 0) return [];
@@ -170,11 +170,17 @@ function limitsOfNeutrals({ lines }: Network, { nodeOfBus, sequences }: GridMode
   return [`The limit of a neutral is ${shortList(limits)}.`];
 }
 
+const SHARED_PHASE = "the phase of the static generators at the same bus, as if they shared an inverter,";
+
 /** Usual values for what the grid does not say, as far as anything on a single phase depends on it. */
 export function assumedForPhases(network: Network, model: GridModel): string[] {
-  const parts = new Set(onSinglePhases(network, model).map(({ part }) => part));
+  const onPhases = onSinglePhases(network, model);
+  const parts = new Set(onPhases.map(({ part }) => part));
   const { partOf, assumed } = model.sequences!.zero;
   const assumptions = new Assumptions();
+  for (const { kind, item } of onPhases) {
+    if ("sharesWith" in item && item.sharesWith.length > 0) assumptions.add(SHARED_PHASE, describe(network, kind, item));
+  }
   for (const value of assumed) {
     if (!value.nodes.some((node) => node >= 0 && parts.has(partOf[node]))) continue;
     assumptions.add(whatIsAssumed(network, value), describe(network, kindOf(value), value.item));

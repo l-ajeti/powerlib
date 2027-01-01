@@ -197,7 +197,9 @@ function lossLine(network: Network, { buses, totals }: ConvergedPowerFlow): stri
   const dependsOnVoltage = supplied.some(({ constZPPercent, constIPPercent }) => constZPPercent !== 0 || constIPPercent !== 0);
   const atNominal = supplied.reduce((sum, { pMw, scaling }) => sum + pMw * scaling, 0);
   const instead = dependsOnVoltage ? `, instead of ${short(atNominal)} MW at 1 pu` : "";
-  return `Losses: ${short(totals.lossesMw)} MW${share}. Loads draw ${short(totals.loadMw)} MW${instead}.`;
+  const { batteriesMw } = totals;
+  const does = batteriesMw === undefined ? "" : ` Batteries ${batteriesMw < 0 ? "feed in" : "draw"} ${short(Math.abs(batteriesMw))} MW.`;
+  return `Losses: ${short(totals.lossesMw)} MW${share}. Loads draw ${short(totals.loadMw)} MW${instead}.${does}`;
 }
 
 function sourceLines(network: Network, result: ConvergedPowerFlow): string[] {

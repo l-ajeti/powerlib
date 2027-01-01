@@ -25,9 +25,9 @@ export interface VariantOverTime {
   readonly result: TimeSeriesResult;
 }
 
-/** With equipment on a single phase, something can also be assumed about the neutral. */
+/** With equipment on a single phase, something can also be assumed about the neutral, and with batteries about those. */
 export const whatIsAssumed = (networks: readonly Network[]): string =>
-  `Assumed about ${networks.some(hasPhases) ? "the grid and " : ""}the values over time:`;
+  `Assumed about ${networks.some((network) => hasPhases(network) || network.batteries.size > 0) ? "the grid and " : ""}the values over time:`;
 /** The table of months only comes on request. */
 const ON_REQUEST = ["months"];
 

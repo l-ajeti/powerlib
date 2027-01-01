@@ -1,8 +1,9 @@
+import { assumedForBatteries } from "../checks/check-batteries.ts";
 import { short, shortList } from "../checks/findings.ts";
 import { ratedMvaOf } from "../model/rated-power.ts";
 import { averageMw } from "../network/average-power.ts";
 import { describe } from "../network/describe.ts";
-import type { StaticGenerator } from "../network/equipment.ts";
+import type { BatteryId, StaticGenerator } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import { KIND_OF, tableOf } from "../network/grid-json.ts";
 import type { Network } from "../network/network.ts";
@@ -117,6 +118,7 @@ export function buildTimetable(
       ...new Set(found.columns.flatMap(({ source, name }) => sources[source].typical?.[name]?.about ?? [])),
       ...sharedTime(found, calendar, placesOf),
       ...assumptionsIn(network, found, inverters),
+      ...assumedForBatteries(network, found),
     ],
   };
 }
@@ -186,7 +188,9 @@ function assumptionsIn(
     const names = energies.filter(({ source }) => calendarOf(source).stepMinutes === minutes).map(({ name }) => name);
     assumptions.push(`The values of ${quote(names)} count as the energy in each step of ${minutes} minutes.`);
   }
-  const replaced = followers.filter(({ item, size }) => size === "values" && item.profile !== undefined && item.pMw !== 0);
+  const hasPower = ({ list, item }: Follower): boolean =>
+    list === "batteries" ? (network.batteries.get(item.id as BatteryId).pMw ?? 0) !== 0 : item.pMw !== 0;
+  const replaced = followers.filter((follower) => follower.size === "values" && follower.item.profile !== undefined && hasPower(follower));
   const namesOf = (some: readonly Follower[]): string => quote([...new Set(some.map(({ column }) => columns[column].name))]);
   const withRatio = replaced.filter(setsRatio);
   const without = replaced.filter((follower) => !setsRatio(follower));

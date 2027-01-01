@@ -282,10 +282,10 @@ const PHASES: Readonly<Record<string, Phase | "unknown">> = {
   l1: "L1", l2: "L2", l3: "L3", a: "L1", b: "L2", c: "L3", unknown: "unknown",
 };
 
-function phaseIn({ phase }: Pick<LoadInput, "phase">, check: Checker): FixedPower["phase"] {
+function phaseIn({ phase }: Pick<LoadInput, "phase">, check: Checker, others: readonly string[] = []): FixedPower["phase"] {
   if (phase === undefined) return undefined;
   const found = typeof phase === "string" && Object.hasOwn(PHASES, phase.toLowerCase()) ? PHASES[phase.toLowerCase()] : undefined;
-  return found ?? check.oneOf<Phase | "unknown">("phase", phase as Phase, ["L1", "L2", "L3", "unknown"]);
+  return found ?? check.oneOf<string>("phase", phase, ["L1", "L2", "L3", "unknown", ...others]) as Phase | "unknown";
 }
 
 const profileIn = ({ profile }: { profile?: string | undefined }, check: Checker): string | undefined =>
@@ -466,7 +466,7 @@ export function buildBattery(id: number, input: BatteryInput, check: Checker): B
     ...ifGiven(check.positive, input, "snMva", "efficiencyPercent"),
     charging: input.charging === undefined ? undefined : check.text("charging", input.charging),
     profile: profileIn(input, check),
-    phase: input.phase === "all" ? "all" : phaseIn({ phase: input.phase }, check),
+    phase: input.phase === "all" ? "all" : phaseIn({ phase: input.phase }, check, ["all"]),
     ...ifGiven(check.number, input, "pMw"),
     qMvar: check.number("qMvar", input.qMvar ?? 0),
     ...ifGiven(check.notNegative, input, "k"),

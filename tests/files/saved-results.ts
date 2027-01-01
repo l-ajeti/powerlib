@@ -44,10 +44,11 @@ export function compareWithSaved(
     threeWindingTransformers: resultsOf("trafo3w"),
     externalGrids: resultsOf("ext_grid", power),
     generators: resultsOf("gen", power),
+    batteries: resultsOf("storage", power),
   };
   const actual = { ...result };
   for (const list of Object.keys(expected) as Array<keyof typeof expected>) {
-    actual[list] = result[list].slice(0, expected[list].length) as never;
+    actual[list] = result[list]?.slice(0, expected[list].length) as never;
   }
   const supplied = expected.buses.filter((bus) => "vmPu" in bus).map(({ id }) => id);
   const ours = expected.buses.filter((_, i) => result.buses[i].energised).map(({ id }) => id);

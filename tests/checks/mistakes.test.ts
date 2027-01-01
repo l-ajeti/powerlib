@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { type GridInput, Network, NetworkError, runPowerFlow } from "../../src/index.ts";
-import { TOWN } from "./town.ts";
+import { TOWN as WITHOUT_BATTERY } from "./town.ts";
 
+const TOWN = {
+  ...WITHOUT_BATTERY,
+  batteries: [{ name: "Mill battery", bus: "Mill", capacityMwh: 0.1, snMva: 0.05, efficiencyPercent: 90, pMw: -0.02 }],
+} satisfies GridInput;
 type Lists = Omit<typeof TOWN, "name" | "frequencyHz">;
 /** Changes one named piece of equipment. A function gets the old value of its field. */
 type Change = Record<string, unknown>;
@@ -82,6 +86,12 @@ describe("a wrong unit is caught, with the right value", () => {
     ["generator in kW", "generators", "Power plant", { pMw: times(1000) }, "5000 kW is 5."],
     ["reactive limit in kvar", "generators", "Power plant", { maxQMvar: times(1000) }, "maxQMvar is 15000, 363 times what the lines and transformers at Substation can carry. maxQMvar is in Mvar, so 15000 kvar is 15."],
     ["lower reactive limit in kvar", "generators", "Power plant", { minQMvar: -7500 }, "minQMvar is in Mvar, so 7500 kvar is 7.5."],
+    ["battery in kWh", "batteries", "Mill battery", { capacityMwh: times(1000), snMva: undefined }, "capacityMwh is 100, so its highest power is 50 MW, 267 times what the lines and transformers at Mill can carry. capacityMwh is in MWh, so 100 kWh is 0.1."],
+    ["battery in kWh, with a right power", "batteries", "Mill battery", { capacityMwh: times(1000) }, "capacityMwh is 100 and snMva 0.05, so it would fill up in 2,000 hours, where 1 to 10 is normal. capacityMwh is in MWh, so 100 kWh is 0.1."],
+    ["power of a battery in kVA", "batteries", "Mill battery", { snMva: times(1000) }, "snMva is 50, 267 times what the lines and transformers at Mill can carry. snMva is in MVA, so 50 kVA is 0.05."],
+    ["power of a battery in kVA, in a strong grid", "batteries", "Mill battery", { bus: "Market", snMva: times(1000) }, "capacityMwh is 0.1 and snMva 50, so it would fill up in 0.002 hours, where 1 to 10 is normal. snMva is in MVA, so 50 kVA is 0.05."],
+    ["present power of a battery in kW", "batteries", "Mill battery", { pMw: times(1000) }, "pMw is -20, 107 times what the lines and transformers at Mill can carry. pMw is in MW, so 20 kW is 0.02."],
+    ["efficiency of a battery as a share", "batteries", "Mill battery", { efficiencyPercent: times(0.01) }, "efficiencyPercent is 0.9. It is in percent, so a share of 0.9 is 90."],
     ["held voltage in kV", "generators", "Power plant", { vmPu: 20.2 }, "20.2 kV is 1.01."],
     ["held voltage in percent", "externalGrids", "Supply", { vmPu: times(100) }, "vmPu is 102. It is a share of the bus voltage"],
   ])("%s", (_mistake, list, name, change, says) => {

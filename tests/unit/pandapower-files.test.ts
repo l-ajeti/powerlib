@@ -56,6 +56,35 @@ describe("names", () => {
   });
 });
 
+describe("storages", () => {
+  const storage = { bus: 1, p_mw: 0.6, q_mvar: 0.2, scaling: 0.5, max_e_mwh: 2, min_e_mwh: 0.5, soc_percent: 40 };
+
+  test("are batteries if the file says how much they can hold", () => {
+    const { grid, notes } = readGridFile(saved({ storage: [{ ...storage, sn_mva: 0.8, name: "Large" }, { ...storage, in_service: false }] }));
+    const battery = { bus: "bus 1", capacityMwh: 1.5, pMw: 0.3, qMvar: 0.1, k: 0 };
+    expect(grid.batteries).toEqual([{ ...battery, name: "Large", snMva: 0.8 }, { ...battery, name: "storage 1", inService: false }]);
+    expect(notes[0]).toBe('storage "Large" and storage 1: calculated as a battery, which charges by itself over time. Left out of short circuits.');
+    expect(runPowerFlow(Network.fromJSON(grid))).toMatchObject({ converged: true, warnings: [], totals: { batteriesMw: 0.3, loadMw: 1 } });
+  });
+
+  test.each<[string, Row]>([
+    ["nothing about it", { max_e_mwh: null, min_e_mwh: null }], ["nothing", { max_e_mwh: 0, min_e_mwh: 0 }], ["less than nothing", { max_e_mwh: 0.4 }],
+  ])("are loads if it says %s", (_, size) => {
+    const { grid, notes } = readGridFile(saved({ storage: [{ ...storage, ...size }] }));
+    expect(grid.batteries).toBeUndefined();
+    expect(grid.loads![1]).toEqual({ name: "storage 0", bus: "bus 1", pMw: 0.6, qMvar: 0.2, scaling: 0.5 });
+    expect(notes[0]).toBe(
+      "storage 0: calculated as a load, which is negative while it feeds in, because the file does not say how much it can hold " +
+        "(max_e_mwh). Left out of short circuits.",
+    );
+  });
+
+  test("use all three phases as in pandapower, also next to generation on a single one", () => {
+    const { grid } = readGridFile(saved({ storage: [storage, { ...storage, bus: 0 }], asymmetric_sgen: [{ bus: 1, p_a_mw: 0.1, p_b_mw: 0, p_c_mw: 0 }] }));
+    expect(grid.batteries!.map(({ phase }) => phase)).toEqual(["all", undefined]);
+  });
+});
+
 describe("values", () => {
   test("a line without a current limit has none", () => {
     const line = { from_bus: 0, to_bus: 1, length_km: 3, r_ohm_per_km: 0.2, x_ohm_per_km: 0.1, c_nf_per_km: 200 };
@@ -172,7 +201,7 @@ describe("data for short circuits", () => {
     const { grid, notes } = readGridFile(
       saved({
         ext_grid: [{ bus: 0, vm_pu: 1, s_sc_max_mva: 500, rx_max: 0.1 }],
-        storage: [{ bus: 1, p_mw: 1, q_mvar: 0 }],
+        storage: [{ bus: 1, p_mw: 1, q_mvar: 0 }, { bus: 1, p_mw: 1, q_mvar: 0, max_e_mwh: 2 }],
         ward: [{ bus: 1, ps_mw: 1, qs_mvar: 0, pz_mw: 1, qz_mvar: 1 }],
         xward: [{ bus: 1, ps_mw: 1, qs_mvar: 0, pz_mw: 1, qz_mvar: 1, r_ohm: 1, x_ohm: 3, vm_pu: 1 }],
         dcline: [{ from_bus: 0, to_bus: 1, p_mw: 1, loss_mw: 0, loss_percent: 0, vm_from_pu: 1, vm_to_pu: 1 }],
@@ -181,7 +210,7 @@ describe("data for short circuits", () => {
       }),
     );
     for (const note of notes.slice(0, -1)) expect(note).toMatch(/left out of short circuits/i);
-    expect(notes).toHaveLength(7);
+    expect(notes).toHaveLength(8);
     // Where the source of an extended ward sits, nothing can happen. Its name says so in every answer.
     expect(grid.buses.at(-1)).toEqual({ name: "xward 0 (inside)", vnKv: 20 });
     expect(notes.join()).toContain("at a bus that is no real place");
@@ -647,13 +676,13 @@ describe("notes", () => {
   test("say what became of equipment that powerlib does not have", () => {
     const { notes } = readGridFile(
       saved({
-        storage: [{ bus: 1, p_mw: 1, q_mvar: 0, name: "Battery" }, { bus: 1, p_mw: 1, q_mvar: 0 }],
+        ward: [{ bus: 1, ps_mw: 1, qs_mvar: 0, pz_mw: 0, qz_mvar: 1, name: "Town" }, { bus: 1, ps_mw: 1, qs_mvar: 0, pz_mw: 0, qz_mvar: 1 }],
         controller: [{ object: { _class: "ConstControl" }, in_service: true }, { object: {}, in_service: false }],
         measurement: [{ measurement_type: "v", element: 0, value: 1 }],
       }),
     );
     expect(notes.slice(0, 2)).toEqual([
-      'storage "Battery" and storage 1: calculated as a load, which is negative while it feeds in. Left out of short circuits.',
+      'ward "Town" and ward 1: calculated as a load and a shunt. Left out of short circuits.',
       "controller 0: left out, because powerlib only knows controllers that move taps step by step (DiscreteTapControl), or " +
         "that set the power of loads and generators over time (ConstControl with DFData). What this one controls stays as it " +
         "is in the file.",

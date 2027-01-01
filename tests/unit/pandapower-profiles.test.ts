@@ -86,6 +86,47 @@ describe("controllers with a table of values (ConstControl)", () => {
   });
 });
 
+describe("batteries", () => {
+  const table = frame({ Shop: [1, 2], Share: [0.25, 1.5] });
+  const [power, reactive, scaling] = [{}, { variable: "q_mvar", scale_factor: 0.1 }, { variable: "scaling", profile_name: "Share" }];
+
+  test.each<[string, number, object[], Array<[pMw: number, qMvar: number]>]>([
+    ["their power", 0.5, [power], [[0.5, 0.05], [1, 0.05]]],
+    ["both of their powers", 0.5, [power, reactive], [[0.5, 0.05], [1, 0.1]]],
+    ["their reactive power", 0.5, [reactive], [[0.2, 0.05], [0.2, 0.1]]],
+    ["their scaling", 0.5, [scaling], [[0.1, 0.025], [0.6, 0.15]]],
+    ["their scaling and power", 0.5, [scaling, power], [[0.25, 0.025], [3, 0.15]]],
+    ["a scaling that is 0 in the file", 0, [scaling], [[0.1, 0.025], [0.6, 0.15]]],
+  ])("follow values for %s in the same way as a load", (_, factor, states, expected) => {
+    for (const max_e_mwh of [2, null]) {
+      const { grid, profiles, notes } = open({
+        storage: [{ bus: 1, p_mw: 0.4, q_mvar: 0.1, scaling: factor, max_e_mwh, name: "Battery" }],
+        controller: states.map((state) => control(table, { element: "storage", ...state })),
+      });
+      const { networkAt } = runTimeSeries(Network.fromJSON(grid), { profiles });
+      const drawn = [0, 1].map((step) => {
+        const { loads, batteries } = networkAt(step);
+        const { pMw = NaN, qMvar, scaling = 1 }: { pMw?: number | undefined; qMvar: number; scaling?: number } =
+          max_e_mwh === null ? loads.get("Battery") : batteries.get("Battery");
+        return [pMw * scaling, qMvar * scaling];
+      });
+      expect(drawn).toEqual(expected.map((values) => values.map((value) => expect.closeTo(value, 12))));
+      const what = max_e_mwh === null ? /^storage "Battery": calculated as a load, / : /^storage "Battery": calculated as a battery, which follows the values in the file over time\. /;
+      expect(notes[0]).toMatch(what);
+    }
+  });
+
+  test("each have their own scaling, also if they follow the same values", () => {
+    const { grid, profiles } = open({
+      storage: [0.5, 0.25, 0.5].map((factor) => ({ bus: 1, p_mw: 0.4, q_mvar: 0, scaling: factor, max_e_mwh: 2 })),
+      controller: [control(table, { element: "storage", element_index: [0, 1, 2], profile_name: ["Shop", "Shop", "Shop"] })],
+    });
+    const { networkAt } = runTimeSeries(Network.fromJSON(grid), { profiles });
+    expect([0, 1].map((step) => Array.from(networkAt(step).batteries, ({ pMw }) => pMw))).toEqual([[0.5, 0.25, 0.5], [1, 0.5, 1]]);
+    expect(new Set(grid.batteries!.map(({ profile }) => profile)).size).toBe(2);
+  });
+});
+
 describe("tables of shares, as SimBench saves them", () => {
   const load = [{ bus: 1, p_mw: 1, q_mvar: 0.5, name: "Shop", profile: "G1" }, { bus: 1, p_mw: 2, q_mvar: 0, name: "Mill" }];
   const time = ["01.01.2016 00:00", "01.01.2016 00:15", "01.01.2016 00:30"];

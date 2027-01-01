@@ -1,4 +1,4 @@
-import { USUAL_BATTERY } from "../model/batteries.ts";
+import { ratedMvaOfBattery, USUAL_BATTERY } from "../model/batteries.ts";
 import { feedsMva } from "../model/rated-power.ts";
 import { type Extreme, isLowVoltage, type ShortCircuitCase, USUAL } from "../model/short-circuit-case.ts";
 import { isInverter, ratedMvaOfMotor, usualMotorRx } from "../model/short-circuit-sources.ts";
@@ -233,12 +233,17 @@ const USUAL_K = `${USUAL.k} as k, the short-circuit current divided by the rated
 
 /** A battery feeds in through an inverter. */
 function checkBattery(network: Network, battery: Battery, { unlikely, assume }: ShortCircuitNotes): void {
-  const { k, snMva } = battery;
+  const { bus, k, snMva, capacityMwh } = battery;
   if (k === 0) return;
   const label = describe(network, "Battery", battery);
   if (snMva === undefined) assume(USUAL_RATING, label);
   if (k === undefined) assume(USUAL_K, label);
-  checkRatio("k", k, (rule, text) => unlikely.add(`Battery ${rule}`, label, text));
+  const warn: Warn = (rule, text) => unlikely.add(`Battery ${rule}`, label, text);
+  checkRatio("k", k, warn);
+  const size = snMva === undefined
+    ? { field: "capacityMwh", value: capacityMwh, unit: "MWh", smallUnit: "kWh" }
+    : { field: "snMva", value: snMva, unit: "MVA", smallUnit: "kVA" };
+  checkCurrent(size, ratedMvaOfBattery(battery), network.buses.get(bus).vnKv, highestLoadKa(network, bus), warn);
 }
 
 function checkInverter(

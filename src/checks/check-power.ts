@@ -1,3 +1,4 @@
+import { batteriesAsLoads, type BatteryAsLoad, ratedMvaOfBattery } from "../model/batteries.ts";
 import { motorAsLoad } from "../model/loads.ts";
 import { PHASES } from "../model/phases.ts";
 import { isLowVoltage } from "../model/short-circuit-case.ts";
@@ -6,7 +7,7 @@ import { firstPairOf } from "../model/three-windings.ts";
 import { isAverage } from "../network/average-power.ts";
 import { busName, describe } from "../network/describe.ts";
 import type {
-  BusId, Line, Load, Phase, StaticGenerator, ThreeWindingTransformer, Transformer,
+  Battery, BusId, Line, Load, Phase, StaticGenerator, ThreeWindingTransformer, Transformer,
 } from "../network/equipment.ts";
 import { KIND_OF } from "../network/grid-json.ts";
 import type { Named } from "../network/names.ts";
@@ -98,7 +99,38 @@ export function checkPower(
     }
   }
   for (const shunt of network.shunts) if (shunt.inService) check("Shunt", shunt, 6);
+  for (const battery of network.batteries) {
+    if (!battery.inService) continue;
+    const { bus, pMw = 0, efficiencyPercent } = battery;
+    const highestKa = highestLoadKa(network, bus);
+    const warn: Warn = (rule, text) => warnings.add(`Battery ${rule}`, describe(network, "Battery", battery), text);
+    if (efficiencyPercent !== undefined) checkPercent("efficiencyPercent", efficiencyPercent, warn);
+    const problem = wrongSizeOf(battery, (mva) => tooMuch(bus, mva, highestKa));
+    if (problem !== undefined) warn("capacity", problem);
+    else check("Battery", { ...battery, pMw }, highestKa);
+  }
   checkSinglePhases(network, warnings);
+}
+
+/** Batteries take a few hours to fill up. Beyond these limits, one of the units has to be wrong. */
+const [FEWEST_HOURS, MOST_HOURS] = [0.05, 200];
+
+/** Why the size of a battery cannot be right, if it cannot. That is usually kWh given as MWh. */
+function wrongSizeOf(battery: Battery, tooMuch: (mva: number) => string | undefined): string | undefined {
+  const { capacityMwh, snMva } = battery;
+  const ratedMva = ratedMvaOfBattery(battery);
+  const inMwh = unitHint("capacityMwh", capacityMwh, "MWh", "kWh");
+  const inMva = unitHint("snMva", ratedMva, "MVA", "kVA");
+  const problem = tooMuch(ratedMva);
+  if (problem !== undefined) {
+    return snMva === undefined
+      ? `capacityMwh is ${capacityMwh}, so its highest power is ${short(ratedMva)} MW, ${problem}. ${inMwh}`
+      : `snMva is ${snMva}, ${problem}. ${inMva}`;
+  }
+  const hours = capacityMwh / ratedMva;
+  if (hours > FEWEST_HOURS && hours < MOST_HOURS) return undefined;
+  const text = `capacityMwh is ${capacityMwh} and snMva ${snMva}, so it would fill up in ${short(hours)} hours, where 1 to 10 is normal.`;
+  return `${text} ${hours < 1 ? inMva : inMwh}`;
 }
 
 /** From this power on, equipment at low voltage usually has all three phases. */
@@ -107,8 +139,9 @@ const USUALLY_THREE_PHASES_KW = 11;
 /** Warns about a lot of power on a single phase, unless the other two have some there as well, such as in a large building. */
 function checkSinglePhases(network: Network, warnings: Findings): void {
   const used = new Map<BusId, Set<Phase>>();
-  const large: Array<{ kind: string; item: Load | StaticGenerator; kw: number }> = [];
-  for (const [kind, list] of [["Load", network.loads], ["Static generator", network.staticGenerators]] as const) {
+  const large: Array<{ kind: string; item: Load | StaticGenerator | BatteryAsLoad; kw: number }> = [];
+  const lists = [["Load", network.loads], ["Static generator", network.staticGenerators], ["Battery", batteriesAsLoads(network)]] as const;
+  for (const [kind, list] of lists) {
     for (const item of list) {
       const kw = 1000 * Math.abs(item.pMw * item.scaling);
       if (!item.inService || item.phase === undefined || kw === 0) continue;
@@ -119,7 +152,8 @@ function checkSinglePhases(network: Network, warnings: Findings): void {
   for (const { kind, item, kw } of large) {
     if (used.get(item.bus)?.size === PHASES.length) continue;
     const usual = `From ${USUALLY_THREE_PHASES_KW} kW on, equipment usually has all three, such as chargers for cars.`;
-    warnings.add("single phase", describe(network, kind, item), `it has ${short(kw)} kW on a single phase. ${usual} If so, leave out phase.`);
+    const hint = kind === "Battery" ? 'set phase to "all"' : "leave out phase";
+    warnings.add(`single phase ${hint}`, describe(network, kind, item), `it has ${short(kw)} kW on a single phase. ${usual} If so, ${hint}.`);
   }
 }
 

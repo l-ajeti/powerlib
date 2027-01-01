@@ -78,3 +78,9 @@ export const camel = (column: string): string => column.replace(/_(\w)/g, (_, le
 
 /** A value to calculate with. Anything that is no number becomes NaN, which powerlib refuses later. */
 export const numberIn = (value: unknown, otherwise = NaN): number => (value === undefined ? otherwise : Number(value));
+
+/** How much energy a storage can hold and give back in MWh. Undefined if the file does not say it, because pandapower can do without. */
+export function capacityIn({ max_e_mwh: most, min_e_mwh: least }: Row): number | undefined {
+  const mwh = numberIn(most) - numberIn(least, 0);
+  return mwh > 0 ? mwh : undefined;
+}
