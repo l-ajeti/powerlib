@@ -58,12 +58,15 @@ export function buildTimetable(
   }
   // What batteries do is worked out for the calendar itself.
   placesOf.set(-1, Int32Array.from(calendar.minutes.keys()));
+  /** The sources that have one value for each step of the calendar, as most do. Without looking up places, those are much faster. */
+  const inOrder = new Set([...placesOf].flatMap(([source, places]) => (places.every((place, i) => place === i) ? [source] : [])));
   const powerOver = ({ alwaysMw, mwPerValue }: PowerOverTime, from: readonly Column[]): Float64Array => {
     const mw = new Float64Array(calendar.size).fill(alwaysMw);
     for (const [column, factor] of mwPerValue) {
       const { source, values } = from[column];
       const places = placesOf.get(source)!;
-      for (let i = 0; i < mw.length; i++) mw[i] += places[i] < 0 ? NaN : values[places[i]] * factor;
+      if (inOrder.has(source)) for (let i = 0; i < mw.length; i++) mw[i] += values[i] * factor;
+      else for (let i = 0; i < mw.length; i++) mw[i] += places[i] < 0 ? NaN : values[places[i]] * factor;
     }
     return mw;
   };

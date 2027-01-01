@@ -258,7 +258,7 @@ describe("variants over time", () => {
     expect(text).toMatch(/\nSolar \| [^|]* \| 0 \| 34\.8 Line "Cable 1" on /);
   });
 
-  test.each([0.7, 0.8])("go through every step if there is time for that, such as with %d ms for each", (ms) => {
+  test.each([0.7, 0.75])("go through every step if there is time for that, such as with %d ms for each", (ms) => {
     let now = 0;
     const clock = (): number => (now += ms);
     vi.spyOn(performance, "now").mockImplementation(clock);

@@ -109,12 +109,22 @@ export const inList = ({ name, error }: Mistake): string => `- ${name}: ${error.
 
 type Calculated<Result> = Pick<Variant, "name" | "notes"> & GridWithPhases & { readonly result: Result };
 
+/** With anything on a single phase, every moment takes at least this many times as long. */
+const SLOWER_ON_PHASES = 3;
+
+/** How long all of these grids take together, if the first one takes 1. */
+function timeForAll(grids: ReadonlyArray<Pick<GridWithPhases, "network">>): number {
+  const times = grids.map(({ network }) => (hasPhases(network) ? SLOWER_ON_PHASES : 1));
+  return times.reduce((sum, time) => sum + time, 0) / times[0];
+}
+
 /**
  * Calculates the grid without changes, and then all variants of it until the time is up. Where phases are unknown, it draws
- * them, and run gets the grid with the phases of one draw. It also gets how many grids are left, with this one.
+ * them, and run gets the grid with the phases of one draw. It also gets how long that one and all after it take together, if
+ * that one takes 1.
  */
 export function calculateVariants<Result>(
-  grid: GridInput, given: readonly GridChanges[], options: UnknownPhasesOptions, run: (network: Network, left: number) => Result,
+  grid: GridInput, given: readonly GridChanges[], options: UnknownPhasesOptions, run: (network: Network, together: number) => Result,
 ): { calculated: Array<Calculated<Result>>; mistakes: Mistake[]; unfinished: string[] } {
   const start = performance.now();
   const all = withStart(nameVariants(given)).map((variant, place) => ({ ...variant, place }));
@@ -128,7 +138,7 @@ export function calculateVariants<Result>(
   // Anything on a single phase makes a grid slower. One like that goes first, because it shows how much there is time for.
   const slow = grids.find(({ network }) => hasPhases(network));
   const order = [...grids].sort((a, b) => Number(b === slow) - Number(a === slow));
-  const last = oneByOne(order, start + LONGEST_MS, ({ network }, left) => ({ result: run(network, left) }));
+  const last = oneByOne(order, start + LONGEST_MS, ({ network }, left) => ({ result: run(network, timeForAll(left)) }));
   return {
     calculated: last.done.sort(byPlace),
     mistakes: [...ready.mistakes, ...last.mistakes].sort(byPlace),
@@ -137,16 +147,16 @@ export function calculateVariants<Result>(
 }
 const byPlace = (a: Pick<Mistake, "place">, b: Pick<Mistake, "place">): number => a.place - b.place;
 
-/** Does something with one after the other until the time is up. A mistake only stops the one that has it. */
+/** Does something with one after the other until the time is up. A mistake only stops the one that has it. Left has that one too. */
 function oneByOne<Given extends Omit<Mistake, "error">, More>(
-  all: readonly Given[], end: number, action: (one: Given, left: number) => More,
+  all: readonly Given[], end: number, action: (one: Given, left: readonly Given[]) => More,
 ): { done: Array<Given & More>; mistakes: Mistake[]; unfinished: readonly Given[] } {
   const done: Array<Given & More> = [];
   const mistakes: Mistake[] = [];
   for (const [i, one] of all.entries()) {
     if (performance.now() > end) return { done, mistakes, unfinished: all.slice(i) };
     try {
-      done.push({ ...one, ...action(one, all.length - i) });
+      done.push({ ...one, ...action(one, all.slice(i)) });
     } catch (error) {
       if (error instanceof OutOfTime) return { done, mistakes, unfinished: all.slice(i) };
       if (!(error instanceof NetworkError)) throw error;

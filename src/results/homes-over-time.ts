@@ -1,7 +1,7 @@
 import type { BusId } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import { contentsOf, type Schedule } from "../profiles/batteries.ts";
-import { type Home, homesIn, netOf, type PowerOverTime } from "../profiles/homes.ts";
+import { type Home, homesIn, type PowerOverTime } from "../profiles/homes.ts";
 import type { Timetable } from "../profiles/timetable.ts";
 import type { BatteryOverTime, OwnUse } from "./time-series-types.ts";
 
@@ -55,30 +55,35 @@ export function batteriesOverTime(
   });
 }
 
-/** How much of their solar power these homes use themselves. Undefined if there is none, or if nobody is there to use it. */
-export function ownUseIn(
-  network: Network, timetable: Timetable, steps: Int32Array, isMeant: (bus: BusId) => boolean,
-): OwnUse | undefined {
+/**
+ * Returns a function that says how much of their solar power some homes use themselves. Undefined if there is none, or if nobody is
+ * there to use it. However often somebody asks, each home is only worked out once.
+ */
+export function ownUseOver(
+  network: Network, timetable: Timetable, steps: Int32Array,
+): (isMeant: (bus: BusId) => boolean) => OwnUse | undefined {
   const { calendar, powerOver } = timetable;
   const hours = calendar.stepMinutes / 60;
   const some = ({ alwaysMw, mwPerValue }: PowerOverTime): boolean => alwaysMw !== 0 || mwPerValue.size > 0;
   const sumsOf = oncePerKey((_key: string, home: Home) => {
-    const [solar, net] = [powerOver(home.solar), netOf(home, powerOver, calendar.size)];
+    const [loads, solar, batteries] = [home.loads, home.solar, home.batteries].map(powerOver);
     let [solarMwh, usedMwh] = [0, 0];
     for (const step of steps) {
       const made = Math.max(0, solar[step]);
       solarMwh += made * hours;
-      usedMwh += Math.min(made, Math.max(0, made + net[step])) * hours;
+      usedMwh += Math.min(made, Math.max(0, loads[step] + batteries[step])) * hours;
     }
     return { solarMwh, usedMwh };
   });
-  const all = [...homesIn(network, timetable)].filter(([bus, { loads, solar }]) => isMeant(bus) && some(loads) && some(solar));
-  const each = all.map(([, home]) => {
-    return sumsOf(JSON.stringify([home.loads, home.solar, home.batteries].map(({ alwaysMw, mwPerValue }) => [alwaysMw, ...mwPerValue])), home);
-  });
-  const sum = (field: "solarMwh" | "usedMwh"): number => each.reduce((total, sums) => total + sums[field], 0);
-  const [solarMwh, usedMwh] = [sum("solarMwh"), sum("usedMwh")];
-  return solarMwh > 0 ? { homes: all.length, solarMwh, usedMwh, percent: (100 * usedMwh) / solarMwh } : undefined;
+  return (isMeant) => {
+    const homes = [...homesIn(network, timetable)].filter(([bus, { loads, solar }]) => isMeant(bus) && some(loads) && some(solar));
+    const each = homes.map(([, home]) => {
+      return sumsOf(JSON.stringify([home.loads, home.solar, home.batteries].map(({ alwaysMw, mwPerValue }) => [alwaysMw, ...mwPerValue])), home);
+    });
+    const sum = (field: "solarMwh" | "usedMwh"): number => each.reduce((total, sums) => total + sums[field], 0);
+    const [solarMwh, usedMwh] = [sum("solarMwh"), sum("usedMwh")];
+    return solarMwh > 0 ? { homes: homes.length, solarMwh, usedMwh, percent: (100 * usedMwh) / solarMwh } : undefined;
+  };
 }
 
 /** Most homes and batteries are the same, so each kind only needs to be worked out once. */

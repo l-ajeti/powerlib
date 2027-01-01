@@ -22,6 +22,8 @@ const CSV_FILE = {
   example: "~/Documents/year.csv",
 };
 const MINUTES_PER_DAY = 1440;
+/** Putting everything into words also takes time, above all if there are many homes with batteries. */
+const MS_TO_CALCULATE = 0.92 * LONGEST_MS;
 /** What powerlib says about a grid without a profile, and about a profile that is not there. */
 const NOTHING_FOLLOWS = "No load or generator follows any values";
 const UNKNOWN_PROFILE = "there are no values named";
@@ -99,7 +101,7 @@ export function answerOverTime(kept: KeptGrid, variants: readonly GridChanges[],
   const { result: { result, drawn } } = calculate(kept, (given) => {
     const start = performance.now();
     const [{ network, drawn }] = inSameDraw([{ network: given, drawn: phaseDrawer(settings)(given) }]);
-    return { drawn, result: runTimeSeries(network, { ...settings, longestMs: LONGEST_MS - (performance.now() - start) }) };
+    return { drawn, result: runTimeSeries(network, { ...settings, longestMs: MS_TO_CALCULATE - (performance.now() - start) }) };
   }, refusalWith(overTime.profiles));
   const where = drawn?.evenly.converged ? IN_TYPICAL_DRAW : undefined;
   const { data, others: rows } = detailsOf(result.network, names, { results: result.hours > 0 ? "over time" : "none", where });
@@ -144,19 +146,19 @@ function compareOverTime(
   const settings = settingsFor(kept, overTime);
   const start = performance.now();
   let every: number | undefined;
-  const run = (network: Network, count: number): TimeSeriesResult => {
+  const run = (network: Network, together: number): TimeSeriesResult => {
     const before = performance.now();
-    const leftMs = (now: number): number => Math.max(1, LONGEST_MS - (now - start));
+    const leftMs = (now: number): number => Math.max(1, MS_TO_CALCULATE - (now - start));
     if (every === undefined) {
       // The first one also shows how long a year takes. Hours only compare well if all variants go through the same moments.
-      const first = runTimeSeries(network, { ...settings, longestMs: leftMs(before) * shareOfFirst(count) });
-      if (first.hours === 0 || count === 1) return first;
+      const first = runTimeSeries(network, { ...settings, longestMs: leftMs(before) * shareOfFirst(together) });
+      if (first.hours === 0 || together === 1) return first;
       const after = performance.now();
-      every = strideFor(first, (after - before) / first.calculated, count, leftMs(after));
+      every = strideFor(first, (after - before) / first.calculated, together, leftMs(after));
       if (every === 1 && first.every === 1) return first;
     }
     // This only stops one that takes much longer than the first. The first moments of each take a little longer anyway.
-    return runTimeSeries(network, { ...settings, every, longestMs: leftMs(performance.now()) * Math.min(1, 5 / count) });
+    return runTimeSeries(network, { ...settings, every, longestMs: leftMs(performance.now()) * Math.min(1, 5 / together) });
   };
   const { calculated, mistakes, unfinished } = calculateVariants(kept.grid, given, settings, run);
   // Loads may only get their profile in the variants. Then nothing is known about the grid without them.
@@ -188,16 +190,16 @@ function compareOverTime(
 
 /** Nobody knows exactly how long the others take, so this share of the time has to be enough for them. */
 const SAFE = 0.7;
-/** What the first of this many variants can take so that there is time for every step of all others. */
-const shareOfFirst = (variants: number): number => Math.max(0.2, SAFE / (variants - 1 + SAFE));
+/** What the first variant can take so that there is time for every step of all others. Together, they take so many times as long. */
+const shareOfFirst = (together: number): number => Math.max(0.2, SAFE / (together - 1 + SAFE));
 
-/** One step in how many there is time for, with this time for each of them, after the first of this many variants. */
-function strideFor(first: TimeSeriesResult, msPerStep: number, variants: number, leftMs: number): number {
+/** One step in how many there is time for, if each step of the first variant takes so long, and all together so many times as long. */
+function strideFor(first: TimeSeriesResult, msPerStep: number, together: number, leftMs: number): number {
   const { steps, stepMinutes } = first;
   const wholeMs = msPerStep * steps;
   // If the first one has every step, it is done. Otherwise, all of them start again.
-  if (first.every === 1 && wholeMs * (variants - 1) <= SAFE * leftMs) return 1;
-  let every = Math.ceil((wholeMs * variants) / (SAFE * leftMs));
+  if (first.every === 1 && wholeMs * (together - 1) <= SAFE * leftMs) return 1;
+  let every = Math.ceil((wholeMs * together) / (SAFE * leftMs));
   // Every time of the day and every day of the week has to come up equally often.
   const perWeek = (7 * MINUTES_PER_DAY) / stepMinutes;
   while ([2, 3, 5, 7].some((prime) => perWeek % prime === 0 && every % prime === 0)) every++;

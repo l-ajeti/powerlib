@@ -16,7 +16,7 @@ import { greatestCommonDivisor } from "./profiles/calendar.ts";
 import type { Profiles } from "./profiles/profiles.ts";
 import { buildTimetable, gapsIn, type Timetable } from "./profiles/timetable.ts";
 import { Collector, emptyMoment, type MomentValues } from "./results/collect-over-time.ts";
-import { batteriesOverTime, ownUseIn } from "./results/homes-over-time.ts";
+import { batteriesOverTime, ownUseOver } from "./results/homes-over-time.ts";
 import type { PowerFlowResult } from "./results/result-types.ts";
 import type { Moment, TimeSeriesLimits, TimeSeriesResult } from "./results/time-series-types.ts";
 import { withPositions } from "./tap-changers.ts";
@@ -90,6 +90,7 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
   const steps = gaps.length > 0 ? allSteps.filter(hasValues) : allSteps;
   const hasSupply = (bus: BusId): boolean => buses[bus].highest !== undefined;
   const batteries = batteriesOverTime(grid, timetable, steps, hasSupply);
+  const ownUse = ownUseOver(grid, timetable, steps);
   return {
     ...all, ...counts, network: grid, limits, from: calendar.timeAt(first), to: calendar.timeAt(end - 1),
     stepMinutes: calendar.stepMinutes, steps: end - first, gaps,
@@ -103,7 +104,7 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
     battery: lookupIn("battery", batteries),
     ownUse(wanted) {
       const only = wanted && new Set(wanted.map((ref) => grid.buses.get(ref).id));
-      return ownUseIn(grid, timetable, steps, (bus) => hasSupply(bus) && (only?.has(bus) ?? true));
+      return ownUse((bus) => hasSupply(bus) && (only?.has(bus) ?? true));
     },
     networkAt, resultAt,
   };

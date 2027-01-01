@@ -96,7 +96,7 @@ function equalOnesIn<Item extends { id: BatteryId; bus: BusId }>(network: Networ
 }
 
 /** What a home draws from the grid at each step in MW. Below 0 while its solar makes more than it needs. */
-export function netOf(home: Home | undefined, powerOver: (power: PowerOverTime) => Float64Array, size: number): Float64Array {
+function netOf(home: Home | undefined, powerOver: (power: PowerOverTime) => Float64Array, size: number): Float64Array {
   if (home === undefined) return new Float64Array(size);
   const [net, solar, batteries] = [home.loads, home.solar, home.batteries].map(powerOver);
   for (let i = 0; i < size; i++) net[i] += batteries[i] - solar[i];

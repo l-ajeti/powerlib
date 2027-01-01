@@ -111,9 +111,13 @@ export function compareBatteries(variants: ReadonlyArray<OverTime & { readonly n
       const { energy: { toBatteriesMwh, fromBatteriesMwh }, highestPower: { fromExternalGridsMw, toExternalGridsMw } } = result;
       const own = ownUseOf(result, batteries);
       const use = own === undefined ? "-" : `${own.all}${own.withBattery ? ` (${own.withBattery} with a battery)` : ""}`;
+      // The highest loading and the highest voltage are often at the same moment.
+      const known = new Map<number, string>();
       const moments = WORST.map((kind) => {
         const at = worst[kind];
-        return batteries.length === 0 || at === undefined ? "-" : whatTheyDo(result, batteries, at);
+        if (batteries.length === 0 || at === undefined) return "-";
+        if (!known.has(at.step)) known.set(at.step, whatTheyDo(result, batteries, at));
+        return known.get(at.step)!;
       });
       return [name, power(fromExternalGridsMw), power(toExternalGridsMw), energy(toBatteriesMwh), energy(fromBatteriesMwh), use, ...moments].join(" | ");
     }),

@@ -4,9 +4,11 @@ import {
 } from "powerlib";
 import { germany2019 } from "powerlib/profiles";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { calculateVariants } from "../src/compare.ts";
 import { GridStore } from "../src/grid-store.ts";
 import { runPowerFlowTool } from "../src/run-power-flow.ts";
 import { ToolError } from "../src/tool.ts";
+import { hasPhases } from "../src/unknown-phases.ts";
 
 afterEach(() => vi.restoreAllMocks());
 const tool = runPowerFlowTool(new GridStore());
@@ -219,6 +221,20 @@ describe("variants with unknown phases", () => {
     expect(now()).toBeLessThan(30_000);
   });
 
+  test("count as three times as slow as the others, and one of them goes first", () => {
+    const order: Array<[isOnPhases: boolean, together: number]> = [];
+    calculateVariants(STREET, variants, OPTIONS, (network, together) => void order.push([hasPhases(network), together]));
+    expect(order).toEqual([[true, 8 / 3], [false, 5], [true, 4 / 3], [false, 1]]);
+  });
+
+  // A model asked for two options with unknown phases and five without. They took 8 of 30 seconds, with one step in 5.
+  test("go through every step if there is time for that, because the others are faster", () => {
+    const now = slowClock(17);
+    const text = run({ grid: STREET, variants: [{ name: "cars", ...CARS }], overTime: WEEK });
+    expect(text).toContain("\nAll variants: 168 hours from 2019-01-07 00:00 to 2019-01-13 23:45, in steps of 15 minutes.\n");
+    expect(now()).toBeLessThan(30_000);
+  });
+
   // The grid without changes has unknown phases as well, and takes as long as each variant.
   const withCars = changeGrid(STREET, CARS).grid;
   const cables = [1, 2, 3].map((i) => ({ name: `cable ${i}`, lines: [{ name: "*", rOhmPerKm: i / 10 }] }));
@@ -227,8 +243,8 @@ describe("variants with unknown phases", () => {
     const now = slowClock(550);
     const text = run({ grid: withCars, variants: cables, overTime: WEEK });
     expect(text).toMatch(/\n0 \| nothing \| /);
-    // All the time that is left is for this one. That is enough for about 30 of 672 steps.
-    expect(Number(/only one step in (\d+) is calculated/.exec(text)![1])).toBeLessThan(70);
+    // All the time that is left is for this one. That is enough for a few of the 672 steps.
+    expect(Number(/only one step in (\d+) is calculated/.exec(text)![1])).toBeLessThan(90);
     expect(text).not.toMatch(/^cable \d \| /m);
     expect(text).toContain(
       "\n\nThere was no time for the last 3, from cable 1 on. Send each in a call of its own, as changes instead of variants.",
