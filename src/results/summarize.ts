@@ -1,15 +1,19 @@
+import { MOST_UNEVEN } from "../checks/check-phases.ts";
 import { short, shortList } from "../checks/findings.ts";
 import { allLoads } from "../model/loads.ts";
+import { PHASES } from "../model/phases.ts";
+import { isLowVoltage } from "../model/short-circuit-case.ts";
 import { findSupply } from "../model/supply.ts";
 import { firstPairOf } from "../model/three-windings.ts";
 import { busName, describe } from "../network/describe.ts";
-import type { BusId, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
+import type { BusId, Line, LineId, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import { KIND_OF } from "../network/grid-json.ts";
 import { hasLimit } from "../network/has-limit.ts";
 import { closestNames, listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import { automaticTaps } from "../tap-changers.ts";
-import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
+import { busiestConductor, highestOver, onPhase, sortedVoltages, type VoltageAt } from "./busiest-phase.ts";
+import type { BusResult, ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
 
 export interface SummaryOptions {
   /**
@@ -28,6 +32,7 @@ const LONGEST_TABLE = 100;
 const MOST_IN_WORDS = 5;
 /** These have lines of text, so they only become a table on request. */
 const IN_WORDS = ["sources", "tapChangers"];
+export const ASSUMED = "Assumed, because the grid does not say it:";
 
 /** The answer in a few lines of text, for an AI model or a log: what stands out, and the tables of a small grid. */
 export function summarize(network: Network, result: PowerFlowResult, options: SummaryOptions = {}): string {
@@ -43,13 +48,19 @@ export function summarize(network: Network, result: PowerFlowResult, options: Su
     "",
     voltageLine(network, result),
     loadingLine(network, result),
+    ...phaseLine(network, result),
     lossLine(network, result),
     ...sourceLines(network, result),
     ...limitLine(network, result),
     ...tapLine(network, result),
+    ...sayAssumed(result.assumptions),
     ...showTables(tablesOf(network, result), options.show ?? [], IN_WORDS),
   ].join("\n");
 }
+
+/** Lists usual values that stand in for missing ones, after an empty line. Whoever passes the results on has to know them. */
+export const sayAssumed = (assumptions: readonly string[] = [], heading = ASSUMED): string[] =>
+  assumptions.length === 0 ? [] : ["", heading, ...assumptions.map((text) => `- ${text}`)];
 
 /** Tables that are short or asked for, and single rows from the others. Some only come if they are asked for. */
 export function showTables(
@@ -69,12 +80,31 @@ export const isWanted = (table: string, wanted: readonly string[], count: number
   wanted.includes(table) || (table === "threeWindingTransformers" && count > 0 && wanted.includes("transformers"));
 
 function voltageLine(network: Network, result: ConvergedPowerFlow): string {
-  const buses = result.buses.filter((bus) => bus.energised).sort((a, b) => a.vmPu - b.vmPu);
-  const at = ({ id, vmPu }: (typeof buses)[number]): string =>
-    `${vmPu.toFixed(3)} pu (${number(vmPu * network.buses.get(id).vnKv)} kV) at ${busName(network, id)}`;
-  const outside = buses.filter(({ vmPu }) => vmPu < 0.9 || vmPu > 1.1).map(({ id }) => busName(network, id));
+  const voltages = sortedVoltages(result.buses);
+  const isPerPhase = result.buses.some(({ phases }) => phases !== undefined);
+  const at = ({ id, vmPu, phase }: VoltageAt): string =>
+    `${vmPu.toFixed(3)} pu (${inVolts(vmPu, network.buses.get(id).vnKv, isPerPhase)}) at ${busName(network, id)}${onPhase(phase)}`;
+  const outside = [...new Set(voltages.filter(({ vmPu }) => vmPu < 0.9 || vmPu > 1.1).map(({ id }) => busName(network, id)))];
   const verdict = outside.length === 0 ? "All are within 0.9 to 1.1 pu." : `Outside 0.9 to 1.1 pu: ${shortList(outside)}.`;
-  return `Voltage: from ${at(buses[0])} to ${at(buses[buses.length - 1])}. ${verdict}`;
+  return `Voltage: from ${at(voltages[0])} to ${at(voltages[voltages.length - 1])}. ${verdict}`;
+}
+
+/** In kV between two phases. Where each phase has its own at low voltage, people know the one against the neutral. */
+export const inVolts = (vmPu: number, vnKv: number, isPerPhase: boolean): string =>
+  isPerPhase && isLowVoltage(vnKv) ? `${(vmPu * voltsToNeutral(vnKv)).toFixed(0)} V` : `${number(vmPu * vnKv)} kV`;
+/** Next to 400 V, the standard has 230 V instead of 230.9. Limits such as 253 V go by that. */
+const voltsToNeutral = (vnKv: number): number => (vnKv === 0.4 ? 230 : (1000 * vnKv) / Math.sqrt(3));
+
+/** How uneven the phases are, and how much the neutral carries. */
+function phaseLine(network: Network, { buses, lines }: ConvergedPowerFlow): string[] {
+  const uneven = buses.filter((bus): bus is BusResult & { unbalancePercent: number } => bus.unbalancePercent !== undefined);
+  if (uneven.length === 0) return [];
+  const worst = uneven.reduce((most, bus) => (bus.unbalancePercent > most.unbalancePercent ? bus : most));
+  const text = `Phases: up to ${short(worst.unbalancePercent)}% uneven, at ${busName(network, worst.id)} (EN 50160 allows ${MOST_UNEVEN}%).`;
+  const busiest = lines.reduce((most, { id, neutralKa = 0 }) => (neutralKa > most.neutralKa ? { id, neutralKa } : most), { id: -1, neutralKa: 0 });
+  if (busiest.neutralKa === 0) return [text];
+  const line = describe(network, "Line", network.lines.get(busiest.id as LineId));
+  return [`${text} Highest current in a neutral: ${short(1000 * busiest.neutralKa)} A in ${line}.`];
 }
 
 const lineHasLimit = (network: Network, line: Line): boolean => hasLimit(line, network.buses.get(line.fromBus).vnKv);
@@ -83,11 +113,13 @@ export interface Loaded {
   readonly list: "lines" | "transformers" | "threeWindingTransformers";
   readonly item: Line | Transformer | ThreeWindingTransformer;
   readonly loading: number;
+  /** The phase with the highest loading, or the neutral, such as " on L2". Empty if all are the same. */
+  readonly where: string;
 }
 
 /** Every line and transformer that is in service and has a limit. */
-export function limitedIn(network: Network): Array<Omit<Loaded, "loading">> {
-  const limited: Array<Omit<Loaded, "loading">> = [];
+export function limitedIn(network: Network): Array<Pick<Loaded, "list" | "item">> {
+  const limited: Array<Pick<Loaded, "list" | "item">> = [];
   const add = (list: Loaded["list"], item: Loaded["item"], isKnown: boolean): void => {
     if (item.inService && isKnown) limited.push({ list, item });
   };
@@ -98,9 +130,12 @@ export function limitedIn(network: Network): Array<Omit<Loaded, "loading">> {
 }
 
 export const loadingsOf = (network: Network, result: ConvergedPowerFlow): Loaded[] =>
-  limitedIn(network).map(({ list, item }) => ({ list, item, loading: result[list][item.id].loadingPercent! }));
+  limitedIn(network).map(({ list, item }) => {
+    const found = result[list][item.id];
+    return { list, item, loading: found.loadingPercent!, where: busiestConductor(found) };
+  });
 
-export const loadedName = (network: Network, { list, item }: Omit<Loaded, "loading">): string =>
+export const loadedName = (network: Network, { list, item }: Pick<Loaded, "list" | "item">): string =>
   describe(network, KIND_OF[list], item);
 
 /** Goes after "unknown" if limitedIn leaves out some lines, or knows none at all. */
@@ -115,7 +150,7 @@ function loadingLine(network: Network, result: ConvergedPowerFlow): string {
   const why = whyUnknown(network, items.length);
   if (items.length === 0) return `Loading: unknown${why}.`;
   const over = items.filter(({ loading }) => loading > 100).length;
-  const first = items.slice(0, over > 0 ? over : 3).map((item) => `${loadedName(network, item)} ${item.loading.toFixed(1)}%`);
+  const first = items.slice(0, over > 0 ? over : 3).map((item) => `${loadedName(network, item)} ${item.loading.toFixed(1)}%${item.where}`);
   const known = over > 0 ? `${over} above 100%, ${shortList(first)}` : `all below 100%, highest ${listed(first)}`;
   return `Loading: ${known}.${why === undefined ? "" : ` Unknown${why}.`}`;
 }
@@ -214,8 +249,8 @@ export interface Table {
   readonly rows: ReadonlyArray<{ readonly cells: readonly string[]; readonly weight: number }>;
 }
 
-/** A calculated number with four digits. */
-export const number = (value: number): string => String(Number(value.toPrecision(4)));
+/** A calculated number with four digits. What rounding leaves of a 0 is less than a millionth of a watt. */
+export const number = (value: number): string => String(Math.abs(value) < 1e-12 ? 0 : Number(value.toPrecision(4)));
 
 /** The name of a line or transformer, or else what it connects. */
 export function branchName(network: Network, item: Loaded["item"]): string {
@@ -234,6 +269,7 @@ type TableName = "buses" | "lines" | "transformers" | "threeWindingTransformers"
 export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<TableName, Table> {
   const { from, to } = findSupply(network);
   const byLoading = "with the highest loading";
+  const onPhases = result.buses[0]?.phases !== undefined;
   /** The row of a line or transformer. The node at each of its ends says whether it is open there. */
   const branch = (
     item: Loaded["item"], ends: ReadonlyArray<readonly [bus: BusId, node: number]>, loading: number | undefined,
@@ -248,25 +284,32 @@ export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<T
   };
   return {
     buses: {
-      title: "bus, voltage pu, angle degrees, net load MW, net load Mvar",
+      title: onPhases
+        ? "bus, voltage pu on L1, on L2, on L3, unevenness %, net load MW, net load Mvar"
+        : "bus, voltage pu, angle degrees, net load MW, net load Mvar",
       order: "furthest from 1 pu",
-      rows: result.buses.map(({ id, energised, vmPu, vaDegree, pMw, qMvar }) => {
-        const values = [vmPu.toFixed(4), vaDegree.toFixed(2), number(pMw), number(qMvar)];
-        return { cells: [busName(network, id), ...(energised ? values : ["no voltage"])], weight: Math.abs(vmPu - 1) };
+      rows: result.buses.map((bus) => {
+        const { id, energised, vmPu, vaDegree, phases, unbalancePercent = 0, pMw, qMvar } = bus;
+        const each = phases && PHASES.map((phase) => phases[phase].vmPu.toFixed(4));
+        const voltages = each ? [...each, unbalancePercent.toFixed(2)] : [vmPu.toFixed(4), vaDegree.toFixed(2)];
+        const values = energised ? [...voltages, number(pMw), number(qMvar)] : ["no voltage"];
+        return { cells: [busName(network, id), ...values], weight: highestOver(bus, (voltage) => Math.abs(voltage - 1)) };
       }),
     },
     lines: {
-      title: "line, loading %, current kA, MW and Mvar into the from end, losses MW",
+      title: onPhases
+        ? "line, loading % of its busiest conductor, current kA on its busiest phase, in the neutral, MW and Mvar into the from end, losses MW"
+        : "line, loading %, current kA, MW and Mvar into the from end, losses MW",
       order: byLoading,
-      rows: result.lines.map(({ id, loadingPercent, iFromKa, iToKa, pFromMw, qFromMvar, plMw }) => {
+      rows: result.lines.map(({ id, loadingPercent, iFromKa, iToKa, neutralKa, pFromMw, qFromMvar, plMw }) => {
         const line = network.lines.get(id);
         const loading = lineHasLimit(network, line) ? loadingPercent : undefined;
-        const values = [Math.max(iFromKa, iToKa), pFromMw, qFromMvar, plMw];
+        const values = [Math.max(iFromKa, iToKa), ...(neutralKa === undefined ? [] : [neutralKa]), pFromMw, qFromMvar, plMw];
         return branch(line, [[line.fromBus, from[id]], [line.toBus, to[id]]], loading, values);
       }),
     },
     transformers: {
-      title: "transformer, loading %, MW and Mvar into the high-voltage side, losses MW",
+      title: `transformer, loading %${onPhases ? " of its busiest phase" : ""}, MW and Mvar into the high-voltage side, losses MW`,
       order: byLoading,
       rows: result.transformers.map(({ id, loadingPercent, pHvMw, qHvMvar, plMw }) => {
         const item = network.transformers.get(id);

@@ -1,11 +1,11 @@
-import { add, type Complex, scale } from "../linalg/complex.ts";
+import { add, type Complex, inverse, scale, subtract, times } from "../linalg/complex.ts";
 import type { BusId, ExternalGrid, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import type { Winding } from "../network/vector-group.ts";
 import { type Extreme, isLowVoltage, type ShortCircuitCase, USUAL, voltageFactor } from "./short-circuit-case.ts";
 import { transformerCorrection } from "./short-circuit-model.ts";
 import { gridImpedance } from "./short-circuit-sources.ts";
-import { windingImpedances } from "./three-windings.ts";
+import { PAIRS, windingImpedances } from "./three-windings.ts";
 
 /** A cable has far more capacitance than an overhead line. */
 export const isCable = ({ cNfPerKm }: Line): boolean => cNfPerKm > 50;
@@ -70,15 +70,18 @@ export function transformerToEarth(
   return { whole, isWholeKnown: vk0Percent !== undefined, windings };
 }
 
-/** Here, the impedance through the windings for high and medium voltage stands for the whole one. */
+/**
+ * Here, the impedance through the windings for high and medium voltage stands for the whole one. Only short circuits have a
+ * case, which corrects the impedances.
+ */
 export function threeWindingsToEarth(
-  network: Network, item: ThreeWindingTransformer, kinds: readonly Winding[], nodes: readonly number[], which: ShortCircuitCase,
+  network: Network, item: ThreeWindingTransformer, kinds: readonly Winding[], nodes: readonly number[], which?: ShortCircuitCase,
 ): TransformerToEarth {
   const { snHvMva, snMvMva, hvBus, mvBus, lvBus, vnHvKv, vnMvKv, vnLvKv } = item;
   const between = (side: "Hv" | "Mv" | "Lv", lowerBus: BusId): { z: Complex; vk0: number; vkr0: number } => {
     const [vk, vkr] = [item[`vk${side}Percent`], item[`vkr${side}Percent`]];
     const z = shortCircuitVoltage(vk, vkr, item[`vk0${side}Percent`], item[`vkr0${side}Percent`], [1, USUAL.x0Share]);
-    const percent = 100 * transformerCorrection(item, vk, vkr, network.buses.get(lowerBus).vnKv, which);
+    const percent = 100 * (which === undefined ? 1 : transformerCorrection(item, vk, vkr, network.buses.get(lowerBus).vnKv, which));
     return { z, vk0: Math.hypot(...z) * percent, vkr0: z[0] * percent };
   };
   const [hvMv, mvLv, hvLv] = [between("Hv", mvBus), between("Mv", lvBus), between("Lv", lvBus)];
@@ -131,6 +134,53 @@ function windingToEarth(
     ratio: buses.get(bus).vnKv / kv,
     isStarPointUnknown: rn === undefined && xn === undefined && !isLowVoltage(kv),
   };
+}
+
+/** What a transformer does with currents to earth, in per unit of the voltages of its buses. */
+export interface StarPoints {
+  /** For each winding, the admittance that its bus meets there. Undefined if no such current gets in. */
+  readonly own: ReadonlyArray<Complex | undefined>;
+  /** For each of PAIRS, the admittance between the two buses. Undefined if no such current gets from one to the other. */
+  readonly across: ReadonlyArray<Complex | undefined>;
+  /** For each winding, whether a current that gets in there can end inside of the transformer. */
+  readonly leadsToEarth: readonly boolean[];
+}
+
+/**
+ * Connects the windings of a transformer, which meet in one point. A current to earth gets there through the star points that
+ * are earthed. From there it ends in a delta winding, magnetises the core, or goes on through another star point.
+ */
+export function connectStarPoints(windings: readonly WindingToEarth[], magnetising: Complex, perUnit: number): StarPoints {
+  const passes = ({ kind, node }: WindingToEarth): boolean => kind === "yn" && node >= 0;
+  const isZigzag = ({ kind, node }: WindingToEarth): boolean => kind === "zn" && node >= 0;
+  const endsInside = magnetising[0] !== 0 || magnetising[1] !== 0 || windings.some(({ kind }) => kind === "d");
+  // Without another way out, no current gets in.
+  const isDeadEnd = !endsInside && windings.filter(passes).length < 2;
+  let sum = magnetising;
+  for (const winding of windings) if (passes(winding) || winding.kind === "d") sum = add(sum, inverse(winding.z));
+  return {
+    own: windings.map((winding) => {
+      const { z, ratio } = winding;
+      const y = inverse(z);
+      // A zigzag winding balances such a current by itself, whatever the others do.
+      if (isZigzag(winding)) return scale(y, perUnit * ratio * ratio);
+      if (!passes(winding) || isDeadEnd) return undefined;
+      return scale(subtract(y, times(times(y, y), inverse(sum))), perUnit * ratio * ratio);
+    }),
+    across: PAIRS.map(([one, other]) => {
+      const [a, c] = [windings[one], windings[other]];
+      if (c === undefined || !passes(a) || !passes(c)) return undefined;
+      return scale(inverse(times(times(a.z, c.z), sum)), -perUnit * a.ratio * c.ratio);
+    }),
+    leadsToEarth: windings.map((winding) => isZigzag(winding) || (passes(winding) && endsInside)),
+  };
+}
+
+/** The admittance of a core, given its magnetising impedance in percent of vk0Percent. */
+export function coreToEarth(whole: Complex, percent: number, rx: number): Complex {
+  if (percent === Infinity) return [0, 0];
+  const x = (Math.hypot(...whole) * percent) / 100 / Math.hypot(1, rx);
+  return inverse([x * rx, x]);
 }
 
 /** The impedance of the wider grid for currents to earth in ohm. Undefined if it is not known. */

@@ -1,0 +1,125 @@
+import type { Unknown } from "../model/earth-network.ts";
+import type { GridModel } from "../model/grid-model.ts";
+import { isLowVoltage } from "../model/short-circuit-case.ts";
+import { describe } from "../network/describe.ts";
+import type {
+  BusId, ExternalGrid, Generator, Load, StaticGenerator, ThreeWindingTransformer, Transformer,
+} from "../network/equipment.ts";
+import { NetworkError } from "../network/errors.ts";
+import { listed } from "../network/names.ts";
+import type { Network } from "../network/network.ts";
+import { kindOf, multipleForReturn, whatIsMissing } from "./check-earth-data.ts";
+import { Assumptions, Findings, shortList } from "./findings.ts";
+
+/** How uneven the voltages of the three phases may be in percent, by Europe's standard for voltage quality, EN 50160. */
+export const MOST_UNEVEN = 2;
+
+interface OnPhase {
+  readonly kind: "Load" | "Static generator";
+  readonly item: Load | StaticGenerator;
+  /** The part of the grid that shares its neutral. */
+  readonly part: number;
+}
+
+/** Everything with supply that is on a single phase. */
+function onSinglePhases(network: Network, { nodeOfBus, sequences }: GridModel): OnPhase[] {
+  if (sequences === undefined) return [];
+  const { partOf } = sequences.zero;
+  const inList = (kind: OnPhase["kind"], list: Iterable<OnPhase["item"]>): OnPhase[] =>
+    Array.from(list).flatMap((item) => {
+      const node = nodeOfBus[item.bus];
+      return item.inService && item.phase !== undefined && node >= 0 ? [{ kind, item, part: partOf[node / 3] }] : [];
+    });
+  return [...inList("Load", network.loads), ...inList("Static generator", network.staticGenerators)];
+}
+
+/** Refuses equipment on a single phase where no neutral brings its current back. */
+export function checkPhases(network: Network, model: GridModel): void {
+  if (model.sequences === undefined) return;
+  const { hasNeutral, partOf, gaps } = model.sequences.zero;
+  const partsWithNeutral = new Set(partOf.filter((_, place) => hasNeutral[place] === 1));
+  const sources = sourcesWithoutNeutral(network, model);
+  const wrong = new Findings();
+  for (const { kind, item, part } of onSinglePhases(network, model)) {
+    const source = sources.find((one) => one.part === part);
+    if (partsWithNeutral.has(part) && source === undefined) continue;
+    const { vnKv } = network.buses.get(item.bus);
+    const around = gaps.filter(({ nodes }) => nodes.some((node) => partOf[node] === part));
+    const why = source !== undefined && source.vnKv !== vnKv
+      ? comesBackThrough(network, model, source)
+      : `there is no neutral at its bus, which has ${vnKv} kV. ${whyNot(network, vnKv, around)}`;
+    wrong.add(`phase ${part} ${vnKv}`, describe(network, kind, item), `it is on a single phase, but ${why}`);
+  }
+  if (wrong.messages.length > 0) throw new NetworkError(wrong.messages);
+}
+
+/** Something that holds the voltage, and does not say that it has a neutral. */
+interface Source {
+  readonly part: number;
+  readonly vnKv: number;
+  readonly item: ExternalGrid | Generator;
+}
+
+function sourcesWithoutNeutral(network: Network, { nodeOfBus, sequences }: GridModel): Source[] {
+  const { partOf, gaps } = sequences!.zero;
+  const grids = gaps.flatMap(({ field, item }) => (field === "x0x" ? [item] : []));
+  const generators = [...network.generators].filter(({ inService, slack, bus }) => inService && slack && nodeOfBus[bus] >= 0);
+  return [...grids, ...generators].flatMap((item) => {
+    const { vnKv } = network.buses.get(item.bus);
+    return isLowVoltage(vnKv) ? [] : [{ part: partOf[nodeOfBus[item.bus] / 3], vnKv, item }];
+  });
+}
+
+/** Names the transformers that let the current into a part of the grid with another voltage, where hardly any has a neutral. */
+function comesBackThrough(network: Network, { nodeOfBus, sequences }: GridModel, { part, vnKv, item }: Source): string {
+  const joins = (one: Transformer | ThreeWindingTransformer): boolean => {
+    const buses: BusId[] = [one.hvBus, ...("mvBus" in one ? [one.mvBus] : []), one.lvBus];
+    return one.inService && buses.filter((bus) => sequences!.zero.partOf[nodeOfBus[bus] / 3] === part).length > 1;
+  };
+  const between = [...network.transformers, ...network.threeWindingTransformers].filter(joins).map((one) =>
+    describe(network, "mvBus" in one ? "Three-winding transformer" : "Transformer", one));
+  const grid = "slack" in item ? undefined : describe(network, "External grid", item);
+  const isOne = between.length === 1;
+  return [
+    `its current would come back through the grid with ${vnKv} kV, because ${shortList(between)}`,
+    `${isOne ? "has an earthed star point" : "have earthed star points"} on both sides. Most grids with ${vnKv} kV have no neutral.`,
+    grid === undefined ? "So" : `If this one does, say so with x0xMax at ${grid}, such as 1. If not,`,
+    `${isOne ? "its" : "their"} vectorGroup has to be another one, such as "Dyn5".`,
+  ].join(" ");
+}
+
+/** Why there is no neutral, given what is unknown about that part of the grid. */
+function whyNot(network: Network, vnKv: number, gaps: readonly Unknown[]): string {
+  const named = (gap: Unknown): string => describe(network, kindOf(gap), gap.item);
+  const transformers = gaps.filter(({ field }) => field !== "x0x");
+  if (transformers.length > 0) return transformers.map((gap) => `${named(gap)}: ${whatIsMissing(gap)}`).join(" ");
+  if (isLowVoltage(vnKv)) {
+    return 'It starts at a transformer with an earthed star point on that side, which an n at the end of vectorGroup stands for, as in "Dyn".';
+  }
+  const grids = gaps.map(named);
+  const exception = grids.length === 0 ? "" : ` If the grid has a neutral there, as in North America, say so with x0xMax at ${listed(grids)}.`;
+  return `Equipment at this voltage uses all three phases, so leave out phase.${exception}`;
+}
+
+/** Usual values for the neutral, as far as anything on a single phase depends on them. */
+export function assumedForPhases(network: Network, model: GridModel): string[] {
+  const parts = new Set(onSinglePhases(network, model).map(({ part }) => part));
+  const { partOf, assumed } = model.sequences!.zero;
+  const assumptions = new Assumptions();
+  for (const value of assumed) {
+    if (!value.nodes.some((node) => node >= 0 && parts.has(partOf[node]))) continue;
+    assumptions.add(whatIsAssumed(network, value), describe(network, kindOf(value), value.item));
+  }
+  return assumptions.messages;
+}
+
+function whatIsAssumed(network: Network, value: Unknown): string {
+  if (value.field === "r0OhmPerKm") {
+    const isLow = isLowVoltage(network.buses.get(value.item.fromBus).vnKv);
+    return `${multipleForReturn(value.item)}, ${isLow ? "which fits a neutral as thick as the phases" : "as usual"},`;
+  }
+  if (value.field === "mag0Percent") return "100 as mag0Percent, because of the delta winding inside,";
+  const group = value.field === "vectorGroup" ? value.item.vectorGroup : undefined;
+  const why = group === undefined ? "as usual for transformers to low voltage in Europe" : "because of the stdType";
+  return `"${group ?? "Dyn"}" as vectorGroup, how the windings are connected, ${why},`;
+}

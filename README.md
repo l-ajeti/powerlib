@@ -144,9 +144,9 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 | `addLine`: an overhead line or cable | `fromBus`, `toBus`, `lengthKm`, and either `stdType` or `rOhmPerKm`, `xOhmPerKm`, `cNfPerKm` | `maxIKa`, `gUsPerKm` 0, `df` 1, `parallel` 1 |
 | `addTransformer` | `hvBus`, `lvBus`, and either `stdType` or `snMva`, `vnHvKv`, `vnLvKv`, `vkPercent`, `vkrPercent` | `pfeKw` 0, `i0Percent` 0, `shiftDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `controlSide`, `vmLowerPu`, `vmUpperPu`, `df` 1, `parallel` 1 |
 | `addThreeWindingTransformer` | `hvBus`, `mvBus`, `lvBus`, and either `stdType` or `snHvMva`, `snMvMva`, `snLvMva`, `vnHvKv`, `vnMvKv`, `vnLvKv`, `vkHvPercent`, `vkMvPercent`, `vkLvPercent`, `vkrHvPercent`, `vkrMvPercent`, `vkrLvPercent` | `pfeKw` 0, `i0Percent` 0, `shiftMvDegree` 0, `shiftLvDegree` 0, `tapSide`, `tapNeutral` 0, `tapPos` as `tapNeutral`, `tapMin`, `tapMax`, `tapStepPercent` 0, `tapStepDegree` 0, `tapChangerType` "Ratio", `controlSide`, `vmLowerPu`, `vmUpperPu`, `tapAtStarPoint` false |
-| `addLoad` | `bus`, and `pMw` or `mwhPerYear` | `qMvar` 0, `scaling` 1, `profile`, `constZPPercent` 0, `constIPPercent` 0, `constZQPercent` 0, `constIQPercent` 0 |
+| `addLoad` | `bus`, and `pMw` or `mwhPerYear` | `qMvar` 0, `scaling` 1, `profile`, `phase`, `constZPPercent` 0, `constIPPercent` 0, `constZQPercent` 0, `constIQPercent` 0 |
 | `addMotor`: a load that also feeds short circuits | `bus`, `pnMechMw`, `cosPhi` | `efficiencyPercent` 100, `loadingPercent` 100, `scaling` 1 |
-| `addStaticGenerator`: solar, wind, or any other fixed power | `bus`, and `pMw` or `mwhPerYear` | `qMvar` 0, `qCurve`, `scaling` 1, `profile` |
+| `addStaticGenerator`: solar, wind, or any other fixed power | `bus`, and `pMw` or `mwhPerYear` | `qMvar` 0, `qCurve`, `scaling` 1, `profile`, `phase` |
 | `addGenerator`: holds the voltage at its bus | `bus`, `pMw` | `vmPu` 1, `minQMvar`, `maxQMvar`, `scaling` 1, `profile`, `slack` false |
 | `addShunt`: a capacitor (negative `qMvar`) or reactor | `bus`, `qMvar` | `pMw` 0, `vnKv` of the bus, `step` 1 |
 | `addEarthingTransformer`: only connects its bus to earth, often through a coil. It matters for faults to earth | `bus`, `x0Ohm` | `r0Ohm` 0, `rnOhm` 0, `xnOhm` 0 |

@@ -3,7 +3,7 @@ import { busName } from "../network/describe.ts";
 import { NetworkError } from "../network/errors.ts";
 import { listed } from "../network/names.ts";
 import {
-  branchName, limitedIn, loadedName, number, showTables, type SummaryOptions, type Table, whyUnknown,
+  branchName, limitedIn, loadedName, number, sayAssumed, showTables, type SummaryOptions, type Table, whyUnknown,
 } from "./summarize.ts";
 import { type Compared, sayWho, sideBySide, whatIsDifferent } from "./summarize-variants.ts";
 import type { BusOverTime, Energy, Extreme, Gap, LoadedOverTime, Period, TimeSeriesResult } from "./time-series-types.ts";
@@ -33,7 +33,7 @@ const IN_WORDS: Readonly<Record<keyof Energy, string>> = {
  */
 export function summarizeTimeSeries(result: TimeSeriesResult, { show = [] }: SummaryOptions = {}): string {
   const { hours, assumptions } = result;
-  const assumed = assumptions.length === 0 ? [] : ["", ASSUMED, ...assumptions.map((text) => `- ${text}`)];
+  const assumed = sayAssumed(assumptions, ASSUMED);
   if (hours === 0) return [...withoutResults(result), ...assumed].join("\n");
   const problems = problemsIn(result);
   const solved = result.hoursWithoutSolution > 0 ? "Solved only in part" : "Solved";

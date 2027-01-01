@@ -5,7 +5,7 @@ import { NetworkError } from "../network/errors.ts";
 import { closestNames, listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import type { Fault, ShortCircuitCurrents, ShortCircuitResult } from "./result-types.ts";
-import { number } from "./summarize.ts";
+import { number, sayAssumed } from "./summarize.ts";
 import { checkSwitchgear, type Switchgear } from "./switchgear.ts";
 
 export interface ShortCircuitSummaryOptions {
@@ -74,7 +74,7 @@ export function summarizeShortCircuit(
     ...(missing.length === 0 ? [] : ["", ...list("Missing data for faults to earth:", missing)]),
     ...(partlyMissing.length === 0 ? [] : ["", ...list(`Missing data for faults to earth at ${shortList(unknownAt)}:`, partlyMissing)]),
     ...(switchgear.length === 0 ? [] : ["", ...list("Switchgear:", checkSwitchgear(network, results, switchgear))]),
-    ...(assumptions.length === 0 ? [] : ["", ...list("Assumed, because the grid does not say it:", assumptions)]),
+    ...sayAssumed(assumptions),
     "",
     ...writeTable(network, results, fed, show),
   ].join("\n");

@@ -14,19 +14,18 @@ const IN_WORDS: { readonly [List in keyof Lists]?: object } = {
     type: "array",
     items: { type: "object", required: ["name", "hvBus", "mvBus", "lvBus"] },
     description:
-      "Transformers with three windings: hvBus, mvBus, lvBus, and either stdType or snHvMva, snMvMva, snLvMva, vnHvKv, " +
-      "vnMvKv, vnLvKv, vkHvPercent (high to medium voltage), vkMvPercent (medium to low), vkLvPercent (high to low), each " +
-      "on the smaller rating of the two, and vkrHvPercent, vkrMvPercent, vkrLvPercent. Optional: shiftMvDegree, " +
-      'shiftLvDegree, tapSide "hv", "mv" or "lv", tapAtStarPoint, and as in transformers inService, pfeKw, i0Percent, ' +
-      "tapPos, tapNeutral, tapMin, tapMax, tapStepPercent, tapStepDegree, tapChangerType, controlSide, vmLowerPu, vmUpperPu.",
+      "With three windings. Either stdType or snHvMva, snMvMva, snLvMva, vnHvKv, vnMvKv, vnLvKv, vkHvPercent (high to " +
+      "medium voltage), vkMvPercent (medium to low), vkLvPercent (high to low), each on the smaller rating of the two, and " +
+      'vkrHvPercent, vkrMvPercent, vkrLvPercent. Optional: shiftMvDegree, shiftLvDegree, tapSide "hv", "mv" or "lv", ' +
+      "tapAtStarPoint, and as in transformers inService, pfeKw, i0Percent, controlSide, vmLowerPu, vmUpperPu and all " +
+      "fields that start with tap.",
   },
   shunts: {
     type: "array",
     items: { type: "object", required: ["name", "bus", "qMvar"] },
     description:
-      "Capacitor banks, reactors and other constant impedances to earth: bus, qMvar (drawn at rated voltage, per step, " +
-      "negative for capacitors), pMw (the same), vnKv (rated voltage, default: that of the bus), step (steps switched in, " +
-      "default 1).",
+      "Capacitor banks and reactors: bus, qMvar (drawn at rated voltage, per step, negative for capacitors), pMw (the " +
+      "same), vnKv (default: that of the bus), step (steps switched in, default 1).",
   },
 };
 
@@ -50,37 +49,60 @@ const LOADS =
   "Power drawn from the grid, the same at any voltage. Otherwise, constZPPercent is the share of pMw with a constant " +
   "impedance (100 for a heater), constIPPercent with a constant current, and constZQPercent and constIQPercent are for qMvar.";
 
-/** Has a text that says all about its form, which would be long as a schema. */
-const IN_ITS_TEXT = "qCurve";
+/** These have a text that says all about their form, which would be long as a schema. */
+const IN_ITS_TEXT: readonly string[] = ["qCurve", "phase"];
 
 /** Less than powerlib itself says. Without any text, the name says enough, or another field explains it. */
 const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<List>]?: string } } = {
-  lines: { xOhmPerKm: "", gUsPerKm: "" },
+  externalGrids: { vaDegree: "" },
+  lines: {
+    xOhmPerKm: "",
+    gUsPerKm: "",
+    maxIKa: "Highest current of one circuit, so 0.319 for 319 A. Needed for the loading.",
+    df: "Derating factor for maxIKa.",
+    parallel: "Identical circuits. Default 1.",
+  },
   transformers: {
-    vnHvKv: "Rated voltage on the high-voltage side, often a little off that of the bus.",
+    vnHvKv: "Rated voltage, often a little off that of the bus.",
     vnLvKv: "",
     vkrPercent: "Its resistive part.",
+    i0Percent: "No-load current in percent. Default 0.",
     shiftDegree: "Lag of the low-voltage side, such as 150 for Dyn5. Default 0.",
+    tapNeutral: "Tap at which the rated voltages apply. Default 0.",
+    tapStepPercent: "Voltage per tap, in percent.",
     tapStepDegree: "",
-    tapChangerType: '"Ratio" (default) adds the voltage at the angle tapStepDegree, "Ideal" only shifts the phase by it, per tap.',
+    tapChangerType: '"Ideal" only shifts the phase, by tapStepDegree per tap.',
     controlSide:
-      "Lets the taps move by themselves to keep the voltage on this side between vmLowerPu and vmUpperPu. Usually " +
-      '"lv", even if the taps are on the other side.',
+      'The taps keep the voltage on this side between vmLowerPu and vmUpperPu. Usually "lv", even with taps on the other side.',
     df: "",
     parallel: "Default 1.",
   },
-  loads: { profile: "", mwhPerYear: "" },
+  loads: {
+    phase: '"L1", "L2" or "L3" if it is on a single phase, as chargers up to 4.6 kW are. Default: a third on each.',
+    profile: "",
+    mwhPerYear: "",
+  },
   staticGenerators: {
     qCurve:
       'Lets an inverter set its reactive power by itself: "Q(V)" by the voltage, "cosPhi(P)" by its power, as usual in ' +
       "Germany, or points [vmPu, share of snMva fed in] such as [[0.93, 0.44], [0.97, 0], [1.03, 0], [1.07, -0.44]].",
     scaling: "",
+    phase: "As in loads, for solar up to 4.6 kW.",
     profile: "",
     mwhPerYear: "",
     snMva: "Default: pMw.",
   },
   generators: { maxQMvar: "", scaling: "", profile: "" },
-  switches: { threeWindingTransformer: "The same with three windings." },
+  switches: {
+    line: "Name of a line that ends at bus. Open, it still has voltage from its other end.",
+    threeWindingTransformer: "The same with three windings.",
+  },
+};
+
+/** What a whole list is, if that is not what powerlib itself says. */
+const WHAT_THEY_ARE: { readonly [List in keyof Lists]?: string } = {
+  loads: LOADS,
+  generators: "Holds the voltage at its bus with its reactive power.",
 };
 
 /** Names are optional in powerlib itself. Here every item needs one, because changes refer to equipment by name. */
@@ -93,12 +115,12 @@ function describeList(list: keyof Lists, { items, description }: { items: ItemSc
     // The grid says once what names are, which fields hold the name of a bus, and that everything is in service.
     const isKnown = field === "name" || field === "inService" || full === "Name of a bus.";
     const text = isKnown ? "" : (shorter[field] ?? full);
-    if (field === IN_ITS_TEXT) return [field, { description: text }];
+    if (IN_ITS_TEXT.includes(field)) return [field, { description: text }];
     return [field, text ? { ...schema, description: text } : schema];
   });
   return {
     type: "array",
-    description: hasMore ? LOADS : description,
+    description: WHAT_THEY_ARE[list] ?? description,
     items: {
       type: "object",
       properties: Object.fromEntries(properties),

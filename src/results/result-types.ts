@@ -7,15 +7,32 @@ interface Identity<Id> {
   readonly name: string | undefined;
 }
 
+/** A value for each phase. Results only have these if anything in service is on a single phase. */
+export interface Phases<T> {
+  readonly L1: T;
+  readonly L2: T;
+  readonly L3: T;
+}
+
 export interface BusResult extends Identity<BusId> {
   /** False when this bus is cut off from every external grid. Its voltage is then 0. */
   readonly energised: boolean;
-  /** Voltage in per unit of the nominal voltage. */
+  /**
+   * Voltage in per unit of the nominal voltage. If the phases differ, this is the part that turns motors, which is close to
+   * their mean (positive sequence). Limits apply to each phase, so compare those with phases.
+   */
   readonly vmPu: number;
   readonly vaDegree: number;
   /** Power drawn at this bus: loads and shunts minus generation. */
   readonly pMw: number;
   readonly qMvar: number;
+  /** The voltage of each phase against the neutral, in per unit of the nominal one, such as of 230 V in a grid with 400 V. */
+  readonly phases?: Phases<{ readonly vmPu: number; readonly vaDegree: number }>;
+  /**
+   * How uneven the phases are: the part of the voltage that turns motors backwards, in percent of vmPu (negative by positive
+   * sequence). Europe's standard for voltage quality, EN 50160, allows 2%.
+   */
+  readonly unbalancePercent?: number;
 }
 
 export interface LineResult extends Identity<LineId> {
@@ -27,10 +44,17 @@ export interface LineResult extends Identity<LineId> {
   /** Power lost in the line. */
   readonly plMw: number;
   readonly qlMvar: number;
+  /** Current at each end. If the phases differ, that of the busiest one. */
   readonly iFromKa: number;
   readonly iToKa: number;
-  /** Highest current as a share of the limit. Undefined when the line has no maxIKa. */
+  /** Highest current as a share of the limit, also in the neutral. Undefined when the line has no maxIKa. */
   readonly loadingPercent: number | undefined;
+  /** The same for each phase. */
+  readonly phases?: Phases<
+    Pick<LineResult, "pFromMw" | "qFromMvar" | "pToMw" | "qToMvar" | "iFromKa" | "iToKa" | "loadingPercent">
+  >;
+  /** Current in the neutral, where it is higher. It brings back what the phases do not balance. */
+  readonly neutralKa?: number;
 }
 
 export interface TransformerResult extends Identity<TransformerId> {
@@ -42,12 +66,17 @@ export interface TransformerResult extends Identity<TransformerId> {
   /** Power lost in the transformer. */
   readonly plMw: number;
   readonly qlMvar: number;
+  /** Current on each side. If the phases differ, that of the busiest one. */
   readonly iHvKa: number;
   readonly iLvKa: number;
   /** Highest current as a share of the rated current. */
   readonly loadingPercent: number;
   /** Tap position that all of this is for. Only one with a controlSide can have moved. */
   readonly tapPos: number;
+  /** The same for each phase. L1 on one side does not feed L1 on the other, if the transformer turns the phases. */
+  readonly phases?: Phases<
+    Pick<TransformerResult, "pHvMw" | "qHvMvar" | "pLvMw" | "qLvMvar" | "iHvKa" | "iLvKa" | "loadingPercent">
+  >;
 }
 
 export interface ThreeWindingTransformerResult extends Identity<ThreeWindingTransformerId> {
@@ -72,6 +101,12 @@ export interface ThreeWindingTransformerResult extends Identity<ThreeWindingTran
   readonly loadingPercent: number;
   /** Tap position that all of this is for. Only one with a controlSide can have moved. */
   readonly tapPos: number;
+  /** The same for each phase. */
+  readonly phases?: Phases<Pick<
+    ThreeWindingTransformerResult,
+    | "pHvMw" | "qHvMvar" | "pMvMw" | "qMvMvar" | "pLvMw" | "qLvMvar" | "iHvKa" | "iMvKa" | "iLvKa" | "loadingHvPercent"
+    | "loadingMvPercent" | "loadingLvPercent" | "loadingPercent"
+  >>;
 }
 
 /** Power supplied by the wider grid. Negative means export. */
@@ -136,6 +171,11 @@ export interface ConvergedPowerFlow extends Checked {
   readonly loads: readonly LoadResult[];
   readonly shunts: readonly ShuntResult[];
   readonly totals: Totals;
+  /**
+   * Usual values that stand in for what the grid does not say about its neutral, and the equipment that they are for. Only if
+   * anything in service is on a single phase.
+   */
+  readonly assumptions?: readonly string[];
   /** Results of one item, by id or by name. */
   bus(ref: BusId | string): BusResult;
   line(ref: LineId | string): LineResult;

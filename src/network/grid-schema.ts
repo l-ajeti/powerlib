@@ -611,6 +611,18 @@ export const gridSchema = {
             type: "number",
             description: "Multiplies both powers. Default 1."
           },
+          phase: {
+            type: "string",
+            enum: [
+              "L1",
+              "L2",
+              "L3",
+              "a",
+              "b",
+              "c"
+            ],
+            description: "The phase that it is on, such as for a car that charges with up to 4.6 kW. pMw is still all that it draws. Default: the power is spread evenly over all three. The letters a, b and c also work."
+          },
           profile: {
             type: "string",
             description: "Name of the values that it follows in a time series, such as \"home\". They multiply both powers."
@@ -761,6 +773,18 @@ export const gridSchema = {
           scaling: {
             type: "number",
             description: "Multiplies both powers. Default 1."
+          },
+          phase: {
+            type: "string",
+            enum: [
+              "L1",
+              "L2",
+              "L3",
+              "a",
+              "b",
+              "c"
+            ],
+            description: "The phase that it is on, as for loads. At low voltage in Germany, solar can use a single one up to 4.6 kW."
           },
           profile: {
             type: "string",

@@ -3,6 +3,7 @@ import { checkPercent } from "./checks/check-line.ts";
 import { checkProfiles } from "./checks/check-profiles.ts";
 import { converted, gistOf } from "./checks/findings.ts";
 import { type PowerFlowOptions, runPowerFlow } from "./engine.ts";
+import { hasPhases } from "./model/phases.ts";
 import { type MomentCalculator, quickly, withEngine } from "./moments.ts";
 import { NetworkError } from "./network/errors.ts";
 import { lookupIn, quoted, unknownFields } from "./network/names.ts";
@@ -44,6 +45,7 @@ const MINUTES_PER_WEEK = 7 * 24 * 60;
 export function runTimeSeries(network: Network, options: TimeSeriesOptions): TimeSeriesResult {
   const { profiles, from, to, limits: given, every, longestMs, onMoment, ...single } = options;
   const limits = readLimits(given);
+  if (hasPhases(network)) throw new NetworkError("Over time, all equipment has to be spread evenly over the phases for now, without phase.");
   const [grid, sources] = [network.copy(), [profiles].flat()];
   const timetable = buildTimetable(grid, sources, { from, to });
   const { checks = true, engine } = single;

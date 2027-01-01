@@ -33,6 +33,12 @@ export function openEnd(y: Float64Array, offset: number, end: "from" | "to"): vo
   y.set(left, other);
 }
 
+/** The nodes at both ends of each branch, where an open end gets the node of the other one. */
+export function withoutOpenEnds({ from, to }: Pick<Branches, "from" | "to">): Pick<Branches, "from" | "to"> {
+  const orOther = (ends: Int32Array, others: Int32Array): Int32Array => ends.map((node, k) => (node < 0 ? others[k] : node));
+  return { from: orOther(from, to), to: orOther(to, from) };
+}
+
 /** Adds up all branches and shunts. Each row is sorted by column and always holds its diagonal entry. */
 export function buildAdmittance(
   size: number,

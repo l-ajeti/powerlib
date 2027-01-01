@@ -1,15 +1,17 @@
 import { biggestStep } from "./checks/biggest-step.ts";
 import { checkGrid } from "./checks/check-grid.ts";
+import { checkPhases } from "./checks/check-phases.ts";
 import { averagesIn } from "./checks/check-power.ts";
 import { checkResult } from "./checks/check-result.ts";
 import { checkTapChangers } from "./checks/check-tap-changers.ts";
 import { short, shortList } from "./checks/findings.ts";
-import { buildGridModel, type GridModel, PV } from "./model/grid-model.ts";
+import { buildGridModel, type GridModel, nodesOf, PV } from "./model/grid-model.ts";
 import { allLoads } from "./model/loads.ts";
+import { PHASES } from "./model/phases.ts";
 import { findSupply } from "./model/supply.ts";
 import type { TransformerModel } from "./model/transformer.ts";
 import { describe } from "./network/describe.ts";
-import type { BusId } from "./network/equipment.ts";
+import type { BusId, Generator } from "./network/equipment.ts";
 import type { Network } from "./network/network.ts";
 import { buildResult } from "./results/build-result.ts";
 import type { EngineResult, PowerFlowResult } from "./results/result-types.ts";
@@ -65,8 +67,11 @@ export const builtInEngine: PowerFlowEngine = {
 export const settingsFor = ({ baseMva }: Network, { toleranceMva = 1e-8, maxIterations = 30 }: PowerFlowOptions) =>
   ({ tolerance: toleranceMva / baseMva, maxIterations });
 
-export const modelOf = (network: Network, { transformerModel, enforceReactiveLimits }: PowerFlowOptions): GridModel =>
-  buildGridModel(network, transformerModel ?? network.transformerModel, enforceReactiveLimits);
+export function modelOf(network: Network, { transformerModel, enforceReactiveLimits }: PowerFlowOptions): GridModel {
+  const model = buildGridModel(network, transformerModel ?? network.transformerModel, enforceReactiveLimits);
+  checkPhases(network, model);
+  return model;
+}
 
 function solveGrid(network: Network, options: PowerFlowOptions): SolvedGrid | FailedGrid {
   const model = modelOf(network, options);
@@ -102,12 +107,17 @@ function solveNear(known: SolvedGrid, network: Network, options: PowerFlowOption
   const model = modelOf(network, options);
   const [vm, va] = [model.vmStart.slice(), model.vaStart.slice()];
   const limit = new Int8Array(model.nodeCount);
+  const nodesPerPlace = perPlace(model);
+  if (nodesPerPlace !== perPlace(known.model)) return undefined;
   // The nodes can have other numbers here, because a part of the grid may be cut off.
-  model.nodeOfBus.forEach((node, bus) => {
-    const before = known.model.nodeOfBus[bus];
-    if (node < 0 || before < 0) return;
-    [vm[node], va[node]] = [known.solution.vm[before], known.solution.va[before]];
-    if (model.type[node] === PV) limit[node] = known.solution.limit[before];
+  model.nodeOfBus.forEach((first, bus) => {
+    const firstBefore = known.model.nodeOfBus[bus];
+    if (first < 0 || firstBefore < 0) return;
+    for (let k = 0; k < nodesPerPlace; k++) {
+      const [node, before] = [first + k, firstBefore + k];
+      [vm[node], va[node]] = [known.solution.vm[before], known.solution.va[before]];
+      if (model.type[node] === PV) limit[node] = known.solution.limit[before];
+    }
   });
   const { tolerance } = settingsFor(network, options);
   const solution = settle(model, { vm, va, limit, iterations: 0 }, tolerance, 10, 6);
@@ -117,8 +127,12 @@ function solveNear(known: SolvedGrid, network: Network, options: PowerFlowOption
   return soars ? undefined : { model, solution };
 }
 
+/** How many nodes the model has for each place: one, or one for each phase. */
+const perPlace = ({ sequences }: GridModel): number => (sequences === undefined ? 1 : PHASES.length);
+
 /**
- * Calculates the voltages and power flows of a balanced three-phase network.
+ * Calculates the voltages and power flows of a three-phase network. If anything is on a single phase, each of them gets its
+ * own voltages and currents. Otherwise they are all the same.
  *
  * Throws a NetworkError if the network cannot be right. Look at the warnings before trusting the numbers.
  */
@@ -149,8 +163,11 @@ export function runPowerFlow(network: Network, options: PowerFlowOptions = {}): 
 /** Says how much of the load the grid can carry and where it gives out. */
 export function explainFailure(network: Network, model: GridModel, { top, shareWithoutLimits }: NoSolution): FailedGrid {
   const { share, solution } = top;
-  const busAt = (node: number): string =>
-    describe(network, "bus", network.buses.get(model.nodeOfBus.indexOf(node) as BusId));
+  const phaseOf = (node: number): number => node % perPlace(model);
+  const busAt = (node: number): string => {
+    const bus = network.buses.get(model.nodeOfBus.indexOf(node - phaseOf(node)) as BusId);
+    return `${describe(network, "bus", bus)}${model.sequences === undefined ? "" : ` on ${PHASES[phaseOf(node)]}`}`;
+  };
   // The search stops within 1 percent of the limit, so more digits would mean nothing.
   const percent = (part: number): number => Number((part * 100).toPrecision(2));
   const carriesPercent = percent(share);
@@ -160,8 +177,9 @@ export function explainFailure(network: Network, model: GridModel, { top, shareW
     iterations: solution.iterations,
     maxMismatchMva: solution.mismatch * network.baseMva,
   } as const;
-  const generatorsAtLimit = [...network.generators]
-    .filter(({ inService, bus }) => inService && solution.limit[model.nodeOfBus[bus]])
+  const isAtLimit = ({ inService, bus }: Generator): boolean =>
+    inService && model.nodeOfBus[bus] >= 0 && nodesOf(model, { bus }).some((node) => solution.limit[node] !== 0);
+  const generatorsAtLimit = [...network.generators].filter(isAtLimit)
     .map((generator) => describe(network, "Generator", generator));
   if (solution.status !== "converged") {
     // Only generators can make an unloaded grid impossible. The rest is linear and always has a solution.
@@ -172,7 +190,7 @@ export function explainFailure(network: Network, model: GridModel, { top, shareW
   }
 
   const weakest = weakestNode(withoutLimited(model, solution.limit), { share, solution });
-  const step = biggestStep(network, findSupply(network), (bus) => solution.vm[model.nodeOfBus[bus]]);
+  const step = biggestStep(network, findSupply(network), (bus) => solution.vm[model.nodeOfBus[bus] + phaseOf(weakest)]);
   const across = step ? ` The largest voltage difference is across ${step.label}.` : "";
   const voltage = short(solution.vm[weakest]);
   let limits = "";

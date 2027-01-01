@@ -4,9 +4,10 @@ import { realChanges } from "../network/change-grid.ts";
 import { busName } from "../network/describe.ts";
 import { closestNames } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
+import { onPhase, sortedVoltages, type VoltageAt } from "./busiest-phase.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
 import {
-  isWanted, loadedName, loadingsOf, number, SHORT_TABLE, type SummaryOptions, type Table, tablesOf,
+  ASSUMED, isWanted, loadedName, loadingsOf, number, SHORT_TABLE, type SummaryOptions, type Table, tablesOf,
 } from "./summarize.ts";
 
 /** One of several versions of a grid. */
@@ -28,8 +29,15 @@ const MOST_NOTES = 3;
 
 /** Compares variants of a grid in a few tables, for an AI model or a log. */
 export function summarizeVariants(variants: readonly Variant[], options: SummaryOptions = {}): string {
+  const assumed = variants.map(({ name, result }) => ({ name, texts: (result.converged && result.assumptions) || [] }));
+  return [...compareInTables(variants, options), "", ...sayWho(ASSUMED, assumed, variants.length)].join("\n").trimEnd();
+}
+
+/** The same without what was assumed, line by line. */
+export function compareInTables(variants: readonly Variant[], options: SummaryOptions): string[] {
+  const hasPhases = variants.some(({ result }) => result.converged && result.buses[0]?.phases !== undefined);
   const solved = variants.flatMap(({ name, network, result }) => {
-    return result.converged ? [{ name, values: valuesOf(network, result) }] : [];
+    return result.converged ? [{ name, values: valuesOf(network, result, hasPhases) }] : [];
   });
   const warnings = variants.map(({ name, result }) => {
     // The table itself says which buses have no supply.
@@ -43,7 +51,7 @@ export function summarizeVariants(variants: readonly Variant[], options: Summary
     ...variants.map(overview),
     // Taps are only worth a table if some of them end at different positions.
     ...sideBySide(solved, options.show ?? [], { ifDifferent: ["tapChangers"] }),
-  ].join("\n");
+  ];
 }
 
 /** A table of one variant. Next to other variants, there is only room for one value from each row. */
@@ -102,12 +110,22 @@ export function sideBySide<Kind extends string>(
   return [...tables, ...unknown.map((name) => `There are no results for "${name}".${closestNames(name, [...known])}`)];
 }
 
-/** The one value of each table that gets compared. */
-function valuesOf(network: Network, result: ConvergedPowerFlow): Record<keyof ReturnType<typeof tablesOf>, Compared> {
+/** The one value of each table that gets compared. If any variant has different phases, it is the range of their voltages. */
+function valuesOf(
+  network: Network, result: ConvergedPowerFlow, hasPhases: boolean,
+): Record<keyof ReturnType<typeof tablesOf>, Compared> {
   const { buses, lines, transformers, threeWindingTransformers, sources, tapChangers } = tablesOf(network, result);
   const textOf = ([, value]: readonly string[]): string => value;
+  const rangeOf = ([, ...cells]: readonly string[]): string => {
+    const [lowest, , highest] = cells.slice(0, 3).sort();
+    return highest === undefined || lowest === highest ? cells[0] : `${lowest} to ${highest}`;
+  };
   return {
-    buses: { ...buses, title: "voltage pu", textOf },
+    buses: {
+      ...buses,
+      title: `voltage pu${hasPhases ? " of the phases" : ""}`,
+      textOf: result.buses[0]?.phases === undefined ? textOf : rangeOf,
+    },
     lines: { ...lines, title: "line loading %", textOf },
     transformers: { ...transformers, title: "transformer loading %", textOf },
     threeWindingTransformers: { ...threeWindingTransformers, title: "three-winding transformer loading %", textOf },
@@ -140,11 +158,13 @@ export function whatIsDifferent(notes: readonly string[]): string {
 
 /** "0.8712 Village to 1.0200 Station and 3 more outside 0.9 to 1.1, none at Mill (0.05 MW of load cut off)" */
 function voltageCell(network: Network, { buses, totals }: ConvergedPowerFlow): string {
-  const supplied = buses.filter(({ energised }) => energised).sort((a, b) => a.vmPu - b.vmPu);
+  const voltages = sortedVoltages(buses);
+  const [lowest, highest] = [voltages[0], voltages[voltages.length - 1]];
   const without = buses.filter(({ id, energised }) => !energised && network.buses.get(id).inService);
-  const at = ({ id, vmPu }: (typeof supplied)[number]): string => `${vmPu.toFixed(4)} ${busName(network, id)}`;
-  const range = supplied.length === 0 ? "" : `${at(supplied[0])} to ${at(supplied[supplied.length - 1])}`;
-  const more = supplied.slice(1, -1).filter(({ vmPu }) => vmPu < 0.9 || vmPu > 1.1).length;
+  const at = ({ id, vmPu, phase }: VoltageAt): string => `${vmPu.toFixed(4)} ${busName(network, id)}${onPhase(phase)}`;
+  const range = voltages.length === 0 ? "" : `${at(lowest)} to ${at(highest)}`;
+  const beyond = new Set(voltages.filter(({ vmPu }) => vmPu < 0.9 || vmPu > 1.1).map(({ id }) => id));
+  const more = [...beyond].filter((id) => id !== lowest.id && id !== highest.id).length;
   const outside = more === 0 ? "" : ` and ${more} more outside 0.9 to 1.1`;
   const cutOff = totals.unsuppliedLoadMw > 0 ? ` (${number(totals.unsuppliedLoadMw)} MW of load cut off)` : "";
   const gap = without.length === 0 ? "" : `, none at ${shortList(without.map(({ id }) => busName(network, id)))}${cutOff}`;
@@ -157,7 +177,8 @@ function loadingCell(network: Network, result: ConvergedPowerFlow): string {
   if (loadings.length === 0) return "unknown";
   const highest = loadings.reduce((most, one) => (one.loading > most.loading ? one : most));
   const over = loadings.filter(({ loading }) => loading > 100).length;
-  return `${highest.loading.toFixed(1)} ${loadedName(network, highest)}${over > 1 ? ` and ${over - 1} more above 100` : ""}`;
+  const more = over > 1 ? ` and ${over - 1} more above 100` : "";
+  return `${highest.loading.toFixed(1)} ${loadedName(network, highest)}${highest.where}${more}`;
 }
 
 /** Lists every text once, with the names of the variants it is about. Without a heading, it is no list. */

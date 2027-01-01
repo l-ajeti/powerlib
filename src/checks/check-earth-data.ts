@@ -115,13 +115,13 @@ export function describeEarthData(
   return { missing: missing.messages, assumptions: assumptions.messages };
 }
 
-function kindOf({ item }: Unknown): string {
+export function kindOf({ item }: Unknown): string {
   if ("fromBus" in item) return "Line";
   if ("mvBus" in item) return "Three-winding transformer";
   return "hvBus" in item ? "Transformer" : "External grid";
 }
 
-function whatIsMissing({ field, item }: Unknown): string {
+export function whatIsMissing({ field, item }: Unknown): string {
   const example = "mvBus" in item ? '"YNyn0d5"' : '"Dyn5"';
   switch (field) {
     case "vectorGroup":
@@ -140,17 +140,22 @@ function whatIsMissing({ field, item }: Unknown): string {
   }
 }
 
+/** What stands in for the unknown impedance of a line for currents that return through the earth or a fourth conductor. */
+export function multipleForReturn({ r0OhmPerKm, x0OhmPerKm }: Line): string {
+  const [r, x] = [r0OhmPerKm === undefined, x0OhmPerKm === undefined];
+  const both = r && x ? "rOhmPerKm and xOhmPerKm as r0OhmPerKm and x0OhmPerKm" : r ? "rOhmPerKm as r0OhmPerKm" : "xOhmPerKm as x0OhmPerKm";
+  return `${USUAL.earthReturn} times ${both}`;
+}
+
 const HARDLY_MATTERS = `which changes the given currents by less than ${100 * MATTERS}%`;
 
 function whatIsAssumed(network: Network, value: Unknown, isEarthed: boolean): string {
   const { field, item } = value;
   switch (field) {
     case "r0OhmPerKm": {
-      const [r, x] = [item.r0OhmPerKm === undefined, item.x0OhmPerKm === undefined];
-      const both = r && x ? "rOhmPerKm and xOhmPerKm as r0OhmPerKm and x0OhmPerKm" : r ? "rOhmPerKm as r0OhmPerKm" : "xOhmPerKm as x0OhmPerKm";
       let why = isEarthed ? HARDLY_MATTERS : "which hardly matters without an earthed star point";
       if (isLowVoltage(network.buses.get(item.fromBus).vnKv)) why = "which fits a fourth conductor as thick as the others";
-      return `${USUAL.earthReturn} times ${both}, ${why},`;
+      return `${multipleForReturn(item)}, ${why},`;
     }
     case "c0NfPerKm":
       return `${isCable(item) ? "" : "half of "}cNfPerKm as c0NfPerKm, the capacitance to earth,`;

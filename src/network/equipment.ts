@@ -17,6 +17,9 @@ export type ShuntId = Id<"shunt">;
 export type SwitchId = Id<"switch">;
 export type EarthingTransformerId = Id<"earthingTransformer">;
 
+/** One of the three phases. In a cable, each of them has a conductor, and the neutral is the fourth. */
+export type Phase = "L1" | "L2" | "L3";
+
 /** A bus, by its name or by the id that addBus returned. */
 export type BusRef = BusId | string;
 export type LineRef = LineId | string;
@@ -282,6 +285,11 @@ export interface LoadInput extends CommonInput {
   qMvar?: number | undefined;
   /** Multiplies both powers. Default 1. */
   scaling?: number | undefined;
+  /**
+   * The phase that it is on, such as for a car that charges with up to 4.6 kW. pMw is still all that it draws. Default: the
+   * power is spread evenly over all three. The letters a, b and c also work.
+   */
+  phase?: "L1" | "L2" | "L3" | "a" | "b" | "c" | undefined;
   /** Name of the values that it follows in a time series, such as "home". They multiply both powers. */
   profile?: string | undefined;
   /**
@@ -345,6 +353,8 @@ export interface StaticGeneratorInput extends CommonInput {
   qCurve?: "Q(V)" | "cosPhi(P)" | readonly QCurvePoint[] | undefined;
   /** Multiplies both powers. Default 1. */
   scaling?: number | undefined;
+  /** The phase that it is on, as for loads. At low voltage in Germany, solar can use a single one up to 4.6 kW. */
+  phase?: "L1" | "L2" | "L3" | "a" | "b" | "c" | undefined;
   /** Name of the values that it follows in a time series, such as "solar south". They multiply both powers. */
   profile?: string | undefined;
   /**
@@ -608,6 +618,7 @@ export type FixedPower = Common & {
   readonly pMw: number;
   readonly qMvar: number;
   readonly scaling: number;
+  readonly phase: Phase | undefined;
   readonly profile: string | undefined;
   readonly mwhPerYear: number | undefined;
 };

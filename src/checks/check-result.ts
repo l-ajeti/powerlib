@@ -1,7 +1,8 @@
 import { findSupply } from "../model/supply.ts";
 import { describe } from "../network/describe.ts";
 import type { Network } from "../network/network.ts";
-import type { BusResult, EngineResult } from "../results/result-types.ts";
+import { onPhase, sortedVoltages, type VoltageAt } from "../results/busiest-phase.ts";
+import type { EngineResult } from "../results/result-types.ts";
 import { biggestStep } from "./biggest-step.ts";
 import { andOthers, Findings, short } from "./findings.ts";
 
@@ -10,17 +11,21 @@ type Solved = Extract<EngineResult, { converged: true }>;
 /** Warns about results that no real grid would show. They nearly always come from a mistake in the input. */
 export function checkResult(network: Network, result: Solved): string[] {
   const warnings: string[] = [];
-  const checkVoltage = (buses: BusResult[], problem: string): void => {
-    if (buses.length === 0) return;
-    const [first, ...others] = buses.map((bus) => describe(network, "Bus", bus));
-    const step = biggestStep(network, findSupply(network), (bus) => result.buses[bus].vmPu);
+  /** The worst one comes first. */
+  const checkVoltage = (voltages: readonly VoltageAt[], problem: string): void => {
+    if (voltages.length === 0) return;
+    const [first, ...others] = new Set(voltages.map(({ id }) => describe(network, "Bus", network.buses.get(id))));
+    const { vmPu, phase } = voltages[0];
+    const voltageOf = ({ phases, vmPu: same }: Solved["buses"][number]): number =>
+      phases === undefined || phase === undefined ? same : phases[phase].vmPu;
+    const step = biggestStep(network, findSupply(network), (bus) => voltageOf(result.buses[bus]));
     const where = step ? ` The largest voltage difference is ${short(step.pu)} pu, across ${step.label}.` : "";
-    const voltage = `${short(buses[0].vmPu)} pu is far ${problem} what a real grid runs at.`;
+    const voltage = `${short(vmPu)} pu${onPhase(phase)} is far ${problem} what a real grid runs at.`;
     warnings.push(`${first}: ${voltage}${andOthers(others)}${where}`);
   };
-  const buses = result.buses.filter((bus) => bus.energised).sort((a, b) => a.vmPu - b.vmPu);
-  checkVoltage(buses.filter((bus) => bus.vmPu < 0.8), "below");
-  checkVoltage(buses.filter((bus) => bus.vmPu > 1.2).reverse(), "above");
+  const voltages = sortedVoltages(result.buses);
+  checkVoltage(voltages.filter(({ vmPu }) => vmPu < 0.8), "below");
+  checkVoltage(voltages.filter(({ vmPu }) => vmPu > 1.2).reverse(), "above");
 
   const loadings = [
     ...result.lines.map(({ id, loadingPercent = 0 }) => ({ kind: "Line", item: network.lines.get(id), loadingPercent })),

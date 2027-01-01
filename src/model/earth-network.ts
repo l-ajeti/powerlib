@@ -1,4 +1,4 @@
-import { add, type Complex, inverse, scale, subtract, times } from "../linalg/complex.ts";
+import { type Complex, inverse, scale, subtract } from "../linalg/complex.ts";
 import { eliminationOrder } from "../linalg/elimination-order.ts";
 import { type ComplexList, factoriseSymmetric, inverseDiagonal } from "../linalg/factorise-symmetric.ts";
 import type { BusId, ExternalGrid, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
@@ -6,7 +6,8 @@ import type { Network } from "../network/network.ts";
 import { isEarthed, readVectorGroup, type VectorGroup } from "../network/vector-group.ts";
 import { type AdmittanceMatrix, type Branches, buildAdmittance } from "./admittance.ts";
 import {
-  gridToEarth, lineToEarth, type Side, threeWindingsToEarth, transformerToEarth, type TransformerToEarth, type WindingToEarth,
+  connectStarPoints, coreToEarth, gridToEarth, lineToEarth, type Side, threeWindingsToEarth, transformerToEarth,
+  type TransformerToEarth, type WindingToEarth,
 } from "./earth-impedances.ts";
 import { writeLine } from "./line.ts";
 import { isLowVoltage, type ShortCircuitCase, USUAL } from "./short-circuit-case.ts";
@@ -175,35 +176,20 @@ function findWays(
     if (cNfPerKm !== 0) leadsToEarth[nodes[0]] = 1;
   }
 
-  /**
-   * Adds a transformer whose windings meet in one point. A current to earth gets there through the star points that are
-   * earthed. From there it ends in a delta winding, magnetises the core, or goes on through another star point.
-   */
   const addWindings = (firstBranch: number, mva: number, windings: readonly WindingToEarth[], magnetising: Complex): void => {
-    const perUnit = mva / baseMva;
-    const passes = ({ kind, node }: WindingToEarth): boolean => kind === "yn" && node >= 0;
-    const endsInside = magnetising[0] !== 0 || magnetising[1] !== 0 || windings.some(({ kind }) => kind === "d");
-    // Without another way out, no current gets in.
-    const isDeadEnd = !endsInside && windings.filter(passes).length < 2;
-    let sum = magnetising;
-    for (const winding of windings) if (passes(winding) || winding.kind === "d") sum = add(sum, inverse(winding.z));
-    for (const winding of windings) {
-      const { kind, node, z, ratio } = winding;
-      const y = inverse(z);
-      // A zigzag winding balances such a current by itself, whatever the others do.
-      if (kind === "zn" && node >= 0) addToEarth(node, scale(y, perUnit * ratio * ratio));
-      if (!passes(winding) || isDeadEnd) continue;
-      const own = scale(subtract(y, times(times(y, y), inverse(sum))), perUnit * ratio * ratio);
-      g[node] += own[0];
-      b[node] += own[1];
-      if (endsInside) leadsToEarth[node] = 1;
-    }
+    const { own, across, leadsToEarth: isWay } = connectStarPoints(windings, magnetising, mva / baseMva);
+    windings.forEach(({ node }, i) => {
+      const y = own[i];
+      if (y === undefined) return;
+      g[node] += y[0];
+      b[node] += y[1];
+      if (isWay[i]) leadsToEarth[node] = 1;
+    });
     PAIRS.forEach(([one, other], i) => {
-      const [a, c] = [windings[one], windings[other]];
-      if (c === undefined || !passes(a) || !passes(c)) return;
-      const across = scale(inverse(times(times(a.z, c.z), sum)), -perUnit * a.ratio * c.ratio);
-      branches.y.set([...across, ...across], 8 * (firstBranch + i) + 2);
-      [branches.from[firstBranch + i], branches.to[firstBranch + i]] = [a.node, c.node];
+      const y = across[i];
+      if (y === undefined) return;
+      branches.y.set([...y, ...y], 8 * (firstBranch + i) + 2);
+      [branches.from[firstBranch + i], branches.to[firstBranch + i]] = [windings[one].node, windings[other].node];
     });
   };
 
@@ -222,10 +208,7 @@ function findWays(
     const nodes = nodesOf(earthed.filter(({ kind }) => kind === "yn"));
     if (nodes.length === 0 || windings.some(({ kind }) => kind === "d")) return [0, 0];
     if (mag0Percent === undefined) (hasInnerDelta ? gaps : assumed).push({ field: "mag0Percent", item, nodes });
-    const percent = mag0Percent ?? (variant === "mag0Percent" ? LOWEST_MAG0 : Infinity);
-    if (percent === Infinity) return [0, 0];
-    const x = (Math.hypot(...whole) * percent) / 100 / Math.hypot(1, mag0Rx);
-    return inverse([x * mag0Rx, x]);
+    return coreToEarth(whole, mag0Percent ?? (variant === "mag0Percent" ? LOWEST_MAG0 : Infinity), mag0Rx);
   };
   /** How the windings of a transformer are connected, if it has voltage and if that is known. */
   const connectionOf = (item: Transformer | ThreeWindingTransformer, nodes: readonly number[]): VectorGroup | undefined => {
@@ -283,7 +266,7 @@ function findWays(
 }
 
 /** The same number for all nodes that branches join. */
-function findParts(size: number, { count, from, to }: Branches): Int32Array {
+export function findParts(size: number, { count, from, to }: Branches): Int32Array {
   const first = Int32Array.from({ length: size }, (_, i) => i);
   const find = (node: number): number => {
     let i = node;

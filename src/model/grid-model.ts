@@ -1,16 +1,18 @@
 import { eliminationOrder } from "../linalg/elimination-order.ts";
-import type { BusId, Line, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
+import type { BusId, Line, Phase, ThreeWindingTransformer, Transformer } from "../network/equipment.ts";
 import { NetworkError } from "../network/errors.ts";
 import { labelOf, listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
-import { type AdmittanceMatrix, type Branches, buildAdmittance, openEnd } from "./admittance.ts";
+import { type AdmittanceMatrix, type Branches, buildAdmittance, openEnd, withoutOpenEnds } from "./admittance.ts";
 import { writeLine } from "./line.ts";
 import { allLoads, drawnParts } from "./loads.ts";
+import { hasPhases, phaseAdmittance, PHASES, type Sequences, THIRD_OF_A_TURN } from "./phases.ts";
 import { activeMva, fedInAt, type Inverter, mvarAt, pointsOf } from "./q-curve.ts";
 import { ratedMvaOf } from "./rated-power.ts";
 import { findSupply, type Supply } from "./supply.ts";
 import { firstPairOf, writeThreeWindings } from "./three-windings.ts";
 import { radians, type TransformerModel, writeTransformer } from "./transformer.ts";
+import { buildZeroSequence } from "./zero-sequence.ts";
 
 /** Power is fixed, voltage follows. */
 export const PQ = 0;
@@ -19,11 +21,19 @@ export const PV = 1;
 /** An external grid or a slack generator holds the voltage and angle. */
 export const SLACK = 2;
 
-/** The network reduced to nodes and branches in per unit, ready to solve. */
+/**
+ * The network reduced to nodes and branches in per unit, ready to solve.
+ *
+ * If anything is on a single phase, each place has three nodes, one for each phase. To a solver, they are like any others. All
+ * powers then are in per unit of a third of baseMva, so what is spread evenly has the same number on each phase as before.
+ */
 export interface GridModel {
   readonly baseMva: number;
   readonly nodeCount: number;
-  /** Node of each bus, or -1 for a bus without supply. Buses that closed switches join share a node. */
+  /**
+   * Node of each bus, or -1 for a bus without supply. Buses that closed switches join share a node. With three nodes, this is
+   * the one for L1, and those for L2 and L3 come right after it.
+   */
   readonly nodeOfBus: Int32Array;
   /** PQ, PV or SLACK for each node. */
   readonly type: Uint8Array;
@@ -50,11 +60,25 @@ export interface GridModel {
   /** Lowest and highest reactive power of the generators at each PV node together. Infinite where there is no limit. */
   readonly qMin: Float64Array;
   readonly qMax: Float64Array;
-  /** The lines, then the transformers, then the pairs of windings of each transformer with three. */
+  /**
+   * The lines, then the transformers, then the pairs of windings of each transformer with three. They join places, so with
+   * three nodes at each, place 5 has the nodes 15, 16 and 17.
+   */
   readonly branches: Branches;
   readonly admittance: AdmittanceMatrix;
   /** All nodes, in the order that makes solving fast. */
   readonly order: Int32Array;
+  /** What the admittance matrix is made of if each phase has nodes of its own. Otherwise undefined. */
+  readonly sequences: Sequences | undefined;
+}
+
+/** The nodes that something at a bus is connected to. It needs supply there. */
+export function nodesOf(
+  { nodeOfBus, sequences }: Pick<GridModel, "nodeOfBus" | "sequences">, { bus, phase }: { bus: BusId; phase?: Phase | undefined },
+): readonly number[] {
+  const first = nodeOfBus[bus];
+  if (sequences === undefined) return [first];
+  return phase === undefined ? [first, first + 1, first + 2] : [first + PHASES.indexOf(phase)];
 }
 
 /** All known generation minus load at a node with this voltage. */
@@ -68,9 +92,15 @@ export function buildGridModel(
 ): GridModel {
   const { baseMva } = network;
   const supply = findSupply(network);
-  const { nodeOfBus, vaUnloaded } = supply;
-  const nodeCount = vaUnloaded.length;
-  const nodeOf = (bus: BusId): number => nodeOfBus[bus];
+  const branches = buildBranches(network, supply, transformerModel);
+  const usual = buildAdmittance(supply.vaUnloaded.length, branches, ...shuntsIn(network, supply));
+  const sequences = hasPhases(network) ? { usual, zero: buildZeroSequence(network, supply) } : undefined;
+  const perPlace = sequences === undefined ? 1 : 3;
+  const nodeCount = perPlace * usual.size;
+  const nodeOfBus = sequences === undefined ? supply.nodeOfBus : supply.nodeOfBus.map((place) => (place < 0 ? -1 : 3 * place));
+  const vaUnloaded = sequences === undefined ? supply.vaUnloaded : Float64Array.from({ length: nodeCount }, (_, node) => {
+    return supply.vaUnloaded[Math.floor(node / 3)] - (node % 3) * THIRD_OF_A_TURN;
+  });
   const busAt = (node: number): string => {
     const buses = [...network.buses].filter(({ id }) => nodeOfBus[id] === node);
     const labels = buses.map(({ id, name }) => labelOf("Bus", id, name));
@@ -90,62 +120,78 @@ export function buildGridModel(
   const [p, q, pI, qI, pZ, qZ] = Array.from({ length: 6 }, () => new Float64Array(nodeCount));
   const qMin = new Float64Array(nodeCount);
   const qMax = new Float64Array(nodeCount);
-  const addPower = (bus: BusId, pMw: number, qMvar: number): void => {
-    p[nodeOf(bus)] += pMw / baseMva;
-    q[nodeOf(bus)] += qMvar / baseMva;
+  type Placed = { bus: BusId; phase?: Phase | undefined };
+  const nodesAt = (item: Placed): readonly number[] => nodesOf({ nodeOfBus, sequences }, item);
+  /** Adds the power that something feeds in, in MW or Mvar. */
+  const addPower = (sums: Float64Array, item: Placed, power: number): void => {
+    if (perPlace === 1) {
+      sums[nodeOfBus[item.bus]] += power / baseMva;
+      return;
+    }
+    const nodes = nodesAt(item);
+    for (const node of nodes) sums[node] += (power * (perPlace / nodes.length)) / baseMva;
   };
-  const active = (item: { inService: boolean; bus: BusId }): boolean => item.inService && nodeOf(item.bus) >= 0;
+  const active = (item: { inService: boolean; bus: BusId }): boolean => item.inService && nodeOfBus[item.bus] >= 0;
 
   for (const grid of network.externalGrids) {
     if (!active(grid)) continue;
-    const node = nodeOf(grid.bus);
-    if (vaUnloaded[node] !== radians(grid.vaDegree)) {
-      const angles = `${degrees(vaUnloaded[node])} and ${grid.vaDegree} degrees`;
-      throw new NetworkError(`Two different voltage angles are held at ${busAt(node)}: ${angles}.`);
+    const nodes = nodesAt(grid);
+    if (vaUnloaded[nodes[0]] !== radians(grid.vaDegree)) {
+      const angles = `${degrees(vaUnloaded[nodes[0]])} and ${grid.vaDegree} degrees`;
+      throw new NetworkError(`Two different voltage angles are held at ${busAt(nodes[0])}: ${angles}.`);
     }
-    holdVoltage(node, grid.vmPu, SLACK);
+    for (const node of nodes) holdVoltage(node, grid.vmPu, SLACK);
   }
   for (const generator of network.generators) {
     if (!active(generator)) continue;
-    const node = nodeOf(generator.bus);
-    holdVoltage(node, generator.vmPu, generator.slack ? SLACK : PV);
+    for (const node of nodesAt(generator)) holdVoltage(node, generator.vmPu, generator.slack ? SLACK : PV);
     if (generator.slack) continue;
-    addPower(generator.bus, generator.pMw * generator.scaling, 0);
+    addPower(p, generator, generator.pMw * generator.scaling);
     const { minQMvar = -Infinity, maxQMvar = Infinity } = enforceReactiveLimits ? generator : {};
-    qMin[node] += minQMvar / baseMva;
-    qMax[node] += maxQMvar / baseMva;
+    addPower(qMin, generator, minQMvar);
+    addPower(qMax, generator, maxQMvar);
   }
   for (const load of allLoads(network)) {
     if (!active(load)) continue;
     const drawn = drawnParts(load);
-    [p, pI, pZ].forEach((sums, i) => (sums[nodeOf(load.bus)] -= drawn.p[i] / baseMva));
-    [q, qI, qZ].forEach((sums, i) => (sums[nodeOf(load.bus)] -= drawn.q[i] / baseMva));
+    [p, pI, pZ].forEach((sums, i) => addPower(sums, load, -drawn.p[i]));
+    [q, qI, qZ].forEach((sums, i) => addPower(sums, load, -drawn.q[i]));
   }
   const inverters = Array.from({ length: nodeCount }, (): Inverter[] | undefined => undefined);
   for (const source of network.staticGenerators) {
     if (!active(source)) continue;
     const [pMw, points] = [source.pMw * source.scaling, pointsOf(source)];
-    addPower(source.bus, pMw, points ? 0 : mvarAt(source, 1));
+    addPower(p, source, pMw);
+    addPower(q, source, points ? 0 : mvarAt(source, 1));
     if (points === undefined) continue;
-    (inverters[nodeOf(source.bus)] ??= []).push({ id: source.id, points, size: activeMva(ratedMvaOf(source), pMw) / baseMva });
+    const nodes = nodesAt(source);
+    const size = (activeMva(ratedMvaOf(source), pMw) * (perPlace / nodes.length)) / baseMva;
+    // Each phase goes by its own voltage.
+    for (const node of nodes) (inverters[node] ??= []).push({ id: source.id, points, size });
   }
 
-  const shuntG = new Float64Array(nodeCount);
-  const shuntB = new Float64Array(nodeCount);
-  for (const shunt of network.shunts) {
-    if (!active(shunt)) continue;
-    const busKv = network.buses.get(shunt.bus).vnKv;
-    const factor = (shunt.step * (busKv / (shunt.vnKv ?? busKv)) ** 2) / baseMva;
-    shuntG[nodeOf(shunt.bus)] += shunt.pMw * factor;
-    shuntB[nodeOf(shunt.bus)] -= shunt.qMvar * factor;
-  }
-
-  const branches = buildBranches(network, supply, transformerModel);
-  const admittance = buildAdmittance(nodeCount, branches, shuntG, shuntB);
-  const order = eliminationOrder(admittance.start, admittance.column);
+  const admittance = sequences === undefined ? usual : phaseAdmittance(sequences);
+  const places = eliminationOrder(usual.start, usual.column);
+  const order = sequences === undefined ? places : Int32Array.from({ length: nodeCount }, (_, i) => {
+    return 3 * places[Math.floor(i / 3)] + (i % 3);
+  });
   const start = { vmStart, vaStart: vaUnloaded, vaUnloaded };
   const known = { p, q, pI, qI, pZ, qZ, inverters };
-  return { baseMva, nodeCount, nodeOfBus, type, ...start, ...known, qMin, qMax, branches, admittance, order };
+  return { baseMva, nodeCount, nodeOfBus, type, ...start, ...known, qMin, qMax, branches, admittance, order, sequences };
+}
+
+/** The shunts at each node as an admittance to earth. */
+function shuntsIn(network: Network, { nodeOfBus, vaUnloaded }: Supply): [g: Float64Array, b: Float64Array] {
+  const [g, b] = [new Float64Array(vaUnloaded.length), new Float64Array(vaUnloaded.length)];
+  for (const { inService, bus, pMw, qMvar, step, vnKv } of network.shunts) {
+    const node = nodeOfBus[bus];
+    if (!inService || node < 0) continue;
+    const busKv = network.buses.get(bus).vnKv;
+    const factor = (step * (busKv / (vnKv ?? busKv)) ** 2) / network.baseMva;
+    g[node] += pMw * factor;
+    b[node] -= qMvar * factor;
+  }
+  return [g, b];
 }
 
 const degrees = (angle: number): number => Number(((angle * 180) / Math.PI).toPrecision(12));
@@ -187,6 +233,5 @@ export function buildBranches(
     if (hasSupply(k) && from[k] < 0) openEnd(y, 8 * k, "from");
     if (hasSupply(k) && to[k] < 0) openEnd(y, 8 * k, "to");
   }
-  const orOther = (ends: Int32Array, others: Int32Array): Int32Array => ends.map((node, k) => (node < 0 ? others[k] : node));
-  return { count, from: orOther(from, to), to: orOther(to, from), y };
+  return { count, ...withoutOpenEnds({ from, to }), y };
 }

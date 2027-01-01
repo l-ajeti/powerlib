@@ -63,12 +63,16 @@ describe("the description of the tools", () => {
   });
 
   test("names every field that only counts in short circuits with the tool for them", () => {
-    type Lists = Record<string, { description?: string; items?: { properties?: object } }>;
+    type Lists = Record<string, { description?: string; items?: { properties?: object; required?: readonly string[] } }>;
     type Grid = { properties: Lists; description: string };
     const [first, second] = tools.map(({ inputSchema }) => inputSchema.properties.grid as Grid);
-    const fieldsOf = (lists: Lists, list: string): string[] => Object.keys(lists[list]?.items?.properties ?? {});
-    /** Where the text says so, the field of one winding stands for those of all three. */
+    const fieldsOf = (lists: Lists, list: string): string[] => {
+      const { properties = {}, required = [] } = lists[list]?.items ?? {};
+      return [...new Set([...Object.keys(properties), ...required])];
+    };
+    /** Where the text says so, the field of one winding stands for those of all three, or a start for all that have it. */
     const isNamed = (field: string, text: string): boolean => {
+      if (text.includes("all fields that start with tap") && field.startsWith("tap")) return true;
       const name = text.includes("for each of Hv, Mv and Lv") ? field.replace(/Mv|Lv/, "Hv") : field;
       return new RegExp(`\\b${name}\\b`).test(text);
     };
@@ -82,8 +86,7 @@ describe("the description of the tools", () => {
     });
     // Most of these are the same in every list, and an external grid does the same as slack.
     expect(missing).toEqual([
-      "threeWindingTransformers.name", "motors.inService", "motors.scaling", "generators.slack", "shunts.name", "shunts.inService",
-      "earthingTransformers.inService",
+      "motors.inService", "motors.scaling", "generators.slack", "shunts.inService", "earthingTransformers.inService",
     ]);
   });
 

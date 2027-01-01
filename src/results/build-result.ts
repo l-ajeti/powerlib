@@ -1,23 +1,32 @@
-import { type GridModel, knownP, knownQ, SLACK } from "../model/grid-model.ts";
+import { assumedForPhases } from "../checks/check-phases.ts";
+import { type GridModel, knownP, knownQ, nodesOf, SLACK } from "../model/grid-model.ts";
 import { allLoads, atVoltage, type Consumer, drawnParts } from "../model/loads.ts";
 import { mvarAt } from "../model/q-curve.ts";
-import { firstPairOf, PAIRS } from "../model/three-windings.ts";
+import { firstPairOf } from "../model/three-windings.ts";
 import type {
-  BusId, ExternalGrid, Generator, Line, ThreeWindingTransformer, Transformer,
+  BusId, ExternalGrid, Generator, Line, Phase, ThreeWindingTransformer, Transformer,
 } from "../network/equipment.ts";
 import { lookupIn } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
-import type { Solution } from "../solver/newton-raphson.ts";
 import type { LimitedSolution } from "../solver/reactive-limits.ts";
+import { isPhaseModel } from "./phase-flows.ts";
+import { byPhase, type Flow, readSolution } from "./read-solution.ts";
 import type {
-  BusResult, EngineResult, ExternalGridResult, GeneratorResult, LineResult, LoadResult, ShuntResult, StaticGeneratorResult,
-  ThreeWindingTransformerResult, TransformerResult,
+  BusResult, EngineResult, ExternalGridResult, GeneratorResult, LineResult, LoadResult, Phases, ShuntResult,
+  StaticGeneratorResult, ThreeWindingTransformerResult, TransformerResult,
 } from "./result-types.ts";
 
 /** Turns the solved node voltages back into results for each piece of equipment. */
 export function buildResult(network: Network, model: GridModel, solution: LimitedSolution): EngineResult {
   const { baseMva, nodeOfBus } = model;
-  const { vm, va } = solution;
+  const { vm } = solution;
+  const { voltageAt, flowsInto } = readSolution(network, model, solution);
+  /**
+   * The mean over the phases that something is on. Everything about a node counts as if the other phases were the same, so a
+   * power on all three is the mean of what the nodes say.
+   */
+  const overPhases = (item: { bus: BusId; phase?: Phase | undefined }, valueAt: (node: number) => number): number =>
+    isPhaseModel(model) ? meanOf(nodesOf(model, item).map(valueAt)) : valueAt(nodeOfBus[item.bus]);
   const isActive = (item: { inService: boolean; bus: BusId }): boolean => item.inService && nodeOfBus[item.bus] >= 0;
 
   const drawnP = new Float64Array(network.buses.size);
@@ -38,8 +47,9 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
   const drawnBy = (load: Consumer): { pMw: number; qMvar: number } => {
     if (!isActive(load)) return { pMw: 0, qMvar: 0 };
     const { p, q } = drawnParts(load);
-    const vmPu = vm[nodeOfBus[load.bus]];
-    return { pMw: atVoltage(p, vmPu), qMvar: atVoltage(q, vmPu) };
+    return {
+      pMw: overPhases(load, (node) => atVoltage(p, vm[node])), qMvar: overPhases(load, (node) => atVoltage(q, vm[node])),
+    };
   };
   for (const load of allLoads(network)) {
     const { pMw, qMvar } = drawnBy(load);
@@ -51,7 +61,7 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
   const staticGenerators = Array.from(network.staticGenerators, (source): StaticGeneratorResult => {
     const { id, name, bus } = source;
     if (!isActive(source)) return { id, name, pMw: 0, qMvar: 0 };
-    const [pMw, qMvar] = [source.pMw * source.scaling, mvarAt(source, vm[nodeOfBus[bus]])];
+    const [pMw, qMvar] = [source.pMw * source.scaling, overPhases(source, (node) => mvarAt(source, vm[node]))];
     supply(bus, pMw, qMvar);
     return { id, name, pMw, qMvar };
   });
@@ -61,7 +71,8 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
     let factor = 0;
     if (isActive(shunt)) {
       const busKv = network.buses.get(shunt.bus).vnKv;
-      factor = shunt.step * ((vm[nodeOfBus[shunt.bus]] * busKv) / (shunt.vnKv ?? busKv)) ** 2;
+      const { vmPu, unbalancePercent = 0 } = voltageAt(shunt.bus);
+      factor = shunt.step * ((vmPu * busKv) / (shunt.vnKv ?? busKv)) ** 2 * (1 + (unbalancePercent / 100) ** 2);
     }
     const pMw = shunt.pMw * factor;
     const qMvar = shunt.qMvar * factor;
@@ -77,15 +88,24 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
   const generatorsAt = groupByNode([...network.generators].filter(({ slack }) => !slack), nodeOfBus);
   const generatorQ = new Map<number, number>();
   const suppliedQ = new Map<number, number>();
-  for (const [node, group] of generatorsAt) {
+  /** What each of these generators at a node supplies. */
+  const reactiveShares = (group: readonly Generator[], node: number): number[] => {
     const limit = LIMITS[solution.limit[node]];
-    let shares = shareReactivePower(group, missingQ(node));
-    if (limit !== undefined) shares = group.map((generator) => generator[limit]!);
+    if (limit !== undefined) return group.map((generator) => generator[limit]!);
+    const shares = shareReactivePower(group, missingQ(node));
     // An external grid at the same bus takes over what is beyond their limits.
-    else if (model.type[node] === SLACK) shares = shares.map((share, i) => withinLimits(group[i], share));
+    return model.type[node] === SLACK ? shares.map((share, i) => withinLimits(group[i], share)) : shares;
+  };
+  for (const [node, group] of generatorsAt) {
+    const onPhases = nodesOf(model, group[0]).map((each) => reactiveShares(group, each));
+    const shares = group.map((_, i) => meanOf(onPhases.map((each) => each[i])));
     group.forEach((generator, i) => generatorQ.set(generator.id, shares[i]));
     suppliedQ.set(node, sum(shares));
   }
+  const limitOf = (generator: Generator): GeneratorResult["limitedBy"] => {
+    const limits = isActive(generator) ? nodesOf(model, generator).map((node) => solution.limit[node]) : [];
+    return LIMITS[limits.find((limit) => limit !== 0) ?? 0];
+  };
   const slackGenerators = [...network.generators].filter(({ slack }) => slack);
   const coveringAt = groupByNode([...network.externalGrids, ...slackGenerators], nodeOfBus);
   /** What an external grid or slack generator supplies: an equal share of what nothing else at its node covers. */
@@ -93,14 +113,16 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
     if (!isActive(item)) return { pMw: 0, qMvar: 0 };
     const node = nodeOfBus[item.bus];
     const sharedBy = coveringAt.get(node)!.length;
-    return { pMw: missingP(node) / sharedBy, qMvar: (missingQ(node) - (suppliedQ.get(node) ?? 0)) / sharedBy };
+    return {
+      pMw: overPhases(item, missingP) / sharedBy, qMvar: (overPhases(item, missingQ) - (suppliedQ.get(node) ?? 0)) / sharedBy,
+    };
   };
   const generators = Array.from(network.generators, (generator): GeneratorResult => {
     const { id, name, bus, slack, scaling } = generator;
     const fixed = { pMw: isActive(generator) ? generator.pMw * scaling : 0, qMvar: generatorQ.get(id) ?? 0 };
     const { pMw, qMvar } = slack ? coveredBy(generator) : fixed;
     supply(bus, pMw, qMvar);
-    return { id, name, pMw, qMvar, limitedBy: isActive(generator) ? LIMITS[solution.limit[nodeOfBus[bus]]] : undefined };
+    return { id, name, pMw, qMvar, limitedBy: limitOf(generator) };
   });
   const externalGrids = Array.from(network.externalGrids, (grid): ExternalGridResult => {
     const { pMw, qMvar } = coveredBy(grid);
@@ -108,24 +130,20 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
     return { id: grid.id, name: grid.name, pMw, qMvar };
   });
 
-  const lines = Array.from(network.lines, (line) => lineResult(network, model, solution, line));
-  const transformers = Array.from(network.transformers, (item) => transformerResult(network, model, solution, item));
+  const lines = Array.from(network.lines, (line) => lineResult(line, flowsInto(line.id, [line.fromBus, line.toBus])));
+  const transformers = Array.from(network.transformers, (item) => {
+    return transformerResult(item, flowsInto(network.lines.size + item.id, [item.hvBus, item.lvBus]));
+  });
   const threeWindingTransformers = Array.from(network.threeWindingTransformers, (item) => {
-    return threeWindingResult(network, model, solution, item);
+    return threeWindingResult(item, flowsInto(firstPairOf(network, item), [item.hvBus, item.mvBus, item.lvBus]));
   });
   const lossesMw = sum([...lines, ...transformers, ...threeWindingTransformers].map(({ plMw }) => plMw));
-  const buses = Array.from(network.buses, (bus): BusResult => {
-    const node = nodeOfBus[bus.id];
-    const energised = node >= 0;
-    return {
-      id: bus.id,
-      name: bus.name,
-      energised,
-      vmPu: energised ? vm[node] : 0,
-      vaDegree: energised ? (va[node] * 180) / Math.PI : 0,
-      pMw: drawnP[bus.id],
-      qMvar: drawnQ[bus.id],
-    };
+  const withoutVoltage = { vmPu: 0, vaDegree: 0 };
+  const phasesWithoutVoltage = { ...withoutVoltage, phases: byPhase(() => withoutVoltage), unbalancePercent: 0 };
+  const buses = Array.from(network.buses, ({ id, name }): BusResult => {
+    const energised = nodeOfBus[id] >= 0;
+    const voltage = energised ? voltageAt(id) : isPhaseModel(model) ? phasesWithoutVoltage : withoutVoltage;
+    return { id, name, energised, ...voltage, pMw: drawnP[id], qMvar: drawnQ[id] };
   });
 
   return {
@@ -142,6 +160,7 @@ export function buildResult(network: Network, model: GridModel, solution: Limite
     loads,
     shunts,
     totals: { generationMw, loadMw, unsuppliedLoadMw, shuntMw, lossesMw },
+    ...(isPhaseModel(model) ? { assumptions: assumedForPhases(network, model) } : {}),
     bus: lookupIn("bus", buses),
     line: lookupIn("line", lines),
     transformer: lookupIn("transformer", transformers),
@@ -189,121 +208,69 @@ function shareReactivePower(group: readonly Generator[], total: number): number[
 }
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
+const meanOf = (values: readonly number[]): number => (values.length === 1 ? values[0] : sum(values) / values.length);
 
-function lineResult(network: Network, model: GridModel, solution: Solution, line: Line): LineResult {
-  const flow = branchFlow(model, solution, line.id);
-  const iFromKa = currentAt(network, model, solution, line.fromBus, flow.pFrom, flow.qFrom);
-  const iToKa = currentAt(network, model, solution, line.toBus, flow.pTo, flow.qTo);
-  return {
-    id: line.id,
-    name: line.name,
-    pFromMw: flow.pFrom,
-    qFromMvar: flow.qFrom,
-    pToMw: flow.pTo,
-    qToMvar: flow.qTo,
-    plMw: flow.pFrom + flow.pTo,
-    qlMvar: flow.qFrom + flow.qTo,
-    iFromKa,
-    iToKa,
-    loadingPercent:
-      line.maxIKa === undefined ? undefined : (Math.max(iFromKa, iToKa) / (line.maxIKa * line.df * line.parallel)) * 100,
+function lineResult({ id, name, maxIKa, df, parallel }: Line, flows: readonly Flow[]): LineResult {
+  const [from, to] = flows;
+  const neutralKa = Math.max(from.onPhases?.neutralKa ?? 0, to.onPhases?.neutralKa ?? 0);
+  const loadingAt = (ka: number): number | undefined => (maxIKa === undefined ? undefined : (ka / (maxIKa * df * parallel)) * 100);
+  const result = {
+    id, name, pFromMw: from.pMw, qFromMvar: from.qMvar, pToMw: to.pMw, qToMvar: to.qMvar, plMw: from.pMw + to.pMw,
+    qlMvar: from.qMvar + to.qMvar, iFromKa: from.ka, iToKa: to.ka, loadingPercent: loadingAt(Math.max(from.ka, to.ka, neutralKa)),
   };
+  if (from.onPhases === undefined) return result;
+  const phases = onEachPhase(flows, ([one, other]) => ({
+    pFromMw: one.pMw, qFromMvar: one.qMvar, pToMw: other.pMw, qToMvar: other.qMvar, iFromKa: one.ka, iToKa: other.ka,
+    loadingPercent: loadingAt(Math.max(one.ka, other.ka)),
+  }));
+  return { ...result, phases, neutralKa };
 }
 
-function transformerResult(
-  network: Network,
-  model: GridModel,
-  solution: Solution,
-  transformer: Transformer,
-): TransformerResult {
-  const { id, name, hvBus, lvBus, snMva, vnHvKv, vnLvKv, df, parallel } = transformer;
-  const flow = branchFlow(model, solution, network.lines.size + id);
-  const iHvKa = currentAt(network, model, solution, hvBus, flow.pFrom, flow.qFrom);
-  const iLvKa = currentAt(network, model, solution, lvBus, flow.pTo, flow.qTo);
+function transformerResult(transformer: Transformer, flows: readonly Flow[]): TransformerResult {
+  const { id, name, snMva, vnHvKv, vnLvKv, df, parallel, tapPos } = transformer;
+  const [hv, lv] = flows;
   // Power at rated voltage, so this compares the current with the rated current.
-  const throughputMva = Math.sqrt(3) * Math.max(iHvKa * vnHvKv, iLvKa * vnLvKv);
-  return {
-    id,
-    name,
-    pHvMw: flow.pFrom,
-    qHvMvar: flow.qFrom,
-    pLvMw: flow.pTo,
-    qLvMvar: flow.qTo,
-    plMw: flow.pFrom + flow.pTo,
-    qlMvar: flow.qFrom + flow.qTo,
-    iHvKa,
-    iLvKa,
-    loadingPercent: (throughputMva / (snMva * df * parallel)) * 100,
-    tapPos: transformer.tapPos,
+  const loadingAt = (hvKa: number, lvKa: number): number =>
+    ((Math.sqrt(3) * Math.max(hvKa * vnHvKv, lvKa * vnLvKv)) / (snMva * df * parallel)) * 100;
+  const result = {
+    id, name, pHvMw: hv.pMw, qHvMvar: hv.qMvar, pLvMw: lv.pMw, qLvMvar: lv.qMvar, plMw: hv.pMw + lv.pMw,
+    qlMvar: hv.qMvar + lv.qMvar, iHvKa: hv.ka, iLvKa: lv.ka, loadingPercent: loadingAt(hv.ka, lv.ka), tapPos,
   };
+  if (hv.onPhases === undefined) return result;
+  const phases = onEachPhase(flows, ([one, other]) => ({
+    pHvMw: one.pMw, qHvMvar: one.qMvar, pLvMw: other.pMw, qLvMvar: other.qMvar, iHvKa: one.ka, iLvKa: other.ka,
+    loadingPercent: loadingAt(one.ka, other.ka),
+  }));
+  return { ...result, phases };
 }
 
-function threeWindingResult(
-  network: Network,
-  model: GridModel,
-  solution: Solution,
-  transformer: ThreeWindingTransformer,
-): ThreeWindingTransformerResult {
-  const { id, name, hvBus, mvBus, lvBus, snHvMva, snMvMva, snLvMva, vnHvKv, vnMvKv, vnLvKv } = transformer;
-  const p = [0, 0, 0];
-  const q = [0, 0, 0];
-  PAIRS.forEach(([a, b], k) => {
-    const flow = branchFlow(model, solution, firstPairOf(network, transformer) + k);
-    p[a] += flow.pFrom;
-    q[a] += flow.qFrom;
-    p[b] += flow.pTo;
-    q[b] += flow.qTo;
-  });
-  const i = [hvBus, mvBus, lvBus].map((bus, side) => currentAt(network, model, solution, bus, p[side], q[side]));
+function threeWindingResult(transformer: ThreeWindingTransformer, flows: readonly Flow[]): ThreeWindingTransformerResult {
+  const { id, name, snHvMva, snMvMva, snLvMva, vnHvKv, vnMvKv, vnLvKv, tapPos } = transformer;
   const ratedKa = [snHvMva / vnHvKv, snMvMva / vnMvKv, snLvMva / vnLvKv].map((ratio) => ratio / Math.sqrt(3));
-  const loading = i.map((ka, side) => (ka / ratedKa[side]) * 100);
-  return {
-    id,
-    name,
-    pHvMw: p[0],
-    qHvMvar: q[0],
-    pMvMw: p[1],
-    qMvMvar: q[1],
-    pLvMw: p[2],
-    qLvMvar: q[2],
-    plMw: sum(p),
-    qlMvar: sum(q),
-    iHvKa: i[0],
-    iMvKa: i[1],
-    iLvKa: i[2],
-    loadingHvPercent: loading[0],
-    loadingMvPercent: loading[1],
-    loadingLvPercent: loading[2],
-    loadingPercent: Math.max(...loading),
-    tapPos: transformer.tapPos,
+  const windings = ([hv, mv, lv]: readonly Values[]) => {
+    const loading = [hv, mv, lv].map(({ ka }, side) => (ka / ratedKa[side]) * 100);
+    return {
+      powers: { pHvMw: hv.pMw, qHvMvar: hv.qMvar, pMvMw: mv.pMw, qMvMvar: mv.qMvar, pLvMw: lv.pMw, qLvMvar: lv.qMvar },
+      currents: {
+        iHvKa: hv.ka, iMvKa: mv.ka, iLvKa: lv.ka,
+        loadingHvPercent: loading[0], loadingMvPercent: loading[1], loadingLvPercent: loading[2],
+        loadingPercent: Math.max(...loading),
+      },
+    };
   };
+  const { powers, currents } = windings(flows);
+  const losses = { plMw: sum(flows.map(({ pMw }) => pMw)), qlMvar: sum(flows.map(({ qMvar }) => qMvar)) };
+  const result = { id, name, ...powers, ...losses, ...currents, tapPos };
+  if (flows[0].onPhases === undefined) return result;
+  const phases = onEachPhase(flows, (values) => {
+    const each = windings(values);
+    return { ...each.powers, ...each.currents };
+  });
+  return { ...result, phases };
 }
 
-function currentAt(network: Network, model: GridModel, solution: Solution, bus: BusId, p: number, q: number): number {
-  if (p === 0 && q === 0) return 0;
-  const kv = solution.vm[model.nodeOfBus[bus]] * network.buses.get(bus).vnKv;
-  return Math.hypot(p, q) / (Math.sqrt(3) * kv);
-}
+type Values = Pick<Flow, "pMw" | "qMvar" | "ka">;
 
-/** Power entering a branch at each end, in MW and Mvar. */
-function branchFlow(
-  { branches, baseMva }: GridModel,
-  { vm, va }: Solution,
-  k: number,
-): { pFrom: number; qFrom: number; pTo: number; qTo: number } {
-  const f = branches.from[k];
-  const t = branches.to[k];
-  if (f < 0) return { pFrom: 0, qFrom: 0, pTo: 0, qTo: 0 };
-  const y = branches.y.subarray(8 * k, 8 * k + 8);
-  const across = vm[f] * vm[t] * baseMva;
-  const cos = across * Math.cos(va[f] - va[t]);
-  const sin = across * Math.sin(va[f] - va[t]);
-  const squareF = vm[f] * vm[f] * baseMva;
-  const squareT = vm[t] * vm[t] * baseMva;
-  return {
-    pFrom: squareF * y[0] + y[2] * cos + y[3] * sin,
-    qFrom: -squareF * y[1] + y[2] * sin - y[3] * cos,
-    pTo: squareT * y[6] + y[4] * cos - y[5] * sin,
-    qTo: -squareT * y[7] - y[4] * sin - y[5] * cos,
-  };
-}
+/** What follows for each phase from its values at all ends. */
+const onEachPhase = <T>(flows: readonly Flow[], valuesFor: (ends: readonly Values[]) => T): Phases<T> =>
+  byPhase((k) => valuesFor(flows.map(({ onPhases }) => onPhases!.each[k])));

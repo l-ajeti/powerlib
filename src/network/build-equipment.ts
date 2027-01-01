@@ -3,7 +3,7 @@ import type { Checker } from "./checker.ts";
 import type {
   Bus, BusId, BusInput, Common, CommonInput, EarthingTransformer, EarthingTransformerId, EarthingTransformerInput,
   ExternalGrid, ExternalGridId, ExternalGridInput, FixedPower, Generator, GeneratorId, GeneratorInput, Line, LineId,
-  LineInput, Load, LoadId, LoadInput, Motor, MotorId, MotorInput, NamedInput, QCurvePoint, Shunt, ShuntId, ShuntInput,
+  LineInput, Load, LoadId, LoadInput, Motor, MotorId, MotorInput, NamedInput, Phase, QCurvePoint, Shunt, ShuntId, ShuntInput,
   StaticGenerator, StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
   ThreeWindingTransformerId, ThreeWindingTransformerInput, Transformer, TransformerId, TransformerInput,
 } from "./equipment.ts";
@@ -272,6 +272,15 @@ function checkControl(
   }
 }
 
+/** Each phase has two usual names. Some people write the letters as capitals. */
+const PHASES: Readonly<Record<string, Phase>> = { l1: "L1", l2: "L2", l3: "L3", a: "L1", b: "L2", c: "L3" };
+
+function phaseIn({ phase }: LoadInput | StaticGeneratorInput, check: Checker): Phase | undefined {
+  if (phase === undefined) return undefined;
+  const found = typeof phase === "string" && Object.hasOwn(PHASES, phase.toLowerCase()) ? PHASES[phase.toLowerCase()] : undefined;
+  return found ?? check.oneOf("phase", phase as Phase, ["L1", "L2", "L3"]);
+}
+
 const profileIn = ({ profile }: { profile?: string | undefined }, check: Checker): string | undefined =>
   profile === undefined ? undefined : check.text("profile", profile);
 
@@ -286,6 +295,7 @@ function fixedPower(input: LoadInput | StaticGeneratorInput, check: Checker): Fi
     pMw: check.number("pMw", input.pMw ?? (mwhPerYear === undefined ? undefined : averageMw(mwhPerYear))),
     qMvar: check.number("qMvar", input.qMvar ?? 0),
     scaling: check.number("scaling", input.scaling ?? 1),
+    phase: phaseIn(input, check),
     profile: profileIn(input, check),
     mwhPerYear,
   };

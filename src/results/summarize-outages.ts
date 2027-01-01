@@ -1,14 +1,14 @@
 import { shortList } from "../checks/findings.ts";
 import { busName } from "../network/describe.ts";
-import type { BusId } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import type { Outage, Outages } from "../outages.ts";
 import { automaticTaps } from "../tap-changers.ts";
-import type { ConvergedPowerFlow } from "./result-types.ts";
+import { highestOver, onPhase, type VoltageAt, voltagesAt } from "./busiest-phase.ts";
+import type { BusResult, ConvergedPowerFlow } from "./result-types.ts";
 import {
-  type Loaded, loadedName, loadingsOf, number, summarize, type SummaryOptions, whyUnknown,
+  type Loaded, loadedName, loadingsOf, number, sayAssumed, summarize, type SummaryOptions, whyUnknown,
 } from "./summarize.ts";
-import { summarizeVariants, type Variant } from "./summarize-variants.ts";
+import { compareInTables, type Variant } from "./summarize-variants.ts";
 
 export interface OutageSummaryOptions extends SummaryOptions {
   /** How many outages to show in the table. Default 10. */
@@ -24,6 +24,9 @@ const MOST_NAMES = 15;
 
 /** How far a voltage is outside 0.9 to 1.1 pu. */
 const beyond = (vmPu: number): number => Math.max(0, 0.9 - vmPu, vmPu - 1.1);
+/** The same for the worst phase of a bus. */
+const beyondAt = (bus: BusResult): number => highestOver(bus, beyond);
+const fromOne = (vmPu: number): number => Math.abs(vmPu - 1);
 /** What is beyond a limit without any outage only counts after one if it gets worse by this much. */
 const WORSE_PU = 0.01;
 const WORSE_PERCENT = 5;
@@ -98,7 +101,8 @@ export function summarizeOutages(
     ...(automaticTaps(network).length === 0 ? [] : [TAPS_STAY]),
     ...(count > most ? [`The table has the ${most} ${bad > 0 ? "worst, taking turns between the problems" : "closest to a limit"}.`] : []),
     "",
-    summarizeVariants([{ name: "0", notes: [], network, result }, ...[...rows].slice(0, most)], options),
+    ...compareInTables([{ name: "0", notes: [], network, result }, ...[...rows].slice(0, most)], options),
+    ...sayAssumed(result.assumptions),
   ].join("\n");
 }
 
@@ -106,9 +110,9 @@ export function summarizeOutages(
 class Extremes {
   readonly #found: { [which in "lowest" | "highest" | "loading"]?: { value: number; where: string } } = {};
 
-  addVoltage(vmPu: number, network: Network, bus: BusId, outage: string): void {
+  addVoltage({ id, vmPu, phase }: VoltageAt, network: Network, outage: string): void {
     const { lowest, highest } = this.#found;
-    const where = (): string => `${busName(network, bus)} (without ${outage})`;
+    const where = (): string => `${busName(network, id)}${onPhase(phase)} (without ${outage})`;
     if (lowest === undefined || vmPu < lowest.value) this.#found.lowest = { value: vmPu, where: where() };
     if (highest === undefined || vmPu > highest.value) this.#found.highest = { value: vmPu, where: where() };
   }
@@ -116,7 +120,7 @@ class Extremes {
   addLoading(loaded: Loaded, network: Network, outage: string): void {
     const { loading } = this.#found;
     if (loading !== undefined && loaded.loading <= loading.value) return;
-    this.#found.loading = { value: loaded.loading, where: `${plainName(network, loaded)} (without ${outage})` };
+    this.#found.loading = { value: loaded.loading, where: `${plainName(network, loaded)}${loaded.where} (without ${outage})` };
   }
 
   /** A line of text, or none if no outage has a solution. */
@@ -157,7 +161,7 @@ class Ranking {
 /** Everything that is beyond a limit in this grid. */
 function countProblems(network: Network, result: ConvergedPowerFlow): Map<Problem, number> {
   const without = result.buses.filter(({ id, energised }) => !energised && network.buses.get(id).inService);
-  const outside = result.buses.filter(({ energised, vmPu }) => energised && beyond(vmPu) > 0);
+  const outside = result.buses.filter((bus) => bus.energised && beyondAt(bus) > 0);
   const over = loadingsOf(network, result).filter(({ loading }) => loading > 100);
   const counts: Array<[Problem, number]> = [
     ["buses without supply", without.length], ["voltage outside 0.9 to 1.1 pu", outside.length],
@@ -183,11 +187,12 @@ function compare({ name, network, result }: Variant, before: ConvergedPowerFlow,
   }
 
   const cutOff = result.buses.filter(({ id, energised }) => !energised && before.buses[id].energised);
-  const outside = result.buses.filter(({ id, energised, vmPu }) => {
-    const earlier = beyond(before.buses[id].vmPu);
-    return energised && beyond(vmPu) > (earlier > 0 ? earlier + WORSE_PU : 0);
+  const outside = result.buses.filter((bus) => {
+    if (!bus.energised) return false;
+    const earlier = beyondAt(before.buses[bus.id]);
+    return beyondAt(bus) > (earlier > 0 ? earlier + WORSE_PU : 0);
   });
-  for (const { id, energised, vmPu } of result.buses) if (energised) extremes.addVoltage(vmPu, network, id, name);
+  for (const bus of result.buses) if (bus.energised) for (const at of voltagesAt(bus)) extremes.addVoltage(at, network, name);
   const loadings = loadingsOf(network, result);
   for (const loaded of loadings) extremes.addLoading(loaded, network, name);
   const over = loadings.filter(({ list, item, loading }) => {
@@ -204,10 +209,11 @@ function compare({ name, network, result }: Variant, before: ConvergedPowerFlow,
     problems.push({ kind: "buses without supply", severity: lostMw, short, text });
   }
   if (outside.length > 0) {
-    const { id, vmPu } = outside.reduce((worst, bus) => (beyond(bus.vmPu) > beyond(worst.vmPu) ? bus : worst));
+    const { id, vmPu, phase } = outside.flatMap(voltagesAt).reduce((worst, at) => (beyond(at.vmPu) > beyond(worst.vmPu) ? at : worst));
     const others = outside.length === 1 ? "" : ` and ${outside.length - 1} more like that`;
-    const short = `${vmPu.toFixed(4)} pu at ${busName(network, id)}`;
-    const text = `${short} (before ${before.buses[id].vmPu.toFixed(4)})${others}`;
+    const short = `${vmPu.toFixed(4)} pu at ${busName(network, id)}${onPhase(phase)}`;
+    const earlier = voltagesAt(before.buses[id]).find((voltage) => voltage.phase === phase)?.vmPu ?? before.buses[id].vmPu;
+    const text = `${short} (before ${earlier.toFixed(4)})${others}`;
     problems.push({ kind: "voltage outside 0.9 to 1.1 pu", severity: beyond(vmPu), short, text });
   }
   if (over.length > 0) {
@@ -216,12 +222,12 @@ function compare({ name, network, result }: Variant, before: ConvergedPowerFlow,
     const others = over.length === 1 ? "" : ` and ${over.length - 1} more like that`;
     const earlier = before[list][item.id].loadingPercent!.toFixed(1);
     const percent = `${loading.toFixed(1)}% in`;
-    const text = `${percent} ${loadedName(network, most)} (before ${earlier}%)${others}`;
-    problems.push({ kind: "loading above 100%", severity: loading, short: `${percent} ${plainName(network, most)}`, text });
+    const text = `${percent} ${loadedName(network, most)}${most.where} (before ${earlier}%)${others}`;
+    problems.push({ kind: "loading above 100%", severity: loading, short: `${percent} ${plainName(network, most)}${most.where}`, text });
   }
   const closest =
     loadings.length > 0
       ? loadings.reduce((highest, { loading }) => Math.max(highest, loading), 0)
-      : result.buses.reduce((furthest, { energised, vmPu }) => (energised ? Math.max(furthest, Math.abs(vmPu - 1)) : furthest), 0);
+      : result.buses.reduce((furthest, bus) => (bus.energised ? Math.max(furthest, highestOver(bus, fromOne)) : furthest), 0);
   return { problems, closest };
 }

@@ -4,7 +4,7 @@ export { readProfiles } from "./files/read-profiles.ts";
 export type {
   Bus, BusId, BusInput, BusRef, EarthingTransformer, EarthingTransformerId, EarthingTransformerInput, ExternalGrid,
   ExternalGridId, ExternalGridInput, Generator, GeneratorId, GeneratorInput, GridInput, Line, LineId, LineInput, LineRef,
-  Load, LoadId, LoadInput, Motor, MotorId, MotorInput, QCurvePoint, Shunt, ShuntId, ShuntInput, StaticGenerator,
+  Load, LoadId, LoadInput, Motor, MotorId, MotorInput, Phase, QCurvePoint, Shunt, ShuntId, ShuntInput, StaticGenerator,
   StaticGeneratorId, StaticGeneratorInput, Switch, SwitchId, SwitchInput, ThreeWindingTransformer,
   ThreeWindingTransformerId, ThreeWindingTransformerInput, ThreeWindingTransformerRef, Transformer, TransformerId,
   TransformerInput, TransformerRef,
@@ -24,7 +24,7 @@ export type { ClockChange } from "./profiles/calendar.ts";
 export type { Profiles, TypicalValues } from "./profiles/profiles.ts";
 export type {
   BusResult, ConvergedPowerFlow, EngineResult, ExternalGridResult, FailedPowerFlow, Fault, GeneratorResult, LineResult,
-  LoadResult, PowerFlowResult, ShortCircuitBusResult, ShortCircuitOpenEndResult, ShortCircuitResult, ShuntResult,
+  LoadResult, Phases, PowerFlowResult, ShortCircuitBusResult, ShortCircuitOpenEndResult, ShortCircuitResult, ShuntResult,
   StaticGeneratorResult, ThreeWindingTransformerResult, Totals, TransformerResult,
 } from "./results/result-types.ts";
 export { summarize, type SummaryOptions } from "./results/summarize.ts";

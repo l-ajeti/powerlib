@@ -9,7 +9,7 @@ import { answerOverTime, readOverTime } from "./over-time.ts";
 import { OUTAGES, readOutages, readShow, readVariants } from "./read-arguments.ts";
 import { type Tool, ToolError } from "./tool.ts";
 
-const DESCRIPTION = `Calculates voltages, power flows, loading and losses of a balanced three-phase AC grid, at one moment or over a day or year (overTime), with the same results as pandapower. Use it for every question that depends on these numbers. Generators stop at minQMvar and maxQMvar.
+const DESCRIPTION = `Calculates voltages, power flows, loading and losses of a three-phase AC grid, also with equipment on a single phase, at one moment or over a day or year (overTime), with the same results as pandapower. Use it for every question that depends on these numbers. Generators stop at minQMvar and maxQMvar.
 
 Send the whole grid once, as grid, gridTables or gridFile. The answer contains its gridId. After that, send only the gridId and changes. To compare options, send them all as variants in one call. To see what failures do, use outages. Both also work in the first call, together with the grid.
 
