@@ -325,6 +325,8 @@ For a few homes, calculate one moment with the power that can come together, or 
 | With "single car", so many charge at once | 3 | 4 | 6 | 9 | 17 |
 | With "electric car", they draw as much as | 0.9 | 1.5 | 2.9 | 5.8 | 14 |
 
+Equipment on a single phase is usually a single charger, so powerlib warns if it follows "electric car".
+
 The 50 cars charge at the same times as the 200 they come from: the share of each hour of the day, weekday and month is the same within 0.4 percentage points. With more energy, a car takes longer, and what it needs at the end of the year, it gets in January. From the 51st load on, the same cars come again, a week later each time.
 
 [The notices](../THIRD-PARTY-NOTICES) name the sources, and [profiles.py](../tools/reference/profiles.py) has every step.

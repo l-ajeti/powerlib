@@ -22,7 +22,7 @@ const TYPICAL: Record<Name | typeof SINGLE_CAR, TypicalValues> = {
   },
   "electric car": {
     about: "the mean of 200 simulated cars in Germany that charge at home as soon as they arrive. Single cars have higher peaks.",
-    mwhPerYear: 2,
+    mwhPerYear: 2, one: SINGLE_CAR,
   },
   [SINGLE_CAR]: {
     about: `${CARS.length} simulated cars in Germany that charge at home as soon as they arrive, another one for each load. Without ` +

@@ -100,4 +100,19 @@ describe("single cars", () => {
       'Load "Charger 0": pMw is 3.7, but a usual "single car" has up to 0.022. It is in MW, so 3.7 kW is 0.0037. The same goes for Load "Charger 1".',
     ]);
   });
+
+  test("fit better than the mean of many cars for a single charger", () => {
+    const warningsFor = (...loads: Array<Partial<LoadInput>>): readonly string[] =>
+      run(loads.map((load) => ({ profile: "electric car", ...load })), germany2019).warnings;
+    expect(warningsFor({ pMw: 0.0037 })).toEqual([
+      'Load "Machine 0": with "electric car" and pMw 0.0037, it uses 6.94 MWh a year. A usual one needs about 2. If it is a single one, "single car" fits better.',
+    ]);
+    // On a single phase, it hardly stands for many, whatever its energy is.
+    expect(warningsFor({ pMw: 0.0037, phase: "L1" }, { mwhPerYear: 2, phase: "L2" }, { mwhPerYear: 2 })).toEqual([
+      'Load "Machine 0": "electric car" is the mean of many, but equipment on a single phase is usually a single one. "single car" fits better. ' +
+        'The same goes for Load "Machine 1".',
+    ]);
+    // There are no values for a single home.
+    expect(warningsFor({ mwhPerYear: 3, phase: "L1", profile: "home" })).toEqual([]);
+  });
 });

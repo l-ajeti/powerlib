@@ -46,11 +46,16 @@ export function checkProfiles(
       unlikely.add(`factor ${column}`, label, `${text} If they are a power, their name has to say so, as in "${name} (kW)".`);
       tooLarge.push(label);
     }
-    const { mwhPerYear: usual, highestMw: most, several, local } = sources[source].typical?.[name] ?? {};
+    const { mwhPerYear: usual, highestMw: most, several, one, local } = sources[source].typical?.[name] ?? {};
     const isSingle = Object.hasOwn(sources[source].single ?? {}, name);
     if (local !== undefined && network.buses.get(item.bus).vnKv < REGION_KV) {
       const text = `"${name}" is the mean of a whole country, so its peaks are too low for a single place.`;
       unlikely.add(`country ${name}`, label, `${text} These fit better: ${shortList(local.map((better) => `"${better}"`))}.`);
+    }
+    const isOneOfMany = one !== undefined && "phase" in item && item.phase !== undefined;
+    if (isOneOfMany) {
+      const text = `"${name}" is the mean of many, but equipment on a single phase is usually a single one.`;
+      unlikely.add(`one ${name}`, label, `${text} "${one}" fits better.`);
     }
     const mw = item.pMw * item.scaling;
     if (most !== undefined && mw > most) {
@@ -61,9 +66,9 @@ export function checkProfiles(
       tooLarge.push(label);
     }
     const mwh = mwhPerYearOf(mwPerValue * columns[column].mean * item.scaling);
-    if (list === "loads" && size === "pMw" && !isSingle && usual !== undefined && mwh > MUCH_MORE * usual) {
+    if (list === "loads" && size === "pMw" && !isSingle && !isOneOfMany && usual !== undefined && mwh > MUCH_MORE * usual) {
       const text = `with "${name}" and pMw ${short(item.pMw)}, it uses ${short(mwh)} MWh a year. A usual one needs about ${usual}.`;
-      unlikely.add(`usual ${name}`, label, `${text} If it is a single one, give it mwhPerYear.`);
+      unlikely.add(`usual ${name}`, label, `${text} If it is a single one, ${one === undefined ? "give it mwhPerYear" : `"${one}" fits better`}.`);
       tooLarge.push(label);
     }
     if (size !== "mwhPerYear" || !("mwhPerYear" in item)) continue;
