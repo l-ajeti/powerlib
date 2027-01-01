@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { changeGrid, type GridChanges, type GridInput, lineTypes, Network, NetworkError } from "../../src/index.ts";
+import { changeGrid, type GridChanges, type GridInput, isSameGrid, lineTypes, Network, NetworkError, realChanges } from "../../src/index.ts";
 import { TOWN } from "../checks/town.ts";
 
 const GRID: GridInput = TOWN;
@@ -144,6 +144,15 @@ describe("changes to a grid", () => {
     const { grid, notes } = changeGrid(GRID, { lines: [{ name: "Solar cable", maxIKa: null }], buses: [{ name: "Mill", vnKv: 0.4 }] });
     expect(item(grid, "lines", "Solar cable")).not.toHaveProperty("maxIKa");
     expect(notes).toEqual(['Line "Solar cable": maxIKa 0.319 -> unset.', 'Bus "Mill": already like that.']);
+    // What counts if a field is not set is no change either, but everything else is.
+    const usual = { loads: [{ name: "*", scaling: 1 }], lines: [{ name: "*", parallel: 1, df: 1, inService: true }] };
+    expect(changeGrid(GRID, usual).notes).toEqual(["Every load (2): already like that.", "Every line (3): already like that."]);
+    expect(realChanges(changeGrid(GRID, usual).notes)).toEqual([]);
+    const fifth = changeGrid(GRID, { loads: [{ name: "*", scaling: 0.2 }] }).notes;
+    expect(fifth).toEqual(["Every load (2): scaling unset -> 0.2."]);
+    expect(realChanges(fifth)).toEqual(fifth);
+    expect([usual, { loads: [{ name: "*", scaling: 0.2 }] }].map((changes) => isSameGrid(GRID, changeGrid(GRID, changes).grid))).toEqual([true, false]);
+    expect(changeGrid(GRID, { lines: [{ name: "Street cable", parallel: "+100%" }] }).notes).toEqual(['Line "Street cable": parallel unset -> 2.']);
   });
 
   test("change everything in a list with the name *", () => {

@@ -52,8 +52,10 @@ const TWIN_OF: { readonly [list in ListName]?: ListName } = {
   loads: "motors", motors: "loads", generators: "staticGenerators", staticGenerators: "generators",
   transformers: "threeWindingTransformers", threeWindingTransformers: "transformers",
 };
-/** What a relative change starts from if a field is not set. */
-const WHEN_UNSET: Readonly<Record<string, number>> = { scaling: 1, vmPu: 1, df: 1, qMvar: 0, loadingPercent: 100 };
+/** What counts if a field is not set. A relative change of a number starts from it. */
+const WHEN_UNSET: Readonly<Record<string, unknown>> = {
+  inService: true, closed: true, scaling: 1, vmPu: 1, df: 1, parallel: 1, qMvar: 0, loadingPercent: 100,
+};
 /** With more different results than this, a note about all items only gives an example. */
 const MOST_RESULTS = 3;
 
@@ -254,7 +256,13 @@ const withoutCorrected = (item: Item, change: Item, fields: readonly string[]): 
 
 const NO_DIFFERENCE = "already like that";
 
-/** Notes about what really changed. */
+/** Whether two grids are the same, also if one of them says what counts anyway, such as scaling: 1. */
+export function isSameGrid(a: GridInput, b: GridInput): boolean {
+  const withoutUsual = (field: string, value: unknown): unknown => (value === null || value === WHEN_UNSET[field] ? undefined : value);
+  return JSON.stringify(a, withoutUsual) === JSON.stringify(b, withoutUsual);
+}
+
+/** The notes of changeGrid about what really changed. A field that is set to what it is anyway has not. */
 export const realChanges = (notes: readonly string[]): string[] => notes.filter((note) => !note.endsWith(`: ${NO_DIFFERENCE}.`));
 
 /** What changed in all items of a list. The same thing is only said once, and relative changes as they were given. */
@@ -287,10 +295,11 @@ const TYPES_OF: { readonly [list in ListName]?: Readonly<Record<string, object>>
 };
 
 function difference(list: ListName, before: Item, after: Item, change: Item): string {
-  // Everything is in service and every switch closed, unless it says otherwise.
-  const isOnByDefault = (field: string): boolean => field === "inService" || field === "closed";
-  const valueIn = (item: Item, field: string): unknown => item[field] ?? (isOnByDefault(field) ? true : undefined);
-  const inWords = (value: unknown): string => (value === undefined ? "unset" : JSON.stringify(value));
+  const valueIn = (item: Item, field: string): unknown => item[field] ?? WHEN_UNSET[field];
+  const inWords = (item: Item, field: string): string => {
+    const value = typeof WHEN_UNSET[field] === "boolean" ? valueIn(item, field) : item[field];
+    return value === undefined ? "unset" : JSON.stringify(value);
+  };
   const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
     (field) => JSON.stringify(valueIn(before, field)) !== JSON.stringify(valueIn(after, field)),
   );
@@ -299,7 +308,7 @@ function difference(list: ListName, before: Item, after: Item, change: Item): st
   const isSetByType = (field: string): boolean => isGone(field) && valueByType(list, after.stdType, field) !== undefined;
   const text = fields
     .filter((field) => !isGone(field))
-    .map((field) => `${field} ${inWords(valueIn(before, field))} -> ${inWords(valueIn(after, field))}`)
+    .map((field) => `${field} ${inWords(before, field)} -> ${inWords(after, field)}`)
     .join(", ");
   const [set, unset] = [fields.filter(isSetByType), fields.filter((field) => isGone(field) && !isSetByType(field))];
   const effects = [set.length > 0 && `also sets ${listed(set)}`, unset.length > 0 && `unsets ${listed(unset)}`].filter(Boolean);

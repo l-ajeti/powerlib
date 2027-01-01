@@ -49,3 +49,25 @@ The calls of all 24 conversations were sent to the new version again, without a 
 | regional-table | 1/1 | 1/1 | 1/1 |
 
 With one conversation per question, some of this can be chance.
+
+## Four conversations in Claude Code
+
+The questions above come with all the data and have one right answer. People ask more loosely. So Claude Code also got four questions like theirs, each in a conversation of its own. It picked Opus 5.5 and could use all of its usual tools, with powerlib at commit 14c849f. Together, they cost $1.36 at list prices.
+
+| Question | Answer |
+| --- | --- |
+| One evening in a street with known phases, and whether another phase for one of the cars helps | Right, in every number. |
+| What helps more against high voltages over a year: a second cable, or electricians who take the phases in turn? | Right: taking them in turn. |
+| How low and how high is the voltage on each phase? This was about a colleague's pandapower file with 907 buses | Right for the whole street, but not for each phase. The answer said that it only knows 100 of the buses. |
+| The question that version 0.6 is for, with the village in a file | Misleading. It only calculated single moments, with every home at full power, and recommended a larger transformer. Over a year, its busiest phase stays at 83% or below in 95 of 100 draws. The answer also missed that the voltage rises to 248 V on sunny days. |
+
+powerlib has changed because of this. No model has tried these changes yet.
+
+| What happened | What powerlib does now |
+| --- | --- |
+| The answer about the village did not say that powerlib can calculate a whole year. | If phases are unknown, an answer about one moment points to overTime. |
+| The solar roofs in the village had no phase. The voltage only rises to 237 V then, even over a year. | The answer names what has no phase, and says that small solar roofs are often on a single one. |
+| Two of the three cases for the village were the same grid by mistake. | The answer says so, and which change had no effect. |
+| For the file with 907 buses, the answer of powerlib only had the voltages of 100. | It starts with the lowest and highest voltage of each phase, from all buses. |
+| To take the phases in turn, the model wrote a list of 86 chargers and solar roofs. | The description says that powerlib does this by itself if phases are unknown. |
+| One of the cases was the grid as it is, which powerlib adds anyway. So it was there twice. | It is only there once. |

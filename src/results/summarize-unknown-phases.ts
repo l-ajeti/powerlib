@@ -82,7 +82,7 @@ export function summarizeUnknownPhases(result: UnknownPhasesResult, { show = [],
 /** Without what the summary already says above. */
 function everythingIn(network: Network, result: PowerFlowResult | TimeSeriesResult, show: readonly string[]): string[] {
   if (!isOverTime(result)) {
-    return result.converged ? [...whatStandsOut(network, result), ...showResults(network, result, show)] : [summarize(network, result)];
+    return result.converged ? [...whatStandsOut(network, result, true), ...showResults(network, result, show)] : [summarize(network, result)];
   }
   if (result.hours === 0) return [summarizeTimeSeries(result)];
   const failures = result.hoursWithoutSolution > 0 ? problemsIn(result).slice(0, 1) : [];

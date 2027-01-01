@@ -380,11 +380,12 @@ describe("the summary of a grid with single phases", () => {
 
 Voltage: from 0.988 pu (227 V) at House on L1 to 1.011 pu (233 V) at House on L2. All are within 0.9 to 1.1 pu.
 Loading: all below 100%, highest Line "Cable" 11.5% in the neutral and Transformer "T1" 5.7% on L1.
-Phases: up to 0.30% uneven, at House (EN 50160 allows 2%). Highest current in a neutral: 31.1 A in Line "Cable".
+Phases: L1 from 0.988 to 1.000 pu (227 V to 230 V), L2 from 1.000 to 1.011 pu (230 V to 233 V), L3 from 0.998 to 1.000 pu (230 V to 230 V). Up to 0.30% uneven, at House (EN 50160 allows 2%). Highest current in a neutral: 31.1 A in Line "Cable".
 Losses: 0.0000991 MW, 4.5% of the power fed in. Loads draw 0.0067 MW.
 External grid "Grid" supplies 0.0022 MW and 0.0000174 Mvar.
 
 Assumed, because the grid does not say it:
+- A third of the power on each phase for 1 load without a phase.
 - 4 times rOhmPerKm and xOhmPerKm as r0OhmPerKm and x0OhmPerKm, which fits a neutral as thick as the phases, for Line "Cable".
 - 1 pu is 230 V to the neutral, as in EN 50160, and not 230.9 V (400 V / √3).
 
@@ -398,6 +399,41 @@ Cable, 11.5, 0.0206, 0.03115, 0.002199, 0, 0.00009905
 
 transformer, loading % of its busiest phase, MW and Mvar into the high-voltage side, losses MW
 T1, 5.7, 0.002199, 0.00001743, 0`);
+  });
+
+  test("gives the range of each phase, where people live and there is voltage", () => {
+    const network = village({ loads: [CHARGER], solar: [{ name: "Roof", bus: "House", pMw: 0.0046, phase: "L2" }], grid: { vmPu: 1.07 } });
+    const rangesIn = (): string[][] => {
+      const [line] = /\nPhases: .*/.exec(summarize(network, solve(network)))!;
+      return PHASES.map((phase) => new RegExp(`${phase} from ([\\d.]+) to ([\\d.]+) pu \\((.*?)\\)`).exec(line)!.slice(1));
+    };
+    const [atVillage, atHouse] = ["Village", "House"].map((bus) => voltagesAt(solve(network), bus));
+    // The 1.07 pu at 20 kV are higher than most of these.
+    expect(rangesIn()).toEqual(atVillage.map((vmPu, i) => {
+      const [low, high] = [vmPu, atHouse[i]].sort((a, b) => a - b);
+      return [low.toFixed(3), high.toFixed(3), `${(230 * low).toFixed(0)} V to ${(230 * high).toFixed(0)} V`];
+    }));
+    const before = rangesIn();
+    network.addBus({ name: "Barn", vnKv: 0.4 });
+    network.addLine({ name: "Open", fromBus: "House", toBus: "Barn", lengthKm: 0.1, ...CABLE, inService: false });
+    expect(solve(network).bus("Barn").energised).toBe(false);
+    expect(rangesIn()).toEqual(before);
+  });
+
+  test("counts what has no phase, as far as it is next to something that has one", () => {
+    const evenIn = (parts: Parts): string | undefined => solve(village(parts)).assumptions!.find((text) => text.startsWith("A third"));
+    const home = { name: "Home", bus: "House", pMw: 0.003 };
+    const roof = { name: "Roof", bus: "House", pMw: 0.0046 };
+    expect(evenIn({ loads: [CHARGER] })).toBeUndefined();
+    expect(evenIn({ loads: [CHARGER, home, { ...home, name: "Home 2" }] })).toBe("A third of the power on each phase for 2 loads without a phase.");
+    // Its transformer keeps what is at 20 kV apart from the neutral, and what is out of service draws nothing.
+    expect(evenIn({ loads: [CHARGER, { ...home, bus: "Station" }, { ...home, name: "Home 2", inService: false }] })).toBeUndefined();
+    const small = "A third of the power on each phase for 1 load and 1 static generator without a phase. But solar with up to 4.6 kW is often on a single one.";
+    expect(evenIn({ loads: [CHARGER, home], solar: [roof] })).toBe(small);
+    expect(evenIn({ loads: [CHARGER, home], solar: [{ ...roof, pMw: 0.0092, scaling: 0.5 }] })).toBe(small);
+    const large = "A third of the power on each phase for 1 static generator without a phase.";
+    expect(evenIn({ loads: [CHARGER], solar: [{ ...roof, pMw: 0.03 }] })).toBe(large);
+    expect(evenIn({ loads: [CHARGER], solar: [{ ...roof, pMw: 0 }] })).toBe(large);
   });
 
   test("shows volts against the neutral in all variants, also in those without any", () => {

@@ -53,11 +53,11 @@ export const inCapitals = (text: string): string => `${text[0].toUpperCase()}${t
 export const sayWarnings = (warnings: readonly string[], solved = "Solved"): string[] =>
   warnings.length === 0 ? ["Solved, no warnings."] : [`${solved}, but ${CHECK}`, ...warnings.map((warning) => `- ${warning}`)];
 
-/** The most important values, one kind of them in each line. */
-export const whatStandsOut = (network: Network, result: ConvergedPowerFlow): string[] => [
+/** The most important values, one kind of them in each line. If chance decides what is on L1, its voltages say nothing. */
+export const whatStandsOut = (network: Network, result: ConvergedPowerFlow, isByChance = false): string[] => [
   voltageLine(network, result),
   loadingLine(network, result),
-  ...phaseLine(network, result),
+  ...phaseLine(network, result, isByChance),
   lossLine(network, result),
   ...sourceLines(network, result),
   ...limitLine(network, result),
@@ -115,16 +115,31 @@ const voltsToNeutral = (vnKv: number): number => (vnKv === 0.4 ? 230 : (1000 * v
 /** The unbalancePercent of a bus. Two decimals are enough next to a limit of 2%. */
 export const unevenness = (percent: number): string => percent.toFixed(2);
 
-/** How uneven the phases are, and how much the neutral carries. */
-function phaseLine(network: Network, { buses, lines }: ConvergedPowerFlow): string[] {
-  const uneven = buses.filter((bus): bus is BusResult & { unbalancePercent: number } => bus.unbalancePercent !== undefined);
+/** The voltages of each phase, how uneven they are, and how much the neutral carries. */
+function phaseLine(network: Network, { buses, lines }: ConvergedPowerFlow, isByChance: boolean): string[] {
+  const uneven = buses.filter((bus): bus is BusResult & { unbalancePercent: number } =>
+    bus.energised && bus.unbalancePercent !== undefined);
   if (uneven.length === 0) return [];
   const worst = uneven.reduce((most, bus) => (bus.unbalancePercent > most.unbalancePercent ? bus : most));
-  const text = `Phases: up to ${unevenness(worst.unbalancePercent)}% uneven, at ${busName(network, worst.id)} (EN 50160 allows ${MOST_UNEVEN}%).`;
+  const start = isByChance ? "up" : `${ofEachPhase(network, uneven)}. Up`;
+  const text = `Phases: ${start} to ${unevenness(worst.unbalancePercent)}% uneven, at ${busName(network, worst.id)} (EN 50160 allows ${MOST_UNEVEN}%).`;
   const busiest = lines.reduce((most, { id, neutralKa = 0 }) => (neutralKa > most.neutralKa ? { id, neutralKa } : most), { id: -1, neutralKa: 0 });
   if (busiest.neutralKa === 0) return [text];
   const line = describe(network, "Line", network.lines.get(busiest.id as LineId));
   return [`${text} Highest current in a neutral: ${short(1000 * busiest.neutralKa)} A in ${line}.`];
+}
+
+/** "L1 from 1.017 to 1.049 pu (244 V to 252 V), L2 from ...", at low voltage if the grid has some, because people live there. */
+function ofEachPhase(network: Network, buses: readonly BusResult[]): string {
+  const vnKvOf = ({ id }: BusResult): number => network.buses.get(id).vnKv;
+  const atHome = buses.filter((bus) => isLowVoltage(vnKvOf(bus)));
+  const texts = PHASES.map((phase) => {
+    const voltages = (atHome.length > 0 ? atHome : buses).map((bus) => ({ vmPu: bus.phases![phase].vmPu, vnKv: vnKvOf(bus) }));
+    const [low, high] = [voltages.reduce((a, b) => (b.vmPu < a.vmPu ? b : a)), voltages.reduce((a, b) => (b.vmPu > a.vmPu ? b : a))];
+    const volts = [low, high].map(({ vmPu, vnKv }) => inVolts(vmPu, vnKv, true)).join(" to ");
+    return `${phase} from ${low.vmPu.toFixed(3)} to ${high.vmPu.toFixed(3)} pu (${volts})`;
+  });
+  return texts.join(", ");
 }
 
 const lineHasLimit = (network: Network, line: Line): boolean => hasLimit(line, network.buses.get(line.fromBus).vnKv);

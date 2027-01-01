@@ -7,6 +7,11 @@ export interface GridWithPhases {
   readonly drawn: UnknownPhasesResult | undefined;
 }
 
+/** Everything at once is rare in a street, but easily taken for the usual case. */
+export const ONE_MOMENT =
+  "This is one moment, in which every load and generator has its pMw at once. overTime goes through a whole year instead, with " +
+  "built-in values if the user has none.";
+
 const phasesIn = ({ loads, staticGenerators }: Network) =>
   [...loads, ...staticGenerators].flatMap(({ inService, phase }) => (inService && phase !== undefined ? [phase] : []));
 /** Whether anything is on a single phase, be it a known one or not. */

@@ -322,7 +322,7 @@ In turn: 1.038 pu, 54%
 All on the same phase: 1.138 pu, 163%
 ```
 
-So in 95 of 100 draws, the voltage stays at 248 V or below for the whole year, and the busiest phase of the transformer at 83% or below. It would only go wrong if everybody picked the same phase. This takes about 4 seconds.
+So in 95 of 100 draws, the voltage stays at 248 V or below for the whole year, and the busiest phase of the transformer at 83% or below. If everybody picked the same phase, both would be too high. This takes about 4 seconds.
 
 Each of these also has the `lowestVoltage`, the `busiestLine` and the `highestUnbalance`, which says how uneven the phases get. `typical` is the draw in the middle, `evenly` has everything spread over all three phases, and `draws` holds all of them. Each draw has its grid as `network`, to take a closer look. `summarizeUnknownPhases` puts all of this into words. [Phases that nobody knows](docs/modelling.md#phases-that-nobody-knows) has the details, and what is assumed if a grid does not say how thick the neutral is.
 
@@ -330,7 +330,7 @@ Besides those [below](#options), `runUnknownPhases` takes these options. `from`,
 
 | With unknown phases | Default | |
 |---|---|---|
-| `draws` | 1000 for one moment, and 100 over time | How many times the phases are drawn |
+| `draws` | 1000 for one moment, and 100 over time | How many times the phases are drawn. [More draws are more certain](docs/modelling.md#phases-that-nobody-knows) |
 | `profiles` | none | Values over time, as for `runTimeSeries`. Without them, it calculates one moment |
 | `longestMs` | no limit | If all draws would take longer than this, there are fewer of them, but at least 20 |
 
@@ -488,7 +488,7 @@ if (!result.converged) console.log(result.reason);
 Start from the [MCP server](mcp/src/run-power-flow.ts). What it uses is part of the library:
 
 - `gridSchema` describes a grid for an AI model.
-- `readGridFile` reads a file, and `changeGrid(grid, changes)` changes a grid by name. `{ loads: [{ name: "*", pMw: "+20%" }] }` raises the active power of all loads by 20%.
+- `readGridFile` reads a file, and `changeGrid(grid, changes)` changes a grid by name. `{ loads: [{ name: "*", pMw: "+20%" }] }` raises the active power of all loads by 20%. Its `notes` say what changed, and `realChanges(notes)` leaves out what was like that before. `isSameGrid` compares two grids.
 - `runPowerFlow`, `runOutages`, `runTimeSeries`, `runUnknownPhases` and `runShortCircuit` calculate.
 - `summarize`, `summarizeVariants`, `summarizeOutages`, `summarizeTimeSeries`, `summarizeVariantsOverTime`, `summarizeUnknownPhases`, `summarizeVariantsOnPhases` and `summarizeShortCircuit` put the results into words, with the worst first.
 

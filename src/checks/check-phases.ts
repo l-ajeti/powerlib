@@ -122,7 +122,25 @@ function whyNot(network: Network, vnKv: number, gaps: readonly Unknown[]): strin
   return `Equipment at this voltage uses all three phases, so leave out phase.${exception}`;
 }
 
-/** Usual values for the neutral, as far as anything on a single phase depends on them. */
+/** An inverter with up to this power can be on a single phase, as in Germany. */
+const MOST_FOR_SMALL_SOLAR_MW = 0.0046;
+
+/** What is next to something on a single phase, but does not say which one it is on. */
+function assumedEven({ loads, staticGenerators }: Network, { nodeOfBus, sequences }: GridModel, parts: ReadonlySet<number>): string[] {
+  const isEven = ({ inService, phase, bus }: Load | StaticGenerator): boolean =>
+    inService && phase === undefined && nodeOfBus[bus] >= 0 && parts.has(sequences!.zero.partOf[nodeOfBus[bus] / 3]);
+  const even = { loads: [...loads].filter(isEven), staticGenerators: [...staticGenerators].filter(isEven) };
+  const counts = (["loads", "staticGenerators"] as const).flatMap((list) => {
+    const count = even[list].length;
+    return count === 0 ? [] : [`${count.toLocaleString("en-US")} ${KIND_OF[list].toLowerCase()}${count === 1 ? "" : "s"}`];
+  });
+  if (counts.length === 0) return [];
+  const isSmall = ({ pMw, scaling }: StaticGenerator): boolean => pMw * scaling > 0 && pMw * scaling <= MOST_FOR_SMALL_SOLAR_MW * (1 + 1e-9);
+  const hint = even.staticGenerators.some(isSmall) ? " But solar with up to 4.6 kW is often on a single one." : "";
+  return [`A third of the power on each phase for ${listed(counts)} without a phase.${hint}`];
+}
+
+/** Usual values for what the grid does not say, as far as anything on a single phase depends on it. */
 export function assumedForPhases(network: Network, model: GridModel): string[] {
   const parts = new Set(onSinglePhases(network, model).map(({ part }) => part));
   const { partOf, assumed } = model.sequences!.zero;
@@ -131,7 +149,7 @@ export function assumedForPhases(network: Network, model: GridModel): string[] {
     if (!value.nodes.some((node) => node >= 0 && parts.has(partOf[node]))) continue;
     assumptions.add(whatIsAssumed(network, value), describe(network, kindOf(value), value.item));
   }
-  return assumptions.messages;
+  return [...assumedEven(network, model, parts), ...assumptions.messages];
 }
 
 function whatIsAssumed(network: Network, value: Unknown): string {

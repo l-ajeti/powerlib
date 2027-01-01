@@ -8,7 +8,7 @@ import { calculate, keepGrid, type KeptGrid } from "./kept-grid.ts";
 import { answerOverTime, readOverTime } from "./over-time.ts";
 import { OUTAGES, readOutages, readShow, readVariants } from "./read-arguments.ts";
 import { type Tool, ToolError } from "./tool.ts";
-import { inSameDraw, phaseDrawer } from "./unknown-phases.ts";
+import { inSameDraw, ONE_MOMENT, phaseDrawer } from "./unknown-phases.ts";
 
 const DESCRIPTION = `Calculates voltages, power flows, loading and losses of a three-phase AC grid, also with equipment on a single phase, at one moment or over a day or year (overTime), with the same results as pandapower. Use it for every question that depends on these numbers. Generators stop at minQMvar and maxQMvar.
 
@@ -127,5 +127,6 @@ function answerNow(kept: KeptGrid, variants: readonly GridChanges[], outages: re
     const [grid] = inSameDraw([{ network, drawn: phaseDrawer(OPTIONS, MS_FOR_DRAWS)(network) }]);
     return { grid, result: runPowerFlow(grid.network, OPTIONS) };
   });
-  return summarizeWithData(grid, result, show);
+  const text = summarizeWithData(grid, result, show);
+  return grid.drawn === undefined ? text : `${ONE_MOMENT}\n\n${text}`;
 }

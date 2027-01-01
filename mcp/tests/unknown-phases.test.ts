@@ -47,7 +47,21 @@ describe("unknown phases", () => {
     const drawn = runUnknownPhases(networkOf(CARS), OPTIONS);
     expect(drawn.draws).toHaveLength(1000);
     expect(about(text)).toBe(summarizeUnknownPhases(drawn, { inFull: runPowerFlow(drawn.typical.network, OPTIONS) }));
-    expect(text).toContain('\n- Loads "Charger *" added at 5 of 5 buses with a load (pMw 0.0037, phase "unknown", profile "single car").\nSolved, no warnings.\n');
+    expect(text).toContain(
+      '\n- Loads "Charger *" added at 5 of 5 buses with a load (pMw 0.0037, phase "unknown", profile "single car").\n' +
+        "This is one moment, in which every load and generator has its pMw at once. overTime goes through a whole year instead, with " +
+        "built-in values if the user has none.\n\nSolved, no warnings.\n",
+    );
+  });
+
+  test("point to a whole year only where they were drawn for one moment", () => {
+    const hint = "This is one moment,";
+    const known = { loads: [{ ...CARS.loads![0], phase: "L1" }] };
+    expect(run({ grid: STREET, variants: [{ name: "known", ...known }, { name: "drawn", ...CARS }] })).toContain(hint);
+    expect(run({ grid: STREET, changes: CARS, overTime: WEEK })).not.toContain(hint);
+    expect(run({ grid: STREET, variants: [CARS], overTime: WEEK })).not.toContain(hint);
+    expect(run({ grid: STREET, changes: known })).not.toContain(hint);
+    expect(run({ grid: STREET, variants: [known] })).not.toContain(hint);
   });
 
   test("are drawn for a time, as in the library", () => {

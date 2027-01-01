@@ -12,6 +12,7 @@ New:
 Better:
 
 - If an AI app compares a few options over a year, powerlib goes through every quarter hour if there is time for that. Before, it sometimes only took one in a few.
+- If two options turn out to be the same grid, the answer in the AI app says so. And if one of them is the grid as it is, that only gets one row.
 
 Different, if you use powerlib in code:
 

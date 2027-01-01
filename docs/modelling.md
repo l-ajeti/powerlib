@@ -206,7 +206,7 @@ Hardly anyone knows which phase the electrician picked. With `phase: "unknown"`,
 Each has the lowest and highest voltage of the grid, the busiest line and transformer, and the highest unevenness. In `in95Of100`, `worst` and `allOnOne`, each of these is for itself, so they can come from different draws.
 
 - **The same grid always gets the same draws.** Each phase only depends on the name of the equipment and the number of the draw. So if a thicker cable gives a better result, that is the cable and not luck.
-- **More draws are more certain.** In a village with 57 homes, another 100 draws moved the highest voltage in `in95Of100` by up to 1.5 V, and another 1,000 by up to 0.5 V.
+- **More draws are more certain,** most of all for loadings. In sets of 100 draws for a village with 57 homes, the highest voltage in `in95Of100` was between 246 and 249 V, and the busiest transformer between 71 and 83%. In sets of 1,000, it was 247 to 248 V and 75 to 78%. So if a value is close to a limit, take more `draws`.
 - **What has a known phase keeps it.** Only the rest is drawn.
 - **Over time,** powerlib first estimates every step: near a solution, each voltage and current changes in proportion to each power. Then it calculates those that look worst, until no other looks any worse. [Compared with a calculation of every step](validation.md#unknown-phases), this finds the same values.
 - **Taps that move by themselves** go by what all three phases have in common. The estimate takes their positions from an even spread, and the calculation then moves them as usual.

@@ -1,10 +1,9 @@
 import {
   type GridChanges, type GridInput, type Network, NetworkError, type Profiles, readProfiles, runTimeSeries,
-  summarizeTimeSeries, summarizeUnknownPhases, summarizeVariants, summarizeVariantsOnPhases, type TimeSeriesOptions,
-  type TimeSeriesResult,
+  summarizeTimeSeries, summarizeUnknownPhases, summarizeVariants, type TimeSeriesOptions, type TimeSeriesResult,
 } from "powerlib";
 import { germany2019 } from "powerlib/profiles";
-import { aroundTable, calculateVariants, inList, LONGEST_MS, MS_FOR_DRAWS, OPTIONS } from "./compare.ts";
+import { aroundTable, calculateVariants, inList, LONGEST_MS, MS_FOR_DRAWS, OPTIONS, START } from "./compare.ts";
 import { detailsOf, IN_TYPICAL_DRAW, summarizeWithData } from "./grid-details.ts";
 import { calculate, type KeptGrid, type Refusal } from "./kept-grid.ts";
 import { openFile } from "./open-file.ts";
@@ -141,7 +140,7 @@ function compareOverTime(
   const { calculated, mistakes, unfinished } = calculateVariants(kept.grid, given, settings, run);
   // Loads may only get their profile in the variants. Then nothing is known about the grid without them.
   const isStill = mistakes[0]?.place === 0 && mistakes[0].error.message.includes(NOTHING_FOLLOWS);
-  if (isStill) mistakes.shift();
+  const still = isStill && calculated.length + mistakes.length > 1 ? mistakes.shift() : undefined;
   if (calculated.length === 0) {
     const list = mistakes.map(inList);
     throw new ToolError(["Every variant has a mistake:", ...list, ...hintAt(overTime.profiles, list.join())].join("\n"));
@@ -155,10 +154,11 @@ function compareOverTime(
     return summarizeVariants(then, { show: others });
   }, calculated.some((variant) => variant.drawn !== undefined) ? "in the same typical draw" : undefined));
   const more = [
-    ...(isStill ? ["The grid without changes has no row, because no load or generator in it follows any values."] : []),
+    ...(still === undefined ? [] : [`${still.name === START ? "The grid without changes" : `"${still.name}"`} has no row, because no load ` +
+      "or generator in it follows any values."]),
     ...(unfinished.length === 0 ? [] : [`There was no time for the last ${unfinished.length}, from ${unfinished[0]} on. Send fewer at once.`]),
   ];
-  return aroundTable(summarizeVariantsOnPhases(calculated, { show: rows }), mistakes, [...more, ...data, ...moments]);
+  return aroundTable(calculated, { show: rows }, mistakes, [...more, ...data, ...moments]);
 }
 
 /** Nobody knows exactly how long the others take, so this share of the time has to be enough for them. */

@@ -116,9 +116,11 @@ An answer never takes longer than about 30 seconds. In very large grids, powerli
 
 > The grid of our village is in ~/Documents/village.json, and a home uses about 3.5 MWh a year. Every second one gets a 3.7 kW charger on a single phase, and every roof has 4.6 kW of solar, also on a single phase. Does the voltage stay within 10% over a year, and how loaded is the transformer on its busiest phase?
 
-Most likely it does. In 95 of 100 draws, the voltage stays between 220 and 248 V, and the busiest phase of the transformer never gets above 83%. It only goes wrong if everybody picks the same phase: that leads to 262 V and 163%. To try it yourself, download [village.json](evals/files/village.json) first.
+Most likely it does. In 95 of 100 draws, the voltage stays between 220 and 248 V, and the busiest phase of the transformer never gets above 83%. If everybody picked the same phase, it would go wrong, with 262 V and 163%. To try it yourself, download [village.json](evals/files/village.json) first.
 
 If you know which phase something is on, say so, such as "L2". If nobody knows, powerlib draws the phases by chance, 100 times for a year and 1,000 times for one moment. It also takes them in turn from house to house, which only leads to 239 V and 54% here. What you don't mention as single-phase is spread evenly over all three.
+
+Your answer can be a little different, because the draws depend on the names that the AI gives the chargers and solar panels. That moves the voltages by 1 or 2 V, but the 83% could also be 71%. Thousands of draws lead to 77%. In about 1 of 1,000, the voltage rises above 253 V, which is too much.
 
 Two more things about the grid matter for this:
 

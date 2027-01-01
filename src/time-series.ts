@@ -82,7 +82,7 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
     ? checkOverTime(grid, sources, timetable, known, furthest, (step) => (step === failedAt ? failure! : resultAt(step)))
     : { warnings: [], cause: undefined };
   if (cause !== undefined) reason = `${reason.split(" Probable cause: ")[0]} Probable cause: ${cause}`;
-  const assumptions = hasPhases(grid) ? assumedForPhases(timetable.rest, modelOf(timetable.rest, single)) : [];
+  const assumptions = hasPhases(grid) ? assumedForPhases(grid, modelOf(timetable.rest, single)) : [];
   return {
     ...all, ...counts, network: grid, limits, from: calendar.timeAt(first), to: calendar.timeAt(end - 1),
     stepMinutes: calendar.stepMinutes, steps: end - first, gaps: counts.hoursWithoutValues > 0 ? gapsIn(timetable) : [],

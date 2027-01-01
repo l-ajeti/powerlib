@@ -94,7 +94,7 @@ export function runUnknownPhases(network: Network, options: UnknownPhasesOptions
     const resultAt = (step: number) => runPowerFlow(withPhases(timetable!.networkAt(step), unknown, phases), single);
     return {
       warnings: known ? checkOverTime(grid, sources, timetable!, known, steps, resultAt).warnings : [],
-      assumptions: [...assumedForPhases(rest, repeated.model), ...timetable!.assumptions],
+      assumptions: [...assumedForPhases(grid, repeated.model), ...timetable!.assumptions],
     };
   };
   const resultOf = (those: readonly Arrangement[]): UnknownPhasesResult => {

@@ -80,7 +80,7 @@ const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<L
   loads: {
     phase:
       '"L1", "L2" or "L3" if it is on a single phase, as chargers up to 4.6 kW are. "unknown" if nobody knows which: then ' +
-      "it is drawn by chance many times. Default: a third on each.",
+      "it is drawn by chance many times, and also taken in turn. Default: a third on each.",
     profile: "",
     mwhPerYear: "",
   },
@@ -89,7 +89,7 @@ const SHORTER: { readonly [List in keyof Lists]?: { readonly [Field in FieldOf<L
       'Lets an inverter set its reactive power by itself: "Q(V)" by the voltage, "cosPhi(P)" by its power, as usual in ' +
       "Germany, or points [vmPu, share of snMva fed in] such as [[0.93, 0.44], [0.97, 0], [1.03, 0], [1.07, -0.44]].",
     scaling: "",
-    phase: "As in loads, for solar up to 4.6 kW.",
+    phase: "As in loads. Solar up to 4.6 kW often has one too.",
     profile: "",
     mwhPerYear: "",
     snMva: "Default: pMw.",
