@@ -290,7 +290,7 @@ describe("equipment on a single phase", () => {
     expect(rows.get("variant")!.slice(7, 9)).toEqual(["phases uneven by at most %", "hours above 2%"]);
     expect(rows.get("1")!.slice(7, 9)).toEqual([`${highestUnbalance!.value.toFixed(2)} House at 12:00`, "0"]);
     expect(rows.get("1")!.slice(2, 4)).toEqual([
-      `${highestLoading!.value.toFixed(1)} Line "Street" (neutral) at 12:00`, `${lowestVoltage!.value.toFixed(4)} House (L2) at 12:00`,
+      `${highestLoading!.value.toFixed(1)} Line "Street" (neutral) at 12:00`, `${lowestVoltage!.value.toFixed(4)} (${(230 * lowestVoltage!.value).toFixed(0)} V) House (L2) at 12:00`,
     ]);
     expect(rows.get("2")!.slice(7, 9)).toEqual(["0", "0"]);
     expect(rows.get("2")!.join()).not.toMatch(/\(L\d\)|neutral/);

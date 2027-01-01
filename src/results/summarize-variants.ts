@@ -1,4 +1,4 @@
-import { shortList } from "../checks/findings.ts";
+import { short, shortList } from "../checks/findings.ts";
 import { NO_SUPPLY } from "../checks/check-supply.ts";
 import { realChanges } from "../network/change-grid.ts";
 import { busName } from "../network/describe.ts";
@@ -7,7 +7,8 @@ import type { Network } from "../network/network.ts";
 import { onPhase, sortedVoltages, type VoltageAt } from "./busiest-phase.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
 import {
-  ASSUMED, CHECK, inCapitals, inVolts, isWanted, loadedName, loadingsOf, number, SHORT_TABLE, type SummaryOptions, type Table, tablesOf,
+  allAssumed, ASSUMED, CHECK, inCapitals, inVolts, isOnPhases, isWanted, loadedName, loadingsOf, number, SHORT_TABLE,
+  type SummaryOptions, type Table, tablesOf,
 } from "./summarize.ts";
 
 /** One of several versions of a grid. */
@@ -42,7 +43,7 @@ export const summarizeVariants = (variants: readonly Variant[], options: Summary
   inOneText(compareVariants(variants, options));
 
 export function compareVariants(variants: readonly Variant[], options: SummaryOptions): Comparison {
-  const hasPhases = variants.some(({ result }) => result.converged && result.buses[0]?.phases !== undefined);
+  const hasPhases = variants.some(({ result }) => result.converged && isOnPhases(result));
   const solved = variants.flatMap(({ name, network, result }) => {
     return result.converged ? [{ name, values: valuesOf(network, result, hasPhases) }] : [];
   });
@@ -52,7 +53,9 @@ export function compareVariants(variants: readonly Variant[], options: SummaryOp
       warning.includes(NO_SUPPLY) || (!result.converged && result.reason.includes(warning));
     return { name, texts: result.warnings.filter((warning) => !isSaid(warning)) };
   });
-  const assumed = variants.map(({ name, result }) => ({ name, texts: (result.converged && result.assumptions) || [] }));
+  const assumed = variants.map(({ name, network, result }) => (
+    { name, texts: result.converged ? allAssumed(network, result.assumptions, hasPhases) : [] }
+  ));
   return {
     warnings: sayWho(CHECK_FIRST, warnings, variants.length),
     tables: [
@@ -121,23 +124,25 @@ export function sideBySide<Kind extends string>(
   return [...tables, ...unknown.map((name) => `There are no results for "${name}".${closestNames(name, [...known])}`)];
 }
 
-/** The one value of each table that gets compared. If any variant has different phases, it is the range of their voltages. */
+/** What gets compared of each table. If any variant has different phases, it is the voltage of each, and the neutral counts too. */
 function valuesOf(
   network: Network, result: ConvergedPowerFlow, hasPhases: boolean,
 ): Record<keyof ReturnType<typeof tablesOf>, Compared> {
   const { buses, lines, transformers, threeWindingTransformers, sources, tapChangers } = tablesOf(network, result);
   const textOf = ([, value]: readonly string[]): string => value;
-  const rangeOf = ([, ...cells]: readonly string[]): string => {
-    const [lowest, , highest] = cells.slice(0, 3).sort();
-    return highest === undefined || lowest === highest ? cells[0] : `${lowest} to ${highest}`;
+  /** "0.9127 / 0.9974 / 1.0166", or a single value if all are the same. */
+  const ofEachPhase = ([, ...cells]: readonly string[]): string => {
+    const voltages = cells.slice(0, 3);
+    return voltages.some((voltage) => voltage !== voltages[0]) ? voltages.join(" / ") : voltages[0];
   };
+  const withNeutral = ([, loading, , neutralKa]: readonly string[]): string =>
+    neutralKa === undefined ? loading : `${loading} (${short(1000 * Number(neutralKa))} A)`;
+  const onPhases = isOnPhases(result);
   return {
-    buses: {
-      ...buses,
-      title: `voltage pu${hasPhases ? " of the phases" : ""}`,
-      textOf: result.buses[0]?.phases === undefined ? textOf : rangeOf,
+    buses: { ...buses, title: `voltage pu${hasPhases ? " on L1 / L2 / L3" : ""}`, textOf: onPhases ? ofEachPhase : textOf },
+    lines: {
+      ...lines, title: `line loading %${hasPhases ? " (current in the neutral)" : ""}`, textOf: onPhases ? withNeutral : textOf,
     },
-    lines: { ...lines, title: "line loading %", textOf },
     transformers: { ...transformers, title: "transformer loading %", textOf },
     threeWindingTransformers: { ...threeWindingTransformers, title: "three-winding transformer loading %", textOf },
     sources: { ...sources, title: "supplies MW / Mvar", textOf: ([, p, q, limit]) => `${p} / ${q}${limit ? ` ${limit}` : ""}` },

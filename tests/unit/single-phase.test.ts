@@ -386,6 +386,7 @@ External grid "Grid" supplies 0.0022 MW and 0.0000174 Mvar.
 
 Assumed, because the grid does not say it:
 - 4 times rOhmPerKm and xOhmPerKm as r0OhmPerKm and x0OhmPerKm, which fits a neutral as thick as the phases, for Line "Cable".
+- 1 pu is 230 V to the neutral, as in EN 50160, and not 230.9 V (400 V / √3).
 
 bus, voltage pu on L1, on L2, on L3, unevenness %, net load MW, net load Mvar
 Station, 1.0000, 1.0000, 1.0000, 0.00, -0.002199, -0.00001743
@@ -408,8 +409,13 @@ T1, 5.7, 0.002199, 0.00001743, 0`);
     ]);
     expect(text).toContain("0 | nothing | 0.9986 (230 V) House to 1.0000 (20 kV) Station | 2.0 Line \"Cable\" | ");
     expect(text).toContain("A | Charger on L1 | 0.9916 (228 V) House on L1 to 1.0021 (230 V) House on L");
-    expect(text).toContain("voltage pu of the phases | Station | Village | House\n0 | 1.0000 | 1.0000 | 0.9986\nA | 1.0000 | 1.0000 | 0.9916 to 1.0021");
-    expect(text.endsWith('\n\nAssumed, because the grid does not say it:\n- Variant A: 4 times rOhmPerKm and xOhmPerKm as r0OhmPerKm and x0OhmPerKm, which fits a neutral as thick as the phases, for Line "Cable".')).toBe(true);
+    expect(text).toMatch(/\nvoltage pu on L1 \/ L2 \/ L3 \| Station \| Village \| House\n0 \| 1\.0000 \| 1\.0000 \| 0\.9986\nA \| 1\.0000 \| 1\.0000 \| 0\.9916 \/ 1\.00\d\d \/ 1\.00\d\d\n/);
+    expect(text).toMatch(/\nline loading % \(current in the neutral\) \| Cable\n0 \| 2\.0\nA \| 6\.0 \(16\.2 A\)\n/);
+    expect(text.endsWith(`
+
+Assumed, because the grid does not say it:
+- All variants: 1 pu is 230 V to the neutral, as in EN 50160, and not 230.9 V (400 V / √3).
+- Variant A: 4 times rOhmPerKm and xOhmPerKm as r0OhmPerKm and x0OhmPerKm, which fits a neutral as thick as the phases, for Line "Cable".`)).toBe(true);
   });
 
   test("names the phase that gives out if there is no solution", () => {

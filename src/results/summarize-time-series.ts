@@ -6,7 +6,7 @@ import { NetworkError } from "../network/errors.ts";
 import { listed } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
 import {
-  branchName, inVolts, limitedIn, loadedName, number, sayAssumed, sayWarnings, showTables, type SummaryOptions, type Table,
+  allAssumed, branchName, inVolts, limitedIn, loadedName, number, sayAssumed, sayWarnings, showTables, type SummaryOptions, type Table,
   unevenness, whyUnknown,
 } from "./summarize.ts";
 import {
@@ -41,8 +41,8 @@ const IN_WORDS: Readonly<Record<keyof Energy, string>> = {
  * worst moments, and the energy. The tables it can add are "months", "buses", "lines" and "transformers".
  */
 export function summarizeTimeSeries(result: TimeSeriesResult, { show = [] }: SummaryOptions = {}): string {
-  const { hours, assumptions } = result;
-  const assumed = sayAssumed(assumptions, whatIsAssumed([result.network]));
+  const { hours, network, assumptions } = result;
+  const assumed = sayAssumed(allAssumed(network, assumptions, hours > 0 && hasPhases(network)), whatIsAssumed([network]));
   if (hours === 0) return [...withoutResults(result), ...assumed].join("\n");
   return [
     ...sayWarnings(problemsIn(result), result.hoursWithoutSolution > 0 ? "Solved only in part" : "Solved"),
@@ -91,7 +91,7 @@ export function compareOverTime(variants: readonly VariantOverTime[], { show = [
       ...variants.map((variant) => overview(variant, onPhases)),
       ...sideBySide(solved.map(({ name, result }) => ({ name, values: valuesOf(result) })), show, { onRequest: ON_REQUEST }),
     ],
-    assumed: sayWho(assumed, texts(({ assumptions }) => assumptions), variants.length),
+    assumed: sayWho(assumed, texts(({ network, hours, assumptions }) => allAssumed(network, assumptions, hours > 0 && onPhases)), variants.length),
   };
 }
 
@@ -129,7 +129,10 @@ function overview({ name, notes, result }: VariantOverTime, onPhases: boolean): 
   const loading = highestLoading &&
     `${percent(highestLoading)} ${branchOf(result, highestLoading)}${inBrackets(highestLoading)} ${on(highestLoading)}`;
   const atBus = (extreme: AtBus, when: string): string => `${busName(network, extreme.id)}${inBrackets(extreme)} ${when}`;
-  const voltage = (extreme: AtBus): string => `${extreme.value.toFixed(4)} ${atBus(extreme, whenAt(result, extreme))}`;
+  const voltage = (extreme: AtBus): string => {
+    const volts = onPhases ? ` (${inVolts(extreme.value, network.buses.get(extreme.id).vnKv, true)})` : "";
+    return `${extreme.value.toFixed(4)}${volts} ${atBus(extreme, whenAt(result, extreme))}`;
+  };
   // Without anything on a single phase, all three are the same.
   const uneven = highestUnbalance ? `${unevenness(highestUnbalance.value)} ${atBus(highestUnbalance, on(highestUnbalance))}` : "0";
   return [

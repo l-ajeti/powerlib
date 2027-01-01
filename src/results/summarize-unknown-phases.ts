@@ -7,7 +7,7 @@ import type { Network } from "../network/network.ts";
 import { onPhase } from "./busiest-phase.ts";
 import type { PowerFlowResult } from "./result-types.ts";
 import {
-  ASSUMED, inCapitals, inVolts, loadedName, sayAssumed, sayWarnings, showResults, summarize, type SummaryOptions, unevenness,
+  allAssumed, ASSUMED, inCapitals, inVolts, loadedName, sayAssumed, sayWarnings, showResults, summarize, type SummaryOptions, unevenness,
   whatStandsOut,
 } from "./summarize.ts";
 import {
@@ -74,7 +74,7 @@ export function summarizeUnknownPhases(result: UnknownPhasesResult, { show = [],
     ["phases", ...COLUMNS].join(" | "),
     ...ALL_ROWS.map((row) => [textOf(row, kinds), ...cellsOf(network, result[row])].join(" | ")),
     `Draws beyond a limit, out of ${inThousands(draws.length)}: ${limitsIn(result).map((limit, i) => `${counts[i]} ${limit}`).join(", ")}.`,
-    ...sayAssumed(assumptions, hasTimes(result) ? whatIsAssumed([network]) : ASSUMED),
+    ...sayAssumed(allAssumed(network, assumptions, true), hasTimes(result) ? whatIsAssumed([network]) : ASSUMED),
     ...(inFull === undefined ? [] : ["", "The typical draw in full:", ...everythingIn(typical.network, inFull, show)]),
   ].join("\n");
 }

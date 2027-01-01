@@ -42,7 +42,8 @@ export function summarize(network: Network, result: PowerFlowResult, options: Su
     return [`No solution. ${result.reason}`, ...(others.length > 0 ? ["Also check:", ...others] : [])].join("\n");
   }
   return [
-    ...sayWarnings(warnings), "", ...whatStandsOut(network, result), ...sayAssumed(result.assumptions),
+    ...sayWarnings(warnings), "", ...whatStandsOut(network, result),
+    ...sayAssumed(allAssumed(network, result.assumptions, isOnPhases(result))),
     ...showResults(network, result, options.show),
   ].join("\n");
 }
@@ -65,6 +66,15 @@ export const whatStandsOut = (network: Network, result: ConvergedPowerFlow): str
 
 export const showResults = (network: Network, result: ConvergedPowerFlow, show: readonly string[] = []): string[] =>
   showTables(tablesOf(network, result), show, IN_WORDS);
+
+/** Whether the phases can differ, because something is on a single one. Then voltages are to the neutral. */
+export const isOnPhases = ({ buses }: ConvergedPowerFlow): boolean => buses[0]?.phases !== undefined;
+
+/** What a result assumes, and what 1 pu is if its text has volts to the neutral. */
+export function allAssumed(network: Network, assumptions: readonly string[] = [], hasVolts: boolean): string[] {
+  const usesStandard = hasVolts && [...network.buses].some(({ vnKv }) => vnKv === 0.4);
+  return [...assumptions, ...(usesStandard ? ["1 pu is 230 V to the neutral, as in EN 50160, and not 230.9 V (400 V / √3)."] : [])];
+}
 
 /** Lists usual values that stand in for missing ones, after an empty line. Whoever passes the results on has to know them. */
 export const sayAssumed = (assumptions: readonly string[] = [], heading = ASSUMED): string[] =>
@@ -89,9 +99,8 @@ export const isWanted = (table: string, wanted: readonly string[], count: number
 
 function voltageLine(network: Network, result: ConvergedPowerFlow): string {
   const voltages = sortedVoltages(result.buses);
-  const isPerPhase = result.buses.some(({ phases }) => phases !== undefined);
   const at = ({ id, vmPu, phase }: VoltageAt): string =>
-    `${vmPu.toFixed(3)} pu (${inVolts(vmPu, network.buses.get(id).vnKv, isPerPhase)}) at ${busName(network, id)}${onPhase(phase)}`;
+    `${vmPu.toFixed(3)} pu (${inVolts(vmPu, network.buses.get(id).vnKv, isOnPhases(result))}) at ${busName(network, id)}${onPhase(phase)}`;
   const outside = [...new Set(voltages.filter(({ vmPu }) => vmPu < 0.9 || vmPu > 1.1).map(({ id }) => busName(network, id)))];
   const verdict = outside.length === 0 ? "All are within 0.9 to 1.1 pu." : `Outside 0.9 to 1.1 pu: ${shortList(outside)}.`;
   return `Voltage: from ${at(voltages[0])} to ${at(voltages[voltages.length - 1])}. ${verdict}`;
@@ -280,7 +289,7 @@ type TableName = "buses" | "lines" | "transformers" | "threeWindingTransformers"
 export function tablesOf(network: Network, result: ConvergedPowerFlow): Record<TableName, Table> {
   const { from, to } = findSupply(network);
   const byLoading = "with the highest loading";
-  const onPhases = result.buses[0]?.phases !== undefined;
+  const onPhases = isOnPhases(result);
   /** The row of a line or transformer. The node at each of its ends says whether it is open there. */
   const branch = (
     item: Loaded["item"], ends: ReadonlyArray<readonly [bus: BusId, node: number]>, loading: number | undefined,

@@ -6,7 +6,7 @@ import { automaticTaps } from "../tap-changers.ts";
 import { highestOver, onPhase, type VoltageAt, voltagesAt } from "./busiest-phase.ts";
 import type { BusResult, ConvergedPowerFlow } from "./result-types.ts";
 import {
-  type Loaded, loadedName, loadingsOf, number, sayAssumed, summarize, type SummaryOptions, whyUnknown,
+  allAssumed, isOnPhases, type Loaded, loadedName, loadingsOf, number, sayAssumed, summarize, type SummaryOptions, whyUnknown,
 } from "./summarize.ts";
 import { compareVariants, type Variant } from "./summarize-variants.ts";
 
@@ -103,7 +103,7 @@ export function summarizeOutages(
     ...(count > most ? [`The table has the ${most} ${bad > 0 ? "worst, taking turns between the problems" : "closest to a limit"}.`] : []),
     "",
     ...warnings, ...tables,
-    ...sayAssumed(result.assumptions),
+    ...sayAssumed(allAssumed(network, result.assumptions, isOnPhases(result))),
   ].join("\n");
 }
 
