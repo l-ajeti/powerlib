@@ -22,27 +22,35 @@ export function batteriesOverTime(
     }
     return { chargedMwh, dischargedMwh };
   });
-  /** The first step of each day at which the battery is full. */
-  const fullDaysOf = oncePerKey((schedule: Schedule, capacityMwh: number) => {
-    const contents = contentsOf(schedule);
-    const first = new Map<number, number>();
-    for (const step of steps) if (contents[step] >= FULL * capacityMwh && !first.has(calendar.dayOf(step))) first.set(calendar.dayOf(step), step);
-    return first;
+  // Only the last one is kept, because a year of each battery would take up a lot of memory.
+  let last: { schedule: Schedule; contents: Float64Array } | undefined;
+  const contentsIn = (schedule: Schedule): Float64Array => {
+    if (last?.schedule !== schedule) last = { schedule, contents: contentsOf(schedule) };
+    return last.contents;
+  };
+  const daysFullOf = oncePerKey((schedule: Schedule, capacityMwh: number) => {
+    const contents = contentsIn(schedule);
+    const days = new Set<number>();
+    for (const step of steps) if (contents[step] >= FULL * capacityMwh) days.add(calendar.dayOf(step));
+    return days.size;
   });
   const powerOf = new Map(followers.flatMap(({ list, item, column, mwPerValue }) => {
     return list === "batteries" ? [[item.id as number, { alwaysMw: 0, mwPerValue: new Map([[column, mwPerValue]]) }] as const] : [];
   }));
   return Array.from(network.batteries, ({ id, name, bus, capacityMwh }): BatteryOverTime => {
     const [power, schedule] = hasSupply(bus) ? [powerOf.get(id), schedules.get(id)] : [];
-    const fullDays = schedule && fullDaysOf(schedule, capacityMwh);
     return {
       id, name, ...(power ? sumsOf(JSON.stringify([...power.mwPerValue]), power) : { chargedMwh: 0, dischargedMwh: 0 }),
-      daysFull: fullDays?.size,
-      fullAt(time) {
-        const step = fullDays?.get(calendar.dayOf(calendar.stepOf(time)));
-        return step === undefined ? undefined : calendar.timeAt(step);
+      daysFull: schedule && daysFullOf(schedule, capacityMwh),
+      fullSince(time) {
+        if (schedule === undefined) return undefined;
+        const contents = contentsIn(schedule);
+        const now = calendar.stepOf(time);
+        let step = now + 1;
+        while (step > 0 && contents[step - 1] >= FULL * capacityMwh) step--;
+        return step > now ? undefined : { step, time: calendar.timeAt(step) };
       },
-      contentAt: (time) => schedule && contentsOf(schedule)[calendar.stepOf(time)],
+      contentAt: (time) => schedule && contentsIn(schedule)[calendar.stepOf(time)],
     };
   });
 }

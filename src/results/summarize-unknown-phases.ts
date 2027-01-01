@@ -10,10 +10,10 @@ import {
   whatStandsOut,
 } from "./summarize.ts";
 import {
-  compareOverTime, inBrackets, on, problemsIn, showResultsOverTime, summarizeTimeSeries, type VariantOverTime, whatIsAssumed,
-  whatStandsOutOverTime,
+  compareOverTime, problemsIn, showResultsOverTime, summarizeTimeSeries, type VariantOverTime, whatIsAssumed, whatStandsOutOverTime,
 } from "./summarize-time-series.ts";
 import { compareVariants, inOneText, sayWho, type Variant } from "./summarize-variants.ts";
+import { inBrackets, on } from "./time-in-words.ts";
 import type { TimeSeriesResult } from "./time-series-types.ts";
 import type { UnknownPhasesResult, WorstValue, WorstValues } from "./unknown-phases-types.ts";
 import { worstNow, worstOverTime } from "./worst-values.ts";

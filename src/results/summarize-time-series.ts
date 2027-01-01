@@ -9,9 +9,11 @@ import {
   allAssumed, branchName, inVolts, limitedIn, loadedName, number, sayAssumed, sayWarnings, showTables, type SummaryOptions, type Table,
   unevenness, whyUnknown,
 } from "./summarize.ts";
+import { batteriesCompared, batteryLine, batteryTable, compareBatteries, type WorstMoments } from "./summarize-batteries.ts";
 import {
   CHECK_FIRST, type Compared, type Comparison, inOneText, sayWho, sideBySide, whatIsDifferent,
 } from "./summarize-variants.ts";
+import { countHours, inBrackets, inHours, inMwh, isSome, on, withoutDayOf } from "./time-in-words.ts";
 import type { BusOverTime, Energy, Extreme, Gap, LoadedOverTime, Period, TimeSeriesResult } from "./time-series-types.ts";
 
 type AtBus = NonNullable<Period["lowestVoltage"]>;
@@ -39,7 +41,7 @@ const IN_WORDS: Readonly<Record<keyof Energy, string>> = {
 
 /**
  * Sums up a grid over time in a few lines, for an AI model or a log: for how many hours something is above its limit, the
- * worst moments, and the energy. The tables it can add are "months", "buses", "lines" and "transformers".
+ * worst moments, and the energy. The tables it can add are "months", "buses", "lines", "transformers" and "batteries".
  */
 export function summarizeTimeSeries(result: TimeSeriesResult, { show = [] }: SummaryOptions = {}): string {
   const { hours, network, assumptions } = result;
@@ -58,6 +60,7 @@ export const whatStandsOutOverTime = (result: TimeSeriesResult, show: readonly s
   voltageLine(result),
   ...phaseLine(result),
   energyLine(result),
+  ...batteryLine({ result, worst: worstOf(result) }),
   ...(show.includes("months") ? [] : monthLines(result)),
 ];
 
@@ -76,6 +79,7 @@ export function compareOverTime(variants: readonly VariantOverTime[], { show = [
   const { loadingPercent, vmLowerPu, vmUpperPu, unbalancePercent } = limits;
   const solved = variants.filter(({ result }) => result.hours > 0);
   const onPhases = variants.some(({ result }) => hasPhases(result.network));
+  const hasBatteries = variants.some(({ result }) => result.network.batteries.size > 0);
   const texts = (textsOf: (result: TimeSeriesResult) => readonly string[], from = variants) =>
     from.map(({ name, result }) => ({ name, texts: textsOf(result) }));
   const assumed = whatIsAssumed(variants.map(({ result }) => result.network));
@@ -90,14 +94,15 @@ export function compareOverTime(variants: readonly VariantOverTime[], { show = [
         "MWh into them", "losses MWh",
       ].join(" | "),
       ...variants.map((variant) => overview(variant, onPhases)),
-      ...sideBySide(solved.map(({ name, result }) => ({ name, values: valuesOf(result) })), show, { onRequest: ON_REQUEST }),
+      ...compareBatteries(solved.map(({ name, result }) => ({ name, result, worst: worstOf(result) }))),
+      ...sideBySide(solved.map(({ name, result }) => ({ name, values: valuesOf(result, hasBatteries) })), show, { onRequest: ON_REQUEST }),
     ],
     assumed: sayWho(assumed, texts(({ network, hours, assumptions }) => allAssumed(network, assumptions, hours > 0 && onPhases)), variants.length),
   };
 }
 
-/** The values of each table that get compared. */
-function valuesOf(result: TimeSeriesResult): Record<TableName, Compared> {
+/** The values of each table that get compared. That of batteries only comes if any variant has some. */
+function valuesOf(result: TimeSeriesResult, hasBatteries: boolean): Record<TableName, Compared> {
   const { months, buses, lines, transformers, threeWindingTransformers } = tablesOf(result);
   const above = `hours above ${result.limits.loadingPercent}%`;
   const branches = (what: string, table: Table): Compared => ({
@@ -120,6 +125,7 @@ function valuesOf(result: TimeSeriesResult): Record<TableName, Compared> {
     lines: branches("line", lines),
     transformers: branches("transformer", transformers),
     threeWindingTransformers: branches("three-winding transformer", threeWindingTransformers),
+    ...(hasBatteries ? { batteries: batteriesCompared(result) } : {}),
   };
 }
 
@@ -143,24 +149,22 @@ function overview({ name, notes, result }: VariantOverTime, onPhases: boolean): 
   ].join(" | ");
 }
 
-/** Hours without more digits than they need, for a table and for a sentence. */
-const inHours = (hours: number): string => String(Number(hours.toFixed(2)));
-const countHours = (hours: number): string => `${inHours(hours)} ${inHours(hours) === "1" ? "hour" : "hours"}`;
-/** Energy that only comes from rounding is none. */
-const inMwh = (mwh: number): string => (isSome(mwh) ? number(mwh) : "0");
-const isSome = (mwh: number): boolean => Math.abs(mwh) > 1e-9;
 const percent = ({ value }: Extreme): string => value.toFixed(1);
-/** The phase that it is about, or the neutral, such as " (L2)". Nothing if all phases are the same. */
-export const inBrackets = ({ phase }: Pick<Extreme, "phase">): string => (phase === undefined ? "" : ` (${phase})`);
-/** The same in a table. */
+/** With its phase, or the neutral, for a table. */
 const inCell = (value: string, { phase }: Extreme): string => (phase === undefined ? value : `${value} ${phase}`);
-/** "on 2025-07-09 12:00", or "at 12:00" within a single day. */
-export const on = ({ time }: Pick<Extreme, "time">): string => `${/^\d\d:/.test(time) ? "at" : "on"} ${time}`;
 
 /** Some voltages never change, such as that of an external grid. */
 const isConstant = ({ lowest, highest }: BusOverTime): boolean => highest!.value - lowest!.value < 1e-6;
 const whenAt = ({ buses }: TimeSeriesResult, extreme: AtBus): string =>
   isConstant(buses[extreme.id]) ? "all the time" : on(extreme);
+
+function worstOf({ buses, highestLoading, lowestVoltage, highestVoltage }: TimeSeriesResult): WorstMoments {
+  const unlessConstant = (extreme: AtBus | undefined) => (extreme && !isConstant(buses[extreme.id]) ? extreme : undefined);
+  return {
+    "highest loading": highestLoading, "lowest voltage": unlessConstant(lowestVoltage),
+    "highest voltage": unlessConstant(highestVoltage),
+  };
+}
 
 const branchOf = ({ network }: TimeSeriesResult, { list, id }: NonNullable<Period["highestLoading"]>): string => {
   const item = network[list].get(id as never);
@@ -195,11 +199,7 @@ const namesIn = (gaps: readonly Gap[]): string =>
   shortList([...new Set(gaps.flatMap(({ names }) => names))].map((name) => `"${name}"`));
 
 /** Such as "2025-07-09 01:00 to 06:45". The day only comes twice if it is another one. */
-function timesOf({ from, to }: Gap): string {
-  if (from === to) return from;
-  const clock = "00:00".length;
-  return `${from} to ${from.slice(0, -clock) === to.slice(0, -clock) ? to.slice(-clock) : to}`;
-}
+const timesOf = ({ from, to }: Gap): string => (from === to ? from : `${from} to ${withoutDayOf(from, to)}`);
 
 function spanLine({ from, to, steps, stepMinutes, every, hoursWithoutValues, gaps }: TimeSeriesResult): string {
   const all = `${countHours((steps * stepMinutes) / 60)} from ${from} to ${to}, in steps of ${stepMinutes} minutes.`;
@@ -358,5 +358,6 @@ function tablesOf(result: TimeSeriesResult): Record<TableName, Table> {
     lines: branches("line", "lines"),
     transformers: branches("transformer", "transformers"),
     threeWindingTransformers: branches("three-winding transformer", "threeWindingTransformers"),
+    ...(network.batteries.size > 0 ? { batteries: batteryTable(result) } : {}),
   };
 }

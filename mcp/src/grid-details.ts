@@ -18,6 +18,7 @@ const WITHOUT_RESULTS: Readonly<Record<string, Order>> = {
   loads: { order: "largest first", weight: power },
   motors: { order: "largest first", weight: ({ pnMechMw }) => Number(pnMechMw) },
   staticGenerators: { order: "largest first", weight: power },
+  batteries: { order: "largest first", weight: ({ capacityMwh }) => Number(capacityMwh) },
   shunts: { order: "largest first", weight: power },
   switches: { order: "open ones first", weight: (item) => Number(isOpen(item)) },
   earthingTransformers: { order: "in the given order", weight: () => 0 },
@@ -34,8 +35,9 @@ const WITHOUT_SOLUTION: Readonly<Record<string, Order>> = {
 };
 const { buses: _buses, ...WITHOUT_CURRENTS } = WITHOUT_SOLUTION;
 const { externalGrids, generators } = WITHOUT_SOLUTION;
+const { batteries: _batteries, ...WITHOUT_ENERGY } = WITHOUT_RESULTS;
 const ORDERS = {
-  most: WITHOUT_RESULTS, "over time": { ...WITHOUT_RESULTS, externalGrids, generators }, buses: WITHOUT_CURRENTS,
+  most: WITHOUT_RESULTS, "over time": { ...WITHOUT_ENERGY, externalGrids, generators }, buses: WITHOUT_CURRENTS,
   none: WITHOUT_SOLUTION,
 };
 const LONGEST_TABLE = 100;
@@ -57,7 +59,7 @@ export interface Details {
 export interface DetailOptions {
   /**
    * What has results that say more than the data: most lists in a power flow, but only buses in a short circuit. Over time,
-   * there are none for single external grids and generators.
+   * there are none for single external grids and generators, but for batteries.
    */
   readonly results: keyof typeof ORDERS;
   /** Which grid it is, if there are several. */
@@ -150,8 +152,8 @@ const inTable = (value: unknown): unknown => (Array.isArray(value) ? JSON.string
 /** The whole grid in the form of gridTables, so that a model can use it again. */
 export function gridAsTables(grid: GridInput): string {
   const json = JSON.stringify(toTables(Network.fromJSON(grid).toJSON()));
-  return json.length <= MOST_CHARACTERS
-    ? `\nThe grid in the form of gridTables:\n${json}`
-    : '\nThe grid is too large to show in full. Put "loads", "motors", "staticGenerators", "shunts" or "switches" in show for ' +
-        "a table of them, or names of buses, lines and transformers for their data.";
+  if (json.length <= MOST_CHARACTERS) return `\nThe grid in the form of gridTables:\n${json}`;
+  const batteries = (grid.batteries ?? []).length > 0 ? ' "batteries",' : "";
+  return `\nThe grid is too large to show in full. Put "loads", "motors", "staticGenerators",${batteries} "shunts" or "switches" in ` +
+    "show for a table of them, or names of buses, lines and transformers for their data.";
 }

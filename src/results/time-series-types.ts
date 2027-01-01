@@ -54,8 +54,8 @@ export interface BatteryOverTime {
   readonly dischargedMwh: number;
   /** On how many days it gets full. Undefined if it follows values of its own, because nobody knows what it holds then. */
   readonly daysFull: number | undefined;
-  /** When it is full for the first time on the day of this time, such as "2025-07-09 11:30". Undefined if it never is. */
-  fullAt(time: string | number): string | undefined;
+  /** Since when it is full at this time. Undefined if it is not full then, or if it follows values of its own. */
+  fullSince(time: string | number): Pick<Extreme, "time" | "step"> | undefined;
   /** What it holds at this time in MWh. Undefined if it follows values of its own. */
   contentAt(time: string | number): number | undefined;
 }

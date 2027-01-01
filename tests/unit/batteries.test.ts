@@ -83,9 +83,28 @@ describe("how a battery charges over a day", () => {
     // In the evening it gives back 8 kWh, and the other 6 after midnight.
     const day = runDay(homeWith({ capacityMwh: 0.014, snMva: 0.005 }));
     expect(kwOf(day)).toEqual(inHours({ 0: SIX_HOURS, 10: [1, 2, 4, 5, 2], 16: hourly(() => -1).slice(16) }));
-    const { contentAt, fullAt, daysFull } = day.battery("Battery");
+    const { contentAt, daysFull } = day.battery("Battery");
     expect([0, 6, 15, 23].map((hour) => rounded(contentAt(hour)! * 1000))).toEqual([6, 0, 14, 7]);
-    expect([daysFull, fullAt("12:00")]).toEqual([1, "15:00"]);
+    expect(daysFull).toBe(1);
+  });
+
+  test("the result says since when it is full", () => {
+    // Full at 04:00, then it covers the home until the sun fills it up again by 13:00.
+    const day = runDay(homeWith({ charging: "02:00-04:00" }));
+    const since = [0, 3, 4, 5, 12, 13, 15, 16, 17].map((hour) => day.battery("Battery").fullSince(hour)?.time);
+    expect(since).toEqual([undefined, undefined, "04:00", undefined, undefined, "13:00", "13:00", "13:00", undefined]);
+    expect(day.battery("Battery").fullSince("15:00")).toEqual({ step: 13, time: "13:00" });
+    // Without anything to cover, it is full from the start.
+    const always = runDay(homeWith({}, { loads: [{ bus: "Village", pMw: 0.001, profile: "needs" }] }), { from: "12:00" }).battery("Battery");
+    expect([always.fullSince("12:00"), always.daysFull]).toEqual([{ step: 0, time: "00:00" }, 1]);
+  });
+
+  test("a battery counts for every day on which it is full", () => {
+    const sun = [...DAY.values.sun, ...hourly(() => 0), ...DAY.values.sun];
+    const threeDays = { values: { needs: sun.map(() => 1), sun }, stepMinutes: 60, start: "2025-07-01" };
+    const { daysFull, fullSince } = runDay(homeWith(), { profiles: threeDays }).battery("Battery");
+    expect(daysFull).toBe(2);
+    expect([1, 2, 3].map((day) => fullSince(`2025-07-0${day} 15:00`)?.time)).toEqual(["2025-07-01 13:00", undefined, "2025-07-03 13:00"]);
   });
 
   test("with solar peak, it stays below the lower peak of the afternoon once it is full", () => {
@@ -177,8 +196,8 @@ describe("what the home of a battery is", () => {
 
   test("without supply, nothing happens", () => {
     const day = runDay(homeWith({}, { lines: [{ ...HOME.lines[0], inService: false }] }), { checks: false });
-    const { chargedMwh, dischargedMwh, daysFull, fullAt, contentAt } = day.battery("Battery");
-    expect([chargedMwh, dischargedMwh, daysFull, fullAt("12:00"), contentAt("12:00")]).toEqual([0, 0, undefined, undefined, undefined]);
+    const { chargedMwh, dischargedMwh, daysFull, fullSince, contentAt } = day.battery("Battery");
+    expect([chargedMwh, dischargedMwh, daysFull, fullSince("12:00"), contentAt("12:00")]).toEqual([0, 0, undefined, undefined, undefined]);
     expect([day.energy.toBatteriesMwh, day.energy.fromBatteriesMwh, day.ownUse()]).toEqual([0, 0, undefined]);
   });
 });
@@ -194,10 +213,10 @@ describe("values of its own", () => {
   ])("%s", (_case, input, more, kw) => {
     const day = runDay(homeWith(input), { profiles: { ...DAY, values: { ...DAY.values, ...more } } });
     expect(kwOf(day)).toEqual(hourly((hour) => (hour < 12 ? kw : -kw / 2)));
-    const { chargedMwh, dischargedMwh, daysFull, fullAt, contentAt } = day.battery("Battery");
+    const { chargedMwh, dischargedMwh, daysFull, fullSince, contentAt } = day.battery("Battery");
     expect([chargedMwh, dischargedMwh].map((mwh) => rounded(mwh * 1000))).toEqual([12 * kw, 6 * kw]);
     // Nobody knows what it holds then.
-    expect([daysFull, fullAt("12:00"), contentAt("12:00")]).toEqual([undefined, undefined, undefined]);
+    expect([daysFull, fullSince("12:00"), contentAt("12:00")]).toEqual([undefined, undefined, undefined]);
     expect(day.energy.toBatteriesMwh).toBeCloseTo(chargedMwh, 12);
   });
 });

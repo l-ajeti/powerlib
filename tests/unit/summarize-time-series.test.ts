@@ -194,6 +194,11 @@ describe("the short answer about a time", () => {
       ' This leaves out 450 hours, because values are missing in "home": 2025-01-01 22:00 to 2025-01-02 02:00, 2025-01-05 22:00 to 2025-01-06 02:00, ',
     );
     expect(line(summarizeTimeSeries(long), "8760 hours")).toMatch(/, 2025-01-17 22:00 to 2025-01-18 02:00 and 85 more\.$/);
+    // The day only comes twice if it is another one.
+    const morning = { ...YEAR, values: { ...YEAR.values, home: without(YEAR.values.home, 24 + 2, 24 + 3, 24 + 4, 48, 49) } };
+    expect(line(summarizeTimeSeries(run(VILLAGE, { profiles: morning, from: "2025-01-01", to: "2025-01-04" })), "96 hours")).toContain(
+      'because values are missing in "home": 2025-01-02 02:00 to 04:00 and 2025-01-03 00:00 to 01:00.',
+    );
     expect(line(summarizeTimeSeries(run(VILLAGE, { every: 5 })), "24 hours")).toBe(
       "24 hours from 00:00 to 23:00, in steps of 60 minutes. To save time, only one step in 5 is calculated, evenly spread. " +
         "So the hours are estimates, and a peak can be missed.",

@@ -104,12 +104,25 @@ export function answerOverTime(kept: KeptGrid, variants: readonly GridChanges[],
   const where = drawn?.evenly.converged ? IN_TYPICAL_DRAW : undefined;
   const { data, others: rows } = detailsOf(result.network, names, { results: result.hours > 0 ? "over time" : "none", where });
   const moments = times.map((time) => at(time, () => {
-    return summarizeWithData({ network: result.networkAt(time), drawn: undefined }, result.resultAt(time), others);
+    const then = summarizeWithData({ network: result.networkAt(time), drawn: undefined }, result.resultAt(time), others);
+    return [...inBatteries(result, time), then].join("\n");
   }, where));
   const text = drawn === undefined
     ? summarizeTimeSeries(result, { show: rows })
     : summarizeUnknownPhases(drawn, { show: rows, inFull: result });
   return [text, ...data, ...moments, ...whatIsNext([result])].join("\n\n");
+}
+
+/** What batteries hold at a time. Without the time before it, the summary of this moment cannot know that. */
+function inBatteries({ network, batteries = [] }: TimeSeriesResult, time: string): string[] {
+  const known = batteries.flatMap(({ id, contentAt }) => {
+    const mwh = contentAt(time);
+    return mwh === undefined ? [] : [{ mwh, capacityMwh: network.batteries.get(id).capacityMwh }];
+  });
+  if (known.length === 0) return [];
+  const sum = (field: "mwh" | "capacityMwh"): number =>
+    Number(known.reduce((total, battery) => total + battery[field], 0).toPrecision(4));
+  return [`Batteries hold ${sum("mwh")} of ${sum("capacityMwh")} MWh.`];
 }
 
 /** What people have measured themselves comes first. */

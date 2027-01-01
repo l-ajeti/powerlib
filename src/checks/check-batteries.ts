@@ -28,18 +28,19 @@ export function idleIn(network: Network): string[] {
 export function assumedForBatteries(network: Network, { charging, followers, columns }: Followers): string[] {
   const usual = new Assumptions();
   const [onlyForMoments, shared]: [string[], string[]] = [[], []];
+  const rules = new Set<string>();
   const severalAt = busesWithSeveral(followers, columns);
   for (const { id, bus } of charging) {
     const battery = network.batteries.get(id);
     const { snMva, efficiencyPercent, charging: rule, pMw = 0, qMvar } = battery;
     const label = describe(network, "Battery", battery);
+    rules.add(rule ?? USUAL_BATTERY.charging);
     const missing = [
       ...(snMva === undefined ? [USUAL_POWER] : []),
       ...(efficiencyPercent === undefined ? [`${USUAL_BATTERY.efficiencyPercent} as efficiencyPercent`] : []),
       ...(rule === undefined ? [`"${USUAL_BATTERY.charging}" as charging`] : []),
     ];
-    const value = `${listed(missing)},`;
-    if (missing.length > 0) usual.add(rule === undefined ? [value, OTHER_WAY] : value, label);
+    if (missing.length > 0) usual.add(`${listed(missing)},`, label);
     if (pMw !== 0 || qMvar !== 0) onlyForMoments.push(label);
     if (severalAt.has(bus)) shared.push(label);
   }
@@ -53,7 +54,8 @@ export function assumedForBatteries(network: Network, { charging, followers, col
   if (shared.length > 0) {
     all.push(`Several homes, or other loads of one kind, share a bus with ${shortList(shared)}. A battery covers all of them together.`);
   }
-  if (charging.some(({ id }) => network.batteries.get(id).charging === "solar peak")) all.push(BEST_CASE);
+  if (rules.has("own solar")) all.push(FULL_EARLY);
+  if (rules.has("solar peak")) all.push(BEST_CASE);
   if (onlyForMoments.length > 0) {
     all.push(`pMw and qMvar of ${shortList(onlyForMoments)} only count for a single moment, and not over time.`);
   }
@@ -61,8 +63,8 @@ export function assumedForBatteries(network: Network, { charging, followers, col
 }
 
 const USUAL_POWER = `capacityMwh / ${USUAL_BATTERY.hours} as snMva`;
-const OTHER_WAY = "They fill up as soon as there is solar power to spare. " +
-  'With "solar peak", they would wait for the sunniest hours, which eases the grid.';
+const FULL_EARLY = 'With "own solar", batteries fill up as soon as there is solar power to spare. ' +
+  'With "solar peak", they would wait for the sunniest hours, which eases the grid on sunny days.';
 const BEST_CASE = 'With "solar peak", batteries know how sunny each day will be. ' +
   "Real ones only have a forecast, so this is the best case.";
 

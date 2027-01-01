@@ -30,11 +30,11 @@ const IN_WORDS: { readonly [List in keyof Lists]?: object } = {
     type: "array",
     items: { type: "object", required: ["name", "bus", "capacityMwh"] },
     description:
-      "Home batteries, such as capacityMwh 0.01 for 10 kWh. Over time, they cover what the loads at their bus need. charging " +
+      "Home batteries, such as capacityMwh 0.01 for 10 kWh. Over time, they cover what loads at their bus need. charging " +
       'says how they fill up: "own solar" (default), as soon as the solar there makes more than that, "solar peak", only with ' +
-      'the highest part of it, which eases the grid, or at hours such as "00:00-05:00", from the grid. Optional: snMva ' +
-      "(highest power, default capacityMwh / 2), efficiencyPercent (default 90), and as in loads inService, profile (in place " +
-      "of charging), phase (default: that of the solar), pMw and qMvar (for one moment, negative while feeding in).",
+      'its highest part, which eases the grid, or from the grid at hours such as "00:00-05:00". Optional: snMva (highest ' +
+      "power, default capacityMwh / 2), efficiencyPercent (default 90), and as in loads inService, profile (in place of " +
+      'charging), phase (or "all", default that of the solar), pMw and qMvar (for one moment, below 0 while feeding in).',
   },
 };
 

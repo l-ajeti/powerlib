@@ -401,7 +401,7 @@ function write({ title, order, rows }: Table): string[] {
 }
 
 const ONE_OF: Readonly<Record<string, string>> = {
-  months: "month", buses: "bus", lines: "line", transformers: "transformer", sources: "source",
+  months: "month", buses: "bus", lines: "line", transformers: "transformer", sources: "source", batteries: "battery",
 };
 
 /** The rows with these names, table by table. */

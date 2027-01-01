@@ -24,38 +24,44 @@ const gridWith = (batteries: Array<Partial<BatteryInput>>, more: Partial<GridInp
 const over = (network: Network, options: Partial<TimeSeriesOptions> = {}): TimeSeriesResult => runTimeSeries(network, { profiles: DAY, ...options });
 
 describe("over time, the result says what it assumes about batteries", () => {
-  const OTHER_WAY = 'They fill up as soon as there is solar power to spare. With "solar peak", they would wait for the sunniest hours, which eases the grid.';
+  const FULL_EARLY = 'With "own solar", batteries fill up as soon as there is solar power to spare. ' +
+    'With "solar peak", they would wait for the sunniest hours, which eases the grid on sunny days.';
   const assumed = (batteries: Array<Partial<BatteryInput>>, more: Partial<GridInput> = {}): readonly string[] => over(gridWith(batteries, more)).assumptions;
+  /** Without the note that comes with every battery here. */
+  const others = (batteries: Array<Partial<BatteryInput>>, more: Partial<GridInput> = {}): string[] =>
+    assumed(batteries, more).filter((assumption) => assumption !== FULL_EARLY);
 
   test("if it only has a size", () => {
     const sizeOnly = { snMva: undefined, efficiencyPercent: undefined, charging: undefined };
     expect(assumed([sizeOnly, { ...sizeOnly, name: "Other" }, { name: "Full" }, { ...sizeOnly, name: "Off", inService: false }])).toEqual([
-      `capacityMwh / 2 as snMva, 90 as efficiencyPercent and "own solar" as charging, for Battery "Battery" and Battery "Other". ${OTHER_WAY}`,
+      `capacityMwh / 2 as snMva, 90 as efficiencyPercent and "own solar" as charging, for Battery "Battery" and Battery "Other".`, FULL_EARLY,
     ]);
     expect(assumed([{ snMva: undefined }, { name: "Other", efficiencyPercent: undefined }, { name: "Third", charging: undefined }])).toEqual([
       'capacityMwh / 2 as snMva, for Battery "Battery".', '90 as efficiencyPercent, for Battery "Other".',
-      `"own solar" as charging, for Battery "Third". ${OTHER_WAY}`,
+      '"own solar" as charging, for Battery "Third".', FULL_EARLY,
     ]);
-    expect(assumed([{}])).toEqual([]);
+    expect(assumed([{ charging: "01:00-03:00" }])).toEqual([]);
   });
 
-  test("that it knows the sun", () => {
-    expect(assumed([{ charging: "solar peak" }])).toEqual([
-      'With "solar peak", batteries know how sunny each day will be. Real ones only have a forecast, so this is the best case.',
-    ]);
+  test("how it charges, also if the grid says it", () => {
+    const BEST_CASE = 'With "solar peak", batteries know how sunny each day will be. Real ones only have a forecast, so this is the best case.';
+    expect(assumed([{}])).toEqual([FULL_EARLY]);
+    expect(assumed([{ charging: undefined }])).toEqual(['"own solar" as charging, for Battery "Battery".', FULL_EARLY]);
+    expect(assumed([{ charging: "solar peak" }])).toEqual([BEST_CASE]);
+    expect(assumed([{ charging: "solar peak" }, { name: "Other" }])).toEqual([FULL_EARLY, BEST_CASE]);
   });
 
   test("that its power at one moment does not count", () => {
-    expect(assumed([{ pMw: 0.005 }, { name: "Other", qMvar: 0.001 }, { name: "Third", pMw: 0 }])).toEqual([
+    expect(others([{ pMw: 0.005 }, { name: "Other", qMvar: 0.001 }, { name: "Third", pMw: 0 }])).toEqual([
       'pMw and qMvar of Battery "Battery" and Battery "Other" only count for a single moment, and not over time.',
     ]);
   });
 
   test("that it covers several homes at once", () => {
     const text = 'Several homes, or other loads of one kind, share a bus with Battery "Battery". A battery covers all of them together.';
-    expect(assumed([{}], { loads: [NEEDS, NEEDS] })).toEqual([text]);
-    expect(assumed([{}], { loads: [NEEDS, { ...NEEDS, profile: "sun" }] })).toEqual([]);
-    expect(assumed([{}], { loads: [{ ...NEEDS, bus: "Village" }, { ...NEEDS, bus: "Village" }, NEEDS] })).toEqual([]);
+    expect(others([{}], { loads: [NEEDS, NEEDS] })).toEqual([text]);
+    expect(others([{}], { loads: [NEEDS, { ...NEEDS, profile: "sun" }] })).toEqual([]);
+    expect(others([{}], { loads: [{ ...NEEDS, bus: "Village" }, { ...NEEDS, bus: "Village" }, NEEDS] })).toEqual([]);
     // Each of these loads has values of its own, under the same name.
     const cars = { bus: "Home", pMw: 0.011, mwhPerYear: 2, profile: "single car" };
     const { assumptions } = runTimeSeries(gridWith([{}], { loads: [cars, cars] }), { profiles: [DAY, germany2019], to: "2019-01-01" });
@@ -78,11 +84,11 @@ describe("over time, the result says what it assumes about batteries", () => {
     const roof: StaticGeneratorInput = { ...ROOF, phase: "L2" };
     const SHARED = 'the phase of the static generators at the same bus, as if they shared an inverter, for Battery "Battery".';
     const even = (what: string): string => `A third of the power on each phase for ${what} without a phase.`;
-    expect(assumed([{}], { staticGenerators: [roof] })).toEqual([even("2 loads"), SHARED]);
-    expect(assumed([{ phase: "L1" }], { staticGenerators: [roof] })).toEqual([even("2 loads")]);
-    expect(assumed([{ phase: "all" }], { staticGenerators: [roof] })).toEqual([even("2 loads")]);
+    expect(others([{}], { staticGenerators: [roof] })).toEqual([even("2 loads"), SHARED]);
+    expect(others([{ phase: "L1" }], { staticGenerators: [roof] })).toEqual([even("2 loads")]);
+    expect(others([{ phase: "all" }], { staticGenerators: [roof] })).toEqual([even("2 loads")]);
     // On two different phases, there is none to share.
-    expect(assumed([{}], { staticGenerators: [roof, { ...roof, phase: "L1" }] })).toEqual([even("2 loads and 1 battery")]);
+    expect(others([{}], { staticGenerators: [roof, { ...roof, phase: "L1" }] })).toEqual([even("2 loads and 1 battery")]);
     const drawn = runUnknownPhases(gridWith([{}], { staticGenerators: [{ ...ROOF, phase: "unknown" }] }), { profiles: DAY, draws: 20 });
     expect(drawn.assumptions).toContain(SHARED);
   });
