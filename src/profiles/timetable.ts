@@ -1,4 +1,5 @@
 import { assumedForBatteries } from "../checks/check-batteries.ts";
+import { assumedForLimits } from "../checks/check-limits.ts";
 import { short, shortList } from "../checks/findings.ts";
 import { ratedMvaOf } from "../model/rated-power.ts";
 import { averageMw } from "../network/average-power.ts";
@@ -137,8 +138,9 @@ export function buildTimetable(
       ...used.flatMap((source) => sources[source].notes ?? []),
       ...new Set(found.columns.flatMap(({ source, name }) => sources[source].typical?.[name]?.about ?? [])),
       ...sharedTime(found, calendar, placesOf),
-      ...assumptionsIn(network, found, inverters),
+      ...assumptionsIn(network, found, inverters, limited),
       ...assumedForBatteries(network, found),
+      ...assumedForLimits(network, limited),
     ],
   };
 }
@@ -199,7 +201,7 @@ function sharedTime({ columns, calendarOf }: Followers, calendar: Calendar, plac
 }
 
 function assumptionsIn(
-  network: Network, { followers, columns, constant, inKw, calendarOf }: Followers, inverters: readonly Inverter[],
+  network: Network, { followers, columns, constant, inKw, calendarOf }: Followers, inverters: readonly Inverter[], limited: WithLimits["limited"],
 ): string[] {
   const assumptions: string[] = [];
   if (inKw.length > 0) assumptions.push(`The values of ${quote(inKw)} come without a unit, so they count as kW.`);
@@ -213,7 +215,10 @@ function assumptionsIn(
   const replaced = followers.filter((follower) => follower.size === "values" && follower.item.profile !== undefined && hasPower(follower));
   const namesOf = (some: readonly Follower[]): string => quote([...new Set(some.map(({ column }) => columns[column].name))]);
   const withRatio = replaced.filter(setsRatio);
-  const without = replaced.filter((follower) => !setsRatio(follower));
+  const sizeFrom = new Map(limited.map((each) => [each.item as Follower["item"], each.sizeFrom]));
+  const withLimit = replaced.filter((each) => !setsRatio(each) && sizeFrom.get(each.item) === "pMw");
+  // If nothing says how large it is, there is a note about that, and pMw is the answer.
+  const without = replaced.filter((each) => !setsRatio(each) && !["pMw", "highest power"].includes(sizeFrom.get(each.item) ?? ""));
   if (without.length > 0) {
     assumptions.push(`The values of ${namesOf(without)} are a power of their own, so pMw does not matter where they are the profile.`);
   }
@@ -221,6 +226,10 @@ function assumptionsIn(
     const all = withRatio.map(({ mwPerValue, mvarPerValue }) => Math.abs(mwPerValue) / Math.hypot(mwPerValue, mvarPerValue)).sort((a, b) => a - b);
     const cosPhi = [...new Set([all[0], all.at(-1)!].map(short))].join(" to ");
     assumptions.push(`The values of ${namesOf(withRatio)} are a power of their own, so pMw and qMvar only set the cos phi there. It is ${cosPhi}.`);
+  }
+  if (withLimit.length > 0) {
+    const labels = shortList(withLimit.map(({ item }) => describe(network, KIND_OF.staticGenerators, item)));
+    assumptions.push(`The values of ${namesOf(withLimit)} are a power of their own, so pMw of ${labels} only says how large it is, for the limit.`);
   }
   const withGaps = columns.filter(({ filled }) => filled > 0);
   if (withGaps.length > 0) {
@@ -234,9 +243,12 @@ function assumptionsIn(
     assumptions.push(`There is no snMva for ${labels}, so the qCurve goes by the highest power over time.`);
   }
   const still = constant.filter(({ item }) => item.pMw !== 0);
-  if (still.length > 0) {
-    const labels = shortList(still.map(({ list, item }) => describe(network, KIND_OF[list], item)));
-    assumptions.push(`There are no values for ${labels}, so the power stays the same all the time.`);
+  const areLimited = new Set(limited.filter(({ limit }) => limit.mostMw !== Infinity).map(({ item }) => item as Follower["item"]));
+  for (const [what, hasLimit] of [["the power stays the same all the time", false], ["only the limit can change the power", true]] as const) {
+    const some = still.filter(({ item }) => areLimited.has(item) === hasLimit);
+    if (some.length === 0) continue;
+    const labels = shortList(some.map(({ list, item }) => describe(network, KIND_OF[list], item)));
+    assumptions.push(`There are no values for ${labels}, so ${what}.`);
   }
   return assumptions;
 }

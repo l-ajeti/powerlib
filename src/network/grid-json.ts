@@ -1,7 +1,7 @@
 import type { GridInput } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
 import { gridSchema } from "./grid-schema.ts";
-import { listed, type Named, probablyMeant, quoted } from "./names.ts";
+import { hintFor, listed, type Named, quoted } from "./names.ts";
 import type { Network } from "./network.ts";
 import type { EquipmentTable } from "./table.ts";
 
@@ -51,9 +51,7 @@ export function missingFieldsOf(list: ListName, item: Readonly<Record<string, un
 export const GRID_FIELDS = Object.keys(gridSchema.properties);
 
 export function unknownGridField(field: string): string {
-  const meant = probablyMeant(field, GRID_FIELDS);
-  const hint = meant ? `Did you mean "${meant}"?` : `The fields are ${listed(GRID_FIELDS)}.`;
-  return `"${field}" is not a field of the grid. ${hint}`;
+  return `"${field}" is not a field of the grid. ${hintFor(field, GRID_FIELDS) ?? `The fields are ${listed(GRID_FIELDS)}.`}`;
 }
 
 /** The fields that name other equipment, and the list it is in. */

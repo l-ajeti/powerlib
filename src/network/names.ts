@@ -69,14 +69,30 @@ export function probablyMeant(wanted: string, names: readonly string[]): string 
   return first !== undefined && first.distance <= Math.max(1, wanted.length / 3) ? first.name : undefined;
 }
 
+/** A limit on feed-in goes by many names, and often comes in kW. In pandapower, max_p_mw is the most that something can make. */
+const LIMIT = "maxFeedInPercent";
+const [IS_LIMIT, IS_HIGHEST_POWER] = [/feed.?in|export|curtail|inject/i, /^(max.?p.?[mk]?w|p.?max)/i];
+
+/** The field that was probably meant by one that does not exist. */
+export const probablyMeantField = (field: string, fields: readonly string[]): string | undefined =>
+  fields.includes(LIMIT) && (IS_LIMIT.test(field) || IS_HIGHEST_POWER.test(field)) ? LIMIT : probablyMeant(field, fields);
+
+/** What to use instead of a field that does not exist, if that is clear. */
+export function hintFor(field: string, fields: readonly string[]): string | undefined {
+  const meant = probablyMeantField(field, fields);
+  if (meant === LIMIT) return `Did you mean "${LIMIT}"? That is the most that may reach the grid, in percent of pMw, such as 60.`;
+  if (IS_LIMIT.test(field)) return `A limit on feed-in belongs to staticGenerators, as ${LIMIT}.`;
+  return meant === undefined ? undefined : `Did you mean "${meant}"?`;
+}
+
 /** What to say about given fields that do not exist. */
 export function unknownFields(input: object, fields: readonly string[]): string[] {
   const unknown = Object.keys(input).filter((field) => input[field as keyof object] !== undefined && !fields.includes(field));
   const [similar, others]: [string[], string[]] = [[], []];
   for (const field of unknown.slice(0, MOST_FIELDS)) {
-    const meant = probablyMeant(field, fields);
-    if (meant === undefined) others.push(`"${field}"`);
-    else similar.push(`"${field}" is not a field here. Did you mean "${meant}"?`);
+    const hint = hintFor(field, fields);
+    if (hint === undefined) others.push(`"${field}"`);
+    else similar.push(`"${field}" is not a field here. ${hint}`);
   }
   if (unknown.length > MOST_FIELDS) others.push(`${unknown.length - MOST_FIELDS} more`);
   if (others.length === 0) return similar;
@@ -88,6 +104,12 @@ export function unknownFields(input: object, fields: readonly string[]): string[
 export function quoted(value: unknown): string {
   const text = typeof value === "number" ? String(value) : (JSON.stringify(value) ?? String(value));
   return text.length > LONGEST_VALUE ? `${text.slice(0, LONGEST_VALUE)}...` : text;
+}
+
+/** The number in "60%", which is what to write into a field that is in percent. Undefined for anything else. */
+export function numberInPercent(field: string, value: unknown): number | undefined {
+  const text = typeof value === "string" && field.endsWith("Percent") ? /^\s*(\d+(?:\.\d+)?)\s*%\s*$/.exec(value)?.[1] : undefined;
+  return text === undefined ? undefined : Number(text);
 }
 
 function byDistance(wanted: string, names: readonly string[]): Array<{ name: string; distance: number }> {

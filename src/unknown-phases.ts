@@ -1,4 +1,5 @@
 import { checkGrid } from "./checks/check-grid.ts";
+import { unlikelyLimitsIn } from "./checks/check-limits.ts";
 import { assumedForPhases, ON_PHASES, onUnknownPhases, type OnUnknownPhase } from "./checks/check-phases.ts";
 import { shortList } from "./checks/findings.ts";
 import { type PowerFlowOptions, runPowerFlow } from "./engine.ts";
@@ -70,6 +71,8 @@ export function runUnknownPhases(network: Network, options: UnknownPhasesOptions
   const sources = profiles === undefined ? [] : [profiles].flat();
   const timetable = profiles === undefined ? undefined : buildTimetable(grid, sources, { from, to });
   const known = single.checks === false ? undefined : checkGrid(timetable?.rest ?? grid);
+  // At one moment, the grid of a draw only has what is left under each limit.
+  const aboutLimits = timetable === undefined && single.checks !== false ? unlikelyLimitsIn(network) : [];
   const sharing = sharingPhases(grid, unknown);
   const { rest, powers, columns } = splitPowers(grid, [...unknown, ...sharing], timetable);
   const repeated = repeatedGrid(rest, single);
@@ -118,7 +121,7 @@ export function runUnknownPhases(network: Network, options: UnknownPhasesOptions
       : aboutTime(typical, phasesOf[middle]);
     const result: UnknownPhasesResult = {
       network: grid, limits, draws: those, typical, in95Of100: betterThan(those, 0.95), worst: betterThan(those, 1), inTurn, allOnOne,
-      evenly, ...countBeyond(those, limits), warnings, assumptions,
+      evenly, ...countBeyond(those, limits), warnings: [...warnings, ...aboutLimits], assumptions,
       firstDraws: (most) => (most >= those.length ? result : resultOf(those.slice(0, Math.max(1, most)))),
     };
     return result;

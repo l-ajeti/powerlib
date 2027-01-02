@@ -2,7 +2,7 @@ import type {
   BusId, BusRef, LineId, LineRef, ThreeWindingTransformerId, ThreeWindingTransformerRef, TransformerId, TransformerRef,
 } from "./equipment.ts";
 import { NetworkError } from "./errors.ts";
-import { closestNames, listed, type Named, namesOf, quoted, unknownFields } from "./names.ts";
+import { closestNames, listed, type Named, namesOf, numberInPercent, quoted, unknownFields } from "./names.ts";
 import type { Network } from "./network.ts";
 import { renamedLineTypes } from "./standard-types.ts";
 
@@ -50,7 +50,10 @@ export function checker(label: string, network: Network | undefined): Checker {
     <T>(wording: string, passes: (value: T) => boolean) =>
     (field: string, value: T | undefined): T => {
       if (value === undefined) missing.push(field);
-      else if (!passes(value)) fail(`${field} must be ${wording}, got ${quoted(value)}.`);
+      else if (!passes(value)) {
+        const percent = numberInPercent(field, value);
+        fail(`${field} must be ${wording}, got ${quoted(value)}.${percent === undefined ? "" : ` It is in percent, so write ${percent}.`}`);
+      }
       return value as T;
     };
   const number = (wording: string, passes: (value: number) => boolean) =>

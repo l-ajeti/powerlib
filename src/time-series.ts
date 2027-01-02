@@ -1,6 +1,7 @@
 import { checkCharging } from "./checks/check-batteries.ts";
 import { checkGrid } from "./checks/check-grid.ts";
 import { checkPercent } from "./checks/check-line.ts";
+import { checkLimits } from "./checks/check-limits.ts";
 import { assumedForPhases, MOST_UNEVEN, refuseUnknownPhases } from "./checks/check-phases.ts";
 import { checkProfiles } from "./checks/check-profiles.ts";
 import { unevenPhases } from "./checks/check-result.ts";
@@ -125,7 +126,9 @@ export function checkOverTime(
 ): { warnings: string[]; cause: string | undefined } {
   const { messages, tooLarge } = checkProfiles(network, sources, timetable.found);
   const cause = messages.find((message) => tooLarge.some((label) => message.startsWith(`${label}: `)));
-  const warnings = [...(known.isConverted ? [] : known.causes), ...known.others, ...messages, ...checkCharging(network, timetable)];
+  const warnings = [
+    ...(known.isConverted ? [] : known.causes), ...known.others, ...messages, ...checkCharging(network, timetable), ...checkLimits(network, timetable),
+  ];
   const said = new Set(warnings.map(gistOf));
   for (const step of new Set(steps)) {
     if (step === undefined || step < 0) continue;

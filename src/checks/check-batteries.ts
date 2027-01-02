@@ -25,11 +25,12 @@ export function idleIn(network: Network): string[] {
 }
 
 /** What stands in for all that nobody says about batteries over time, and what they can do better than real ones. */
-export function assumedForBatteries(network: Network, { charging, followers, columns }: Followers): string[] {
+export function assumedForBatteries(network: Network, found: Followers): string[] {
+  const { charging, followers } = found;
   const usual = new Assumptions();
   const [onlyForMoments, shared]: [string[], string[]] = [[], []];
   const rules = new Set<string>();
-  const severalAt = busesWithSeveral(followers, columns);
+  const severalAt = busesWithSeveral(found);
   for (const { id, bus } of charging) {
     const battery = network.batteries.get(id);
     const { snMva, efficiencyPercent, charging: rule, pMw = 0, qMvar } = battery;
@@ -69,7 +70,7 @@ const BEST_CASE = 'With "solar peak", batteries know how sunny each day will be.
   "Real ones only have a forecast, so this is the best case.";
 
 /** Where several loads follow the same values, such as those of a home. */
-function busesWithSeveral(followers: Followers["followers"], columns: Followers["columns"]): Set<BusId> {
+export function busesWithSeveral({ followers, columns }: Followers): Set<BusId> {
   const [seen, several] = [new Set<string>(), new Set<BusId>()];
   for (const { list, item: { bus }, column } of followers) {
     if (list !== "loads") continue;

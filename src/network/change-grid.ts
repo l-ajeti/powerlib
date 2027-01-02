@@ -5,7 +5,7 @@ import {
   fieldsOf, GRID_FIELDS, isList, isNumberField, isObject, KIND_OF, type ListName, LISTS, missingFieldsOf, pluralOf,
   readItem, unknownGridField,
 } from "./grid-json.ts";
-import { closestNames, labelOf, listed, nameForAll, probablyMeant, quoted, unknownFields } from "./names.ts";
+import { closestNames, labelOf, listed, nameForAll, numberInPercent, probablyMeant, probablyMeantField, quoted, unknownFields } from "./names.ts";
 import { lineTypes, threeWindingTransformerTypes, transformerTypes } from "./standard-types.ts";
 import { isReplaced, withChanges } from "./table.ts";
 
@@ -135,7 +135,11 @@ function changeList(list: ListName, old: unknown, changes: unknown[], report: Re
     const entries = Object.entries(fields);
     const unclear = entries.find(([field, value]) => isNumberField(list, field) && isPercentWithoutSign(value));
     if (unclear !== undefined) {
-      problems.push(`${label}: ${unclear[0]} ${quoted(unclear[1])} is not clear. "+10%" means a tenth more than now, and "-10%" a tenth less.`);
+      const [field, value] = unclear;
+      const percent = numberInPercent(field, value);
+      problems.push(percent === undefined
+        ? `${label}: ${field} ${quoted(value)} is not clear. "+10%" means a tenth more than now, and "-10%" a tenth less.`
+        : `${label}: ${field} must be a number, got ${quoted(value)}. It is in percent, so write ${percent}.`);
       return;
     }
     const relative = entries.filter(([field, value]) => isNumberField(list, field) && factorIn(value) !== undefined);
@@ -275,7 +279,7 @@ const differsInNumber = (name: string, other: string): boolean => name.replace(/
 const withoutCorrected = (item: Item, change: Item, fields: readonly string[]): Item =>
   Object.fromEntries(
     Object.entries(item).filter(
-      ([field]) => fields.includes(field) || change[probablyMeant(field, fields) ?? ""] === undefined,
+      ([field]) => fields.includes(field) || change[probablyMeantField(field, fields) ?? ""] === undefined,
     ),
   );
 

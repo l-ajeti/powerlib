@@ -22,9 +22,11 @@ export interface Limited {
   /** The column with what it could feed in, and the one with what it does. The same one if it never gets held back. */
   readonly could: number;
   readonly does: number;
-  /** What 1 stands for in both of them, and how large it is. */
+  /** What 1 stands for in both of them. */
   readonly mwPerValue: number;
   readonly sizeMw: number;
+  /** What says how large it is. If nothing does, its highest power stands in for that. */
+  readonly sizeFrom: "pMw" | "snMva" | "built-in values" | "highest power";
 }
 
 export interface WithLimits extends Pick<Followers, "followers" | "columns" | "constant"> {
@@ -76,8 +78,8 @@ export function holdBack(
     const { loads, batteries } = homes.get(bus)!;
     const sizes = here.map((follower) => sizeOf(follower, columns[follower.column], isTypical));
     const limit: Limit = {
-      mostMw: here.reduce((sum, { item }, i) => sum + mostMwOf(item as StaticGenerator, sizes[i]), 0),
-      sizeMw: sizes.reduce((sum, size) => sum + size, 0),
+      mostMw: here.reduce((sum, { item }, i) => sum + mostMwOf(item as StaticGenerator, sizes[i].sizeMw), 0),
+      sizeMw: sizes.reduce((sum, { sizeMw }) => sum + sizeMw, 0),
       drawn: together(loads, batteries),
       could: together(...here.map(({ item, column, mwPerValue }) => only(column, mwPerValue * item.scaling))),
     };
@@ -89,7 +91,7 @@ export function holdBack(
       const { item, column, reactiveColumn, mwPerValue } = follower;
       const does = heldIn?.get(column) ?? column;
       instead.set(item, { ...follower, column: does, reactiveColumn: reactiveColumn === column ? does : reactiveColumn });
-      limited.push({ item: item as StaticGenerator, limit: shared, could: column, does, mwPerValue: mwPerValue * item.scaling, sizeMw: sizes[i] });
+      limited.push({ item: item as StaticGenerator, limit: shared, could: column, does, mwPerValue: mwPerValue * item.scaling, ...sizes[i] });
     });
   }
 
@@ -119,16 +121,18 @@ function withOnes(item: StaticGenerator, ones: number): Follower {
 }
 
 /** What a limit is a share of, in MW: pMw, unless there is none or it cannot be right next to the energy or the values. */
-function sizeOf({ item: anyItem, size, mwPerValue }: Follower, column: Column, isTypical: (column: Column) => boolean): number {
+function sizeOf(
+  { item: anyItem, size, mwPerValue }: Follower, column: Column, isTypical: (column: Column) => boolean,
+): Pick<Limited, "sizeMw" | "sizeFrom"> {
   const item = anyItem as StaticGenerator;
-  const given = sizeMwOf(item);
+  const given = { sizeMw: sizeMwOf(item), sizeFrom: "pMw" } as const;
   if (size === "pMw") return given;
   const ofOne = Math.abs(mwPerValue * item.scaling);
   const highest = ofOne * column.highest;
-  if (highest > LEAST * given && highest < MOST * given) return given;
-  if (size === "values" && item.snMva !== undefined) return item.snMva;
+  if (highest > LEAST * given.sizeMw && highest < MOST * given.sizeMw) return given;
   // In the built-in values, 1 is the size. In others, nobody knows.
-  return isTypical(column) ? ofOne : highest;
+  if (isTypical(column)) return { sizeMw: ofOne, sizeFrom: "built-in values" };
+  return item.snMva === undefined ? { sizeMw: highest, sizeFrom: "highest power" } : { sizeMw: item.snMva, sizeFrom: "snMva" };
 }
 
 /** How much some power is, given the values of all columns at one step. */
