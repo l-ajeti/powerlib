@@ -43,8 +43,9 @@ describe("over time, the result says what it assumes about batteries", () => {
     expect(assumed([{ charging: "01:00-03:00" }])).toEqual([]);
   });
 
+  const BEST_CASE = 'With "solar peak", batteries know how sunny each day will be. Real ones only have a forecast, so this is the best case.';
+
   test("how it charges, also if the grid says it", () => {
-    const BEST_CASE = 'With "solar peak", batteries know how sunny each day will be. Real ones only have a forecast, so this is the best case.';
     expect(assumed([{}])).toEqual([FULL_EARLY]);
     expect(assumed([{ charging: undefined }])).toEqual(['"own solar" as charging, for Battery "Battery".', FULL_EARLY]);
     expect(assumed([{ charging: "solar peak" }])).toEqual([BEST_CASE]);
@@ -53,7 +54,10 @@ describe("over time, the result says what it assumes about batteries", () => {
 
   test("what it would change to wait for the sunniest hours, also next to a limit on the feed-in", () => {
     const LOSES_LESS = 'With "own solar", batteries fill up as soon as there is solar power to spare. With "solar peak", they would wait for ' +
-      "the sunniest hours, so that limits on feed-in hold back less. The highest loading only falls if that keeps homes below their limit.";
+      "the sunniest hours, so that limits on feed-in hold back less. That only lowers the highest loading if homes with a battery no longer " +
+      "reach their limit.";
+    const LITTLE_ROOM = "A battery only has room for what it gave its home since it was last full. On sunny days, that can be too little to " +
+      "keep the home below its limit. Then batteries do not lower the highest loading, even if every home has one.";
     const LIMITED = { ...ROOF, maxFeedInPercent: 60 };
     expect(assumed([{}], { staticGenerators: [LIMITED] })).toEqual([LOSES_LESS]);
     expect(assumed([{ charging: undefined }], { staticGenerators: [LIMITED] })).toEqual(['"own solar" as charging, for Battery "Battery".', LOSES_LESS]);
@@ -64,7 +68,11 @@ describe("over time, the result says what it assumes about batteries", () => {
     // At the other home, batteries would still ease the grid.
     const two = { staticGenerators: [LIMITED, { ...ROOF, bus: "Village" }] };
     expect(assumed([{}, { name: "Other", bus: "Village" }], two)).toContain(FULL_EARLY);
-    expect(assumed([{}, { name: "Other", bus: "Village", charging: "solar peak" }], two)).toContain(LOSES_LESS);
+    expect(assumed([{}, { name: "Other", bus: "Village", charging: "solar peak" }], two)).toEqual([LOSES_LESS, BEST_CASE]);
+    // Those that do wait can still leave their homes at the limit.
+    expect(assumed([{ charging: "solar peak" }], { staticGenerators: [LIMITED] })).toEqual([BEST_CASE, LITTLE_ROOM]);
+    expect(assumed([{ charging: "solar peak" }, { name: "Other" }], { staticGenerators: [LIMITED] })).toEqual([LOSES_LESS, BEST_CASE, LITTLE_ROOM]);
+    expect(assumed([{ charging: "01:00-03:00" }], { staticGenerators: [LIMITED] })).toEqual([]);
   });
 
   test("that its power at one moment does not count", () => {

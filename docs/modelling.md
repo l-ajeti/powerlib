@@ -346,6 +346,7 @@ Each of those static generators then makes this share of what it could. None of 
 - **Several at one bus** share their limits, and each gives up the same share of its power. What a static generator without a limit makes there does not count.
 - **Several homes at one bus** count as one building. That is right if all of them have the same roof. If only some have one, the others use up what would be held back, so less gets lost than in reality. powerlib warns about that.
 - **Without a load or battery at its bus,** the limit counts for all that it makes. That is how it works for a solar or wind park, and `assumptions` says so.
+- **Homes can reach their limit even with a battery that waits for the sunniest hours.** It only has room for what it gave its home since it was last full. With 3.5 MWh a year, that is mostly about 3 kWh a day in summer, whether the battery has 5 or 40 kWh. So in a village with 10 kW of solar on each home and a limit of 60%, the transformer reaches 84% both without batteries and with 10 kWh at every home. If the homes use 8 MWh a year, it is 73% with the batteries.
 - **Its inverter stays as large as it is.** So a `qCurve` goes by the rating of the whole roof, and not by what is left of it.
 - **If powerlib skips steps,** it still works out every one for `heldBack`. `energy.heldBackMwh` and the months are estimates then, like all other energies.
 - **At a single moment,** `pMw` is both the size and what the roof could make. `heldBackMw` in its results says how much of that is held back.

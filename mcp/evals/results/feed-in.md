@@ -22,7 +22,7 @@ Total: $1.57 at list prices.
 
 ## What tripped the models up
 
-All of this has changed since. No model has tried these changes yet.
+All of this has changed since. In the conversations below, models have already used the first of these changes.
 
 | What happened | What powerlib does now |
 | --- | --- |
@@ -52,7 +52,21 @@ It picked Opus 5.5 and could use all of its usual tools, with powerlib at commit
 | The one that did calculate expected batteries to lower the highest load as well if they wait for the sunniest hours. powerlib had said that this eases the grid. With a limit of 60%, it does not, because homes with a battery still reach their limit. | Next to a limit, powerlib says that less is held back then, and when the highest load falls. |
 | It also wrote that the loss "roughly doubles" if all roofs face south. With 50% it does, but with 60% it is three times as much. | Nothing. powerlib's answer had both numbers. |
 
-No model has tried these changes yet.
+## The same three times again
+
+With these changes, at commit fbb77ab, Claude Code got the same question three more times. Together, that cost $0.89 at list prices.
+
+**All three opened powerlib first,** and calculated every option over a whole year. Two of them gave an answer after 40 and 52 seconds, and all results in both are right. The third one sent all its options in one call and got its results. Then the test ended it before it could answer, because the budget for all three was used up.
+
+Both noticed that the homes in the file draw 6 kW all day and night, and said what they took in place of that: 3.5 or 3 MWh a year. Both also compared the two ways to charge a battery without being asked, and said that the sunniest hours are the best case. Three remarks next to these results were wrong:
+
+| What happened | What has changed since |
+| --- | --- |
+| With batteries that wait for the sunniest hours, the transformer still reaches the same load next to a limit. One answer said that this is because half the homes have no battery. But a battery at every home would not change it either. On summer nights, homes use so little that their batteries have no room for all that is above the limit. powerlib only said that homes have to stay below their limit, and that the limit holds them back for "108.25 to 282" hours. | powerlib says why, and that it does not depend on how many homes have a battery. It also gives homes with a battery apart, such as "282 (108.25 with a battery)". |
+| The same answer said that the loss is "about twice as high" if all roofs face south. As in the first round, that is only right for 50%. | Nothing. It had the right numbers next to it. |
+| The other answer said that the village has 4 feeders. It has 6. | Nothing. powerlib's list had all of them, and no result depends on it. |
+
+No model has tried these last changes yet.
 
 ## Right answers per question
 

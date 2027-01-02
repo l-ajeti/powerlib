@@ -27,6 +27,18 @@ function rangeOf(values: readonly number[], write: (value: number) => string): s
   return [...new Set([Math.min(...values), Math.max(...values)].map(write))].join(" to ");
 }
 
+/** The range for those without a battery, and the one for those with a battery. Or only one if that makes no difference. */
+function byBattery(
+  { network }: TimeSeriesResult, limits: readonly HeldBack[], field: "hours" | "mwh", write: (value: number) => string,
+): readonly [usual: string, withBattery?: string] {
+  const buses = new Set([...network.batteries].filter(({ inService }) => inService).map(({ bus }) => bus));
+  const isThere = ({ id }: HeldBack): boolean => buses.has(network.staticGenerators.get(id).bus);
+  const [without, withBattery] = [limits.filter((each) => !isThere(each)), limits.filter(isThere)]
+    .map((these) => (these.length === 0 ? undefined : rangeOf(these.map((each) => each[field]), write)));
+  if (without === undefined || withBattery === undefined) return [(without ?? withBattery)!];
+  return without === withBattery ? [without] : [without, withBattery];
+}
+
 /** Such as "60%", or "50 to 60%" if they are different. */
 const limitsOf = ({ network }: TimeSeriesResult, limits: readonly HeldBack[]): string =>
   `${rangeOf(limits.map(({ id }) => network.staticGenerators.get(id).maxFeedInPercent!), String)}%`;
@@ -44,7 +56,7 @@ export function limitLine(result: TimeSeriesResult): string[] {
   const isOne = limits.length === 1;
   const who = isOne ? describe(result.network, "Static generator", limits[0]) : `${limits.length} static generators`;
   const may = `may feed in at most ${limitsOf(result, limits)} of ${isOne ? "its" : "their"} size${afterWhat(result, limits)}`;
-  return [[`Limit on feed-in: ${who} ${may}.`, whatTheyLose(limits), ...ifFacingOneWay(result, limits)].join(" ")];
+  return [[`Limit on feed-in: ${who} ${may}.`, whatTheyLose(result, limits), ...ifFacingOneWay(result, limits)].join(" ")];
 }
 
 /** What comes before the limit, if anything there can draw power. */
@@ -57,7 +69,7 @@ function afterWhat({ network }: TimeSeriesResult, limits: readonly HeldBack[]): 
   return some.length === 0 ? "" : `, after what ${some.join(" and ")} there draw`;
 }
 
-function whatTheyLose(limits: readonly HeldBack[]): string {
+function whatTheyLose(result: TimeSeriesResult, limits: readonly HeldBack[]): string {
   const isOne = limits.length === 1;
   const held = limits.filter(({ hours }) => hours > 0);
   if (held.length === 0) {
@@ -66,9 +78,10 @@ function whatTheyLose(limits: readonly HeldBack[]): string {
   }
   const lost = `${inMwh(sumOf(limits, "mwh"))} MWh, ${shareLost(limits)}% of what ${isOne ? "it" : "they"} could make`;
   if (isOne) return `It is held back for ${countHours(held[0].hours)} and loses ${lost}.`;
-  const hours = rangeOf(held.map((each) => each.hours), inHours);
-  const time = `${hours} ${hours === "1" ? "hour" : "hours"}`;
-  const each = `(${rangeOf(limits.map(({ mwh }) => mwh), inMwh)} MWh each)`;
+  const [hours, hoursWith] = byBattery(result, held, "hours", inHours);
+  const [mwh, mwhWith] = byBattery(result, limits, "mwh", inMwh);
+  const time = `${hours} ${hours === "1" ? "hour" : "hours"}${hoursWith === undefined ? "" : ` (${hoursWith} with a battery)`}`;
+  const each = `(${mwh} MWh each${mwhWith === undefined ? "" : `, ${mwhWith} with a battery`})`;
   if (held.length === limits.length) return `They are held back for ${time} and lose ${lost} ${each}.`;
   return `${held.length} of them ${held.length === 1 ? "is" : "are"} held back, for ${time}. Together, they lose ${lost} ${each}.`;
 }
@@ -147,12 +160,13 @@ function columnsByDirection(all: readonly Limited[]): Array<{ title: string; cel
 
 function limitCells(result: TimeSeriesResult, limits: readonly HeldBack[]): string[] {
   if (limits.length === 0) return ["none", "0", "0", "0", "0"];
-  const hours = rangeOf(limits.map((each) => each.hours), inHours);
+  const [hours, each] = [byBattery(result, limits, "hours", inHours), byBattery(result, limits, "mwh", inMwh)]
+    .map(([usual, withBattery]) => (withBattery === undefined ? usual : `${usual} (${withBattery} with a battery)`));
   const most = hours === "0" ? closest(limits) : undefined;
   return [
     `${limitsOf(result, limits)} of the size of ${limits.length} static ${limits.length === 1 ? "generator" : "generators"}`,
     `${hours}${most === undefined ? "" : ` (${most})`}`,
-    inMwh(sumOf(limits, "mwh")), shareLost(limits), rangeOf(limits.map(({ mwh }) => mwh), inMwh),
+    inMwh(sumOf(limits, "mwh")), shareLost(limits), each,
   ];
 }
 

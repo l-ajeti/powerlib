@@ -349,7 +349,7 @@ All roofs together could make 568 MWh a year. So a limit of 60% costs 1.7% of th
 
 - **The home comes first.** The limit counts where the home meets the grid. What the home needs and what its battery takes is not part of it. So while a home here draws 1 kW, its roof can make up to 7 kW with a limit of 60%.
 - **Real roofs lose more than the average of many.** "solar" is the mean of roofs that face south, east and west. That hides how some of them are above their limit while others are below it. `year.heldBackByDirection()` says what would get lost if each roof faced one way: 15.7 MWh with 60%, or 37 MWh if all of them faced south.
-- **Batteries help if they wait for the sunniest hours.** If every second home has one with 10 kWh and `charging: "solar peak"`, 5.1 MWh get lost in place of 9.6. With "own solar", nothing changes, because they are full by then.
+- **Batteries help if they wait for the sunniest hours.** If every second home has one with 10 kWh and `charging: "solar peak"`, 5.1 MWh get lost in place of 9.6. With "own solar", nothing changes, because they are full by then. The transformer still reaches 84% either way, [even with a battery at every home](docs/modelling.md#limits-on-feed-in).
 - **It also works at a single moment,** for solar and wind parks, and with [phases that nobody knows](#equipment-on-a-single-phase).
 
 `year.heldBack` has each of these roofs, with the energy that it loses (`mwh`), all that it could make (`couldMwh`), and for how many `hours` it is held back. `highestPercent` is the most that would reach the grid without the limit, so a limit above that does nothing. [How limits on feed-in are modelled](docs/modelling.md#limits-on-feed-in) has the details.

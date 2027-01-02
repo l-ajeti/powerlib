@@ -29,13 +29,15 @@ export function assumedForBatteries(network: Network, found: Followers): string[
   const { charging, followers } = found;
   const usual = new Assumptions();
   const [onlyForMoments, shared]: [string[], string[]] = [[], []];
-  const rules = new Set<string>();
+  const limitedAt = busesWithLimit(network);
+  /** How they charge where all may reach the grid, and how next to a limit. */
+  const [free, limited] = [new Set<string>(), new Set<string>()];
   const severalAt = busesWithSeveral(found);
   for (const { id, bus } of charging) {
     const battery = network.batteries.get(id);
     const { snMva, efficiencyPercent, charging: rule, pMw = 0, qMvar } = battery;
     const label = describe(network, "Battery", battery);
-    rules.add(rule ?? USUAL_BATTERY.charging);
+    (limitedAt.has(bus) ? limited : free).add(rule ?? USUAL_BATTERY.charging);
     const missing = [
       ...(snMva === undefined ? [USUAL_POWER] : []),
       ...(efficiencyPercent === undefined ? [`${USUAL_BATTERY.efficiencyPercent} as efficiencyPercent`] : []),
@@ -55,8 +57,9 @@ export function assumedForBatteries(network: Network, found: Followers): string[
   if (shared.length > 0) {
     all.push(`Several homes, or other loads of one kind, share a bus with ${shortList(shared)}. A battery covers all of them together.`);
   }
-  if (rules.has("own solar")) all.push(FULL_EARLY + (canFeedInAll(network, found) ? EASES_GRID : LOSES_LESS));
-  if (rules.has("solar peak")) all.push(BEST_CASE);
+  if (free.has("own solar") || limited.has("own solar")) all.push(FULL_EARLY + (free.has("own solar") ? EASES_GRID : LOSES_LESS));
+  if (free.has("solar peak") || limited.has("solar peak")) all.push(BEST_CASE);
+  if (limited.has("solar peak")) all.push(LITTLE_ROOM);
   if (onlyForMoments.length > 0) {
     all.push(`pMw and qMvar of ${shortList(onlyForMoments)} only count for a single moment, and not over time.`);
   }
@@ -67,15 +70,19 @@ const USUAL_POWER = `capacityMwh / ${USUAL_BATTERY.hours} as snMva`;
 const FULL_EARLY = 'With "own solar", batteries fill up as soon as there is solar power to spare. ' +
   'With "solar peak", they would wait for the sunniest hours, ';
 const EASES_GRID = "which eases the grid on sunny days.";
-const LOSES_LESS = "so that limits on feed-in hold back less. The highest loading only falls if that keeps homes below their limit.";
+const LOSES_LESS = "so that limits on feed-in hold back less. " +
+  "That only lowers the highest loading if homes with a battery no longer reach their limit.";
 const BEST_CASE = 'With "solar peak", batteries know how sunny each day will be. ' +
   "Real ones only have a forecast, so this is the best case.";
+/** On summer nights, homes use little. So larger batteries mostly do not help either. */
+const LITTLE_ROOM = "A battery only has room for what it gave its home since it was last full. On sunny days, that can be too little " +
+  "to keep the home below its limit. Then batteries do not lower the highest loading, even if every home has one.";
 
-/** Whether a battery with "own solar" is at a home without a limit on its feed-in. */
-function canFeedInAll(network: Network, { charging }: Followers): boolean {
-  const limited = new Set<BusId>();
-  for (const { bus, inService, maxFeedInPercent = 100 } of network.staticGenerators) if (inService && maxFeedInPercent < 100) limited.add(bus);
-  return charging.some(({ id, bus }) => (network.batteries.get(id).charging ?? USUAL_BATTERY.charging) === "own solar" && !limited.has(bus));
+/** Where not all that is made may reach the grid. */
+function busesWithLimit(network: Network): Set<BusId> {
+  const buses = new Set<BusId>();
+  for (const { bus, inService, maxFeedInPercent = 100 } of network.staticGenerators) if (inService && maxFeedInPercent < 100) buses.add(bus);
+  return buses;
 }
 
 /** Where several loads follow the same values, such as those of a home. */

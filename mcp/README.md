@@ -158,6 +158,7 @@ You only need to say the limit. powerlib works out how much each roof is held ba
 - **The home comes first.** The limit counts where the home meets the grid. So what the home needs and what its battery takes never gets held back. This is the rule in Germany, for example.
 - **Real roofs lose more than the built-in one.** That is the average of roofs that face south, east and west. It hides how some of them are above the limit while others are below it. So the answer also says what would get lost if each roof faced one way: 2.8% with 60% here, or 5.6% if all of them faced south.
 - **A battery that charges from its roof first changes nothing here,** because it is full before the sun is strongest.
+- **With these limits, batteries do not lower the load on the transformer any further,** even if every home has one that waits for the sunniest hours. On summer nights, homes use so little that a battery has no room for all that is above the limit on the next day.
 - **The limit goes by the size of the solar panels.** If you have measured values in kW, also say how large the roof is. Otherwise, powerlib takes the highest value in the file, and the answer says so.
 
 Ask about a whole year, or at least a day. In a single moment, the answer cannot say how much energy gets lost.
@@ -211,7 +212,7 @@ Six questions about equipment on a single phase, and two older ones, were [answe
 
 Six questions about batteries, and two older ones, got [23 of 24](evals/results/batteries.md) right answers. In the other one, a model gave each home a thousandth of the energy it needs. powerlib warns about that now.
 
-Four questions about limits on feed-in, and two older ones, were [answered right](evals/results/feed-in.md) in 17 of 17 cases. Two models did not want the average of all roofs, and gave each roof a direction of its own. Since then, the answer has both. In Claude Code, two of three conversations did not use powerlib at all, because its introduction did not say that it can calculate a whole year. Now it does.
+Four questions about limits on feed-in, and two older ones, were [answered right](evals/results/feed-in.md) in 17 of 17 cases. Two models did not want the average of all roofs, and gave each roof a direction of its own. Since then, the answer has both. In Claude Code, only one of three conversations used powerlib at first, because its introduction did not say that it can calculate a whole year. Now it does, and all of the next three used it.
 
 ## Licence
 

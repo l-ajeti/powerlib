@@ -58,7 +58,7 @@ describe("a village in which every roof has a limit", () => {
       ["none", "0", "0", "0", "0", "0", "0"],
       ["60% of the size of 57 static generators", "268.75", "9.565", "1.68", "0.1678", "15.67 (2.76%)", "36.98 (5.63%)"],
       ["50% of the size of 57 static generators", "526.5", "32.29", "5.68", "0.5664", "40.21 (7.08%)", "76.64 (11.7%)"],
-      ["60% of the size of 57 static generators", "64.25 to 268.75", "5.081", "0.894", "0.01319 to 0.1678", "9.878 (1.74%)", "24.56 (3.74%)"],
+      ["60% of the size of 57 static generators", "268.75 (64.25 with a battery)", "5.081", "0.894", "0.1678 (0.01319 with a battery)", "9.878 (1.74%)", "24.56 (3.74%)"],
     ]);
   }, 60_000);
 
@@ -97,12 +97,14 @@ describe("a village in which every roof has a limit", () => {
         could: 0.25 * sum(roof.map(({ couldMw }) => couldMw)), most: Math.max(...roof.map(({ backPercent }) => backPercent)),
       }));
       const inAll = (field: "lost" | "could"): number => sum(kinds.map((kind) => kind.count * kind[field]));
-      const range = (field: "hours" | "lost", write: (value: number) => string): string =>
-        [...new Set([Math.min(...kinds.map((kind) => kind[field])), Math.max(...kinds.map((kind) => kind[field]))].map(write))].join(" to ");
+      const each = (field: "hours" | "lost", write: (value: number) => string): string => {
+        const [usual, withOne = usual] = kinds.map((kind) => write(kind[field]));
+        return withOne === usual ? usual : `${usual} (${withOne} with a battery)`;
+      };
       const never = `0 (at most ${three(kinds[0].most)}% would reach the grid)`;
       expect(limits[name]).toEqual({
-        variant: name, [LIMIT]: `${percent}% of the size of ${HOMES} static generators`, [HELD]: name === "90%" ? never : range("hours", String),
-        [LOST]: four(inAll("lost")), [PERCENT]: three((100 * inAll("lost")) / inAll("could")), [EACH]: range("lost", four),
+        variant: name, [LIMIT]: `${percent}% of the size of ${HOMES} static generators`, [HELD]: name === "90%" ? never : each("hours", String),
+        [LOST]: four(inAll("lost")), [PERCENT]: three((100 * inAll("lost")) / inAll("could")), [EACH]: each("lost", four),
         // In a grid in which all of them face south, the usual columns say the same. The mean of all three ways has rounded parts here.
         [SOUTH]: `${facingSouth[name][LOST]} (${facingSouth[name][PERCENT]}%)`, [MIXED]: expect.stringMatching(/^[\d.]+ \([\d.]+%\)$/) as string,
       });
@@ -253,6 +255,27 @@ describe("the way to give a limit", () => {
     // Both still hold some of the day before. But the first one only takes what would be lost.
     expect(lostWith("solar peak")).toBeLessThan(0.5 * lostWith("own solar"));
   });
+
+  test("says why these do not always lower the highest loading", () => {
+    const batteries = (every: number, capacityMwh: number): GridChanges =>
+      ({ ...limit(60), batteries: [{ name: "Battery *", every, capacityMwh, charging: "solar peak" }] });
+    const loadingWith = (mwhPerYear: number): Record<string, string> => {
+      const changes = { ...homesAndRoofs(), loads: [{ name: "*", profile: "home", mwhPerYear }] };
+      const variants = { "60%": limit(60), some: batteries(2, 0.01), all: batteries(1, 0.01), large: batteries(1, 0.03) };
+      const text = run({
+        gridFile: VILLAGE, changes, variants: Object.entries(variants).map(([name, more]) => ({ name, ...more })), overTime: { from: "2019-05-01", to: "2019-05-14" },
+      });
+      expect(text).toContain("some, all and large: A battery only has room for what it gave its home since it was last full.");
+      return Object.fromEntries(Object.entries(tableWith("highest loading %", text)).map(([name, row]) => [name, row["highest loading %"].split(" ")[0]]));
+    };
+    // At night, these homes use less than what the limit holds back on a sunny day, so neither more nor larger batteries help.
+    const usual = loadingWith(3.5);
+    expect([usual.some, usual.all, usual.large]).toEqual([usual["60%"], usual["60%"], usual["60%"]]);
+    // Homes that use more make more room.
+    const needy = loadingWith(8);
+    expect(Number(needy.all)).toBeLessThan(Number(needy.some));
+    expect(Number(needy.some)).toBeLessThan(Number(needy["60%"]));
+  }, 60_000);
 
   test("is also understood in tables, and mistakes say what to write", () => {
     const tables = (field: string, value: unknown) => ({ gridTables: {

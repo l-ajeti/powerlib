@@ -62,6 +62,27 @@ describe("the line about limits", () => {
     expect(about({ staticGenerators: roofsWith(never, never) })).toContain(" 1 of them is held back, for 2 hours. Together, they lose 0.003 MWh, 3.13% of");
   });
 
+  test("gives homes with a battery apart, because they lose less", () => {
+    const at = (...homes: string[]): { batteries: BatteryInput[] } => ({ batteries: homes.map((bus) => ({ ...BATTERY, name: `Battery of ${bus}`, bus })) });
+    const WITH = ALL.replace("loads", "loads and batteries");
+    // At 13:00, it is full, so 2 kWh get lost there as before. But at 12:00, it takes what would be lost.
+    expect(about(at("First"))).toBe(
+      `${WITH} They are held back for 2 hours (1 with a battery) and lose 0.008 MWh, 8.33% of what they could make (0.003 MWh each, 0.002 with a battery).`,
+    );
+    expect(about({ ...at("Third"), staticGenerators: roofsWith({}, { maxFeedInPercent: 50 }) })).toContain(
+      " They are held back for 2 to 3 hours (1 with a battery) and lose 0.011 MWh, 11.5% of what they could make (0.003 to 0.006 MWh each, 0.002 with a battery).",
+    );
+    // If it waits for the sunniest hours, nothing is lost there.
+    expect(about({ batteries: [{ ...BATTERY, charging: "solar peak" }] })).toBe(
+      `${WITH} 2 of them are held back, for 2 hours. Together, they lose 0.006 MWh, 6.25% of what they could make (0.003 MWh each, 0 with a battery).`,
+    );
+    // Where all have one, where it does not count, and where it is too small to change anything.
+    expect(about(at(...HOMES))).toBe(`${WITH} They are held back for 1 hour and lose 0.006 MWh, 6.25% of what they could make (0.002 MWh each).`);
+    for (const change of [{ inService: false }, { capacityMwh: 1e-9 }]) {
+      expect(about({ batteries: [{ ...BATTERY, ...change }] })).toMatch(/ held back for 2 hours and lose 0\.009 MWh, 9\.38% of what they could make \(0\.003 MWh each\)\.$/);
+    }
+  });
+
   test("says how close they get if none of them is ever held back", () => {
     const limit = { maxFeedInPercent: 90 };
     expect(about({ staticGenerators: roofsWith(limit, limit, { ...limit, pMw: 0.005 }) })).toBe(
@@ -152,7 +173,7 @@ describe("roofs that each face one way", () => {
       expect(evenly.percent).toBeCloseTo((100 * sumOf(mixed.map((each) => totalOf(each)))) / sumOf(mixed.map((each) => totalOf(each, "couldMwh"))), 9);
       const [worst] = other.directions;
       expect([worst.mwh > evenly.mwh, evenly.mwh > totalOf(usual)]).toEqual([true, true]);
-      expect(lineIn(summarizeTimeSeries(usual))!.split(" each). ")[1]).toBe(
+      expect(lineIn(summarizeTimeSeries(usual))!.replace(/^.*? (?=If each roof)/, "")).toBe(
         `If each roof that follows "solar" faced one way, the same number south, east and west, the loss would be ${four(evenly.mwh)} MWh, ${three(evenly.percent)}%. ` +
           `If all of them faced south (profile "solar south"), it would be ${four(worst.mwh)} MWh, ${three(worst.percent)}%.`,
       );
@@ -333,11 +354,16 @@ describe("limits next to each other", () => {
   });
 
   test("leave what flows back to the table about batteries, if there is one", () => {
-    const text = summarizeVariantsOverTime([...variants.slice(0, 2), variant("Battery", { batteries: [{ ...BATTERY, charging: "solar peak" }] })]);
+    const text = summarizeVariantsOverTime([
+      ...variants.slice(0, 2), variant("Battery", { batteries: [{ ...BATTERY, charging: "solar peak" }] }), variant("Full early", { batteries: [BATTERY] }),
+      variant("Never", { ...limitAll(90), batteries: [BATTERY] }),
+    ]);
     expect(text.match(/highest MW into/g)).toHaveLength(1);
     const rows = table(text, LIMITS)!;
-    // It takes what the limit would hold back.
-    expect(rows.get("Battery")).toEqual(["60% of the size of 3 static generators", "0 to 2", "0.006", "6.25", "0 to 0.003"]);
+    // The first one takes all that the limit would hold back, and the second one half of it.
+    expect(rows.get("Battery")).toEqual(["60% of the size of 3 static generators", "2 (0 with a battery)", "0.006", "6.25", "0.003 (0 with a battery)"]);
+    expect(rows.get("Full early")).toEqual(["60% of the size of 3 static generators", "2 (1 with a battery)", "0.008", "8.33", "0.003 (0.002 with a battery)"]);
+    expect(rows.get("Never")).toEqual(["90% of the size of 3 static generators", "0 (at most 80% would reach the grid)", "0", "0", "0"]);
     expect(text.indexOf(LIMITS)).toBeGreaterThan(text.indexOf("batteries at the highest loading"));
     // Only batteries that are out of service have no such table.
     const off = summarizeVariantsOverTime([variants[1], variant("Off", { batteries: [{ ...BATTERY, inService: false }] })]);
