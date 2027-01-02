@@ -2,30 +2,39 @@ import { describe, expect, test } from "vitest";
 import type { WorstValues } from "../../src/index.ts";
 import { KINDS, NO_SOLUTION } from "../../src/results/worst-values.ts";
 import { type Care, careFor, searchWorst } from "../../src/search-worst.ts";
+import type { Candidate } from "../../src/worst-steps.ts";
 import { randomNumbers } from "./random-numbers.ts";
 
 const USUAL = careFor({ hasCurves: false, hasLimits: false });
 const WITH_LIMITS = careFor({ hasCurves: false, hasLimits: true });
+/** With inverters that go by the voltage. */
+const WITH_CURVES = careFor({ hasCurves: true, hasLimits: false });
 
 /** One step: how busy a line looks, how busy it is, and the power of sun and cars. Without a loading, there is no solution. */
-interface Step { looks: number; is: number | undefined; powers: readonly [sun: number, cars: number, ...others: number[]] }
+interface Step { looks: number; is: number | undefined; powers: readonly [sun: number, cars: number, ...others: number[]]; level?: number }
 
-/** Searches for the busiest line. Of the other kinds of values, there are no candidates. Returns what was found, and how many were calculated. */
-function search(steps: readonly Step[], care: Care): { found: number | undefined; count: number } {
-  let count = 0;
+/** Searches for the busiest line. Of the other kinds of values, there are no candidates. Returns what was found, and the steps it calculated. */
+function searchIn(steps: readonly Step[], care: Care): { found: number | undefined; calls: number[] } {
+  const calls: number[] = [];
   const calculateAt = (step: number): WorstValues => {
     const { is } = steps[step];
-    count++;
+    calls.push(step);
     return is === undefined ? NO_SOLUTION : { ...NO_SOLUTION, converged: true, busiestLine: { value: is, id: 0, step } as WorstValues["busiestLine"] };
   };
-  const { candidates: { most, ofEachSide } } = care;
-  const inOrder = steps.map(({ looks }, step) => ({ step, value: looks })).sort((a, b) => b.value - a.value);
+  const { candidates: { most, ofEachSide, ofEachLevel = 0 } } = care;
+  const inOrder = steps.map(({ looks, level }, step): Candidate => ({ step, value: looks, ...(level !== undefined && { level }) }));
+  inOrder.sort((a, b) => b.value - a.value);
   const sides = [true, false].map((isDay) => inOrder.filter(({ step }) => steps[step].powers[0] > steps[step].powers[1] === isDay).slice(0, ofEachSide));
-  const wanted = new Set([...inOrder.slice(0, most), ...sides.flat()]);
+  const levels = [...new Set(inOrder.map(({ level }) => level))].map((level) => inOrder.filter((one) => one.level === level).slice(0, ofEachLevel));
+  const wanted = new Set([...inOrder.slice(0, most), ...sides.flat(), ...levels.flat()]);
   const busiestLine = inOrder.filter((one) => wanted.has(one));
   const candidates = { ...Object.fromEntries(KINDS.map((kind) => [kind, []])), busiestLine } as unknown as Parameters<typeof searchWorst>[0];
   const worst = searchWorst(candidates, care, (step) => Float64Array.from(steps[step].powers), calculateAt);
-  return { found: worst?.busiestLine?.value, count };
+  return { found: worst?.busiestLine?.value, calls };
+}
+function search(steps: readonly Step[], care: Care): { found: number | undefined; count: number } {
+  const { found, calls } = searchIn(steps, care);
+  return { found, count: calls.length };
 }
 
 /** Sunny hours, in which lines look 3% busier than they are, and nights with cars, in which they look 3% less busy. */
@@ -107,6 +116,60 @@ describe("the worst step", () => {
   });
 });
 
+describe("with a few levels of inverters, the worst step", () => {
+  test("is looked for at each level: at its two worst steps, and at the one that has the least in common with those", () => {
+    const steps = [0, 1, 2].flatMap((level) => Array.from({ length: 40 }, (_, i): Step => {
+      const looks = 30 - 5 * level - 0.1 * i;
+      return { looks, is: looks, level, powers: [100 * level, i === 25 ? 80 : 0.1 * i] };
+    }));
+    const { found, calls } = searchIn(steps, WITH_CURVES);
+    expect(found).toBe(30);
+    expect(calls.slice(0, 9)).toEqual([0, 1, 25, 40, 41, 65, 80, 81, 105]);
+    expect(calls).toHaveLength(9 + WITH_CURVES.fewest);
+  });
+
+  test("gets found at a level where all look far better than they are", () => {
+    // Hundreds of steps at the other two levels look worse.
+    const steps = Array.from({ length: 3000 }, (_, i): Step => {
+      const level = i % 3;
+      const looks = [30, 20, 27][level] - 0.001 * i;
+      return { looks, is: looks * (level === 1 ? 1.6 : 1), level, powers: [100 * level, 0.01 * i] };
+    });
+    expect(search(steps, WITH_CURVES).found).toBe(worstOf(steps));
+    expect(search(steps, { ...WITH_CURVES, candidates: { ...WITH_CURVES.candidates, ofEachLevel: 0 } }).found).toBeLessThan(worstOf(steps));
+  });
+
+  test("gets found if others were much better than they looked, because that also says how far off estimates can be", () => {
+    // For each step its power, how busy the line looks, and how busy it is.
+    const all = [[0, 30, 30], [1, 29.5, 28.5], [2, 29.4, 28.4], [3, 29.3, 28.3], [4, 29.2, 28.2], [5, 29.1, 28.1], [10, 28.7, 31], [30, 28, 27]] as const;
+    const steps = all.map(([sun, looks, is]): Step => ({ looks, is, level: 0, powers: [sun, 0] }));
+    expect(search(steps, WITH_CURVES).found).toBe(31);
+    expect(search(steps, { ...WITH_CURVES, bothWays: false }).found).toBe(30);
+  });
+
+  test("gets found if estimates are off by something else at each level, and differently for each step there", () => {
+    const wrongWith = (care: Care): number => {
+      const random = randomNumbers(17);
+      let wrong = 0;
+      for (let round = 0; round < 100; round++) {
+        const levels = Array.from({ length: 4 }, () => ({ off: 4 * random() - 2, bySun: 0.2 * random() - 0.1, byCars: 0.2 * random() - 0.1, turn: 6 * random() }));
+        const steps = Array.from({ length: 2000 }, (): Step => {
+          const [level, sun, cars] = [Math.floor(4 * random()), 30 * random() - 15, 30 * random() ** 3];
+          const looks = 30 + 0.2 * Math.abs(sun) + 0.1 * cars - level;
+          const { off, bySun, byCars, turn } = levels[level];
+          return { looks, is: looks + off + bySun * sun + byCars * cars + 0.3 * Math.cos(turn + 0.1 * sun), level, powers: [100 * level + sun, cars] };
+        });
+        const { found, count } = search(steps, care);
+        if (Math.abs(found! - worstOf(steps)) > 1e-4) wrong++;
+        expect(count).toBeLessThan(80);
+      }
+      return wrong;
+    };
+    expect(wrongWith(WITH_CURVES)).toBe(0);
+    expect(wrongWith({ ...WITH_CURVES, moreSurprising: 0 })).toBeGreaterThan(0);
+  });
+});
+
 test("a step only gets calculated once, and what it says counts for everything", () => {
   const steps = daysAndNights(34, 33.65);
   const calls: number[] = [];
@@ -124,12 +187,10 @@ test("a step only gets calculated once, and what it says counts for everything",
 });
 
 test("without limits and curves, the search is still the one of version 0.7.0", () => {
-  expect(USUAL).toEqual({ candidates: { most: 100, ofEachSide: 0 }, first: 0, unlike: 0, fewest: 8, expectsSurprises: false });
+  expect(USUAL).toEqual({ candidates: { most: 100, ofEachSide: 0 }, first: 0, unlike: 0, fewest: 8, moreSurprising: 0, bothWays: false });
 });
 
-test("rough estimates get a closer look, and limits an even closer one", () => {
-  const [rough, both] = [false, true].map((hasLimits) => careFor({ hasCurves: true, hasLimits }));
-  expect(rough).toEqual({ ...USUAL, candidates: { most: 300, ofEachSide: 0 }, first: 30 });
-  expect(both).toEqual({ ...WITH_LIMITS, first: 30 });
-  expect(WITH_LIMITS.candidates.most).toBeGreaterThan(rough.candidates.most);
+test("inverters that go by the voltage get the same close look with and without limits", () => {
+  expect(careFor({ hasCurves: true, hasLimits: true })).toEqual(WITH_CURVES);
+  expect(WITH_CURVES.moreSurprising).toBeGreaterThan(WITH_LIMITS.moreSurprising);
 });

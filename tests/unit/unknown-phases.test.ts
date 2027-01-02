@@ -364,6 +364,19 @@ describe("over time", () => {
     expect(valuesOf(evenly).slice(0, 4)).toEqual(close(overTime(evenly, options).slice(0, 4)));
   });
 
+  // At the end of a long street, inverters change the voltage a lot. They start at one voltage, and are off at night.
+  test.each(["Q(V)", [[0.96, 0.44], [1.04, -0.44]]] as const)("in a weak street, inverters with the curve %j do not hide the worst moments", (qCurve) => {
+    const network = street({
+      loads: Array.from({ length: 12 }, (_, i) => (i % 2 === 0 ? { ...charger, profile: "single car" } : undefined)),
+      solar: times(12, { ...roof, pMw: 0.005, profile: "solar", qCurve }),
+      others: Array.from({ length: 12 }, (_, i) => ({ name: `Home ${i}`, bus: `House ${i}`, profile: "home", mwhPerYear: 4 })),
+    });
+    network.externalGrids.update("Grid", { vmPu: 1.04 });
+    const options = { ...EXACT, profiles: germany2019, checks: false, from: "2019-04-01", to: "2019-04-28", draws: 6 };
+    const { draws, inTurn } = runUnknownPhases(network, options);
+    for (const arranged of [...draws, inTurn]) expect(valuesOf(arranged)).toEqual(close(overTime(arranged, options)));
+  });
+
   test("roofs that are held back take their phases in turn as well", () => {
     const { inTurn } = runUnknownPhases(street({ solar: limited }), { profiles: { values: randomValues(names, 24), stepMinutes: 60 }, draws: 1 });
     expect(Object.values(phasesOf(inTurn)).sort()).toEqual(["L1", "L1", "L2", "L2", "L3"]);

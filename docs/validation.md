@@ -17,7 +17,7 @@ Every run of the tests compares powerlib with four other sources:
 - **pandapower 3.5.6:** the same two grids, and the 102 random ones whose equipment it supports here. It is set to be more precise than usual, and no voltage differs by more than 5e-8 pu. It also confirms the current in the neutral, and a file with another power on each phase.
 - **PowerFactory,** a commercial program: 264 voltages, currents and powers in four small grids with another load on each phase. No voltage differs by more than 4e-6 pu, and pandapower comes no closer. The numbers are those in pandapower's own tests.
 - **All four wires on their own:** a street with another neutral in every cable. The other programs only know r0 and x0, and not how thick a neutral is.
-- **Unknown phases:** in 40 of the random grids, two draws each are compared with a calculation of every moment.
+- **Unknown phases:** in 40 of the random grids, two draws each are compared with a calculation of every moment. So are the draws of a weak street over four weeks, with inverters that go by the voltage.
 
 [Calculations over time](modelling.md#over-time) also have such comparisons:
 
@@ -187,22 +187,25 @@ This table compares the voltages of each phase with pandapower and power-grid-mo
 
 ### Unknown phases
 
-`runUnknownPhases` estimates every quarter hour of a year, and only calculates those that can be the worst ones. This table compares 40 draws with calculating every quarter hour. Each load of the grid is a home with 4.6 kW of solar, and every second home has a charger with 3.7 kW. In the last four rows, these homes also have batteries with 6 to 14 kWh, and every third battery is on a phase of its own.
+`runUnknownPhases` estimates every quarter hour of a year, and only calculates those that can be the worst ones. This table compares 40 draws with calculating every quarter hour. Each load of the grid is a home with 4.6 kW of solar, and every second home has a charger with 3.7 kW. In the last five rows, these homes also have batteries with 6 to 14 kWh, and every third battery is on a phase of its own.
 
 | Grid | Buses | 100 draws of a year (s) | Compared | Different | Voltage (pu) | Percent |
 |---|--:|--:|--:|--:|--:|--:|
-| cigre_lv | 44 | 0.8 | 200 | 0 | 2e-9 | 3e-7 |
-| village | 116 | 2.0 | 200 | 0 | 3e-9 | 9e-7 |
-| village, Q(V) | 116 | 6.0 | 200 | 0 | 2e-9 | 4e-7 |
-| ieee_european_lv | 907 | 6.6 | 200 | 0 | 7e-9 | 2e-6 |
-| cigre_lv, batteries | 44 | 1.6 | 200 | 0 | 2e-9 | 2e-7 |
-| village, batteries | 116 | 7.4 | 200 | 0 | 2e-9 | 5e-7 |
-| village, Q(V), batteries | 116 | 12.5 | 200 | 0 | 1e-9 | 8e-7 |
-| ieee_european_lv, batteries | 907 | 9.0 | 200 | 0 | 4e-9 | 5e-7 |
+| cigre_lv | 44 | 0.7 | 200 | 0 | 2e-9 | 3e-7 |
+| village | 116 | 1.5 | 200 | 0 | 3e-9 | 9e-7 |
+| village, Q(V) | 116 | 7.7 | 200 | 0 | 2e-9 | 1e-6 |
+| ieee_european_lv | 907 | 6.1 | 200 | 0 | 7e-9 | 2e-6 |
+| ieee_european_lv, Q(V) | 907 | 29.9 | 200 | 0 | 3e-9 | 1e-6 |
+| cigre_lv, batteries | 44 | 1.3 | 200 | 0 | 2e-9 | 2e-7 |
+| village, batteries | 116 | 4.0 | 200 | 0 | 2e-9 | 5e-7 |
+| village, Q(V), batteries | 116 | 18.2 | 200 | 0 | 1e-9 | 6e-7 |
+| ieee_european_lv, batteries | 907 | 8.0 | 200 | 0 | 4e-9 | 5e-7 |
+| ieee_european_lv, Q(V), batteries | 907 | 43.5 | 200 | 0 | 3e-9 | 9e-7 |
 
 - **Compared** are the lowest and highest voltage, the busiest line and transformer, and the highest unevenness of each draw. The last two columns have the largest differences, for voltages and for the others. In ieee_european_lv, one week was compared.
 - With Q(V), all solar inverters react to the voltage.
-- **In 200 random grids** with random values, once without and once with batteries, 19 of 59,400 values differ, by at most 0.0005 pu or 0.09 percentage points. With inverters that react to the voltage much more strongly than usual, one value in 69 was 0.003 pu off.
+- **In 200 random grids** with random values, once without and once with batteries, 15 of 59,400 values differ, by at most 0.0002 pu or 0.09 percentage points.
+- **In 2,550 random weak streets** with inverters that react to the voltage, 3 of 88,620 values differ, by at most 0.005 pu or 0.03 percentage points.
 
 ### Batteries
 

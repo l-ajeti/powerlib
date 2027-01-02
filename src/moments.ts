@@ -19,6 +19,7 @@ import type { MomentValues } from "./results/collect-over-time.ts";
 import { readMoment, watchSolver } from "./results/measure-moment.ts";
 import type { EngineResult } from "./results/result-types.ts";
 import { findSolution, type NoSolution } from "./solver/find-solution.ts";
+import type { LimitedSolution } from "./solver/reactive-limits.ts";
 import { RepeatedSolver } from "./solver/repeated-solver.ts";
 import { type AutomaticTaps, movableTaps, moveTaps, voltagesIn, withPositions } from "./tap-changers.ts";
 
@@ -99,10 +100,15 @@ export interface RepeatedGrid {
   readonly tapChangers: readonly AutomaticTaps[];
   /** Says where the powers of the followers go. They have to be the same ones each time, but can be on other phases. */
   follow(followers: readonly Follower[]): void;
-  /** Solves it with these values in the columns of the followers. Taps start at these positions, and it returns where they end. */
-  solve(values: ArrayLike<number>, positions: readonly number[]): { readonly positions: readonly number[] } | NoSolution;
+  /**
+   * Solves it with these values in the columns of the followers. Taps start at these positions, and it returns where they end. It
+   * begins with the last solution. If that leads nowhere, it tries these others, and only then the careful way, which is slow.
+   */
+  solve(
+    values: ArrayLike<number>, positions: readonly number[], others?: readonly LimitedSolution[],
+  ): { readonly positions: readonly number[] } | NoSolution;
   /** The same with taps that stay where they are. Returns undefined if it has a solution. */
-  solveAt(values: ArrayLike<number>, positions: readonly number[]): NoSolution | undefined;
+  solveAt(values: ArrayLike<number>, positions: readonly number[], others?: readonly LimitedSolution[]): NoSolution | undefined;
 }
 
 /** The network has everything except for the powers of the followers. */
@@ -118,11 +124,16 @@ export function repeatedGrid(network: Network, options: PowerFlowOptions): Repea
     return model.sequences === undefined ? solver.vm[node] : usualPart(solver.re, solver.im, node);
   };
   let setPowers = powersOf([]);
-  const solveAt: RepeatedGrid["solveAt"] = (values, positions) => {
+  const solveAt: RepeatedGrid["solveAt"] = (values, positions, others = []) => {
     setPowers(values);
     setTaps(positions);
     // The first time, there is no solution to start from.
     if (solver.hasSolution && solver.solve()) return undefined;
+    for (const other of others) {
+      if (solver.isLow) break;
+      solver.startFrom(other);
+      if (solver.solve()) return undefined;
+    }
     const found = findSolution(model, tolerance, maxIterations);
     if (!("solution" in found)) return found;
     solver.startFrom(found.solution);
@@ -131,10 +142,10 @@ export function repeatedGrid(network: Network, options: PowerFlowOptions): Repea
   return {
     model, solver, tapChangers, solveAt,
     follow: (followers) => void (setPowers = powersOf(followers)),
-    solve(values, start) {
+    solve(values, start, others) {
       let failure: NoSolution | undefined;
       const positions = moveTaps(tapChangers, start, (tried) => {
-        failure = solveAt(values, tried);
+        failure = solveAt(values, tried, others);
         return failure === undefined ? voltageAt : undefined;
       });
       if (failure === undefined) return { positions };

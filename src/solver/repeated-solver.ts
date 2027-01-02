@@ -23,6 +23,9 @@ export interface Moves {
   readonly im: Float64Array;
 }
 
+/** Finds out how far each voltage would move if this much more power came in at each node, per unit. */
+export type Respond = (p: ArrayLike<number>, q: ArrayLike<number>, moves: Moves) => void;
+
 /**
  * Solves one grid again and again while its powers and admittances change a little, such as for every quarter hour of a
  * year. They change in place, in the model.
@@ -45,6 +48,8 @@ export class RepeatedSolver {
   iterations = 0;
   /** Whether there is a solution to start from. */
   hasSolution = false;
+  /** Whether it failed the last time because of very low voltages. From another start, it would only find the same ones again. */
+  isLow = false;
 
   readonly #model: GridModel;
   readonly #tolerance: number;
@@ -92,7 +97,9 @@ export class RepeatedSolver {
   solve(): boolean {
     this.iterations = 0;
     this.#isRefactorised = false;
-    if (this.#settle() && this.#isUsable()) {
+    const isSettled = this.#settle();
+    this.isLow = isSettled && this.vm.some((value) => value < LOW_PU);
+    if (isSettled && !this.isLow && this.#isUsable()) {
       this.#remember();
       return true;
     }
@@ -121,7 +128,7 @@ export class RepeatedSolver {
    * holds near the present solution, and only until the next one. Undefined if that cannot be worked out, such as where the
    * voltages are about to collapse.
    */
-  linearise(): ((p: ArrayLike<number>, q: ArrayLike<number>, moves: Moves) => void) | undefined {
+  linearise(): Respond | undefined {
     if (!this.#factorise()) return undefined;
     const { type } = this.#model;
     const { angleIndex, voltageIndex } = this.#equations;
@@ -179,7 +186,6 @@ export class RepeatedSolver {
   /** The equations have more than one solution. Whatever looks unlike the last one needs a more careful search. */
   #isUsable(): boolean {
     const { vm, va } = this;
-    if (vm.some((value) => value < LOW_PU)) return false;
     if (this.#hasLimits && highest(this) > Math.max(HIGH_PU, highest(this.#last) + 0.05)) return false;
     // Old factors only lead to a solution where the matrix still has the same signs.
     return !this.#isRefactorised || !isDoubtful(this.#model, { vm, va, signs: this.#signs() }, this.#last);

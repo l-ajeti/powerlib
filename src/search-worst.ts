@@ -2,8 +2,6 @@ import type { WorstValues } from "./results/unknown-phases-types.ts";
 import { badness, type Kind, KINDS, worse } from "./results/worst-values.ts";
 import type { Candidate, MostSteps } from "./worst-steps.ts";
 
-/** Steps can be this many times as surprising as those before them. */
-const MORE_SURPRISING = 2;
 /** Less than this is only rounding, such as the unbalance if everything is spread evenly. */
 const ROUNDING = 1e-7;
 
@@ -17,38 +15,51 @@ export interface Care {
   readonly unlike: number;
   /** After that, at least this many get calculated. */
   readonly fewest: number;
-  /** Goes on until no other step can be worse, even if its estimate is off by more than those of the steps before. */
-  readonly expectsSurprises: boolean;
+  /**
+   * Goes on until no other step can be worse, even if its estimate is off by so many times as much as those of the steps before. With
+   * 0, it does not expect any surprises.
+   */
+  readonly moreSurprising: number;
+  /** Whether steps that were better than they looked also show how far estimates can be off. */
+  readonly bothWays: boolean;
 }
 
 /**
- * Estimates are rough if inverters go by the voltage, because they leave that out. With limits on the feed-in, they are as good as
- * without. But then, many steps are nearly equally bad, and one at noon can look worse than one at night, although it is not.
+ * With limits on the feed-in, or with inverters that hold down the voltage, many steps are nearly equally bad. One at noon can look
+ * worse than one at night then, although it is not. With such inverters, estimates are also less exact, and by something else at
+ * each level. So each level has candidates of its own.
  */
 export function careFor({ hasCurves, hasLimits }: { hasCurves: boolean; hasLimits: boolean }): Care {
-  const first = hasCurves ? 30 : 0;
-  return hasLimits
-    ? { candidates: { most: 1000, ofEachSide: 100 }, first: Math.max(first, 8), unlike: 2, fewest: 4, expectsSurprises: true }
-    : { candidates: { most: hasCurves ? 300 : 100, ofEachSide: 0 }, first, unlike: 0, fewest: 8, expectsSurprises: false };
+  if (hasCurves) {
+    const candidates = { most: 300, ofEachSide: 0, ofEachLevel: 50 };
+    return { candidates, first: 0, unlike: 0, fewest: 4, moreSurprising: 2.5, bothWays: true };
+  }
+  if (hasLimits) {
+    return { candidates: { most: 1000, ofEachSide: 100 }, first: 8, unlike: 2, fewest: 4, moreSurprising: 2, bothWays: false };
+  }
+  return { candidates: { most: 100, ofEachSide: 0 }, first: 0, unlike: 0, fewest: 8, moreSurprising: 0, bothWays: false };
 }
 
 /**
  * Calculates the candidates that can be the worst ones, until no other looks any worse. Two steps with similar powers have a
  * similar error in their estimates. So each estimate gets corrected by the error at the most similar step that is calculated. How
  * much it can still be off shows at the steps before, which also had an estimate that was corrected like that.
+ *
+ * If the estimates are from several levels, it begins with three candidates of each: the two worst ones, and the one that has the
+ * least in common with those.
  */
 export function searchWorst(
-  candidates: Record<Kind, readonly Candidate[]>, { first, unlike, fewest, expectsSurprises }: Care,
+  candidates: Record<Kind, readonly Candidate[]>, { first, unlike, fewest, moreSurprising, bothWays }: Care,
   powersAt: (step: number) => Float64Array, calculateAt: (step: number) => WorstValues,
 ): WorstValues | undefined {
   const calculated = new Map<number, WorstValues>();
   let worst: WorstValues | undefined;
   for (const kind of KINDS) {
-    const all = candidates[kind].map(({ step, value }) => {
-      return { step, value, corrected: value, powers: powersAt(step), distance: Infinity };
+    const all = candidates[kind].map(({ step, value, level }) => {
+      return { step, value, level, corrected: value, powers: powersAt(step), distance: Infinity };
     });
     const left = new Set(all);
-    /** Steps that were worse than they looked: by how much, and how different they were from the most similar one before. */
+    /** Steps that were not as bad as they looked, or worse: by how much, and how different from the most similar one before. */
     const surprises: Array<{ readonly by: number; readonly distance: number }> = [];
     /** How much worse a step can be. The more similar it is to one that is calculated, the less. */
     const surpriseAt = (distance: number): number => {
@@ -61,8 +72,9 @@ export function searchWorst(
       calculated.set(one.step, exact);
       left.delete(one);
       worst = worst === undefined ? exact : worse(worst, exact);
-      const by = badness(kind, exact) - one.corrected;
-      if (expectsSurprises && one.distance < Infinity && by > surpriseAt(one.distance)) surprises.push({ by, distance: one.distance });
+      const more = badness(kind, exact) - one.corrected;
+      const by = bothWays ? Math.abs(more) : more;
+      if (moreSurprising > 0 && one.distance < Infinity && by > surpriseAt(one.distance)) surprises.push({ by, distance: one.distance });
       const error = badness(kind, exact) - one.value;
       for (const other of left) {
         const distance = squaredDistance(one.powers, other.powers);
@@ -72,13 +84,23 @@ export function searchWorst(
       }
     };
     const length = Math.ceil(all.length / first);
-    const known = new Set(all.flatMap(({ step }, i) => (expectsSurprises && calculated.has(step) ? [Math.floor(i / length)] : [])));
+    const known = new Set(all.flatMap(({ step }, i) => (moreSurprising > 0 && calculated.has(step) ? [Math.floor(i / length)] : [])));
     for (const [i, one] of all.entries()) {
       if (calculated.has(one.step) || (first > 0 && i % length === 0 && (i === 0 || !known.has(i / length)))) calculate(one);
     }
-    for (let count = 0; count < unlike && left.size > 0; count++) calculate(highest(left, ({ distance }) => distance)!.one);
+    const leastAlike = (some: Iterable<(typeof all)[number]>) => highest(some, ({ distance }) => distance)!.one;
+    for (const level of new Set(all.flatMap((one) => one.level ?? []))) {
+      const here = all.filter((one) => one.level === level);
+      if (left.has(here[0])) calculate(here[0]);
+      // Some are known already from other kinds of values.
+      for (const [count, choose] of [[2, (some: typeof all) => some[0]], [3, leastAlike]] as const) {
+        const others = here.filter((one) => left.has(one));
+        if (others.length > 0 && here.length - others.length < count) calculate(choose(others));
+      }
+    }
+    for (let count = 0; count < unlike && left.size > 0; count++) calculate(leastAlike(left));
     const couldBe = ({ corrected, distance }: (typeof all)[number]): number =>
-      corrected + (expectsSurprises ? MORE_SURPRISING * surpriseAt(distance) - ROUNDING : 0);
+      corrected + (moreSurprising > 0 ? moreSurprising * surpriseAt(distance) - ROUNDING : 0);
     for (let count = 0; worst?.converged !== false; count++) {
       const next = highest(left, couldBe);
       if (next === undefined || (count >= fewest && next.value <= badness(kind, worst!))) break;
