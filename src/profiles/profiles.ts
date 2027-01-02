@@ -59,8 +59,8 @@ export interface TypicalValues {
   readonly one?: string | undefined;
   /**
    * For the mean of plants that face different ways: the names of their values, and which way each faces, such as
-   * { "solar south": "south" }. The sunniest comes first. The mean has lower peaks than a single one, so limits on the feed-in
-   * hold back less of it.
+   * { "solar south": "south" }. The sunniest comes first. At most moments, some of them make more than the mean and others less.
+   * Limits on the feed-in hold back those above them, and the mean hides that.
    */
   readonly facing?: Readonly<Record<string, string>> | undefined;
   /**

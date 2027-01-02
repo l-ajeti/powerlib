@@ -87,7 +87,7 @@ function lossIfEvenly({ network }: TimeSeriesResult, limits: readonly HeldBack[]
   return these.length >= directions.length || these.some(({ sizeMw = 0 }) => sizeMw > MOST_ON_ONE_ROOF_MW) ? evenly : undefined;
 }
 
-/** What they would lose if each roof faced one way. The mean of several ways has lower peaks. Nothing if that would lose nothing either. */
+/** What they would lose if each roof faced one way, which the mean of several ways hides. Nothing if that would lose nothing either. */
 function ifFacingOneWay(result: TimeSeriesResult, limits: readonly HeldBack[]): string[] {
   const other = result.heldBackByDirection();
   const worst = other && worstOf(other.directions);

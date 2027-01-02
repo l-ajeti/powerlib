@@ -211,7 +211,8 @@ export interface TimeSeriesResult extends Period {
   ownUse(buses?: ReadonlyArray<BusId | string>): OwnUse | undefined;
   /**
    * What limits on the feed-in would hold back in total if each roof faced one way, where they follow "solar". That is the mean of
-   * several directions, so it has lower peaks than a single roof. Undefined if none of those with a limit follows it.
+   * several directions. It hides that some roofs are above their limit while others are not. Undefined if none of those with a
+   * limit follows it.
    */
   heldBackByDirection(): HeldBackByDirection | undefined;
   /** The grid as it was at one moment, with the power of everything and the positions of all taps. */

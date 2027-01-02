@@ -26,7 +26,7 @@ All of this has changed since. No model has tried these changes yet.
 
 | What happened | What powerlib does now |
 | --- | --- |
-| In village-limits, the roofs face all directions. The built-in "solar" is the average of these, and it has lower peaks than any single roof. Haiku used it and got a loss of 9.6 MWh, or 37 MWh if all of them faced south. Sonnet and Opus gave each roof a direction of its own, in 57 single changes, because real roofs face one way. That makes 15.7 MWh. | The answer also says what would be lost if each roof faced one way. |
+| In village-limits, the roofs face all directions. The built-in "solar" is the average of these, and it hides that some roofs are above the limit while others are below it. Haiku used it and got a loss of 9.6 MWh, or 37 MWh if all of them faced south. Sonnet and Opus gave each roof a direction of its own, in 57 single changes, because real roofs face one way. That makes 15.7 MWh. | The answer also says what would be lost if each roof faced one way. |
 | Sonnet wanted to compare its roofs with the average. powerlib refused to give all of them another profile at once, to protect those that had one already. | It allows that if both are built-in roofs. |
 | In sports-hall, Haiku sent the CSV file of the meters as a grid. | The message says where such a file belongs. |
 | Sonnet and Opus guessed the names of the columns in that file. The message only had the three closest names, and most of them were built-in ones. | It has all names in the file, if there are not too many. |
