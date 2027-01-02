@@ -386,7 +386,7 @@ Besides those [below](#options), `runUnknownPhases` takes these options. `from`,
 | `draws` | 1000 for one moment, and 100 over time | How many times the phases are drawn. [More draws are more certain](docs/modelling.md#phases-that-nobody-knows) |
 | `profiles` | none | Values over time, as for `runTimeSeries`. Without them, it calculates one moment |
 | `longestMs` | no limit | If all draws would take longer than this, there are fewer of them, but at least 20 |
-| `onDraw` | nothing | Called before each draw with how many are done. An error from it stops the calculation |
+| `onDraw` | nothing | Called before each draw with how many are done, and in between if one can take long. An error from it stops the calculation |
 
 ## Short circuits
 

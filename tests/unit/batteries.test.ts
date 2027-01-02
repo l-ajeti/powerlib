@@ -107,6 +107,14 @@ describe("how a battery charges over a day", () => {
     expect([1, 2, 3].map((day) => fullSince(`2025-07-0${day} 15:00`)?.time)).toEqual(["2025-07-01 13:00", undefined, "2025-07-03 13:00"]);
   });
 
+  test("one without a home has nothing to do, whatever others do before it", () => {
+    const alone = { ...BATTERY, name: "Alone", bus: "Village" };
+    expect(kwOf(runDay(homeWith({}, { batteries: [BATTERY, alone] })), "Alone")).toEqual(inHours({}));
+    const atNight = runDay(homeWith({}, { batteries: [BATTERY, { ...alone, charging: "02:00-04:00" }] }));
+    expect(kwOf(atNight, "Alone")).toEqual(inHours({}));
+    expect(atNight.battery("Alone").daysFull).toBe(1);
+  });
+
   test("with solar peak, it stays below the lower peak of the afternoon once it is full", () => {
     // 3 kWh fit in. All above 3 kW in the morning, and then there is only room for 1 kWh of the second peak.
     const sun = hourly((hour) => ({ 9: 5, 10: 6, 11: 1, 12: 0, 13: 1, 14: 4, 15: 3 })[hour] ?? 0);

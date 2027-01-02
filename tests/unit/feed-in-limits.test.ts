@@ -5,6 +5,7 @@ import {
   type TimeSeriesResult,
 } from "../../src/index.ts";
 import { germany2019 } from "../../src/profiles/germany-2019.ts";
+import { buildTimetable } from "../../src/profiles/timetable.ts";
 
 /** A home that needs 1 kW, with a 10 kW roof at the end of a cable. */
 const HOME = {
@@ -53,6 +54,7 @@ describe("at one moment", () => {
     ["a roof that feeds in less right now has the same limit", { roof: { scaling: 0.8 } }, [[7, 1]]],
     ["a scaling above 1 makes it larger", { roof: { scaling: 2 } }, [[13, 7]]],
     ["the average of a year says nothing about its size", { roof: { pMw: undefined, mwhPerYear: 87.6 } }, [[10, 0]]],
+    ["nor does a power that could not make that energy", { roof: { pMw: 0.009, mwhPerYear: 87.6 } }, [[9, 0]]],
     ["but nothing is nothing", { roof: { pMw: undefined, mwhPerYear: 87.6, maxFeedInPercent: 0 } }, [[1, 9]]],
     ["out of service, it makes nothing", { roof: { inService: false } }, [[0, 0]]],
     [
@@ -129,7 +131,7 @@ describe("over time", () => {
     const day = runDay(homeWith());
     expect(kwOf(day)).toEqual([2, 7, 7, 7, 5, 1]);
     // 1 kWh at 12:00 and 2 at 13:00, of 32. Without the limit, 8 of 10 kW would reach the grid.
-    expect(roofOf(day)).toEqual({ mwh: 0.003, percent: 9.375, hours: 2, sizeMw: 0.01, highestPercent: 80 });
+    expect(roofOf(day)).toEqual({ mwh: 0.003, couldMwh: 0.032, percent: 9.375, hours: 2, sizeMw: 0.01, highestPercent: 80 });
     expect(day.energy.staticGeneratorsMwh).toBeCloseTo(0.029, 12);
     expect(day.energy.heldBackMwh).toBeCloseTo(0.003, 12);
     expect(day.highestPower.heldBackMw).toMatchObject({ value: expect.closeTo(0.002, 12), time: "13:00" });
@@ -164,6 +166,7 @@ describe("over time", () => {
     ["without values, its energy of a year says what it makes", { roof: { profile: undefined, pMw: 0.008, mwhPerYear: 8.76 * 7 } }, [5.8, 5.8, 5.8, 5.8, 5.8, 5.8], { mwh: 0.0288, hours: 24, sizeMw: 0.008 }],
     ["a roof without any power has nothing to lose", { roof: { pMw: 0 } }, [0, 0, 0, 0, 0, 0], { mwh: 0, percent: 0, hours: 0, sizeMw: 0, highestPercent: 0 }],
     ["if only the energy is known, its size is not", { roof: { profile: undefined, pMw: undefined, mwhPerYear: 87.6 } }, [10, 10, 10, 10, 10, 10], { mwh: 0, hours: 0, sizeMw: undefined, highestPercent: undefined }],
+    ["nor is it if pMw could not make that energy", { roof: { profile: undefined, pMw: 0, mwhPerYear: 87.6 } }, [10, 10, 10, 10, 10, 10], { mwh: 0, hours: 0, sizeMw: undefined, highestPercent: undefined }],
   ])("%s", (_case, change, kw, expected) => {
     const profiles = { ...DAY, values: { ...DAY.values, "roof (kW)": sun.map((share) => 10 * share) } };
     const day = runDay(homeWith(change), { profiles });
@@ -181,6 +184,12 @@ describe("over time", () => {
     const byEnergy = limits({ pMw: undefined, mwhPerYear: mwh });
     expect(byEnergy.heldBack![0].sizeMw).toBeCloseTo(0.01, 9);
     expect(byEnergy.heldBack![0].mwh).toBeCloseTo(byPower.heldBack![0].mwh, 9);
+    // The same from the values themselves, in quarter hours.
+    const { home, "solar south": south } = germany2019.values as Record<"home" | "solar south", Float64Array>;
+    const perValue = 3.5 / (home.reduce((sum, value) => sum + value, 0) / 4);
+    const lostMw = Array.from(south, (value, i) => Math.max(0, 0.01 * value - 0.006 - perValue * home[i])).filter((mw) => mw > 1e-12);
+    expect(byPower.heldBack![0].hours).toBe(lostMw.length / 4);
+    expect(byPower.heldBack![0].mwh).toBeCloseTo(lostMw.reduce((sum, mw) => sum + mw, 0) / 4, 9);
     // Every month counts, and together they are the year.
     const months = byPower.months.map(({ energy }) => energy.heldBackMwh!);
     expect(months.reduce((sum, each) => sum + each, 0)).toBeCloseTo(byPower.heldBack![0].mwh, 9);
@@ -194,6 +203,12 @@ describe("over time", () => {
     // 7 kW are allowed, and 1 is for the home. At 13:00, both together could make 13.5.
     expect([kwOf(shared)[3], kwOf(shared, "East")[3], kwOf(shared, "Old")[3]]).toEqual([(8 * 2) / 3, 8 / 3, 1.8].map(rounded));
     expect(shared.heldBack!.map(({ name }) => name)).toEqual(["Roof", "East"]);
+    // At 12:00, they could make 12.5 kW instead of 10, and 13 at 13:00. Each loses the same share, but not at its own best time.
+    const late = { ...DAY, values: { ...DAY.values, late: hourly((hour) => SUN[15 - hour] ?? 0) } };
+    const turned = runDay(homeWith({ more: [{ name: "West", bus: "Home", pMw: 0.005, profile: "late", maxFeedInPercent: 60 }] }), { profiles: late });
+    expect(turned.heldBack!.map(({ mwh, couldMwh, hours }) => [mwh, couldMwh, hours].map(rounded))).toEqual([
+      [0.0016 + (0.009 * 3) / 13, 0.032, 2], [0.0009 + (0.004 * 3) / 13, 0.016, 2],
+    ].map((each) => each.map(rounded)));
     // Those without values come last in the calculation, but not in the results.
     expect(runDay(homeWith({ roof: { profile: undefined }, more })).heldBack!.map(({ name }) => name)).toEqual(["Roof", "East"]);
     expect(shared.heldBack![0].highestPercent).toBeCloseTo((100 * 12.5) / 15, 9);
@@ -216,6 +231,19 @@ describe("over time", () => {
     const day = runDay(homeWith({ more: [{ name: "Old", bus: "Home", mwhPerYear: 87.6, maxFeedInPercent: 60 }] }));
     expect(kwOf(day)).toEqual([2, 7, 8, 9, 5, 1]);
     expect(day.heldBack!.map(({ sizeMw, highestPercent }) => [sizeMw, highestPercent])).toEqual([[0.01, undefined], [undefined, undefined]]);
+  });
+
+  test("values that powerlib works out by itself have a mean and a highest one, like all others", () => {
+    const plant = { bus: "Village", pMw: 0.005, maxFeedInPercent: 50 };
+    const network = homeWith({ more: [plant], batteries: [{ bus: "Home", capacityMwh: 0.006 }] });
+    const own = buildTimetable(network, [DAY]).columns.filter(({ source }) => source < 0);
+    expect(own.map(({ name }) => name)).toEqual(["battery", "1", "sun", "1"]);
+    for (const { values: all, mean, highest } of own) {
+      const values = Array.from(all);
+      expect(mean).toBeCloseTo(values.reduce((sum, value) => sum + value, 0) / 24, 12);
+      expect(highest).toBe(Math.max(...values.map(Math.abs)));
+    }
+    expect(own.map(({ highest }) => highest > 0)).toEqual([true, true, true, true]);
   });
 
   test("what a battery draws comes first too", () => {
@@ -264,7 +292,7 @@ describe("over time", () => {
 
   test("without supply or out of service, nothing is held back", () => {
     const cutOff = runDay(homeWith({ switches: [{ bus: "Home", line: "Cable", closed: false }] }));
-    expect(roofOf(cutOff)).toEqual({ mwh: 0, percent: 0, hours: 0, sizeMw: 0.01, highestPercent: undefined });
+    expect(roofOf(cutOff)).toEqual({ mwh: 0, couldMwh: 0, percent: 0, hours: 0, sizeMw: 0.01, highestPercent: undefined });
     const noon = cutOff.resultAt("13:00");
     expect(noon.converged && noon.staticGenerator("Roof").heldBackMw).toBe(0);
     expect(cutOff.energy.heldBackMwh).toBe(0);
@@ -288,7 +316,8 @@ describe("over time", () => {
     const day = runDay(homeWith({ roof: { maxFeedInPercent: undefined } }));
     const now = runPowerFlow(homeWith({ roof: { maxFeedInPercent: undefined } }));
     const names = [...Object.keys(day), ...Object.keys(day.energy), ...Object.keys(day.highestPower), ...Object.keys(now.converged && now.staticGenerators[0])];
-    expect(names.filter((name) => /held/i.test(name))).toEqual([]);
+    expect(names.filter((name) => /held/i.test(name))).toEqual(["heldBackAtWorst"]);
+    expect(day.heldBackAtWorst()).toBeUndefined();
   });
 
   test("warnings about its values stay", () => {

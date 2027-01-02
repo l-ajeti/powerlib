@@ -3,10 +3,12 @@ import { findSupply } from "../model/supply.ts";
 import type { BusId } from "../network/equipment.ts";
 import { lookupIn } from "../network/names.ts";
 import type { Network } from "../network/network.ts";
+import type { Column } from "../profiles/followers.ts";
 import { type Limit, only } from "../profiles/held-back.ts";
-import type { Timetable } from "../profiles/timetable.ts";
+import type { Profiles } from "../profiles/profiles.ts";
+import { buildTimetable, type Timetable } from "../profiles/timetable.ts";
 import type { EngineResult } from "./result-types.ts";
-import type { HeldBack } from "./time-series-types.ts";
+import type { HeldBack, HeldBackAtWorst } from "./time-series-types.ts";
 
 /** Adds how much more each static generator with a limit could feed in to the results of one moment. Without supply, that is nothing. */
 export function withHeldBack<Result extends EngineResult>(network: Network, result: Result, heldBackMw: HeldBackMw): Result {
@@ -46,41 +48,72 @@ export function allHeldBack({ rest, limited, valuesAt }: Timetable): (step: numb
   };
 }
 
+/** What a limit does over some time. */
+interface Sums {
+  /** The most that would reach the grid without it, in percent. Undefined if nobody knows what the limit is a share of. */
+  readonly highestPercent: number | undefined;
+  /** For each column that its static generators could follow: the energy if 1 is 1 MW, how much of that it holds back, and for how long. */
+  readonly columns: ReadonlyMap<number, { readonly mwh: number; readonly lost: number; readonly hours: number }>;
+}
+
 /** What each limit holds back at these steps. Without supply, that is nothing. */
-export function heldBackOver({ limited, calendar, powerOver }: Timetable, steps: Int32Array, hasSupply: (bus: BusId) => boolean): HeldBack[] {
+export function heldBackOver({ limited, calendar, powerOver, underLimit }: Timetable, steps: Int32Array, hasSupply: (bus: BusId) => boolean): HeldBack[] {
   const hoursPerStep = calendar.stepMinutes / 60;
-  /** The most that would reach the grid from a bus without the limit there, in percent. Undefined if the size is unknown. */
-  const highestUnder = new Map<Limit, number | undefined>();
-  const highestOf = (limit: Limit): number | undefined => {
-    if (!highestUnder.has(limit)) {
-      const [could, drawn] = [powerOver(limit.could), powerOver(limit.drawn)];
-      const highest = steps.reduce((most, step) => Math.max(most, could[step] - drawn[step]), 0);
-      highestUnder.set(limit, limit.sizeMw === Infinity ? undefined : highest === 0 ? 0 : (100 * highest) / limit.sizeMw);
-    }
-    return highestUnder.get(limit);
+  // Most of them follow the same values.
+  let last: { readonly column: number; readonly values: Float64Array } | undefined;
+  const valuesIn = (column: number): Float64Array => {
+    if (last?.column !== column) last = { column, values: powerOver(only(column, 1), last?.values) };
+    return last.values;
   };
-  /** For each column: the energy behind it if 1 is 1 MW, how much of that is held back, and for how long. */
-  const known = new Map<string, { mwh: number; lost: number; hours: number }>();
-  const sumsOf = (could: number, does: number): { mwh: number; lost: number; hours: number } => {
-    const key = `${could} ${does}`;
-    if (!known.has(key)) {
-      const before = powerOver(only(could, 1));
-      const after = could === does ? before : powerOver(only(does, 1));
-      const sums = { mwh: 0, lost: 0, hours: 0 };
-      for (const step of steps) {
-        sums.mwh += before[step] * hoursPerStep;
-        if (before[step] === after[step]) continue;
-        sums.lost += (before[step] - after[step]) * hoursPerStep;
-        sums.hours += hoursPerStep;
+  const sumUp = (limit: Limit): Sums => {
+    const { couldMw, drawnMw, shares } = underLimit(limit);
+    let highest = 0;
+    for (let i = 0; i < steps.length; i++) {
+      const mw = couldMw[steps[i]] - drawnMw[steps[i]];
+      if (mw > highest) highest = mw;
+    }
+    const columns = Array.from(limit.could.mwPerValue.keys(), (column) => {
+      const values = valuesIn(column);
+      let [sum, lost, count] = [0, 0, 0];
+      for (let i = 0; i < steps.length; i++) {
+        const could = values[steps[i]];
+        const does = could * shares[steps[i]];
+        sum += could;
+        if (could === does) continue;
+        lost += could - does;
+        count++;
       }
-      known.set(key, sums);
-    }
-    return known.get(key)!;
+      return [column, { mwh: sum * hoursPerStep, lost: lost * hoursPerStep, hours: count * hoursPerStep }] as const;
+    });
+    return { highestPercent: limit.sizeMw === Infinity ? undefined : highest === 0 ? 0 : (100 * highest) / limit.sizeMw, columns: new Map(columns) };
   };
-  return limited.map(({ item: { id, name, bus }, limit, could, does, mwPerValue, sizeMw: size }) => {
+  const known = new Map<Limit, Sums>();
+  return limited.map(({ item: { id, name, bus }, limit, could, mwPerValue, sizeMw: size }) => {
     const sizeMw = size === Infinity ? undefined : size;
-    if (!hasSupply(bus)) return { id, name, mwh: 0, percent: 0, hours: 0, sizeMw, highestPercent: undefined };
-    const { mwh, lost, hours } = sumsOf(could, does);
-    return { id, name, mwh: lost * mwPerValue, percent: lost === 0 ? 0 : (100 * lost) / mwh, hours, sizeMw, highestPercent: highestOf(limit) };
+    if (!hasSupply(bus)) return { id, name, mwh: 0, couldMwh: 0, percent: 0, hours: 0, sizeMw, highestPercent: undefined };
+    if (!known.has(limit)) known.set(limit, sumUp(limit));
+    const { highestPercent, columns } = known.get(limit)!;
+    const { mwh, lost, hours } = columns.get(could)!;
+    const percent = lost === 0 ? 0 : (100 * lost) / mwh;
+    return { id, name, mwh: lost * mwPerValue, couldMwh: mwh * mwPerValue, percent, hours, sizeMw, highestPercent };
   }).sort((a, b) => a.id - b.id);
+}
+
+/**
+ * The same in total, if the same plants had the highest peaks of those that a mean stands for. Undefined if nothing with a limit
+ * follows such a mean.
+ */
+export function heldBackAtWorst(
+  network: Network, sources: readonly Profiles[], { limited, columns }: Timetable, steps: Int32Array, hasSupply: (bus: BusId) => boolean,
+): HeldBackAtWorst | undefined {
+  const sunniestOf = ({ source, name }: Column) => sources[source]?.typical?.[name]?.sunniest;
+  const mean = limited.map(({ could }) => columns[could]).find((column) => sunniestOf(column) !== undefined);
+  if (mean === undefined) return undefined;
+  const instead = (column: Column): ArrayLike<number> | undefined => {
+    const sunniest = sunniestOf(column);
+    return sunniest && sources[column.source].values[sunniest.profile];
+  };
+  const all = heldBackOver(buildTimetable(network, sources, { instead }), steps, hasSupply);
+  const [mwh, couldMwh] = (["mwh", "couldMwh"] as const).map((field) => all.reduce((sum, each) => sum + each[field], 0));
+  return { insteadOf: mean.name, ...sunniestOf(mean)!, mwh, percent: mwh === 0 ? 0 : (100 * mwh) / couldMwh };
 }

@@ -190,7 +190,14 @@ function loadingLine(network: Network, result: ConvergedPowerFlow): string {
   return `Loading: ${known}.${why === undefined ? "" : ` Unknown${why}.`}`;
 }
 
-function lossLine(network: Network, { buses, totals }: ConvergedPowerFlow): string {
+/** What all limits on the feed-in hold back together, in MW. Undefined if nothing has one. */
+export function heldBackIn({ staticGenerators }: ConvergedPowerFlow): number | undefined {
+  const each = staticGenerators.flatMap(({ heldBackMw }) => heldBackMw ?? []);
+  return each.length === 0 ? undefined : each.reduce((sum, mw) => sum + mw, 0);
+}
+
+function lossLine(network: Network, result: ConvergedPowerFlow): string {
+  const { buses, totals } = result;
   const fedIn = buses.reduce((sum, { pMw }) => sum + Math.max(0, -pMw), 0);
   const share = fedIn > 0 ? `, ${short((totals.lossesMw / fedIn) * 100)}% of the power fed in` : "";
   const supplied = allLoads(network).filter(({ inService, bus }) => inService && buses[bus].energised);
@@ -199,7 +206,9 @@ function lossLine(network: Network, { buses, totals }: ConvergedPowerFlow): stri
   const instead = dependsOnVoltage ? `, instead of ${short(atNominal)} MW at 1 pu` : "";
   const { batteriesMw } = totals;
   const does = batteriesMw === undefined ? "" : ` Batteries ${batteriesMw < 0 ? "feed in" : "draw"} ${short(Math.abs(batteriesMw))} MW.`;
-  return `Losses: ${short(totals.lossesMw)} MW${share}. Loads draw ${short(totals.loadMw)} MW${instead}.${does}`;
+  const heldBack = heldBackIn(result);
+  const limits = heldBack === undefined ? "" : ` Limits on feed-in hold back ${short(heldBack)} MW.`;
+  return `Losses: ${short(totals.lossesMw)} MW${share}. Loads draw ${short(totals.loadMw)} MW${instead}.${does}${limits}`;
 }
 
 function sourceLines(network: Network, result: ConvergedPowerFlow): string[] {
@@ -402,6 +411,7 @@ function write({ title, order, rows }: Table): string[] {
 
 const ONE_OF: Readonly<Record<string, string>> = {
   months: "month", buses: "bus", lines: "line", transformers: "transformer", sources: "source", batteries: "battery",
+  staticGenerators: "static generator",
 };
 
 /** The rows with these names, table by table. */

@@ -119,12 +119,13 @@ function timeForAll(grids: ReadonlyArray<Pick<GridWithPhases, "network">>): numb
 }
 
 /**
- * Calculates the grid without changes, and then all variants of it until the time is up. Where phases are unknown, it draws
- * them, and run gets the grid with the phases of one draw. It also gets how long that one and all after it take together, if
- * that one takes 1.
+ * Calculates the grid without changes, and then all variants of it. After longestMs, it does not start another one. Where phases
+ * are unknown, it draws them, and run gets the grid with the phases of one draw. It also gets how long that one and all after it
+ * take together, if that one takes 1.
  */
 export function calculateVariants<Result>(
   grid: GridInput, given: readonly GridChanges[], options: UnknownPhasesOptions, run: (network: Network, together: number) => Result,
+  longestMs: number = LONGEST_MS,
 ): { calculated: Array<Calculated<Result>>; mistakes: Mistake[]; unfinished: string[] } {
   const start = performance.now();
   const all = withStart(nameVariants(given)).map((variant, place) => ({ ...variant, place }));
@@ -138,7 +139,7 @@ export function calculateVariants<Result>(
   // Anything on a single phase makes a grid slower. One like that goes first, because it shows how much there is time for.
   const slow = grids.find(({ network }) => hasPhases(network));
   const order = [...grids].sort((a, b) => Number(b === slow) - Number(a === slow));
-  const last = oneByOne(order, start + LONGEST_MS, ({ network }, left) => ({ result: run(network, timeForAll(left)) }));
+  const last = oneByOne(order, start + longestMs, ({ network }, left) => ({ result: run(network, timeForAll(left)) }));
   return {
     calculated: last.done.sort(byPlace),
     mistakes: [...ready.mistakes, ...last.mistakes].sort(byPlace),

@@ -13,19 +13,22 @@ export function batteriesOverTime(
   network: Network, { followers, calendar, schedules, powerOver }: Timetable, steps: Int32Array, hasSupply: (bus: BusId) => boolean,
 ): BatteryOverTime[] {
   const hours = calendar.stepMinutes / 60;
+  // There can be a thousand kinds of homes, so all of them use the same arrays.
+  let powers: Float64Array | undefined;
   const sumsOf = oncePerKey((_key: string, power: PowerOverTime) => {
-    const powers = powerOver(power);
+    powers = powerOver(power, powers);
     let [chargedMwh, dischargedMwh] = [0, 0];
-    for (const step of steps) {
-      if (powers[step] > 0) chargedMwh += powers[step] * hours;
-      else dischargedMwh -= powers[step] * hours;
+    for (let i = 0; i < steps.length; i++) {
+      const mw = powers[steps[i]];
+      if (mw > 0) chargedMwh += mw * hours;
+      else dischargedMwh -= mw * hours;
     }
     return { chargedMwh, dischargedMwh };
   });
   // Only the last one is kept, because a year of each battery would take up a lot of memory.
   let last: { schedule: Schedule; contents: Float64Array } | undefined;
   const contentsIn = (schedule: Schedule): Float64Array => {
-    if (last?.schedule !== schedule) last = { schedule, contents: contentsOf(schedule) };
+    if (last?.schedule !== schedule) last = { schedule, contents: contentsOf(schedule, last?.contents) };
     return last.contents;
   };
   const daysFullOf = oncePerKey((schedule: Schedule, capacityMwh: number) => {
@@ -65,10 +68,13 @@ export function ownUseOver(
   const { calendar, powerOver } = timetable;
   const hours = calendar.stepMinutes / 60;
   const some = ({ alwaysMw, mwPerValue }: PowerOverTime): boolean => alwaysMw !== 0 || mwPerValue.size > 0;
+  let arrays: Float64Array[] = [];
   const sumsOf = oncePerKey((_key: string, home: Home) => {
-    const [loads, solar, batteries] = [home.loads, home.solar, home.batteries].map(powerOver);
+    arrays = [home.loads, home.solar, home.batteries].map((power, i) => powerOver(power, arrays[i]));
+    const [loads, solar, batteries] = arrays;
     let [solarMwh, usedMwh] = [0, 0];
-    for (const step of steps) {
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i];
       const made = Math.max(0, solar[step]);
       solarMwh += made * hours;
       usedMwh += Math.min(made, Math.max(0, loads[step] + batteries[step])) * hours;

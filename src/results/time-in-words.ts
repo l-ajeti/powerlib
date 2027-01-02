@@ -15,6 +15,9 @@ export const inBrackets = ({ phase }: Pick<Extreme, "phase">): string => (phase 
 /** "on 2025-07-09 12:00", or "at 12:00" within a single day. */
 export const on = ({ time }: Pick<Extreme, "time">): string => `${/^\d\d:/.test(time) ? "at" : "on"} ${time}`;
 
+/** The highest power with its time, for a table. What only comes from rounding is none. */
+export const highestMw = (most: Extreme | undefined): string => (most && isSome(most.value) ? `${number(most.value)} ${on(most)}` : "0");
+
 /** The time without the day, if it is the same one as that of the other time. */
 export function withoutDayOf(other: string, time: string): string {
   const clock = "00:00".length;

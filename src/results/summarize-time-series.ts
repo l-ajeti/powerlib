@@ -10,6 +10,7 @@ import {
   unevenness, whyUnknown,
 } from "./summarize.ts";
 import { batteriesCompared, batteryLine, batteryTable, compareBatteries, type WorstMoments } from "./summarize-batteries.ts";
+import { compareLimits, limitLine, limitsCompared, limitTable } from "./summarize-limits.ts";
 import {
   CHECK_FIRST, type Compared, type Comparison, inOneText, sayWho, sideBySide, whatIsDifferent,
 } from "./summarize-variants.ts";
@@ -41,7 +42,8 @@ const IN_WORDS: Readonly<Record<keyof Energy, string>> = {
 
 /**
  * Sums up a grid over time in a few lines, for an AI model or a log: for how many hours something is above its limit, the
- * worst moments, and the energy. The tables it can add are "months", "buses", "lines", "transformers" and "batteries".
+ * worst moments, and the energy. The tables it can add are "months", "buses", "lines", "transformers", "batteries" and, if any
+ * of them has a limit on its feed-in, "staticGenerators".
  */
 export function summarizeTimeSeries(result: TimeSeriesResult, { show = [] }: SummaryOptions = {}): string {
   const { hours, network, assumptions } = result;
@@ -61,6 +63,7 @@ export const whatStandsOutOverTime = (result: TimeSeriesResult, show: readonly s
   ...phaseLine(result),
   energyLine(result),
   ...batteryLine({ result, worst: worstOf(result) }),
+  ...limitLine(result),
   ...(show.includes("months") ? [] : monthLines(result)),
 ];
 
@@ -80,6 +83,8 @@ export function compareOverTime(variants: readonly VariantOverTime[], { show = [
   const solved = variants.filter(({ result }) => result.hours > 0);
   const onPhases = variants.some(({ result }) => hasPhases(result.network));
   const hasBatteries = variants.some(({ result }) => result.network.batteries.size > 0);
+  const hasLimits = solved.some(({ result }) => result.heldBack !== undefined);
+  const batteries = compareBatteries(solved.map(({ name, result }) => ({ name, result, worst: worstOf(result) })));
   const texts = (textsOf: (result: TimeSeriesResult) => readonly string[], from = variants) =>
     from.map(({ name, result }) => ({ name, texts: textsOf(result) }));
   const assumed = whatIsAssumed(variants.map(({ result }) => result.network));
@@ -94,15 +99,16 @@ export function compareOverTime(variants: readonly VariantOverTime[], { show = [
         "MWh into them", "losses MWh",
       ].join(" | "),
       ...variants.map((variant) => overview(variant, onPhases)),
-      ...compareBatteries(solved.map(({ name, result }) => ({ name, result, worst: worstOf(result) }))),
-      ...sideBySide(solved.map(({ name, result }) => ({ name, values: valuesOf(result, hasBatteries) })), show, { onRequest: ON_REQUEST }),
+      ...batteries,
+      ...compareLimits(solved, batteries.length > 0),
+      ...sideBySide(solved.map(({ name, result }) => ({ name, values: valuesOf(result, hasBatteries, hasLimits) })), show, { onRequest: ON_REQUEST }),
     ],
     assumed: sayWho(assumed, texts(({ network, hours, assumptions }) => allAssumed(network, assumptions, hours > 0 && onPhases)), variants.length),
   };
 }
 
-/** The values of each table that get compared. That of batteries only comes if any variant has some. */
-function valuesOf(result: TimeSeriesResult, hasBatteries: boolean): Record<TableName, Compared> {
+/** The values of each table that get compared. Those of batteries and limits only come if any variant has some. */
+function valuesOf(result: TimeSeriesResult, hasBatteries: boolean, hasLimits: boolean): Record<TableName, Compared> {
   const { months, buses, lines, transformers, threeWindingTransformers } = tablesOf(result);
   const above = `hours above ${result.limits.loadingPercent}%`;
   const branches = (what: string, table: Table): Compared => ({
@@ -126,6 +132,7 @@ function valuesOf(result: TimeSeriesResult, hasBatteries: boolean): Record<Table
     transformers: branches("transformer", transformers),
     threeWindingTransformers: branches("three-winding transformer", threeWindingTransformers),
     ...(hasBatteries ? { batteries: batteriesCompared(result) } : {}),
+    ...(hasLimits ? { staticGenerators: limitsCompared(result) } : {}),
   };
 }
 
@@ -270,7 +277,8 @@ function phaseLine(result: TimeSeriesResult): string[] {
 
 function energyLine({ energy, highestPower }: TimeSeriesResult): string {
   const { lossesMwh, staticGeneratorsMwh, generatorsMwh, fromExternalGridsMwh } = energy;
-  const parts = fieldsWithEnergy(energy).filter((field) => field !== "lossesMwh").map((field) => {
+  // What limits hold back has a line of its own.
+  const parts = fieldsWithEnergy(energy).filter((field) => field !== "lossesMwh" && field !== "heldBackMwh").map((field) => {
     const peak = highestPower[field.slice(0, -1) as keyof typeof highestPower];
     return `${IN_WORDS[field]} ${number(energy[field]!)} MWh${peak ? ` (at most ${number(peak.value)} MW, ${on(peak)})` : ""}`;
   });
@@ -359,5 +367,6 @@ function tablesOf(result: TimeSeriesResult): Record<TableName, Table> {
     transformers: branches("transformer", "transformers"),
     threeWindingTransformers: branches("three-winding transformer", "threeWindingTransformers"),
     ...(network.batteries.size > 0 ? { batteries: batteryTable(result) } : {}),
+    ...(result.heldBack === undefined ? {} : { staticGenerators: limitTable(result) }),
   };
 }

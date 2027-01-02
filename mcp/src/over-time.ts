@@ -104,7 +104,7 @@ export function answerOverTime(kept: KeptGrid, variants: readonly GridChanges[],
     return { drawn, result: runTimeSeries(network, { ...settings, longestMs: MS_TO_CALCULATE - (performance.now() - start) }) };
   }, refusalWith(overTime.profiles));
   const where = drawn?.evenly.converged ? IN_TYPICAL_DRAW : undefined;
-  const { data, others: rows } = detailsOf(result.network, names, { results: result.hours > 0 ? "over time" : "none", where });
+  const { data, others: rows } = detailsOf(result.network, names, { results: whatHasResults([result]), where });
   const moments = times.map((time) => at(time, () => {
     const then = summarizeWithData({ network: result.networkAt(time), drawn: undefined }, result.resultAt(time), others);
     return [...inBatteries(result, time), then].join("\n");
@@ -113,6 +113,12 @@ export function answerOverTime(kept: KeptGrid, variants: readonly GridChanges[],
     ? summarizeTimeSeries(result, { show: rows })
     : summarizeUnknownPhases(drawn, { show: rows, inFull: result });
   return [text, ...data, ...moments, ...whatIsNext([result])].join("\n\n");
+}
+
+/** Static generators only have results of their own if any of them has a limit. Without a solution, nothing has. */
+function whatHasResults(results: readonly TimeSeriesResult[]) {
+  if (results[0].hours === 0) return "none";
+  return results.some(({ hours, heldBack }) => hours > 0 && heldBack !== undefined) ? "over time, with limits" : "over time";
 }
 
 /** What batteries hold at a time. Without the time before it, the summary of this moment cannot know that. */
@@ -160,7 +166,13 @@ function compareOverTime(
     // This only stops one that takes much longer than the first. The first moments of each take a little longer anyway.
     return runTimeSeries(network, { ...settings, every, longestMs: leftMs(performance.now()) * Math.min(1, 5 / together) });
   };
-  const { calculated, mistakes, unfinished } = calculateVariants(kept.grid, given, settings, run);
+  const { calculated, mistakes, unfinished } = calculateVariants(kept.grid, given, settings, (network, together) => {
+    const result = run(network, together);
+    // The answer has these too. In a town with many kinds of homes, they take so long that they have to count here.
+    result.heldBackAtWorst();
+    if (result.batteries !== undefined) result.ownUse();
+    return result;
+  }, MS_TO_CALCULATE);
   // Loads may only get their profile in the variants. Then nothing is known about the grid without them.
   const isStill = mistakes[0]?.place === 0 && mistakes[0].error.message.includes(NOTHING_FOLLOWS);
   const still = isStill && calculated.length + mistakes.length > 1 ? mistakes.shift() : undefined;
@@ -169,9 +181,9 @@ function compareOverTime(
     const list = mistakes.map(inList);
     throw new ToolError(["Every variant has a mistake:", ...list, ...hintAt(overTime.profiles, list.join())].join("\n"));
   }
-  const [{ network, drawn, result }] = calculated;
+  const [{ network, drawn }] = calculated;
   const where = "in the grid that all variants start from";
-  const results = result.hours > 0 ? "over time" : "none";
+  const results = whatHasResults(calculated.map((variant) => variant.result));
   const { data, others: rows } = detailsOf(drawn?.network ?? network, names, { results, where, isBrief: true });
   const moments = times.map((time) => at(time, () => {
     const then = calculated.map(({ name, notes, result: year }) => ({ name, notes, network: year.networkAt(time), result: year.resultAt(time) }));

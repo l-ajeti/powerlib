@@ -12,11 +12,12 @@ import type { Gap } from "../results/time-series-types.ts";
 import { type Calendar, greatestCommonDivisor, placesIn, usesAnotherYear } from "./calendar.ts";
 import { type Column, type Follower, type Followers, findFollowers, isDrawn } from "./followers.ts";
 import { holdBack, type WithLimits } from "./held-back.ts";
-import { type Charged, chargeBatteries, type PowerOverTime } from "./homes.ts";
-import type { Profiles } from "./profiles.ts";
+import { type Charged, chargeBatteries, type PowerOver, type PowerOverTime } from "./homes.ts";
+import { type Profiles, withoutGaps } from "./profiles.ts";
 
 /** How much every load, generator and battery draws or feeds in at each step. */
-export interface Timetable extends Pick<Followers, "followers" | "columns" | "constant">, Pick<Charged, "schedules">, Pick<WithLimits, "limited"> {
+export interface Timetable
+  extends Pick<Followers, "followers" | "columns" | "constant">, Pick<Charged, "schedules">, Pick<WithLimits, "limited" | "underLimit"> {
   /** What follows values as somebody gave them, before batteries charge and limits hold something back. */
   readonly found: Followers;
   readonly calendar: Calendar;
@@ -31,8 +32,8 @@ export interface Timetable extends Pick<Followers, "followers" | "columns" | "co
   valuesAt(step: number): Float64Array;
   /** The grid as it is at this step. */
   networkAt(step: number): Network;
-  /** How much some of it is at each step of the whole calendar in MW. NaN where values are missing. */
-  powerOver(power: PowerOverTime): Float64Array;
+  /** How much some of it is at each step of the whole calendar in MW, as a new array or in the one that it gets. NaN where values are missing. */
+  powerOver(power: PowerOverTime, into?: Float64Array): Float64Array;
   /** What all loads that follow values draw together at this step in MW, and what all generators that do feed in. */
   loadAt(step: number): number;
   feedInAt(step: number): number;
@@ -40,11 +41,17 @@ export interface Timetable extends Pick<Followers, "followers" | "columns" | "co
   readonly assumptions: readonly string[];
 }
 
+export interface TimetableOptions {
+  /** The first and the last moment or day to calculate. Default: all of them. */
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
+  /** Returns other values of the same source for a column. Whatever follows it is as large as before. Default: none. */
+  readonly instead?: ((column: Column) => ArrayLike<number> | undefined) | undefined;
+}
+
 /** Matches loads, generators and batteries with values over time. If several sources have the same name, the first one counts. */
-export function buildTimetable(
-  network: Network, sources: readonly Profiles[], { from, to }: { from?: string | undefined; to?: string | undefined } = {},
-): Timetable {
-  const found = findFollowers(network, sources);
+export function buildTimetable(network: Network, sources: readonly Profiles[], { from, to, instead }: TimetableOptions = {}): Timetable {
+  const found = withOthers(findFollowers(network, sources), instead);
   const { calendarOf } = found;
   const used = [...new Set(found.columns.map(({ source }) => source))].sort((a, b) => a - b);
   const byLength = [...used].sort((a, b) => calendarOf(b).days - calendarOf(a).days);
@@ -64,8 +71,8 @@ export function buildTimetable(
   placesOf.set(-1, Int32Array.from(calendar.minutes.keys()));
   /** The sources that have one value for each step of the calendar, as most do. Without looking up places, those are much faster. */
   const inOrder = new Set([...placesOf].flatMap(([source, places]) => (places.every((place, i) => place === i) ? [source] : [])));
-  const powerOver = ({ alwaysMw, mwPerValue }: PowerOverTime, from: readonly Column[]): Float64Array => {
-    const mw = new Float64Array(calendar.size).fill(alwaysMw);
+  const powerOver: PowerOver = ({ alwaysMw, mwPerValue }, from, into = new Float64Array(calendar.size)) => {
+    const mw = into.fill(alwaysMw);
     for (const [column, factor] of mwPerValue) {
       const { source, values } = from[column];
       const places = placesOf.get(source)!;
@@ -76,14 +83,16 @@ export function buildTimetable(
   };
   const { schedules, ...charged } = chargeBatteries(network, found, calendar, powerOver);
   const isTypical = ({ source, name }: Column): boolean => sources[source]?.typical?.[name] !== undefined;
-  const { followers, columns, constant, limited, ownColumns, holdBackAt } =
+  const { followers, columns, constant, limited, ownColumns, holdBackAt, underLimit } =
     holdBack(network, { ...charged, constant: found.constant }, isTypical, powerOver);
-  const places = columns.map(({ source }) => placesOf.get(source)!);
+  const own = columns.slice(0, ownColumns).map(({ source, values }) => ({ source, values, places: placesOf.get(source)! }));
+  // What powerlib works out by itself is always there.
+  const given = own.filter(({ source }) => source >= 0);
   const current = new Float64Array(columns.length);
   let currentStep = -1;
   const valuesAt = (step: number): Float64Array => {
     if (step === currentStep) return current;
-    for (let i = 0; i < ownColumns; i++) current[i] = places[i][step] < 0 ? NaN : columns[i].values[places[i][step]];
+    for (const [i, { values, places }] of own.entries()) current[i] = places[step] < 0 ? NaN : values[places[step]];
     holdBackAt(current);
     currentStep = step;
     return current;
@@ -126,12 +135,8 @@ export function buildTimetable(
   };
   return {
     found, followers, columns, constant, schedules, limited, calendar, ...calendar.between(from, to), rest, valuesAt, networkAt,
-    powerOver: (power) => powerOver(power, columns),
-    // All others follow from the columns that have values of their own.
-    hasValues(step) {
-      for (let i = 0; i < ownColumns; i++) if (places[i][step] < 0 || Number.isNaN(columns[i].values[places[i][step]])) return false;
-      return true;
-    },
+    powerOver: (power, into) => powerOver(power, columns, into), underLimit,
+    hasValues: (step) => given.every(({ values, places }) => places[step] >= 0 && !Number.isNaN(values[places[step]])),
     loadAt: sumOf((list) => list === "loads"),
     feedInAt: sumOf((list) => !isDrawn(list)),
     assumptions: [
@@ -143,6 +148,17 @@ export function buildTimetable(
       ...assumedForLimits(network, limited),
     ],
   };
+}
+
+/** Puts other values in place of some. What says how large their followers are stays: the mean and the highest value of a column. */
+function withOthers(found: Followers, instead: TimetableOptions["instead"]): Followers {
+  if (instead === undefined) return found;
+  const columns = found.columns.map((column) => {
+    const given = instead(column);
+    if (given === undefined) return column;
+    return { ...column, ...withoutGaps(given, found.calendarOf(column.source).stepMinutes) };
+  });
+  return { ...found, columns };
 }
 
 /** Finds out when values are missing, and which ones. */

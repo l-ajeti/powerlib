@@ -481,6 +481,23 @@ describe("how many draws", () => {
     expect(() => runUnknownPhases(network, { draws: 4, onDraw: stop })).toThrow("That is enough.");
   });
 
+  test("over time, can also be stopped within a draw, or before the first one", () => {
+    const values = Array.from({ length: 7 * 24 }, (_, i) => i % 5);
+    const over = { draws: 2, profiles: { values: { "Charger 0": values, "Charger 1": values }, stepMinutes: 60 } };
+    const done: number[] = [];
+    runUnknownPhases(network, { ...over, onDraw: (count) => void done.push(count) });
+    // For each of them once, and once for each kind of value. Before that, the same while it gets ready.
+    expect(done).toEqual([...Array(5 * 6).fill(0), ...Array(6).fill(1)]);
+    for (const last of [0, 8, 35]) {
+      let calls = 0;
+      const stop = (): void => {
+        if (calls++ === last) throw new Error("That is enough.");
+      };
+      expect(() => runUnknownPhases(network, { ...over, onDraw: stop })).toThrow("That is enough.");
+      expect(calls).toBe(last + 1);
+    }
+  });
+
   test.each([0, -5, 1.5, NaN, "10"])("cannot be %s", (draws) => {
     expect(problemWith(() => runUnknownPhases(network, { draws: draws as number }))).toMatch(/^draws must be a whole number above 0, got .+\.$/);
   });

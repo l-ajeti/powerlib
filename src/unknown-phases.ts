@@ -1,5 +1,4 @@
 import { checkGrid } from "./checks/check-grid.ts";
-import { unlikelyLimitsIn } from "./checks/check-limits.ts";
 import { assumedForPhases, ON_PHASES, onUnknownPhases, type OnUnknownPhase } from "./checks/check-phases.ts";
 import { shortList } from "./checks/findings.ts";
 import { type PowerFlowOptions, runPowerFlow } from "./engine.ts";
@@ -36,8 +35,8 @@ export interface UnknownPhasesOptions extends Omit<PowerFlowOptions, "engine">, 
   /** If all draws would take longer than this, there are fewer of them, but at least 20. Default: no limit. */
   longestMs?: number | undefined;
   /**
-   * Called before each draw with how many are done. What comes first counts too: an even spread, phases in turn, and all on the
-   * same one. An error from it stops the calculation. Default: nothing.
+   * Called before each draw with how many are done, and in between if one can take long. What comes first counts too: an even
+   * spread, phases in turn, and all on the same one. An error from it stops the calculation. Default: nothing.
    */
   onDraw?: ((done: number) => void) | undefined;
 }
@@ -62,7 +61,9 @@ export function runUnknownPhases(network: Network, options: UnknownPhasesOptions
   const limits = readLimits(given);
   const count = wanted ?? (profiles === undefined ? 1000 : 100);
   if (!(Number.isInteger(count) && count > 0)) throw new NetworkError(`draws must be a whole number above 0, got ${quoted(count)}.`);
-  const grid = (profiles === undefined ? atLimits(network).grid : network).copy();
+  const original = network.copy();
+  // At one moment, a limit on the feed-in only leaves a part of the power. Which part that is does not depend on any phase.
+  const grid = profiles === undefined ? atLimits(original).grid : original;
   const unknown = onUnknownPhases(grid);
   if (unknown.length === 0) {
     throw new NetworkError('Nothing in service has "unknown" as its phase, so there is nothing to draw. runPowerFlow and runTimeSeries calculate such a grid.');
@@ -71,24 +72,23 @@ export function runUnknownPhases(network: Network, options: UnknownPhasesOptions
   const sources = profiles === undefined ? [] : [profiles].flat();
   const timetable = profiles === undefined ? undefined : buildTimetable(grid, sources, { from, to });
   const known = single.checks === false ? undefined : checkGrid(timetable?.rest ?? grid);
-  // At one moment, the grid of a draw only has what is left under each limit.
-  const aboutLimits = timetable === undefined && single.checks !== false ? unlikelyLimitsIn(network) : [];
   const sharing = sharingPhases(grid, unknown);
   const { rest, powers, columns } = splitPowers(grid, [...unknown, ...sharing], timetable);
   const repeated = repeatedGrid(rest, single);
   const start = repeated.tapChangers.map(({ item }) => item.tapPos);
   const positionsAt = timetable === undefined || start.length === 0 ? () => start : tapsOverTime(grid, sources, options);
   const over = valuesIn(timetable, columns, positionsAt);
-  const worstWithAll = calculatorFor(repeated, rest, powers, over, timetable);
   const draws: Arrangement[] = [];
+  const mayStop = (): void => onDraw?.(draws.length);
+  const worstWithAll = calculatorFor(repeated, rest, powers, over, timetable, mayStop);
   const worstWith = (phases: Phases): WorstValues => {
-    onDraw?.(draws.length);
+    mayStop();
     return worstWithAll([...phases, ...sharing.map(({ phaseWith }) => phaseWith(phases))]);
   };
 
   const arrange = (phases: Phases, worst: WorstValues): Arrangement => {
     let own: Network | undefined;
-    return { ...worst, get network() { return (own ??= withPhases(grid, unknown, phases)); } };
+    return { ...worst, get network() { return (own ??= withPhases(original, unknown, phases)); } };
   };
   const spread = unknown.map(() => undefined);
   const evenly = arrange(spread, worstWith(spread));
@@ -120,8 +120,8 @@ export function runUnknownPhases(network: Network, options: UnknownPhasesOptions
       ? { assumptions: [], ...runPowerFlow(typical.network, single) }
       : aboutTime(typical, phasesOf[middle]);
     const result: UnknownPhasesResult = {
-      network: grid, limits, draws: those, typical, in95Of100: betterThan(those, 0.95), worst: betterThan(those, 1), inTurn, allOnOne,
-      evenly, ...countBeyond(those, limits), warnings: [...warnings, ...aboutLimits], assumptions,
+      network: original, limits, draws: those, typical, in95Of100: betterThan(those, 0.95), worst: betterThan(those, 1), inTurn, allOnOne,
+      evenly, ...countBeyond(those, limits), warnings, assumptions,
       firstDraws: (most) => (most >= those.length ? result : resultOf(those.slice(0, Math.max(1, most)))),
     };
     return result;
@@ -246,6 +246,7 @@ function tapsOverTime(grid: Network, sources: readonly Profiles[], options: Unkn
 /** Returns a function that finds out how bad it gets with some phases. */
 function calculatorFor(
   repeated: RepeatedGrid, rest: Network, powers: readonly PowerOnPhases[], over: ValuesOverTime, timetable: Timetable | undefined,
+  mayStop: () => void,
 ): (phases: Phases) => WorstValues {
   const measure = watchPhases(repeated.model as PhaseModel, repeated.solver, rest);
   const [moment, findWorst] = [emptyMoment(rest), worstFinder(rest)];
@@ -262,7 +263,9 @@ function calculatorFor(
   const limited = timetable?.limited ?? [];
   const shared = shareColumns(powers, over, limited);
   const care = careFor({ hasCurves: hasCurves(repeated), hasLimits: limited.length > 0 });
-  const worstSteps = steps.length > FEW_STEPS ? worstStepsFinder(repeated, rest, shared.powers, shared.over, care.candidates) : undefined;
+  const worstSteps = steps.length > FEW_STEPS
+    ? worstStepsFinder(repeated, rest, shared.powers, shared.over, care.candidates, mayStop)
+    : undefined;
   if (worstSteps === undefined) {
     return (phases) => {
       follow(phases);

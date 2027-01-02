@@ -105,7 +105,7 @@ export function checkCharging(network: Network, timetable: Timetable): string[] 
 /** Why a battery never does anything. */
 function whyIdle(network: Network, battery: Battery, home: Home | undefined, { powerOver, calendar }: Timetable): string {
   const { bus, charging = USUAL_BATTERY.charging } = battery;
-  const [loads, solar] = home === undefined ? [new Float64Array(), new Float64Array()] : [home.loads, home.solar].map(powerOver);
+  const [loads, solar] = home === undefined ? [new Float64Array(), new Float64Array()] : [home.loads, home.solar].map((power) => powerOver(power));
   const spare = solar.map((mw, step) => mw - loads[step]);
   const isFromGrid = readHours(charging) !== undefined;
   if (!isFromGrid && !solar.some((mw) => mw > 0)) {

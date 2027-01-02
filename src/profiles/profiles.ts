@@ -58,6 +58,11 @@ export interface TypicalValues {
   /** For the mean of many: the name of values that fit a single one better. The results warn if it is on a single phase. */
   readonly one?: string | undefined;
   /**
+   * For the mean of plants that face different ways: the one with the highest peaks. The mean has lower ones, so limits on the
+   * feed-in hold back less of it. In words, it goes after "if all of them", such as "faced south".
+   */
+  readonly sunniest?: { readonly profile: string; readonly inWords: string } | undefined;
+  /**
    * For the mean of a whole country: names of values that fit a single place better. The results warn if something at less
    * than 60 kV follows the mean.
    */

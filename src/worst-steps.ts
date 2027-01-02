@@ -51,9 +51,12 @@ export interface PowerOnPhases extends Follower {
  *
  * Close to one solution, each voltage and each current changes in proportion to each power. So one calculation for every place
  * and phase is enough to estimate all steps by adding up. Returns undefined if there is no such solution.
+ *
+ * In a town where every home is different, this can take many seconds. So it calls mayStop now and then. An error from that stops it.
  */
 export function worstStepsFinder(
   grid: RepeatedGrid, network: Network, powers: readonly PowerOnPhases[], over: ValuesOverTime, most: MostSteps,
+  mayStop: () => void = () => {},
 ): ((phases: ReadonlyArray<Phase | undefined>) => Record<Kind, Candidate[]>) | undefined {
   const watched = whatToWatch(grid.model as PhaseModel, network);
   const values = withTaps(over, grid);
@@ -78,12 +81,19 @@ export function worstStepsFinder(
   });
   for (const { numbers } of samples) addTo(numbers, nothing, 1);
   for (const estimate of estimates) estimate.select(nothing, samples.map(({ numbers }) => numbers));
+  mayStop();
   near.forEachEffect((effect) => {
     for (const estimate of estimates) estimate.add(effect);
   });
   const sunny = new Set(values.steps.filter((_, i) => fedIn[i] > average));
-  for (const estimate of estimates) estimate.finish(sunny);
-  return (phases) => Object.fromEntries(KINDS.map((kind, i) => [kind, estimates[i].worstSteps(phases)])) as Record<Kind, Candidate[]>;
+  for (const estimate of estimates) {
+    mayStop();
+    estimate.finish(sunny);
+  }
+  return (phases) => Object.fromEntries(KINDS.map((kind, i) => {
+    mayStop();
+    return [kind, estimates[i].worstSteps(phases)];
+  })) as Record<Kind, Candidate[]>;
 }
 
 /** Whether the grid has inverters that set their reactive power by the voltage. Estimates leave out what they do. */

@@ -5,13 +5,16 @@ import type { BatteryId, BusId } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import { chargingOver, type Schedule } from "./batteries.ts";
 import type { Calendar } from "./calendar.ts";
-import { averageAndHighest, type Column, type Follower, type Followers } from "./followers.ts";
+import { type Column, type Follower, type Followers, workedOut } from "./followers.ts";
 
 /** The power of some equipment together: what there is always, and how much 1 in each of these columns adds to that. */
 export interface PowerOverTime {
   alwaysMw: number;
   readonly mwPerValue: Map<number, number>;
 }
+
+/** How much some power is at each step of the whole calendar in MW, as a new array or in the one that it gets. */
+export type PowerOver = (power: PowerOverTime, columns: readonly Column[], into?: Float64Array) => Float64Array;
 
 /** Several powers as one. */
 export function together(...powers: readonly PowerOverTime[]): PowerOverTime {
@@ -61,24 +64,30 @@ export interface Charged extends Pick<Followers, "followers" | "columns"> {
  * Equal batteries at one bus share what is there, as if each belonged to one of several equal homes. Others take turns: the next ones
  * get what those before them leave over.
  */
-export function chargeBatteries(
-  network: Network, found: Followers, calendar: Calendar, powerOver: (power: PowerOverTime, columns: readonly Column[]) => Float64Array,
-): Charged {
+export function chargeBatteries(network: Network, found: Followers, calendar: Calendar, powerOver: PowerOver): Charged {
   const [followers, columns] = [[...found.followers], [...found.columns]];
   const schedules = new Map<BatteryId, Schedule>();
   if (found.charging.length === 0) return { followers, columns, schedules };
   const [homes, charge] = [homesIn(network, found), chargingOver(calendar)];
   const known = new Map<string, { column: number; schedule: Schedule }>();
+  // There can be a thousand kinds of homes, so all of them use the same arrays.
+  let arrays: Float64Array[] = [];
+  /** What one of some equal homes draws from the grid at each step in MW. Below 0 while its solar makes more than it needs. */
+  const netOf = (home: Home | undefined, count: number): Float64Array => {
+    if (home === undefined) return new Float64Array(calendar.size);
+    arrays = [home.loads, home.solar, home.batteries].map((power, i) => powerOver(power, columns, arrays[i]));
+    const [net, solar, batteries] = arrays;
+    for (let i = 0; i < net.length; i++) net[i] = (net[i] + (batteries[i] - solar[i])) / count;
+    return net;
+  };
   for (const [kind, equal] of equalOnesIn(network, found.charging)) {
     const { id, bus } = equal[0];
     const home = homes.get(bus);
     const parts = home ? [home.loads, home.solar, home.batteries].map(({ alwaysMw, mwPerValue }) => [alwaysMw, ...mwPerValue]) : [];
     const key = JSON.stringify([kind, equal.length, parts]);
     if (!known.has(key)) {
-      const net = netOf(home, (power) => powerOver(power, columns), calendar.size);
-      const schedule = charge(net.map((mw) => mw / equal.length), network.batteries.get(id));
-      const values = schedule.powers;
-      const column = columns.push({ source: -1, name: "battery", unit: undefined, values, filled: 0, ...averageAndHighest(values) }) - 1;
+      const schedule = charge(netOf(home, equal.length), network.batteries.get(id));
+      const column = columns.push(workedOut({ name: "battery", unit: undefined }, () => schedule.powers)) - 1;
       known.set(key, { column, schedule });
     }
     const { column, schedule } = known.get(key)!;
@@ -103,12 +112,4 @@ function equalOnesIn<Item extends { id: BatteryId; bus: BusId }>(network: Networ
     all.get(key)![1].push(item);
   }
   return [...all.values()];
-}
-
-/** What a home draws from the grid at each step in MW. Below 0 while its solar makes more than it needs. */
-function netOf(home: Home | undefined, powerOver: (power: PowerOverTime) => Float64Array, size: number): Float64Array {
-  if (home === undefined) return new Float64Array(size);
-  const [net, solar, batteries] = [home.loads, home.solar, home.batteries].map(powerOver);
-  for (let i = 0; i < size; i++) net[i] += batteries[i] - solar[i];
-  return net;
 }

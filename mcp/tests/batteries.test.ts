@@ -2,11 +2,14 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { changeGrid, type GridChanges, type GridInput, Network, readGridFile, runTimeSeries } from "powerlib";
 import { germany2019 } from "powerlib/profiles";
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { GridStore } from "../src/grid-store.ts";
 import { runPowerFlowTool } from "../src/run-power-flow.ts";
 import { runShortCircuitTool } from "../src/run-short-circuit.ts";
+import { slowClock } from "./slow-clock.ts";
 
+beforeEach(() => void slowClock(0));
+afterEach(() => vi.restoreAllMocks());
 const store = new GridStore();
 const run = (args: Record<string, unknown>): string => runPowerFlowTool(store).run(args);
 

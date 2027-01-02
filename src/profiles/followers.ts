@@ -233,7 +233,7 @@ function find(
   return undefined;
 }
 
-export function averageAndHighest(values: Column["values"]): Pick<Column, "mean" | "highest"> {
+function averageAndHighest(values: Column["values"]): Pick<Column, "mean" | "highest"> {
   let [sum, count, highest] = [0, 0, 0];
   for (const value of values) {
     if (Number.isNaN(value)) continue;
@@ -242,6 +242,18 @@ export function averageAndHighest(values: Column["values"]): Pick<Column, "mean"
     highest = Math.max(highest, Math.abs(value));
   }
   return { mean: sum / count, highest };
+}
+
+/** A column that powerlib works out by itself. Hardly anything needs its mean and its highest value, so they wait until somebody asks. */
+export function workedOut({ name, unit }: Pick<Column, "name" | "unit">, valuesNow: () => Float64Array): Column {
+  let known: Pick<Column, "mean" | "highest"> | undefined;
+  const inShort = () => (known ??= averageAndHighest(valuesNow()));
+  return {
+    source: -1, name, unit, filled: 0,
+    get values() { return valuesNow(); },
+    get mean() { return inShort().mean; },
+    get highest() { return inShort().highest; },
+  };
 }
 
 /** Finds out how values become the power of one load or generator. */

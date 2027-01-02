@@ -32,6 +32,7 @@ const TYPICAL: Record<Name | typeof SINGLE_CAR, TypicalValues> = {
   "solar": {
     about: "the mean of three plants in Germany that face south, east and west, measured in 2019. With about 1,000 MWh per MW " +
       "of their panels, it is like most roofs in their region.",
+    sunniest: { profile: "solar south", inWords: "faced south" },
   },
   "solar south": {
     about: "a very good plant in Germany that faces south, measured in 2019, with about 1,150 MWh per MW of its panels. For " +

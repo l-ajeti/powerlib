@@ -2,8 +2,8 @@ import { mostMwOf, shareLeft, sizeMwOf } from "../model/feed-in-limits.ts";
 import { averageMw } from "../network/average-power.ts";
 import type { BusId, StaticGenerator } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
-import { averageAndHighest, type Column, type Follower, type Followers } from "./followers.ts";
-import { homesIn, type PowerOverTime, together } from "./homes.ts";
+import { type Column, type Follower, type Followers, workedOut } from "./followers.ts";
+import { homesIn, type PowerOver, type PowerOverTime, together } from "./homes.ts";
 
 /** What the static generators with a limit at one bus may feed in together. Equal homes share one of these. */
 export interface Limit {
@@ -13,6 +13,17 @@ export interface Limit {
   /** What the loads and batteries there draw, which comes first, and what the static generators could feed in. */
   readonly drawn: PowerOverTime;
   readonly could: PowerOverTime;
+}
+
+/** What a limit does at each step of the whole calendar. */
+export interface UnderLimit {
+  readonly limit: Limit;
+  /** What the static generators could feed in, and what the loads and batteries there draw. */
+  readonly couldMw: Float64Array;
+  readonly drawnMw: Float64Array;
+  /** Which share of their power is left, and whether that is ever less than all of it. */
+  readonly shares: Float64Array;
+  readonly holdsBack: boolean;
 }
 
 /** A static generator with a limit. */
@@ -35,6 +46,8 @@ export interface WithLimits extends Pick<Followers, "followers" | "columns" | "c
   readonly ownColumns: number;
   /** Fills in all others, given the values in these at the same step. */
   holdBackAt(values: Float64Array): void;
+  /** What one of the limits does all the time. Asking for another one overwrites the arrays. */
+  underLimit(limit: Limit): UnderLimit;
 }
 
 /** With values in kW, pMw can be anything. If their highest one is between these shares of it, it probably is the size. */
@@ -49,21 +62,34 @@ const [LEAST, MOST] = [0.1, 1.3];
  */
 export function holdBack(
   network: Network, { followers, columns: given, constant }: Pick<Followers, "followers" | "columns" | "constant">,
-  isTypical: (column: Column) => boolean, powerOver: (power: PowerOverTime, columns: readonly Column[]) => Float64Array,
+  isTypical: (column: Column) => boolean, powerOver: PowerOver,
 ): WithLimits {
   const isLimited = ({ list, item }: Pick<Follower, "list" | "item">): boolean =>
     list === "staticGenerators" && (item as StaticGenerator).maxFeedInPercent !== undefined;
   const still = constant.filter(isLimited);
+  const columns = [...given];
+  // There can be a thousand kinds of homes. New arrays for each of them would take longer than everything else here.
+  let under: UnderLimit | undefined;
+  const underLimit = (limit: Limit): UnderLimit => {
+    if (under?.limit === limit) return under;
+    const [couldMw, drawnMw] = [powerOver(limit.could, columns, under?.couldMw), powerOver(limit.drawn, columns, under?.drawnMw)];
+    const shares = under?.shares ?? new Float64Array(couldMw.length);
+    let holdsBack = false;
+    for (let i = 0; i < shares.length; i++) {
+      shares[i] = shareLeft(couldMw[i], limit.mostMw, drawnMw[i]);
+      if (shares[i] !== 1) holdsBack = true;
+    }
+    return (under = { limit, couldMw, drawnMw, shares, holdsBack });
+  };
   if (still.length === 0 && !followers.some(isLimited)) {
-    return { followers, columns: given, constant, limited: [], ownColumns: given.length, holdBackAt: () => {} };
+    return { followers, columns, constant, limited: [], ownColumns: columns.length, holdBackAt: () => {}, underLimit };
   }
 
-  const columns = [...given];
   // What always makes the same follows nothing but ones here, so that its limit can change that.
   const ones = columns.length;
   if (still.length > 0) {
     const values = powerOver({ alwaysMw: 1, mwPerValue: new Map() }, columns);
-    columns.push({ source: -1, name: "1", unit: undefined, values, filled: 0, ...averageAndHighest(values) });
+    columns.push(workedOut({ name: "1", unit: undefined }, () => values));
   }
   const ownColumns = columns.length;
   const limitedAt = new Map<BusId, Follower[]>();
@@ -85,7 +111,7 @@ export function holdBack(
     };
     const parts = [limit.drawn, limit.could].map(({ alwaysMw, mwPerValue }) => [alwaysMw, ...mwPerValue]);
     const key = JSON.stringify([limit.mostMw, limit.sizeMw, ...parts]);
-    if (!known.has(key)) known.set(key, { limit, heldIn: addHeldBack(limit, columns, powerOver) });
+    if (!known.has(key)) known.set(key, { limit, heldIn: addHeldBack(limit, columns, underLimit, powerOver) });
     const { limit: shared, heldIn } = known.get(key)!;
     here.forEach((follower, i) => {
       const { item, column, reactiveColumn, mwPerValue } = follower;
@@ -99,7 +125,7 @@ export function holdBack(
     heldIn === undefined ? [] : [{ mostMw, couldAt: sumAt(could), drawnAt: sumAt(drawn), pairs: [...heldIn] }]);
   return {
     followers: [...followers.map((follower) => instead.get(follower.item) ?? follower), ...still.map(({ item }) => instead.get(item)!)],
-    columns, constant: constant.filter((each) => !isLimited(each)), limited, ownColumns,
+    columns, constant: constant.filter((each) => !isLimited(each)), limited, ownColumns, underLimit,
     holdBackAt(values) {
       for (const { mostMw, couldAt, drawnAt, pairs } of held) {
         const share = shareLeft(couldAt(values), mostMw, drawnAt(values));
@@ -150,28 +176,15 @@ export function sumAt({ alwaysMw, mwPerValue }: PowerOverTime): (values: Float64
  * undefined if the limit never holds anything back.
  */
 function addHeldBack(
-  limit: Limit, columns: Column[], powerOver: (power: PowerOverTime, columns: readonly Column[]) => Float64Array,
+  limit: Limit, columns: Column[], underLimit: WithLimits["underLimit"], powerOver: PowerOver,
 ): Map<number, number> | undefined {
-  const sharesLeft = (): Float64Array => {
-    const drawn = powerOver(limit.drawn, columns);
-    return powerOver(limit.could, columns).map((mw, step) => shareLeft(mw, limit.mostMw, drawn[step]));
+  if (!underLimit(limit).holdsBack) return undefined;
+  const valuesWith = (could: number): Float64Array => {
+    const values = powerOver(only(could, 1), columns);
+    const { shares } = underLimit(limit);
+    for (let i = 0; i < values.length; i++) values[i] *= shares[i];
+    return values;
   };
-  const valuesWith = (shares: Float64Array, could: number): Float64Array =>
-    powerOver(only(could, 1), columns).map((value, step) => value * shares[step]);
-  const all = [...limit.could.mwPerValue.keys()];
-  const summariesWith = (shares: Float64Array) => all.map((could) => averageAndHighest(valuesWith(shares, could)));
-  // Not in any of the functions below, because those would keep a year of it in memory for every kind of home.
-  const now = sharesLeft();
-  if (now.every((share) => share === 1)) return undefined;
-  const summaries = summariesWith(now);
-  return new Map(all.map((could, i) => {
-    const { name, unit } = columns[could];
-    const column: Column = {
-      source: -1, name, unit, filled: 0, ...summaries[i],
-      get values() {
-        return valuesWith(sharesLeft(), could);
-      },
-    };
-    return [could, columns.push(column) - 1];
-  }));
+  // A year of it for every kind of home would take up a lot of memory, so nothing here keeps the values.
+  return new Map([...limit.could.mwPerValue.keys()].map((could) => [could, columns.push(workedOut(columns[could], () => valuesWith(could))) - 1]));
 }

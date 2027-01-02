@@ -271,12 +271,14 @@ describe("variants over time", () => {
 
   test("that would take too long are named", () => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => (now += 500));
+    vi.spyOn(performance, "now").mockImplementation(() => (now += 400));
     const many = Array.from({ length: 40 }, (_, i) => ({ name: `Number ${i + 1}`, ...SOLAR }));
     const text = run({ grid: STREET, variants: many, overTime });
     const done = text.match(/^Number \d+ \| Static generators /gm)!.length;
     expect(done).toBeGreaterThan(5);
     expect(text).toContain(`\n\nThere was no time for the last ${40 - done}, from Number ${done + 1} on. Send fewer at once.`);
+    // Putting everything into words takes time as well.
+    expect(now).toBeLessThan(29_000);
   });
 });
 

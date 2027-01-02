@@ -4,7 +4,7 @@ import type { Battery } from "../network/equipment.ts";
 import { listed } from "../network/names.ts";
 import { number, type Table } from "./summarize.ts";
 import type { Compared } from "./summarize-variants.ts";
-import { inMwh, isSome, on, withoutDayOf } from "./time-in-words.ts";
+import { highestMw, inMwh, isSome, on, withoutDayOf } from "./time-in-words.ts";
 import type { Extreme, TimeSeriesResult } from "./time-series-types.ts";
 
 const WORST = ["highest loading", "lowest voltage", "highest voltage"] as const;
@@ -99,7 +99,6 @@ function ownUseLine(result: TimeSeriesResult, batteries: readonly Battery[]): st
 export function compareBatteries(variants: ReadonlyArray<OverTime & { readonly name: string }>): string[] {
   const all = variants.map((variant) => ({ ...variant, batteries: inUse(variant.result) }));
   if (all.every(({ batteries }) => batteries.length === 0)) return [];
-  const power = (peak: Extreme | undefined): string => (peak && isSome(peak.value) ? `${number(peak.value)} ${on(peak)}` : "0");
   const energy = (mwh: number | undefined): string => (mwh === undefined ? "-" : inMwh(mwh));
   return [
     "",
@@ -119,7 +118,7 @@ export function compareBatteries(variants: ReadonlyArray<OverTime & { readonly n
         if (!known.has(at.step)) known.set(at.step, whatTheyDo(result, batteries, at));
         return known.get(at.step)!;
       });
-      return [name, power(fromExternalGridsMw), power(toExternalGridsMw), energy(toBatteriesMwh), energy(fromBatteriesMwh), use, ...moments].join(" | ");
+      return [name, highestMw(fromExternalGridsMw), highestMw(toExternalGridsMw), energy(toBatteriesMwh), energy(fromBatteriesMwh), use, ...moments].join(" | ");
     }),
   ];
 }

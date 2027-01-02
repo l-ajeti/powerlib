@@ -66,8 +66,9 @@ export interface BatteryOverTime {
 export interface HeldBack {
   readonly id: StaticGeneratorId;
   readonly name: string | undefined;
-  /** Energy that it could make beyond what it does, and that as a share of all it could make. */
+  /** Energy that it loses, all that it could make without the limit, and the first as a share of the second. */
   readonly mwh: number;
+  readonly couldMwh: number;
   readonly percent: number;
   /** For how long it is held back. */
   readonly hours: number;
@@ -81,6 +82,16 @@ export interface HeldBack {
    * together. Undefined without a size, or without supply.
    */
   readonly highestPercent: number | undefined;
+}
+
+/** What all limits together would hold back if the same roofs had higher peaks. */
+export interface HeldBackAtWorst {
+  /** The profile that they follow, the one with higher peaks, and what it stands for, such as "faced south". */
+  readonly insteadOf: string;
+  readonly profile: string;
+  readonly inWords: string;
+  readonly mwh: number;
+  readonly percent: number;
 }
 
 /** What homes do with their own solar power. */
@@ -195,6 +206,11 @@ export interface TimeSeriesResult extends Period {
    * Default: all of them. Undefined if there is no solar power at a home.
    */
   ownUse(buses?: ReadonlyArray<BusId | string>): OwnUse | undefined;
+  /**
+   * What limits on the feed-in would hold back in total if the same roofs faced south, where they follow "solar". That is the mean
+   * of several directions, so it has lower peaks than a single roof. Undefined if none of those with a limit follows it.
+   */
+  heldBackAtWorst(): HeldBackAtWorst | undefined;
   /** The grid as it was at one moment, with the power of everything and the positions of all taps. */
   networkAt(time: string | number): Network;
   /** All results of one moment, with the same options. */

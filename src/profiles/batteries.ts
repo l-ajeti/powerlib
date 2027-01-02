@@ -39,20 +39,22 @@ export function chargingOver(calendar: Calendar): (home: Float64Array, battery: 
   };
   return (home, battery) => {
     const { charging = USUAL_BATTERY.charging } = battery;
-    return schedule(home, battery, stepMinutes / 60, fromGrid(charging), charging === "solar peak" ? days : undefined);
+    return schedule(home, battery, stepMinutes / 60, fromGrid(charging), days, charging === "solar peak");
   };
 }
 
-/** What a battery holds before each step in MWh, and after the last one. */
-export function contentsOf({ powers, startMwh, perMwIn, perMwOut }: Schedule): Float64Array {
-  const contents = new Float64Array(powers.length + 1).fill(startMwh);
-  powers.forEach((power, i) => void (contents[i + 1] = contents[i] + power * (power > 0 ? perMwIn : perMwOut)));
-  return contents;
+/** What a battery holds before each step in MWh, and after the last one, as a new array or in the one that it gets. */
+export function contentsOf(
+  { powers, startMwh, perMwIn, perMwOut }: Schedule, into: Float64Array = new Float64Array(powers.length + 1),
+): Float64Array {
+  into[0] = startMwh;
+  for (let i = 0; i < powers.length; i++) into[i + 1] = into[i] + powers[i] * (powers[i] > 0 ? perMwIn : perMwOut);
+  return into;
 }
 
-/** With days, it waits for the highest solar power of each one. */
+/** If it waits for the peak, it only takes the highest solar power of each day. */
 function schedule(
-  home: Float64Array, battery: Battery, hours: number, fromGrid: Uint8Array, days: ReadonlyArray<readonly [number, number]> | undefined,
+  home: Float64Array, battery: Battery, hours: number, fromGrid: Uint8Array, days: ReadonlyArray<readonly [number, number]>, waits: boolean,
 ): Schedule {
   const { capacityMwh, efficiencyPercent = USUAL_BATTERY.efficiencyPercent } = battery;
   const mostMw = ratedMvaOfBattery(battery);
@@ -143,8 +145,19 @@ function schedule(
     return content;
   };
 
-  const goThrough = (start: number): number =>
-    days === undefined ? run(0, home.length, start, 0) : days.reduce((content, [from, end]) => waitForPeak(from, end, content), start);
+  const dayFrom = waits ? waitForPeak : (from: number, end: number, start: number): number => run(from, end, start, 0);
+  /** What it held at the start of each day the last time, and at the end. */
+  const before = new Float64Array(days.length + 1).fill(NaN);
+  const goThrough = (start: number): number => {
+    let content = start;
+    for (const [i, [from, end]] of days.entries()) {
+      // If it holds the same as the last time, everything from here on is the same too. That is mostly after the first night.
+      if (content === before[i]) return before[days.length];
+      before[i] = content;
+      content = dayFrom(from, end, content);
+    }
+    return (before[days.length] = content);
+  };
   // The time repeats, so that it ends with what it has started with. One of these two always leads there: an empty battery if it
   // gives back more than it can take in, and otherwise a full one.
   let start = 0;

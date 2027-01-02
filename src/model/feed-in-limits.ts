@@ -1,4 +1,4 @@
-import { isAverage } from "../network/average-power.ts";
+import { averageMw } from "../network/average-power.ts";
 import type { BusId, StaticGenerator, StaticGeneratorId } from "../network/equipment.ts";
 import type { Network } from "../network/network.ts";
 import { loadsAndBatteries } from "./batteries.ts";
@@ -13,9 +13,12 @@ export function shareLeft(couldMw: number, mostMw: number, drawnMw: number): num
   return couldMw > room ? room / couldMw : 1;
 }
 
-/** What the limit of a static generator is a share of. Unlimited if it only has the average of a year, which says nothing about its size. */
-export const sizeMwOf = (item: StaticGenerator): number =>
-  isAverage(item) ? Infinity : Math.abs(item.pMw) * Math.max(1, item.scaling);
+/**
+ * What the limit of a static generator is a share of. Unlimited if its pMw could not even make its energy all year long, because
+ * then it is not its size. Without any pMw, it is just the average of a year.
+ */
+export const sizeMwOf = ({ pMw, scaling, mwhPerYear = 0 }: StaticGenerator): number =>
+  mwhPerYear > 0 && Math.abs(pMw) <= averageMw(mwhPerYear) ? Infinity : Math.abs(pMw) * Math.max(1, scaling);
 
 /** The most that may reach the grid from a static generator with a limit, given its size. */
 export const mostMwOf = ({ maxFeedInPercent }: StaticGenerator, sizeMw: number): number =>

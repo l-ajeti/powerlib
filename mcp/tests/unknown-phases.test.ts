@@ -9,6 +9,7 @@ import { GridStore } from "../src/grid-store.ts";
 import { runPowerFlowTool } from "../src/run-power-flow.ts";
 import { ToolError } from "../src/tool.ts";
 import { hasPhases } from "../src/unknown-phases.ts";
+import { slowClock } from "./slow-clock.ts";
 
 afterEach(() => vi.restoreAllMocks());
 const tool = runPowerFlowTool(new GridStore());
@@ -47,15 +48,6 @@ const WEEK = { from: "2019-01-07", to: "2019-01-13" };
 
 const networkOf = (changes: GridChanges): Network => Network.fromJSON(changeGrid(STREET, changes).grid);
 const overWeek = { ...OPTIONS, ...WEEK, profiles: germany2019 };
-
-/** Each look at the clock takes so long from here on. Returns what time it is. */
-function slowClock(ms: number): () => number {
-  let now = 0;
-  const clock = (): number => (now += ms);
-  vi.spyOn(performance, "now").mockImplementation(clock);
-  vi.spyOn(Date, "now").mockImplementation(clock);
-  return () => now;
-}
 
 describe("unknown phases", () => {
   test("are drawn for one moment, as in the library", () => {
@@ -229,7 +221,7 @@ describe("variants with unknown phases", () => {
 
   // A model asked for two options with unknown phases and five without. They took 8 of 30 seconds, with one step in 5.
   test("go through every step if there is time for that, because the others are faster", () => {
-    const now = slowClock(17);
+    const now = slowClock(12);
     const text = run({ grid: STREET, variants: [{ name: "cars", ...CARS }], overTime: WEEK });
     expect(text).toContain("\nAll variants: 168 hours from 2019-01-07 00:00 to 2019-01-13 23:45, in steps of 15 minutes.\n");
     expect(now()).toBeLessThan(30_000);
@@ -240,11 +232,11 @@ describe("variants with unknown phases", () => {
   const cables = [1, 2, 3].map((i) => ({ name: `cable ${i}`, lines: [{ name: "*", rOhmPerKm: i / 10 }] }));
 
   test("say how to get the rest if there is only time for the grid without changes", () => {
-    const now = slowClock(550);
+    const now = slowClock(100);
     const text = run({ grid: withCars, variants: cables, overTime: WEEK });
     expect(text).toMatch(/\n0 \| nothing \| /);
     // All the time that is left is for this one. That is enough for a few of the 672 steps.
-    expect(Number(/only one step in (\d+) is calculated/.exec(text)![1])).toBeLessThan(90);
+    expect(Number(/only one step in (\d+) is calculated/.exec(text)![1])).toBeLessThan(20);
     expect(text).not.toMatch(/^cable \d \| /m);
     expect(text).toContain(
       "\n\nThere was no time for the last 3, from cable 1 on. Send each in a call of its own, as changes instead of variants.",
@@ -253,7 +245,7 @@ describe("variants with unknown phases", () => {
   });
 
   test("do not start one that cannot end in time", () => {
-    const now = slowClock(290);
+    const now = slowClock(60);
     const text = run({ grid: withCars, variants: cables, overTime: WEEK });
     expect([...new Set(text.match(/^(0|cable \d) \| /gm))]).toEqual(["0 | ", "cable 1 | "]);
     expect(text).toContain("\n\nThere was no time for the last 2, from cable 2 on. Send fewer at once.");

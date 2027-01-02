@@ -7,7 +7,7 @@ import type { Network } from "../network/network.ts";
 import { onPhase, sortedVoltages, type VoltageAt } from "./busiest-phase.ts";
 import type { ConvergedPowerFlow, PowerFlowResult } from "./result-types.ts";
 import {
-  allAssumed, ASSUMED, CHECK, inCapitals, inVolts, isOnPhases, isWanted, loadedName, loadingsOf, number, SHORT_TABLE,
+  allAssumed, ASSUMED, CHECK, heldBackIn, inCapitals, inVolts, isOnPhases, isWanted, loadedName, loadingsOf, number, SHORT_TABLE,
   type SummaryOptions, type Table, tablesOf,
 } from "./summarize.ts";
 
@@ -44,6 +44,7 @@ export const summarizeVariants = (variants: readonly Variant[], options: Summary
 
 export function compareVariants(variants: readonly Variant[], options: SummaryOptions): Comparison {
   const hasPhases = variants.some(({ result }) => result.converged && isOnPhases(result));
+  const hasLimits = variants.some(({ result }) => result.converged && heldBackIn(result) !== undefined);
   const solved = variants.flatMap(({ name, network, result }) => {
     return result.converged ? [{ name, values: valuesOf(network, result, hasPhases) }] : [];
   });
@@ -59,8 +60,8 @@ export function compareVariants(variants: readonly Variant[], options: SummaryOp
   return {
     warnings: sayWho(CHECK_FIRST, warnings, variants.length),
     tables: [
-      "variant | what is different | voltage pu | highest loading % | losses MW",
-      ...variants.map((variant) => overview(variant, hasPhases)),
+      `variant | what is different | voltage pu | highest loading % | losses MW${hasLimits ? " | held back by limits on feed-in MW" : ""}`,
+      ...variants.map((variant) => overview(variant, hasPhases, hasLimits)),
       // Taps are only worth a table if some of them end at different positions.
       ...sideBySide(solved, options.show ?? [], { ifDifferent: ["tapChangers"] }),
     ],
@@ -157,10 +158,11 @@ function fixedTap(network: Network, name: string): string | undefined {
   return tapPos === undefined ? undefined : String(tapPos);
 }
 
-function overview({ name, notes, network, result }: Variant, hasPhases: boolean): string {
+function overview({ name, notes, network, result }: Variant, hasPhases: boolean, hasLimits: boolean): string {
   const start = [name, whatIsDifferent(notes)];
   if (!result.converged) return [...start, `no solution. ${result.reason}`].join(" | ");
-  return [...start, voltageCell(network, result, hasPhases), loadingCell(network, result), number(result.totals.lossesMw)].join(" | ");
+  const cells = [voltageCell(network, result, hasPhases), loadingCell(network, result), number(result.totals.lossesMw)];
+  return [...start, ...cells, ...(hasLimits ? [number(heldBackIn(result) ?? 0)] : [])].join(" | ");
 }
 
 /** The first few changes, or "nothing". */

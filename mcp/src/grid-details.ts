@@ -36,9 +36,10 @@ const WITHOUT_SOLUTION: Readonly<Record<string, Order>> = {
 const { buses: _buses, ...WITHOUT_CURRENTS } = WITHOUT_SOLUTION;
 const { externalGrids, generators } = WITHOUT_SOLUTION;
 const { batteries: _batteries, ...WITHOUT_ENERGY } = WITHOUT_RESULTS;
+const { staticGenerators: _staticGenerators, ...WITHOUT_LOSSES } = WITHOUT_ENERGY;
 const ORDERS = {
-  most: WITHOUT_RESULTS, "over time": { ...WITHOUT_ENERGY, externalGrids, generators }, buses: WITHOUT_CURRENTS,
-  none: WITHOUT_SOLUTION,
+  most: WITHOUT_RESULTS, "over time": { ...WITHOUT_ENERGY, externalGrids, generators },
+  "over time, with limits": { ...WITHOUT_LOSSES, externalGrids, generators }, buses: WITHOUT_CURRENTS, none: WITHOUT_SOLUTION,
 };
 const LONGEST_TABLE = 100;
 /** With more switches than this, only the open ones get a row. */
@@ -59,7 +60,7 @@ export interface Details {
 export interface DetailOptions {
   /**
    * What has results that say more than the data: most lists in a power flow, but only buses in a short circuit. Over time,
-   * there are none for single external grids and generators, but for batteries.
+   * there are none for single external grids and generators, but for batteries, and for static generators with a limit.
    */
   readonly results: keyof typeof ORDERS;
   /** Which grid it is, if there are several. */
