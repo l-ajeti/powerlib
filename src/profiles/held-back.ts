@@ -132,7 +132,7 @@ function sizeOf({ item: anyItem, size, mwPerValue }: Follower, column: Column, i
 }
 
 /** How much some power is, given the values of all columns at one step. */
-function sumAt({ alwaysMw, mwPerValue }: PowerOverTime): (values: Float64Array) => number {
+export function sumAt({ alwaysMw, mwPerValue }: PowerOverTime): (values: Float64Array) => number {
   const [columns, factors] = [[...mwPerValue.keys()], [...mwPerValue.values()]];
   return (values) => {
     let mw = alwaysMw;
@@ -152,15 +152,20 @@ function addHeldBack(
     const drawn = powerOver(limit.drawn, columns);
     return powerOver(limit.could, columns).map((mw, step) => shareLeft(mw, limit.mostMw, drawn[step]));
   };
+  const valuesWith = (shares: Float64Array, could: number): Float64Array =>
+    powerOver(only(could, 1), columns).map((value, step) => value * shares[step]);
+  const all = [...limit.could.mwPerValue.keys()];
+  const summariesWith = (shares: Float64Array) => all.map((could) => averageAndHighest(valuesWith(shares, could)));
+  // Not in any of the functions below, because those would keep a year of it in memory for every kind of home.
   const now = sharesLeft();
   if (now.every((share) => share === 1)) return undefined;
-  return new Map([...limit.could.mwPerValue.keys()].map((could) => {
+  const summaries = summariesWith(now);
+  return new Map(all.map((could, i) => {
     const { name, unit } = columns[could];
-    const valuesWith = (shares: Float64Array): Float64Array => powerOver(only(could, 1), columns).map((value, step) => value * shares[step]);
     const column: Column = {
-      source: -1, name, unit, filled: 0, ...averageAndHighest(valuesWith(now)),
+      source: -1, name, unit, filled: 0, ...summaries[i],
       get values() {
-        return valuesWith(sharesLeft());
+        return valuesWith(sharesLeft(), could);
       },
     };
     return [could, columns.push(column) - 1];

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { WorstPlace } from "../../src/worst-place.ts";
+import { withoutZeros, WorstPlace } from "../../src/worst-place.ts";
 import { randomNumbers } from "./random-numbers.ts";
 
 /** What a look at every single place says. It adds up all rows in the same order, so that every digit has to be the same. */
@@ -23,6 +23,7 @@ function streets(random: () => number, { parts, places, rows, apart = 1 }: { par
   return { matrix, factors };
 }
 
+const worstWith = (worst: WorstPlace, factors: readonly number[], least = -Infinity): number => worst.worstWith(withoutZeros(Float64Array.from(factors)), least);
 const SIZES = [1, 2, 7, 8, 9, 16, 63, 64, 65, 100, 513];
 
 describe.each([1, 2] as const)("with %i numbers for each place", (parts) => {
@@ -34,11 +35,11 @@ describe.each([1, 2] as const)("with %i numbers for each place", (parts) => {
       const more = [factors, factors.map((factor) => -factor), factors.map(() => 0)];
       for (const each of more) {
         const expected = worstOfAll(parts, matrix, each);
-        expect(worst.worstWith(Float64Array.from(each), 0, -Infinity)).toBe(expected);
+        expect(worstWith(worst, each)).toBe(expected);
         // Nothing is worse than the worst one, and only that one is worse than a little less.
-        expect(worst.worstWith(Float64Array.from(each), 0, expected)).toBe(expected);
-        expect(worst.worstWith(Float64Array.from(each), 0, expected - 1e-9)).toBe(expected);
-        expect(worst.worstWith(Float64Array.from(each), 0, expected + 1)).toBe(expected + 1);
+        expect(worstWith(worst, each, expected)).toBe(expected);
+        expect(worstWith(worst, each, expected - 1e-9)).toBe(expected);
+        expect(worstWith(worst, each, expected + 1)).toBe(expected + 1);
       }
     }
   });
@@ -47,15 +48,24 @@ describe.each([1, 2] as const)("with %i numbers for each place", (parts) => {
     const random = randomNumbers(5);
     for (let i = 0; i < 300; i++) {
       const { matrix, factors } = streets(random, { parts, places: 70, rows: 9, apart: 1e-15 });
-      expect(new WorstPlace(parts, 9, matrix).worstWith(Float64Array.from(factors), 0, -Infinity)).toBe(worstOfAll(parts, matrix, factors));
+      expect(worstWith(new WorstPlace(parts, 9, matrix), factors)).toBe(worstOfAll(parts, matrix, factors));
     }
   });
 });
 
-test("the factors can be a part of a longer list", () => {
-  const { matrix, factors } = streets(randomNumbers(1), { parts: 1, places: 30, rows: 6 });
-  const expected = worstOfAll(1, matrix, factors);
-  expect(new WorstPlace(1, 6, matrix).worstWith(Float64Array.of(9, 9, ...factors, 9), 2, -Infinity)).toBe(expected);
+test("where a factor is below 0, other numbers can count", () => {
+  const random = randomNumbers(3);
+  for (const places of SIZES) {
+    const { matrix, factors } = streets(random, { parts: 1, places, rows: 7 });
+    const forBelow = matrix.map((value) => value - random());
+    const chosen = Float64Array.from(matrix, (value, i) => (factors[Math.floor(i / places)] > 0 ? value : forBelow[i]));
+    expect(worstWith(new WorstPlace(1, 7, matrix, forBelow), factors)).toBe(worstOfAll(1, chosen, factors));
+  }
+});
+
+test("only factors that are not 0 get kept, with the numbers of their rows", () => {
+  expect(withoutZeros(Float64Array.of(0, 3, 0, -0, -2, NaN, 0))).toEqual({ rows: Int32Array.of(1, 4, 5), values: Float64Array.of(3, -2, NaN) });
+  expect(withoutZeros(Float64Array.of(0, 0))).toEqual({ rows: new Int32Array(0), values: new Float64Array(0) });
 });
 
 test("the worst place can be anywhere, also if it is unlike its neighbours", () => {
@@ -63,9 +73,9 @@ test("the worst place can be anywhere, also if it is unlike its neighbours", () 
     for (let i = 0; i < places; i++) {
       const matrix = new Float64Array(places).fill(1);
       matrix[i] = 2;
-      expect(new WorstPlace(1, 1, matrix).worstWith(Float64Array.of(1), 0, 0)).toBe(2);
+      expect(worstWith(new WorstPlace(1, 1, matrix), [1], 0)).toBe(2);
       // With a factor below 0, the lowest number is the worst one.
-      expect(new WorstPlace(1, 1, matrix.map((value) => -value)).worstWith(Float64Array.of(-1), 0, 0)).toBe(2);
+      expect(worstWith(new WorstPlace(1, 1, matrix.map((value) => -value)), [-1], 0)).toBe(2);
     }
   }
 });
@@ -74,6 +84,6 @@ test("a missing number does not make it go on forever", () => {
   for (const at of [0, 5, 19]) {
     const matrix = new Float64Array(20).fill(1);
     matrix[at] = NaN;
-    expect([1, NaN, -Infinity]).toContain(new WorstPlace(1, 1, matrix).worstWith(Float64Array.of(1), 0, -Infinity));
+    expect([1, NaN, -Infinity]).toContain(worstWith(new WorstPlace(1, 1, matrix), [1]));
   }
 });

@@ -9,11 +9,7 @@ import { type LoadedItem, loadedItems } from "./results/measure-moment.ts";
 import { PhaseFlows, type PhaseModel } from "./results/phase-flows.ts";
 import { type Kind, KINDS } from "./results/worst-values.ts";
 import type { Moves } from "./solver/repeated-solver.ts";
-import { WorstPlace } from "./worst-place.ts";
-
-/** How many steps are worth a closer look for each kind of value, without and with inverters that go by the voltage. */
-const MOST_CANDIDATES = 100;
-const MOST_WITH_CURVES = 300;
+import { type Factors, withoutZeros, WorstPlace } from "./worst-place.ts";
 
 /** A step at which something can be worst, and how bad it is there by the estimate. More is worse, as in badness. */
 export interface Candidate {
@@ -31,6 +27,19 @@ export interface ValuesOverTime {
   positionsAt(step: number): readonly number[];
 }
 
+/** How many steps to return for each kind of value. */
+export interface MostSteps {
+  readonly most: number;
+  /**
+   * At least so many of them are from steps at which more power comes in than on average, and as many from the others, even if all
+   * on one side look worse. Estimates are off in opposite directions there. Those that are far from the worst one do not count.
+   */
+  readonly ofEachSide: number;
+}
+
+/** Estimates are off by more the further a step is from the mean of all, but by less than this share of that. */
+const MOST_OFF = 0.25;
+
 /** A power that follows values. If its phase is unknown, number says which of the phases that come later is for it. */
 export interface PowerOnPhases extends Follower {
   readonly number: number | undefined;
@@ -44,7 +53,7 @@ export interface PowerOnPhases extends Follower {
  * and phase is enough to estimate all steps by adding up. Returns undefined if there is no such solution.
  */
 export function worstStepsFinder(
-  grid: RepeatedGrid, network: Network, powers: readonly PowerOnPhases[], over: ValuesOverTime,
+  grid: RepeatedGrid, network: Network, powers: readonly PowerOnPhases[], over: ValuesOverTime, most: MostSteps,
 ): ((phases: ReadonlyArray<Phase | undefined>) => Record<Kind, Candidate[]>) | undefined {
   const watched = whatToWatch(grid.model as PhaseModel, network);
   const values = withTaps(over, grid);
@@ -56,8 +65,10 @@ export function worstStepsFinder(
   // Everything that is watched as it would be without any power, and at two steps with a lot of it.
   const { state, at: start } = near;
   const nothing = state.slice();
-  const samples = busiestSteps(powers, values).map((i) => ({ at: values.at(i), numbers: new Float64Array(watched.size) }));
-  const most = hasCurves(grid) ? MOST_WITH_CURVES : MOST_CANDIDATES;
+  const fedIn = powerComingIn(powers, values);
+  const average = fedIn.reduce((sum, mw) => sum + mw, 0) / fedIn.length;
+  const busiest = [-1, 1].map((sign) => fedIn.reduce((found, mw, i) => (sign * mw > sign * fedIn[found] ? i : found), 0));
+  const samples = busiest.map((i) => ({ at: inColumns(values.rows[i], start.length), numbers: new Float64Array(watched.size) }));
   const estimates = KINDS.map((kind) => new Estimate(watched.ranges[kind], values, most));
   near.forEachEffect((effect) => {
     const { number, column, factor, ways, even } = effect;
@@ -70,7 +81,8 @@ export function worstStepsFinder(
   near.forEachEffect((effect) => {
     for (const estimate of estimates) estimate.add(effect);
   });
-  for (const estimate of estimates) estimate.finish();
+  const sunny = new Set(values.steps.filter((_, i) => fedIn[i] > average));
+  for (const estimate of estimates) estimate.finish(sunny);
   return (phases) => Object.fromEntries(KINDS.map((kind, i) => [kind, estimates[i].worstSteps(phases)])) as Record<Kind, Candidate[]>;
 }
 
@@ -82,11 +94,13 @@ interface Effect {
   readonly number: number | undefined;
   readonly column: number;
   readonly factor: number;
-  /** On L1, L2 and L3 if the phase is unknown. Otherwise, there is only one way. */
-  readonly ways: readonly Float64Array[];
+  /** On L1, L2 and L3 if the phase is unknown. Otherwise, there is only one way. Powers at the same bus have the same ones. */
+  readonly ways: Ways;
   /** The same if the power is spread evenly over all three phases. */
   readonly even: Float64Array;
 }
+
+type Ways = readonly Float64Array[];
 
 interface Linearised {
   /** The value in each column. */
@@ -125,28 +139,29 @@ function linearise(
     forEachEffect(use) {
       for (const [first, here] of placed) {
         if (first < 0) continue;
-        /** What 1 pu more changes on each phase, and then the same if it is spread evenly. */
-        const effectsOf = (power: Float64Array): Float64Array[] => {
-          const onPhases = PHASES.map((_, k) => {
+        /** What 1 pu more changes: on a phase that nobody knows, on each of them, and if it is spread evenly. */
+        const effectsOf = (power: Float64Array) => {
+          const unknown: Ways = PHASES.map((_, k) => {
             power[first + k] = 1;
             respond(p, q, moves);
             power[first + k] = 0;
             return watched.numbersFor(moves);
           });
-          return [...onPhases, onPhases[0].map((one, i) => (one + onPhases[1][i] + onPhases[2][i]) / 3)];
+          const even: Ways = [unknown[0].map((one, i) => (one + unknown[1][i] + unknown[2][i]) / 3)];
+          return { unknown, on: new Map<Phase | undefined, Ways>([...PHASES.map((phase, k) => [phase, [unknown[k]]] as const), [undefined, even]]) };
         };
-        const [active, reactive] = [effectsOf(p), here.some((power) => mvarPerValueOf(power) !== 0) ? effectsOf(q) : []];
+        const active = effectsOf(p);
+        const reactive = here.some((power) => mvarPerValueOf(power) !== 0) ? effectsOf(q) : undefined;
         for (const power of here) {
           const { list, item, number, column, reactiveColumn, mwPerValue } = power;
-          const phase = "phase" in item ? item.phase : undefined;
+          const phase = ("phase" in item ? item.phase : undefined) as Phase | undefined;
           // Powers are in per unit of a third of baseMva.
           const perMw = ((isDrawn(list) ? -1 : 1) * item.scaling * PHASES.length) / baseMva;
           const parts = [[column, mwPerValue, active], [reactiveColumn, mvarPerValueOf(power), reactive]] as const;
           for (const [from, amount, effects] of parts) {
-            if (amount === 0) continue;
-            const even = effects[PHASES.length];
-            const ways = number !== undefined ? effects.slice(0, PHASES.length) : [phase === undefined ? even : effects[PHASES.indexOf(phase as Phase)]];
-            use({ number, column: from, factor: perMw * amount, ways, even });
+            if (amount === 0 || effects === undefined) continue;
+            const ways = number === undefined ? effects.on.get(phase)! : effects.unknown;
+            use({ number, column: from, factor: perMw * amount, ways, even: effects.on.get(undefined)![0] });
           }
         }
       }
@@ -166,10 +181,8 @@ const mvarPerValueOf = ({ list, item, mvarPerValue }: Follower): number =>
 /** The values of all columns at all steps, and then how far each tap changer is from its start. */
 interface AllValues {
   readonly steps: Int32Array;
-  /** One row for each step. It starts with a 1, for what there is without any power. */
-  readonly rows: Float64Array;
-  /** The values in the row with this number. */
-  at(i: number): Float64Array;
+  /** For each step. Row 0 has a 1, for what there is without any power. So each column has the number of its row less 1. */
+  readonly rows: readonly Factors[];
   readonly mean: Float64Array;
   readonly highest: Float64Array;
   readonly lowest: Float64Array;
@@ -178,33 +191,37 @@ interface AllValues {
 function withTaps({ steps, valuesAt, positionsAt }: ValuesOverTime, { tapChangers }: RepeatedGrid): AllValues {
   const count = valuesAt(steps[0]).length;
   const width = count + tapChangers.length;
-  const rows = new Float64Array(steps.length * (1 + width));
   const [mean, highest, lowest] = [new Float64Array(width), new Float64Array(width), new Float64Array(width)];
-  for (let i = 0, at = 0; i < steps.length; i++) {
-    const taps = tapChangers.length === 0 ? [] : positionsAt(steps[i]).map((position, k) => position - tapChangers[k].item.tapPos);
-    rows[at++] = 1;
-    for (const [column, value] of [...valuesAt(steps[i]), ...taps].entries()) {
-      rows[at++] = value;
+  const all = new Float64Array(1 + width);
+  const rows = Array.from(steps, (step) => {
+    all[0] = 1;
+    all.set(valuesAt(step), 1);
+    if (tapChangers.length > 0) all.set(positionsAt(step).map((position, k) => position - tapChangers[k].item.tapPos), 1 + count);
+    const factors = withoutZeros(all);
+    for (let i = 1; i < factors.rows.length; i++) {
+      const [column, value] = [factors.rows[i] - 1, factors.values[i]];
       // Taps are at their start in the state that everything else is added to.
       if (column < count) mean[column] += value / steps.length;
       highest[column] = Math.max(highest[column], value);
       lowest[column] = Math.min(lowest[column], value);
     }
-  }
-  return { steps, rows, at: (i) => rows.subarray(i * (1 + width) + 1, (i + 1) * (1 + width)), mean, highest, lowest };
+    return factors;
+  });
+  return { steps, rows, mean, highest, lowest };
 }
 
-/** Two rows: where the followers draw the most together, and where they feed in the most. */
-function busiestSteps(powers: readonly PowerOnPhases[], { steps, at, mean }: AllValues): number[] {
-  const mw = new Float64Array(mean.length);
-  for (const { list, item, column, mwPerValue } of powers) mw[column] += (isDrawn(list) ? -1 : 1) * mwPerValue * item.scaling;
-  let [drawn, fedIn] = [{ row: 0, mw: Infinity }, { row: 0, mw: -Infinity }];
-  for (const row of steps.keys()) {
-    const sum = at(row).reduce((total, value, column) => total + value * mw[column], 0);
-    if (sum < drawn.mw) drawn = { row, mw: sum };
-    if (sum > fedIn.mw) fedIn = { row, mw: sum };
-  }
-  return [drawn.row, fedIn.row];
+/** The values in all columns at one step. */
+function inColumns({ rows, values }: Factors, width: number): Float64Array {
+  const all = new Float64Array(1 + width);
+  rows.forEach((row, i) => (all[row] = values[i]));
+  return all.subarray(1);
+}
+
+/** What all followers together feed in at each step, in MW. It is below 0 where they draw more. */
+function powerComingIn(powers: readonly PowerOnPhases[], { rows: all, mean }: AllValues): number[] {
+  const mw = new Float64Array(1 + mean.length);
+  for (const { list, item, column, mwPerValue } of powers) mw[1 + column] += (isDrawn(list) ? -1 : 1) * mwPerValue * item.scaling;
+  return all.map(({ rows, values }) => values.reduce((total, value, i) => total + value * mw[rows[i]], 0));
 }
 
 /** Some of the numbers that are watched, which belong to one kind of value. */
@@ -224,7 +241,7 @@ interface Range {
 class Estimate {
   readonly #range: Range;
   readonly #values: AllValues;
-  readonly #mostCandidates: number;
+  readonly #most: MostSteps;
   /** How bad each value can get at most, with everything on its worst phase and at its highest power. */
   readonly #reach: Float64Array;
   /** Those that can be the worst ones. */
@@ -233,28 +250,31 @@ class Estimate {
   // power, and then what changes with each column of values.
   /** What everything with a known phase changes. */
   #known: Float64Array = new Float64Array(0);
-  readonly #unknown: Array<{ readonly number: number; readonly row: number; readonly ways: Float64Array[] }> = [];
+  readonly #unknown: Array<{ readonly number: number; readonly row: number; readonly factor: number; readonly ways: Ways }> = [];
   /** The most that everything together can add for a value above 0, and the same for a value below 0. */
   #above: Float64Array = new Float64Array(0);
   #below: Float64Array = new Float64Array(0);
   /** Steps from the worst one to the best one by that measure, and how bad each of them can get. */
   #order = new Int32Array(0);
   #limits = new Float64Array(0);
+  /** Those at which more power comes in than on average, and all others, in the same order. */
+  #sides: ReadonlyArray<{ readonly order: Int32Array; has(step: number): boolean }> = [];
+  /** What was worked out for the powers at a bus. All of them need the same. */
+  readonly #extremes = new WeakMap<Ways, { readonly most: Float64Array; readonly least: Float64Array }>();
+  readonly #picked = new WeakMap<Ways, Ways>();
 
-  constructor(range: Range, values: AllValues, mostCandidates: number) {
+  constructor(range: Range, values: AllValues, most: MostSteps) {
     this.#range = range;
     this.#values = values;
-    this.#mostCandidates = mostCandidates;
+    this.#most = most;
     this.#reach = new Float64Array(range.count);
   }
 
   /** First round: adds up how much each power can do. */
   consider({ column, factor, ways }: Effect): void {
-    const { highest, lowest } = this.#values;
-    for (let i = 0; i < this.#reach.length; i++) {
-      const [above, below] = this.#most(ways, factor, i);
-      this.#reach[i] += Math.max(highest[column] * above, lowest[column] * below);
-    }
+    const [highest, lowest] = [this.#values.highest[column], this.#values.lowest[column]];
+    const [above, below] = this.#extremesOf(ways, factor);
+    for (let i = 0; i < this.#reach.length; i++) this.#reach[i] += Math.max(highest * (factor * above[i]), lowest * (factor * below[i]));
   }
 
   /** Leaves out what can never be the worst. With any phases, something is at least as bad as if everything was spread evenly. */
@@ -264,7 +284,7 @@ class Estimate {
     this.#kept = Int32Array.from(all.filter((i) => this.#badness(nothing, i) + this.#reach[i] > least - 1e-9));
     const rows = 1 + this.#values.mean.length;
     this.#known = new Float64Array(rows * this.#range.parts * this.#kept.length);
-    this.#known.set(this.#pick(nothing, 1));
+    this.#known.set(this.#pick(nothing));
     this.#above = new Float64Array(rows * this.#kept.length);
     this.#above.set(Array.from(this.#kept, (i) => this.#badness(nothing, i)));
     this.#below = this.#above.slice();
@@ -273,61 +293,73 @@ class Estimate {
   /** Second round: takes what each power does to those that are left. */
   add({ number, column, factor, ways }: Effect): void {
     const row = 1 + column;
-    if (number === undefined) addRow(this.#known, row, this.#pick(ways[0], factor), 1);
-    else this.#unknown.push({ number, row, ways: ways.map((way) => this.#pick(way, factor)) });
+    const picked = this.#picked.get(ways) ?? ways.map((way) => this.#pick(way));
+    this.#picked.set(ways, picked);
+    if (number === undefined) addRow(this.#known, row, picked[0], factor);
+    else this.#unknown.push({ number, row, factor, ways: picked });
     const width = this.#kept.length;
+    const [above, below] = this.#extremesOf(ways, factor);
     for (let i = 0; i < width; i++) {
-      const [above, below] = this.#most(ways, factor, this.#kept[i]);
-      this.#above[row * width + i] += above;
-      this.#below[row * width + i] += below;
+      this.#above[row * width + i] += factor * above[this.#kept[i]];
+      this.#below[row * width + i] += factor * below[this.#kept[i]];
     }
   }
 
-  /** Finds out how bad each step can get. That is quick, because it only takes the worst place for each row. */
-  finish(): void {
+  /** Finds out how bad each step can get, with everything on the phase that is the worst for a place. */
+  finish(sunny: ReadonlySet<number>): void {
     const { steps, rows, mean } = this.#values;
-    const [count, width] = [1 + mean.length, this.#kept.length];
-    const rowsOf = (matrix: Float64Array): Float64Array[] =>
-      Array.from({ length: count }, (_, row) => matrix.subarray(row * width, (row + 1) * width));
-    const above = rowsOf(this.#above).map((row) => row.reduce((a, b) => Math.max(a, b), -Infinity));
-    const below = rowsOf(this.#below).map((row) => row.reduce((a, b) => Math.min(a, b), Infinity));
+    const places = this.#kept.length === 0 ? undefined : new WorstPlace(1, 1 + mean.length, this.#above, this.#below);
     [this.#above, this.#below] = [new Float64Array(0), new Float64Array(0)];
-    this.#limits = Float64Array.from(steps, (_, i) => {
-      let limit = 0;
-      for (let row = 0, at = i * count; row < count; row++, at++) limit += rows[at] * (rows[at] > 0 ? above[row] : below[row]);
-      return limit;
-    });
+    this.#limits = Float64Array.from(rows, (factors) => places?.worstWith(factors, -Infinity) ?? -Infinity);
     this.#order = Int32Array.from(steps.keys()).sort((a, b) => this.#limits[b] - this.#limits[a] || a - b);
+    this.#sides = [true, false].map((isSunny) => {
+      const has = (step: number): boolean => sunny.has(step) === isSunny;
+      return { order: this.#order.filter((i) => has(steps[i])), has };
+    });
   }
 
   /** The worst steps with these phases, from the worst one on. */
   worstSteps(phases: ReadonlyArray<Phase | undefined>): Candidate[] {
-    let found: Candidate[] = [];
-    if (this.#kept.length === 0) return found;
+    if (this.#kept.length === 0) return [];
     const matrix = this.#known.slice();
-    for (const { number, row, ways } of this.#unknown) {
+    for (const { number, row, factor, ways } of this.#unknown) {
       const phase = phases[number];
-      if (phase === undefined) for (const way of ways) addRow(matrix, row, way, 1 / ways.length);
-      else addRow(matrix, row, ways[PHASES.indexOf(phase)], 1);
+      if (phase === undefined) for (const way of ways) addRow(matrix, row, way, factor, 1 / ways.length);
+      else addRow(matrix, row, ways[PHASES.indexOf(phase)], factor);
     }
-    const { steps, rows, mean } = this.#values;
-    const count = 1 + mean.length;
-    const places = new WorstPlace(this.#range.parts, count, matrix);
-    /** All steps that are worse than this are among those found so far. */
-    let least = -Infinity;
+    const { mean } = this.#values;
+    const places = new WorstPlace(this.#range.parts, 1 + mean.length, matrix);
+    const { most, ofEachSide } = this.#most;
+    const found = this.#worstOf(this.#order, places, most, -Infinity);
+    // If the list is not full, it has all of them.
+    if (ofEachSide === 0 || found.length < most) return found;
+    const worst = found[0].value;
+    const least = worst - MOST_OFF * (worst - places.worstWith(withoutZeros(Float64Array.of(1, ...mean)), -Infinity));
+    const more = this.#sides.flatMap(({ order, has }) => {
+      const those = found.filter(({ step }) => has(step));
+      return those.length >= ofEachSide ? [] : this.#worstOf(order, places, ofEachSide, least).slice(those.length);
+    });
+    return more.length === 0 ? found : [...found, ...more].sort(fromTheWorst);
+  }
+
+  /** The worst ones of these steps, as long as they are worse than least. The steps are in the order of how bad they can get. */
+  #worstOf(order: Int32Array, places: WorstPlace, most: number, least: number): Candidate[] {
+    const { steps, rows } = this.#values;
+    let found: Candidate[] = [];
     const keepTheWorst = (): void => {
-      found.sort((a, b) => b.value - a.value || a.step - b.step);
+      found.sort(fromTheWorst);
       // The same value at two steps means that a day comes up again. The first one is enough then.
-      found = found.filter(({ value }, i) => value !== found[i - 1]?.value).slice(0, this.#mostCandidates);
-      if (found.length === this.#mostCandidates) least = found.at(-1)!.value;
+      found = found.filter(({ value }, i) => value !== found[i - 1]?.value).slice(0, most);
+      // All that are worse than this are among those found so far.
+      if (found.length === most) least = found.at(-1)!.value;
     };
-    for (const i of this.#order) {
+    for (const i of order) {
       // All steps after this one are even better.
       if (this.#limits[i] <= least) break;
-      const value = places.worstWith(rows, i * count, least);
+      const value = places.worstWith(rows[i], least);
       if (value <= least) continue;
       found.push({ step: steps[i], value });
-      if (found.length === 2 * this.#mostCandidates) keepTheWorst();
+      if (found.length === 2 * most) keepTheWorst();
     }
     keepTheWorst();
     return found;
@@ -340,36 +372,42 @@ class Estimate {
     return parts === 1 ? sign * numbers[at] : Math.hypot(numbers[at], numbers[at + 1]);
   }
 
-  /** The most that a power can add to one of the values per value above 0, and per value below 0. */
-  #most(ways: readonly Float64Array[], factor: number, i: number): [above: number, below: number] {
-    let [most, least] = [-Infinity, Infinity];
-    for (const way of ways) {
-      const each = this.#range.parts === 1 ? factor * this.#badness(way, i) : Math.abs(factor) * this.#badness(way, i);
-      most = Math.max(most, each);
-      least = Math.min(least, this.#range.parts === 1 ? each : -each);
+  /** What times the factor is the most that a power can add to each of the values: per value above 0, and per value below 0. */
+  #extremesOf(ways: Ways, factor: number): readonly [above: Float64Array, below: Float64Array] {
+    let found = this.#extremes.get(ways);
+    if (found === undefined) {
+      const { count, parts } = this.#range;
+      found = { most: new Float64Array(count).fill(-Infinity), least: new Float64Array(count).fill(Infinity) };
+      for (const way of ways) {
+        for (let i = 0; i < count; i++) {
+          const each = this.#badness(way, i);
+          found.most[i] = Math.max(found.most[i], each);
+          found.least[i] = Math.min(found.least[i], parts === 1 ? each : -each);
+        }
+      }
+      this.#extremes.set(ways, found);
     }
-    return [most, least];
+    return factor > 0 ? [found.most, found.least] : [found.least, found.most];
   }
 
   /** The numbers of those that are left, turned so that more is worse. */
-  #pick(numbers: Float64Array, factor: number): Float64Array {
+  #pick(numbers: Float64Array): Float64Array {
     const { first, parts, sign } = this.#range;
     const picked = new Float64Array(parts * this.#kept.length);
-    for (let i = 0; i < picked.length; i++) {
-      const at = first + parts * this.#kept[Math.floor(i / parts)] + (i % parts);
-      picked[i] = sign * factor * numbers[at];
-    }
+    for (let i = 0; i < picked.length; i++) picked[i] = sign * numbers[first + parts * this.#kept[Math.floor(i / parts)] + (i % parts)];
     return picked;
   }
 }
+
+const fromTheWorst = (one: Candidate, other: Candidate): number => other.value - one.value || one.step - other.step;
 
 function addTo(sums: Float64Array, numbers: Float64Array, factor: number): void {
   for (let i = 0; i < sums.length; i++) sums[i] += factor * numbers[i];
 }
 
-function addRow(matrix: Float64Array, row: number, numbers: Float64Array, factor: number): void {
+function addRow(matrix: Float64Array, row: number, numbers: Float64Array, factor: number, share = 1): void {
   const first = row * numbers.length;
-  for (let i = 0; i < numbers.length; i++) matrix[first + i] += factor * numbers[i];
+  for (let i = 0; i < numbers.length; i++) matrix[first + i] += share * (factor * numbers[i]);
 }
 
 /** Everything that can be the worst, as numbers that change in proportion to the voltages. */

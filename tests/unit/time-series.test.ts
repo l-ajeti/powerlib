@@ -285,6 +285,19 @@ describe("missing values", () => {
     expect(hoursWithoutValues).toBe(6);
   });
 
+  test("values that start later or end earlier than others leave a gap", () => {
+    const ones = (count: number): number[] => hourly(() => 1, count);
+    const grid = withLoad({ pMw: 0.1, profile: "v" }, { staticGenerators: [{ name: "Solar", bus: "Village", pMw: 0.1, profile: "w" }] });
+    const sources = [
+      { values: { v: ones(48) }, stepMinutes: 60, start: "2025-07-08 00:00" }, { values: { w: ones(30) }, stepMinutes: 60, start: "2025-07-08 12:00" },
+    ];
+    const { gaps, hours, hoursWithoutValues } = runTimeSeries(grid, { profiles: sources });
+    expect(gaps).toEqual([
+      { from: "2025-07-08 00:00", to: "2025-07-08 11:00", names: ["w"] }, { from: "2025-07-09 18:00", to: "2025-07-09 23:00", names: ["w"] },
+    ]);
+    expect([hours, hoursWithoutValues]).toEqual([30, 18]);
+  });
+
   test("null and text from a file count as missing", () => {
     const values = { v: [1, null, 1, "x", 1, 1] as unknown as number[] };
     const { assumptions, hours } = runTimeSeries(network, { profiles: { values, stepMinutes: 15 } });

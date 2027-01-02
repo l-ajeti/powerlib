@@ -1,5 +1,5 @@
-// Draws unknown phases in four grids over a year, without and with batteries, and measures how long that takes. Then compares 40
-// draws with calculating every quarter hour. Prints a table for docs/validation.md, as a part of npm run bench.
+// Draws unknown phases in four grids over a year, without and with batteries and limits on the feed-in, and measures how long that
+// takes. Then compares 40 draws with calculating every quarter hour. Prints a table for docs/validation.md, as a part of npm run bench.
 import { execFile, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -15,6 +15,8 @@ interface Case {
   readonly file: string;
   readonly solar?: Partial<StaticGeneratorInput>;
   readonly hasBatteries?: boolean;
+  /** Limits what each roof may feed in, and makes every home different. Otherwise, all of them would be held back in the same way. */
+  readonly maxFeedInPercent?: number;
   /** In the largest grid, a whole year for each of the draws would take too long. */
   readonly compared?: Pick<UnknownPhasesOptions, "from" | "to">;
 }
@@ -24,8 +26,11 @@ const WITHOUT: Record<string, Case> = {
   "village, Q(V)": { file: "village", solar: { qCurve: "Q(V)" } },
   "ieee_european_lv": { file: "ieee", compared: { from: "2019-05-27", to: "2019-06-02" } },
 };
+const allWith = (what: string, more: Partial<Case>): Record<string, Case> =>
+  Object.fromEntries(Object.entries(WITHOUT).map(([name, grid]) => [`${name}, ${what}`, { ...grid, ...more }]));
 const GRIDS: Record<string, Case> = {
-  ...WITHOUT, ...Object.fromEntries(Object.entries(WITHOUT).map(([name, grid]) => [`${name}, batteries`, { ...grid, hasBatteries: true }])),
+  ...WITHOUT, ...allWith("batteries", { hasBatteries: true }), ...allWith("60%", { maxFeedInPercent: 60 }),
+  ...allWith("60%, batteries", { maxFeedInPercent: 60, hasBatteries: true }),
 };
 const DRAWS = 40;
 /** So many of them are compared in one process. */
@@ -36,17 +41,21 @@ const KINDS = ["lowestVoltage", "highestVoltage", "busiestLine", "busiestTransfo
 const BATTERIES: ReadonlyArray<Partial<BatteryInput>> = [{}, { charging: "solar peak" }, { charging: "00:00-05:00", phase: "unknown" }];
 
 /** Puts a home with solar at each load of a grid, and a charger and maybe a battery at every second one. Nobody knows the phases. */
-function withHomes({ file, solar, hasBatteries }: Case): Network {
+function withHomes({ file, solar, hasBatteries, maxFeedInPercent }: Case): Network {
   const saved = JSON.parse(readFileSync(new URL("../tests/reference/single-phase.json", import.meta.url), "utf8")) as Array<GridFile & { name: string }>;
   const { loads = [], ...grid } = buildNetwork(saved.find(({ name }) => name === file) ?? readGrid(file)).network.toJSON();
   const buses = [...new Set(loads.map(({ bus }) => bus))];
+  /** From 0.7 to 1.3, without any pattern, if there is a limit. */
+  const sizeOf = (i: number, step: number): number => (maxFeedInPercent === undefined ? 1 : 0.7 + 0.6 * ((i * step) % 1));
   return Network.fromJSON({
     ...grid,
     loads: buses.flatMap((bus, i): LoadInput[] => [
-      { name: `Home ${i}`, bus, profile: "home", mwhPerYear: 3.5 },
+      { name: `Home ${i}`, bus, profile: "home", mwhPerYear: 3.5 * sizeOf(i, 0.618) },
       ...(i % 2 === 0 ? [{ name: `Charger ${i}`, bus, pMw: 0.0037, profile: "single car", phase: "unknown" } as const] : []),
     ]),
-    staticGenerators: buses.map((bus, i) => ({ name: `Roof ${i}`, bus, pMw: 0.0046, profile: "solar", phase: "unknown", ...solar })),
+    staticGenerators: buses.map((bus, i): StaticGeneratorInput => {
+      return { name: `Roof ${i}`, bus, pMw: 0.0046 * sizeOf(i, 0.755), profile: "solar", phase: "unknown", maxFeedInPercent, ...solar };
+    }),
     batteries: buses.flatMap((bus, i) => {
       const battery = { name: `Battery ${i}`, bus, capacityMwh: (6 + 2 * (i % 5)) / 1000, ...BATTERIES[(i / 2) % BATTERIES.length] };
       return hasBatteries && i % 2 === 0 ? [battery] : [];

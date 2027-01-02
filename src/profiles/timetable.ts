@@ -126,7 +126,11 @@ export function buildTimetable(
   return {
     found, followers, columns, constant, schedules, limited, calendar, ...calendar.between(from, to), rest, valuesAt, networkAt,
     powerOver: (power) => powerOver(power, columns),
-    hasValues: (step) => !valuesAt(step).some(Number.isNaN),
+    // All others follow from the columns that have values of their own.
+    hasValues(step) {
+      for (let i = 0; i < ownColumns; i++) if (places[i][step] < 0 || Number.isNaN(columns[i].values[places[i][step]])) return false;
+      return true;
+    },
     loadAt: sumOf((list) => list === "loads"),
     feedInAt: sumOf((list) => !isDrawn(list)),
     assumptions: [

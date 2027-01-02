@@ -1,6 +1,25 @@
 /** So many neighbours form a group, and so many groups form a larger one. */
 const MEMBERS = 8;
 
+/** By what each row gets multiplied. Rows with a 0 are left out. */
+export interface Factors {
+  readonly rows: Int32Array;
+  readonly values: Float64Array;
+}
+
+/** Takes the factors of all rows. */
+export function withoutZeros(all: Float64Array): Factors {
+  let count = 0;
+  for (let row = 0; row < all.length; row++) if (all[row] !== 0) count++;
+  const [rows, values] = [new Int32Array(count), new Float64Array(count)];
+  for (let row = 0, i = 0; i < count; row++) {
+    if (all[row] === 0) continue;
+    rows[i] = row;
+    values[i++] = all[row];
+  }
+  return { rows, values };
+}
+
 /** All places, or all groups of the same size. */
 interface Level {
   readonly count: number;
@@ -27,36 +46,27 @@ export class WorstPlace {
   readonly #rows: number;
   /** The places first, then groups of them, and so on, until a single group has everything. */
   readonly #levels: Level[] = [];
-  /** The rows whose factor is not 0 at the moment. */
-  readonly #usedRows: Int32Array;
-  readonly #usedFactors: Float64Array;
-  #usedCount = 0;
+  /** Those that count at the moment. */
+  #factors: Factors = withoutZeros(new Float64Array(0));
 
   /**
    * The matrix has one row after the other. With two parts, each place has a real and an imaginary part in it, next to each other,
-   * and how bad it is depends on the size. Neighbours should be close to each other.
+   * and how bad it is depends on the size. Neighbours should be close to each other. Where a factor is below 0, it can take other
+   * numbers.
    */
-  constructor(parts: 1 | 2, rows: number, matrix: Float64Array) {
+  constructor(parts: 1 | 2, rows: number, matrix: Float64Array, forBelow = matrix) {
     [this.#parts, this.#rows] = [parts, rows];
-    [this.#usedRows, this.#usedFactors] = [new Int32Array(rows), new Float64Array(rows)];
-    let [highest, lowest] = [matrix, matrix];
+    let [highest, lowest] = [matrix, forBelow];
     for (let count = matrix.length / rows / parts; ; count = Math.ceil(count / MEMBERS)) {
       this.#levels.push(levelOf(parts, rows, highest, lowest));
       if (count <= 1) break;
-      [highest, lowest] = [extremesOf(parts, rows, highest, Math.max), extremesOf(parts, rows, lowest, Math.min)];
+      [highest, lowest] = extremesOf(parts, rows, highest, lowest);
     }
   }
 
-  /** How bad the worst place is, or least if none is worse than that. The factors of all rows start at first. */
-  worstWith(factors: Float64Array, first: number, least: number): number {
-    let count = 0;
-    for (let row = 0; row < this.#rows; row++) {
-      const factor = factors[first + row];
-      if (factor === 0) continue;
-      this.#usedRows[count] = row;
-      this.#usedFactors[count++] = factor;
-    }
-    this.#usedCount = count;
+  /** How bad the worst place is, or least if none is worse than that. */
+  worstWith(factors: Factors, least: number): number {
+    this.#factors = factors;
     return this.#worstIn(this.#levels.length - 1, 0, least);
   }
 
@@ -97,9 +107,9 @@ export class WorstPlace {
    * or below 0. Most of the time for a draw goes here. Four rows at once are much faster, and so is code without any short-hands.
    */
   #sum(sums: Float64Array, numbers: Float64Array, ifAbove: number, ifBelow: number): void {
-    const rows = this.#usedRows;
-    const factors = this.#usedFactors;
-    const count = this.#usedCount;
+    const rows = this.#factors.rows;
+    const factors = this.#factors.values;
+    const count = rows.length;
     const size = sums.length;
     sums.fill(0);
     let k = 0;
@@ -151,18 +161,26 @@ function putInGroups(groups: Float64Array, matrix: Float64Array, rows: number, s
   }
 }
 
-/** The highest or the lowest number in each group, as a matrix with fewer places. */
-function extremesOf(parts: 1 | 2, rows: number, matrix: Float64Array, more: (a: number, b: number) => number): Float64Array {
-  const count = matrix.length / rows / parts;
-  const groups = Math.ceil(count / MEMBERS);
-  const extremes = new Float64Array(rows * groups * parts);
-  for (let row = 0, i = 0; row < rows; row++) {
-    for (let member = 0; member < count; member++) {
-      const at = (row * groups + Math.floor(member / MEMBERS)) * parts;
-      for (let part = 0; part < parts; part++, i++) {
-        extremes[at + part] = member % MEMBERS === 0 ? matrix[i] : more(extremes[at + part], matrix[i]);
+/** The highest and the lowest number in each group, as two matrices with fewer places. */
+function extremesOf(parts: 1 | 2, rows: number, highest: Float64Array, lowest: Float64Array): [Float64Array, Float64Array] {
+  const width = highest.length / rows;
+  const length = rows * parts * Math.ceil(width / parts / MEMBERS);
+  const [high, low] = [new Float64Array(length), new Float64Array(length)];
+  for (let row = 0, at = 0; row < rows; row++) {
+    const end = (row + 1) * width;
+    for (let first = row * width; first < end; first += MEMBERS * parts) {
+      const last = Math.min(end, first + MEMBERS * parts);
+      for (let part = 0; part < parts; part++, at++) {
+        let most = -Infinity;
+        let least = Infinity;
+        for (let i = first + part; i < last; i += parts) {
+          most = Math.max(most, highest[i]);
+          least = Math.min(least, lowest[i]);
+        }
+        high[at] = most;
+        low[at] = least;
       }
     }
   }
-  return extremes;
+  return [high, low];
 }

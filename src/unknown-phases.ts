@@ -22,7 +22,8 @@ import type { PhaseModel } from "./results/phase-flows.ts";
 import type { TimeSeriesLimits } from "./results/time-series-types.ts";
 import type { Arrangement, UnknownPhasesResult, WorstValues } from "./results/unknown-phases-types.ts";
 import { badness, type Kind, KINDS, NO_SOLUTION, worse, worstFinder } from "./results/worst-values.ts";
-import { searchWorst } from "./search-worst.ts";
+import { careFor, searchWorst } from "./search-worst.ts";
+import { shareColumns } from "./shared-columns.ts";
 import { checkOverTime, readLimits, type TimeSeriesOptions } from "./time-series.ts";
 import { hasCurves, type PowerOnPhases, type ValuesOverTime, worstStepsFinder } from "./worst-steps.ts";
 
@@ -254,8 +255,11 @@ function calculatorFor(
   const follow = (phases: Phases): void => repeated.follow(powers.map((power) => {
     return power.number === undefined ? power : { ...power, item: { ...power.item, phase: phases[power.number] } as PowerOnPhases["item"] };
   }));
-  const { steps, valuesAt } = over;
-  const worstSteps = steps.length > FEW_STEPS ? worstStepsFinder(repeated, rest, powers, over) : undefined;
+  const { steps } = over;
+  const limited = timetable?.limited ?? [];
+  const shared = shareColumns(powers, over, limited);
+  const care = careFor({ hasCurves: hasCurves(repeated), hasLimits: limited.length > 0 });
+  const worstSteps = steps.length > FEW_STEPS ? worstStepsFinder(repeated, rest, shared.powers, shared.over, care.candidates) : undefined;
   if (worstSteps === undefined) {
     return (phases) => {
       follow(phases);
@@ -264,13 +268,36 @@ function calculatorFor(
       return worst;
     };
   }
-  const mwPerValue = new Float64Array(valuesAt(steps[0]).length);
-  for (const { item, column, mwPerValue: mw } of powers) mwPerValue[column] += Math.abs(mw * item.scaling);
-  const powersAt = (step: number): Float64Array => valuesAt(step).map((value, column) => value * mwPerValue[column]);
+  const powersAt = comparable(powers, over, limited);
   return (phases) => {
     const candidates = worstSteps(phases);
     follow(phases);
-    return searchWorst(candidates, hasCurves(repeated), powersAt, calculateAt) ?? calculateAt(steps[0]);
+    return searchWorst(candidates, care, powersAt, calculateAt) ?? calculateAt(steps[0]);
+  };
+}
+
+/**
+ * Returns the power in each column at a step, so that one can see how similar two steps are. With a limit, each roof has a column
+ * of its own. All with the same sun still count together, because next to everything else, a single one would hardly count.
+ */
+function comparable(
+  powers: readonly PowerOnPhases[], { steps, valuesAt }: ValuesOverTime, limited: Timetable["limited"],
+): (step: number) => Float64Array {
+  const mwPerValue = new Float64Array(valuesAt(steps[0]).length);
+  for (const { item, column, mwPerValue: mw } of powers) mwPerValue[column] += Math.abs(mw * item.scaling);
+  const sunOf = new Map(limited.map(({ does, could }) => [does, could]));
+  const columns = Array.from(mwPerValue, (_, column) => sunOf.get(column) ?? column);
+  const places = new Map([...new Set(columns)].map((column, i) => [column, i]));
+  const placeOf = Int32Array.from(columns, (column) => places.get(column)!);
+  const found = new Map<number, Float64Array>();
+  return (step) => {
+    let sums = found.get(step);
+    if (sums === undefined) {
+      found.set(step, (sums = new Float64Array(places.size)));
+      const values = valuesAt(step);
+      for (let column = 0; column < values.length; column++) sums[placeOf[column]] += values[column] * mwPerValue[column];
+    }
+    return sums;
   };
 }
 

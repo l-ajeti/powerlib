@@ -4,6 +4,7 @@ import {
   runShortCircuit, runTimeSeries, runUnknownPhases, type StaticGeneratorInput, type TransformerInput, type UnknownPhasesOptions,
   type WorstValues,
 } from "../../src/index.ts";
+import { germany2019 } from "../../src/profiles/germany-2019.ts";
 import { randomNumbers } from "./random-numbers.ts";
 
 const PHASES = ["L1", "L2", "L3"] as const;
@@ -318,6 +319,8 @@ describe("over time", () => {
   const roofs = times(5, { ...roof, pMw: 0.01, profile: "sun" });
   const home = { name: "Home", bus: "House 3", pMw: 0.005, profile: "home" };
   const unknown = { phase: "unknown" } as const;
+  const homes = [1, 2, 3, 4].map((i) => ({ ...home, name: `Home ${i}`, bus: `House ${i}`, pMw: 0.001 * i }));
+  const limited = roofs.map((each, i) => ({ ...each, pMw: 0.01 + 0.001 * i, maxFeedInPercent: 30 + 10 * (i % 3) }));
 
   test.each<[string, Parts]>([
     ["chargers and solar", { loads: cars, solar: roofs, others: [home] }],
@@ -331,16 +334,39 @@ describe("over time", () => {
     ["batteries on a phase of their own", { loads: cars, solar: roofs, batteries: [unknown, { ...unknown, charging: "solar peak" }, { phase: "all" }, { phase: "L2" }, { ...unknown, charging: "02:00-05:00" }] }],
     ["batteries with values of their own", { loads: cars, solar: roofs.slice(0, 3), batteries: [{ profile: "home", pMw: -0.004, qMvar: 0.001 }, { ...unknown, profile: "home", pMw: 0.003, qMvar: -0.001 }, { profile: "home" }] }],
     ["batteries where the roof never changes", { loads: cars, solar: [{ ...roof, pMw: 0.006 }, { ...roof, qCurve: "cosPhi(P)", profile: "sun", pMw: 0.01 }], batteries: [{}, { charging: "solar peak" }] }],
+    ["limits on what roofs feed in", { loads: cars, solar: limited, others: homes }],
+    ["limits and inverters that go by their power", { loads: cars, solar: limited.map((each) => ({ ...each, qCurve: "cosPhi(P)" })), others: homes }],
+    ["limits and inverters that go by the voltage", { loads: cars, solar: limited.map((each) => ({ ...each, qCurve: "Q(V)" })), others: homes }],
+    ["limits, and reactive power that never changes", { loads: cars, solar: limited.map((each) => ({ ...each, profile: "roof", pMw: 0, qMvar: 0.002 })), others: homes }],
+    ["limits and batteries", { loads: cars, solar: limited, batteries: times(5, { charging: "solar peak" }), others: homes }],
     ["taps that move", { loads: cars, solar: roofs, others: [home], transformer: { tapSide: "hv", tapMin: -6, tapMax: 6, tapStepPercent: 1, controlSide: "lv", vmLowerPu: 0.994, vmUpperPu: 1.006 } }],
   ])("the worst values are the same as in a calculation of every hour, with %s", (_case, parts) => {
     const network = street(parts);
     for (const steps of [24, 800]) {
-      const options = { ...EXACT, profiles: { values: randomValues(names, steps), stepMinutes: 60 }, draws: 6 };
+      const values = randomValues(names, steps);
+      const options = { ...EXACT, profiles: { values: { ...values, "roof (kW)": values.sun.map((share) => 12 * share) }, stepMinutes: 60 }, draws: 6 };
       const result = runUnknownPhases(network, options);
       const spread = valuesOf(result.evenly).slice(0, 4);
       expect(spread).toEqual(close(overTime(result.evenly, options).slice(0, 4)));
       for (const arranged of [...result.draws, result.inTurn]) expect(valuesOf(arranged)).toEqual(close(overTime(arranged, options)));
     }
+  });
+
+  test("with a limit, a night can be the worst, even if hundreds of sunny quarter hours look a bit worse", () => {
+    const network = street({
+      loads: times(5, { ...charger, pMw: 0.011, mwhPerYear: 6, profile: "single car" }),
+      solar: times(5, { ...roof, pMw: 0.03, profile: "solar", maxFeedInPercent: 42.5 }),
+      others: times(5, home).map((each, i) => ({ ...each, name: `Home ${i}`, bus: `House ${i}`, pMw: undefined, mwhPerYear: 20 })),
+    });
+    const options = { ...EXACT, profiles: germany2019, checks: false };
+    const { evenly } = runUnknownPhases(network, { ...options, draws: 1 });
+    expect(evenly.busiestLine!.time!.slice(11, 13)).toBe("20");
+    expect(valuesOf(evenly).slice(0, 4)).toEqual(close(overTime(evenly, options).slice(0, 4)));
+  });
+
+  test("roofs that are held back take their phases in turn as well", () => {
+    const { inTurn } = runUnknownPhases(street({ solar: limited }), { profiles: { values: randomValues(names, 24), stepMinutes: 60 }, draws: 1 });
+    expect(Object.values(phasesOf(inTurn)).sort()).toEqual(["L1", "L1", "L2", "L2", "L3"]);
   });
 
   test("also finds the busiest line if its neutral carries less than the phases", () => {
