@@ -133,7 +133,8 @@ export function findFollowers(network: Network, sources: readonly Profiles[]): F
           else constant.push({ list, item });
         } else {
           const names = namesIn(sources);
-          const isClose = names.length > FEW && probablyMeant(profile, names) !== undefined;
+          // Whoever has a file with a few names of their own has to see them, even if built-in ones are closer.
+          const isClose = ownNamesIn(sources).length > FEW && probablyMeant(profile, names) !== undefined;
           const hint = isClose ? closestNames(profile, names) : ` ${valuesFor(names)}`;
           wrong.add(`profile ${profile}`, label(), `there are no values named "${profile}".${hint}`);
         }
@@ -189,6 +190,9 @@ function whatIsWrong(load: Load, source: Profiles): string | undefined {
 
 const namesIn = (sources: readonly Profiles[]): string[] =>
   [...new Set(sources.flatMap(({ values, single = {} }) => [...Object.keys(single), ...Object.keys(values)]))];
+/** Those that do not come with powerlib. */
+const ownNamesIn = (sources: readonly Profiles[]): string[] =>
+  sources.flatMap((source) => namesIn([source]).filter((name) => source.typical?.[name] === undefined));
 /** The sources come in the order they were given, so the first names are those that matter most. */
 const valuesFor = (names: readonly string[]): string =>
   names.length === 0 ? "There are none." : `There are values for ${shortList(names.map((name) => `"${name}"`), FEW)}.`;

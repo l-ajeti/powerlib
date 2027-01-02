@@ -316,8 +316,8 @@ describe("over time", () => {
     const day = runDay(homeWith({ roof: { maxFeedInPercent: undefined } }));
     const now = runPowerFlow(homeWith({ roof: { maxFeedInPercent: undefined } }));
     const names = [...Object.keys(day), ...Object.keys(day.energy), ...Object.keys(day.highestPower), ...Object.keys(now.converged && now.staticGenerators[0])];
-    expect(names.filter((name) => /held/i.test(name))).toEqual(["heldBackAtWorst"]);
-    expect(day.heldBackAtWorst()).toBeUndefined();
+    expect(names.filter((name) => /held/i.test(name))).toEqual(["heldBackByDirection"]);
+    expect(day.heldBackByDirection()).toBeUndefined();
   });
 
   test("warnings about its values stay", () => {

@@ -35,8 +35,9 @@ const three = (value: number): string => String(Number(value.toPrecision(3)));
 const sum = (values: Iterable<number>): number => Array.from(values).reduce((total, value) => total + value, 0);
 
 describe("a village in which every roof has a limit", () => {
-  const [LIMIT, HELD, LOST, PERCENT, EACH, SOUTH, BACK] = [
+  const [LIMIT, HELD, LOST, PERCENT, EACH, MIXED, SOUTH, BACK] = [
     "limit on feed-in", "hours held back", "MWh lost", "% of what they could make", "MWh that each loses",
+    'MWh lost if each roof that follows "solar" faced one way, the same number south, east and west',
     'MWh lost if all that follow "solar" faced south (profile "solar south")', "highest MW into external grids",
   ];
 
@@ -52,11 +53,12 @@ describe("a village in which every roof has a limit", () => {
     expect(column(all, "highest MW into them")).toEqual([
       "0.4835 on 2019-05-29 13:30", "0.333 on 2019-03-18 13:45", "0.2784 on 2019-02-27 12:15", "0.333 on 2019-05-09 10:45",
     ]);
-    expect(Object.values(limits).map((row) => [LIMIT, HELD, LOST, PERCENT, EACH, SOUTH].map((name) => row[name]))).toEqual([
-      ["none", "0", "0", "0", "0", "0"],
-      ["60% of the size of 57 static generators", "268.75", "9.565", "1.68", "0.1678", "36.98 (5.63%)"],
-      ["50% of the size of 57 static generators", "526.5", "32.29", "5.68", "0.5664", "76.64 (11.7%)"],
-      ["60% of the size of 57 static generators", "64.25 to 268.75", "5.081", "0.894", "0.01319 to 0.1678", "24.56 (3.74%)"],
+    // Python gives the same for those that face one way.
+    expect(Object.values(limits).map((row) => [LIMIT, HELD, LOST, PERCENT, EACH, MIXED, SOUTH].map((name) => row[name]))).toEqual([
+      ["none", "0", "0", "0", "0", "0", "0"],
+      ["60% of the size of 57 static generators", "268.75", "9.565", "1.68", "0.1678", "15.67 (2.76%)", "36.98 (5.63%)"],
+      ["50% of the size of 57 static generators", "526.5", "32.29", "5.68", "0.5664", "40.21 (7.08%)", "76.64 (11.7%)"],
+      ["60% of the size of 57 static generators", "64.25 to 268.75", "5.081", "0.894", "0.01319 to 0.1678", "9.878 (1.74%)", "24.56 (3.74%)"],
     ]);
   }, 60_000);
 
@@ -64,7 +66,7 @@ describe("a village in which every roof has a limit", () => {
     const week = { from: "2019-05-27", to: "2019-06-02" };
     const names = ["60%", "50%", "90%", "60% and batteries"] as const;
     const limits = tableWith(LIMIT, run({ ...questionWith(names), overTime: week }));
-    const facingSouth = tableWith(LIMIT, run({ ...questionWith(names, "solar south"), overTime: week }));
+    const [facingSouth, ...others] = ["south", "east", "west"].map((way) => tableWith(LIMIT, run({ ...questionWith(names, `solar ${way}`), overTime: week })));
     const start = changeGrid(readGridFile(readFileSync(VILLAGE, "utf8")).grid, homesAndRoofs()).grid;
     const { home, solar } = germany2019.values as Record<"home" | "solar", Float64Array>;
     const perValue = 3.5 / (0.25 * sum(home));
@@ -101,10 +103,13 @@ describe("a village in which every roof has a limit", () => {
       expect(limits[name]).toEqual({
         variant: name, [LIMIT]: `${percent}% of the size of ${HOMES} static generators`, [HELD]: name === "90%" ? never : range("hours", String),
         [LOST]: four(inAll("lost")), [PERCENT]: three((100 * inAll("lost")) / inAll("could")), [EACH]: range("lost", four),
-        // In a grid in which all of them face south, the usual columns say the same.
-        [SOUTH]: `${facingSouth[name][LOST]} (${facingSouth[name][PERCENT]}%)`,
+        // In a grid in which all of them face south, the usual columns say the same. The mean of all three ways has rounded parts here.
+        [SOUTH]: `${facingSouth[name][LOST]} (${facingSouth[name][PERCENT]}%)`, [MIXED]: expect.stringMatching(/^[\d.]+ \([\d.]+%\)$/) as string,
       });
+      const mean = sum([facingSouth, ...others].map((way) => Number(way[name][LOST]))) / 3;
+      expect(Math.abs(parseFloat(limits[name][MIXED]) / mean - 1)).toBeLessThan(1e-3);
       expect(facingSouth[name]).not.toHaveProperty([SOUTH]);
+      expect(facingSouth[name]).not.toHaveProperty([MIXED]);
     }
     expect(limits["90%"][LOST]).toBe("0");
     expect(Number(facingSouth["90%"][LOST])).toBeGreaterThan(0);

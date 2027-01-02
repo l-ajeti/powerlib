@@ -151,6 +151,18 @@ describe("the score", () => {
     expect([correct, mistakes.length]).toEqual([false, Object.keys(wrong).length]);
   });
 
+  test("counts roofs that each face one way in the village with limits, whoever faces where and has a battery", () => {
+    const other = { ...rightAnswer("village-limits"), lost60Mwh: 15.67, lost50Mwh: 40.21 };
+    // All six orders with the batteries in the odd or the even homes, and what powerlib says about the average of them.
+    for (const lostWithBatteriesMwh of [9.755, 9.773, 9.85, 9.878, 10.11, 10.18, 10.2]) {
+      expect(score("village-limits", written({ ...other, lostWithBatteriesMwh }))).toMatchObject({ correct: true, mistakes: [] });
+    }
+    // Half of the one and half of the other is not one of them, and neither are roofs that all face south.
+    for (const wrong of [{ lostWithBatteriesMwh: 5.081 }, { lostWithBatteriesMwh: 9.878, lost50Mwh: 32.29 }, { lost60Mwh: 36.98, lost50Mwh: 76.64, lostWithBatteriesMwh: 24.56 }]) {
+      expect(score("village-limits", written({ ...other, ...wrong })).correct).toBe(false);
+    }
+  });
+
   test("names what is wrong", () => {
     const answer = { section: "Mill - Church", lossesKw: null };
     expect(score("ring-losses", written(answer)).mistakes).toEqual([

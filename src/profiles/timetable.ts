@@ -47,10 +47,14 @@ export interface TimetableOptions {
   readonly to?: string | undefined;
   /** Returns other values of the same source for a column. Whatever follows it is as large as before. Default: none. */
   readonly instead?: ((column: Column) => ArrayLike<number> | undefined) | undefined;
+  /** If nobody needs to know what is left under limits, just what they hold back. Saves time with many kinds of homes. Default: false. */
+  readonly onlyLimits?: boolean | undefined;
 }
 
 /** Matches loads, generators and batteries with values over time. If several sources have the same name, the first one counts. */
-export function buildTimetable(network: Network, sources: readonly Profiles[], { from, to, instead }: TimetableOptions = {}): Timetable {
+export function buildTimetable(
+  network: Network, sources: readonly Profiles[], { from, to, instead, onlyLimits = false }: TimetableOptions = {},
+): Timetable {
   const found = withOthers(findFollowers(network, sources), instead);
   const { calendarOf } = found;
   const used = [...new Set(found.columns.map(({ source }) => source))].sort((a, b) => a - b);
@@ -84,7 +88,7 @@ export function buildTimetable(network: Network, sources: readonly Profiles[], {
   const { schedules, ...charged } = chargeBatteries(network, found, calendar, powerOver);
   const isTypical = ({ source, name }: Column): boolean => sources[source]?.typical?.[name] !== undefined;
   const { followers, columns, constant, limited, ownColumns, holdBackAt, underLimit } =
-    holdBack(network, { ...charged, constant: found.constant }, isTypical, powerOver);
+    holdBack(network, { ...charged, constant: found.constant }, isTypical, powerOver, onlyLimits);
   const own = columns.slice(0, ownColumns).map(({ source, values }) => ({ source, values, places: placesOf.get(source)! }));
   // What powerlib works out by itself is always there.
   const given = own.filter(({ source }) => source >= 0);

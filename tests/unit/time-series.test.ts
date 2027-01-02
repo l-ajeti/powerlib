@@ -319,6 +319,17 @@ describe("problems with the values", () => {
         '"solar east", "solar west", "German load", "German solar", "German onshore wind" and "German offshore wind".',
     ],
     [
+      // "solar" alone would be closer, but the file has names of its own.
+      "an unknown profile, close to a built-in one", () => run({ pMw: 1, profile: "Solar (kW)" }, [{ values: { "Hall (kW)": [1], "Panels (kW)": [1] }, stepMinutes: 60 }, germany2019]),
+      'Load "Homes": there are no values named "Solar (kW)". There are values for "Hall (kW)", "Panels (kW)", "single car", "home", "heat pump", "electric car", "solar", ' +
+        '"solar south", "solar east", "solar west", "German load", "German solar" and 2 more.',
+    ],
+    [
+      "an unknown profile among many, with built-in ones after them",
+      () => run({ pMw: 1, profile: "Solar 1" }, [{ values: Object.fromEntries(hourly((i) => i).map((i) => [`roof ${i}`, [1]])), stepMinutes: 60 }, germany2019]),
+      'Load "Homes": there are no values named "Solar 1". Closest names: "solar", "roof 1", "roof 11".',
+    ],
+    [
       "an unknown profile among many", () => run({ pMw: 1, profile: "v1x" }, { values: Object.fromEntries(hourly((i) => i).map((i) => [`v${i}`, [1]])), stepMinutes: 60 }),
       'Load "Homes": there are no values named "v1x". Closest names: "v1", "v10", "v11".',
     ],

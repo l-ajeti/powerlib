@@ -169,7 +169,7 @@ function compareOverTime(
   const { calculated, mistakes, unfinished } = calculateVariants(kept.grid, given, settings, (network, together) => {
     const result = run(network, together);
     // The answer has these too. In a town with many kinds of homes, they take so long that they have to count here.
-    result.heldBackAtWorst();
+    result.heldBackByDirection();
     if (result.batteries !== undefined) result.ownUse();
     return result;
   }, MS_TO_CALCULATE);

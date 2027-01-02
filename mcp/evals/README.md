@@ -46,6 +46,7 @@ The questions worst-line and line-maintenance are about `case39.m` and `case1354
 - [Questions about a day or a year, 31 December 2026](results/over-time.md): 22 of 24 right. One model used the average of all of Germany for a single roof, which powerlib warns about now. Another one calculated with a hotter cable, because the question was not clear.
 - [Questions about equipment on a single phase, 1 January 2027](results/single-phase.md): 24 of 24 right.
 - [Questions about batteries, 1 January 2027](results/batteries.md): 23 of 24 right. One model gave homes a thousandth of the energy they need, which powerlib warns about now.
+- [Questions about limits on feed-in, 2 January 2027](results/feed-in.md): 17 of 17 right. Two models gave each roof a direction of its own, because the average of all directions loses less. powerlib's answer has both numbers now.
 
 The final questions have been used now. Measuring powerlib again after larger changes needs new ones. Two of them, island-city and phase-shifter, also name standard lines that powerlib has corrected since.
 

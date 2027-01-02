@@ -84,14 +84,17 @@ export interface HeldBack {
   readonly highestPercent: number | undefined;
 }
 
-/** What all limits together would hold back if the same roofs had higher peaks. */
-export interface HeldBackAtWorst {
-  /** The profile that they follow, the one with higher peaks, and what it stands for, such as "faced south". */
+/** What all limits together would hold back if each roof faced one way, and did not follow the mean of several. */
+export interface HeldBackByDirection {
+  /** The profile with that mean, such as "solar". */
   readonly insteadOf: string;
-  readonly profile: string;
-  readonly inWords: string;
-  readonly mwh: number;
-  readonly percent: number;
+  /** If all of them faced the same way, for each way, such as "south" with the profile "solar south". */
+  readonly directions: ReadonlyArray<{ readonly facing: string; readonly profile: string; readonly mwh: number; readonly percent: number }>;
+  /**
+   * If the same number of them faced each way. With more than 300 different homes with batteries, that would take too long. Then
+   * this is undefined, and directions only has the sunniest one.
+   */
+  readonly evenly: { readonly mwh: number; readonly percent: number } | undefined;
 }
 
 /** What homes do with their own solar power. */
@@ -207,10 +210,10 @@ export interface TimeSeriesResult extends Period {
    */
   ownUse(buses?: ReadonlyArray<BusId | string>): OwnUse | undefined;
   /**
-   * What limits on the feed-in would hold back in total if the same roofs faced south, where they follow "solar". That is the mean
-   * of several directions, so it has lower peaks than a single roof. Undefined if none of those with a limit follows it.
+   * What limits on the feed-in would hold back in total if each roof faced one way, where they follow "solar". That is the mean of
+   * several directions, so it has lower peaks than a single roof. Undefined if none of those with a limit follows it.
    */
-  heldBackAtWorst(): HeldBackAtWorst | undefined;
+  heldBackByDirection(): HeldBackByDirection | undefined;
   /** The grid as it was at one moment, with the power of everything and the positions of all taps. */
   networkAt(time: string | number): Network;
   /** All results of one moment, with the same options. */

@@ -41,8 +41,11 @@ describe("the path of a grid file", () => {
     for (const path of ["\\\\server\\share\\grid.json", "//server/share/grid.json", " \\\\server\\grid.json", "\\/server/grid.m", '"//server/grid.m"', "' //server/grid.m'"]) {
       expect(refusal(path)).toBe("gridFile cannot be a network path. Copy the file to this computer first.");
     }
-    for (const path of ["grid.xlsx", "/etc/passwd", "~/.ssh/id_ed25519", "grid.json.txt", "json", ""]) {
-      expect(refusal(path)).toMatch(/^gridFile must end with \.json or \.m\./);
+    const kinds = "gridFile must end with .json or .m. powerlib reads grids that pandapower saved with to_json, MATPOWER cases, and JSON in the form of grid.";
+    for (const path of ["/etc/passwd", "~/.ssh/id_ed25519", "grid.json.txt", "json", "csv", "grid.csv.zip", ""]) expect(refusal(path)).toBe(kinds);
+    // An AI model that wants to see what is in such a file tries it here first.
+    for (const path of ["~/Documents/hall.csv", "year.TSV", "grid.xlsx", "old.xls"]) {
+      expect(refusal(path)).toBe(`${kinds} Values over time belong in overTime.profiles, as the path of a CSV file, next to a grid.`);
     }
     mkdirSync(join(folder, "folder.json"));
     expect(refusal(join(folder, "folder.json"))).toBe(`${join(folder, "folder.json")} is not a file.`);

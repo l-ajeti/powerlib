@@ -66,7 +66,10 @@ FAIR_WITH_BATTERIES = {
 }
 FAIR_WITH_LIMITS = {
     **{name: settings for name, settings in FAIR_WITH_BATTERIES.items() if "to_neutral" not in settings},
+    # With batteries in every second home, it also counts who gets them. All other orders are close to one of these.
     "roofs that face south, east and west in turn": {"suns": ["solar south", "solar east", "solar west"]},
+    "the same with batteries in the other homes": {"suns": ["solar south", "solar east", "solar west"], "first_battery": 1},
+    "roofs that face east, south and west in turn": {"suns": ["solar east", "solar south", "solar west"]},
 }
 way = {}
 

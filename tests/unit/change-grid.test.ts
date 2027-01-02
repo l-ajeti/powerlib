@@ -231,6 +231,18 @@ describe("changes to a grid", () => {
     const unlike = ["Miller", "Smith"].map((name) => ({ ...homes[0], name }));
     expect(problems([...unlike, ...chargers], [{ name: "*", ...home }])[0]).toContain('get "home" too. Give the names of the rest. To change');
 
+    // Roofs are the same in every direction, so nothing else gets lost if all of them change to another one.
+    const roofs = ["solar south", "solar east", "solar west", "solar", undefined].map((profile, i) => ({ ...homes[0], name: `Roof ${i}`, ...(profile && { profile }) }));
+    for (const profile of ["solar", "solar south", "solar east", "solar west"]) {
+      expect(profiles(roofs, [{ name: "*", profile }])).toEqual(Array(5).fill(profile));
+    }
+    for (const other of ["solar north", "German solar", "my solar"]) {
+      expect(problems([...roofs, { ...homes[0], name: "Park", profile: other }], [{ name: "*", profile: "solar" }])).toEqual([
+        `Every load: 1 of 6 have another profile already ("${other}"), so it is not clear if they should get "solar" too. "Roof *" only changes the rest. ${toAll}`,
+      ]);
+    }
+    expect(problems(roofs, [{ name: "*", ...home }])[0]).toContain('4 of 5 have another profile already ("solar south", "solar east", "solar west" and "solar")');
+
     expect(profiles(chargers, [{ name: "*", profile: "electric car" }])).toEqual(["electric car", "electric car"]);
     expect(profiles([...homes, { ...homes[0], name: "Home 4", ...home }], [{ name: "*", ...home }])).toEqual(Array(4).fill("home"));
     expect(profiles(village, [{ name: "*", profile: "single car" }])).toEqual(Array(5).fill("single car"));

@@ -59,10 +59,12 @@ const [LEAST, MOST] = [0.1, 1.3];
  *
  * None of this depends on voltages, so it is known before the first power flow. It only depends on the other values at the same
  * step. So nobody has to keep a year of it for every home, which would take up a lot of memory.
+ *
+ * With onlyLimits, it finds the limits without holding anything back.
  */
 export function holdBack(
   network: Network, { followers, columns: given, constant }: Pick<Followers, "followers" | "columns" | "constant">,
-  isTypical: (column: Column) => boolean, powerOver: PowerOver,
+  isTypical: (column: Column) => boolean, powerOver: PowerOver, onlyLimits: boolean,
 ): WithLimits {
   const isLimited = ({ list, item }: Pick<Follower, "list" | "item">): boolean =>
     list === "staticGenerators" && (item as StaticGenerator).maxFeedInPercent !== undefined;
@@ -111,7 +113,7 @@ export function holdBack(
     };
     const parts = [limit.drawn, limit.could].map(({ alwaysMw, mwPerValue }) => [alwaysMw, ...mwPerValue]);
     const key = JSON.stringify([limit.mostMw, limit.sizeMw, ...parts]);
-    if (!known.has(key)) known.set(key, { limit, heldIn: addHeldBack(limit, columns, underLimit, powerOver) });
+    if (!known.has(key)) known.set(key, { limit, heldIn: onlyLimits ? undefined : addHeldBack(limit, columns, underLimit, powerOver) });
     const { limit: shared, heldIn } = known.get(key)!;
     here.forEach((follower, i) => {
       const { item, column, reactiveColumn, mwPerValue } = follower;

@@ -109,40 +109,133 @@ describe("the line about limits", () => {
   });
 });
 
-describe("roofs that face south", () => {
+describe("roofs that each face one way", () => {
   const DAYS = { profiles: germany2019, from: "2019-05-27", to: "2019-06-02" };
-  const onDays = (changes: Partial<StaticGeneratorInput>, more: Partial<GridInput> = {}) => run({
-    loads: STREET.loads.map((load) => ({ ...load, profile: "home", mwhPerYear: 3 })),
-    staticGenerators: roofsWith(...HOMES.map(() => ({ profile: "solar", ...changes }))), ...more,
-  }, DAYS);
+  const needs = (mwhPerYear: number) => ({ profile: "home", mwhPerYear });
+  /** The street with only these roofs. */
+  const onDays = (roofs: ReadonlyArray<Partial<StaticGeneratorInput>>, more: Partial<GridInput> = {}, days: Partial<TimeSeriesOptions> = {}) => run({
+    loads: STREET.loads.map((load) => ({ ...load, ...needs(3) })),
+    staticGenerators: roofs.map((roof, i) => ({ ...ROOFS[i], profile: "solar", ...roof })), ...more,
+  }, { ...DAYS, ...days });
   const four = (value: number): string => String(Number(value.toPrecision(4)));
   const three = (value: number): string => String(Number(value.toPrecision(3)));
-  const meanOf = (values: ArrayLike<number>): number => Array.from(values).reduce((sum, value) => sum + value, 0) / values.length;
-  /** How much more the same roof makes in a year if it faces south. */
-  const MORE = meanOf(germany2019.values["solar south"]) / meanOf(germany2019.values.solar);
-  const totalOf = ({ heldBack }: TimeSeriesResult, field: "mwh" | "couldMwh" = "mwh"): number => heldBack!.reduce((sum, each) => sum + each[field], 0);
+  const sumOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
+  const meanOf = (values: ArrayLike<number>): number => sumOf(Array.from(values)) / values.length;
+  const WAYS = ["south", "east", "west"];
+  /** How much more the same roof makes in a year if it only faces this way. */
+  const moreFacing = (way: string): number => meanOf(germany2019.values[`solar ${way}`]) / meanOf(germany2019.values.solar);
+  const totalOf = ({ heldBack }: TimeSeriesResult, field: "mwh" | "couldMwh" = "mwh"): number => sumOf(heldBack!.map((each) => each[field]));
+  const BATTERY_AT_ONE = { batteries: [{ ...BATTERY, charging: "solar peak" }] } satisfies Partial<GridInput>;
 
   test("would lose as much as if the grid had them", () => {
-    expect(MORE).toBeCloseTo(1.156, 3);
-    const batteries: BatteryInput[] = [{ ...BATTERY, charging: "solar peak" }];
-    for (const [changes, more, facing] of [
-      [{}, {}, {}], [{ maxFeedInPercent: 40 }, { batteries }, {}],
-      // The same panels make more there, whether their energy or their size says how large they are.
-      [{ mwhPerYear: 9 }, {}, { mwhPerYear: 9 * MORE }], [{ mwhPerYear: 9, pMw: undefined }, {}, { mwhPerYear: 9 * MORE, pMw: undefined }],
-    ] as ReadonlyArray<[Partial<StaticGeneratorInput>, Partial<GridInput>, Partial<StaticGeneratorInput>]>) {
-      const [usual, south] = [onDays(changes, more), onDays({ ...changes, ...facing, profile: "solar south" }, more)];
-      const worst = usual.heldBackAtWorst()!;
-      expect(worst).toMatchObject({ insteadOf: "solar", profile: "solar south", inWords: "faced south" });
-      expect(worst.mwh).toBeCloseTo(totalOf(south), 12);
-      expect(worst.percent).toBeCloseTo((100 * totalOf(south)) / totalOf(south, "couldMwh"), 9);
-      expect(worst.mwh).toBeGreaterThan(1.3 * totalOf(usual));
-      expect(lineIn(summarizeTimeSeries(usual))).toMatch(new RegExp(
-        ` If all that follow "solar" faced south \\(profile "solar south"\\), the loss would be ${four(worst.mwh)} MWh, ${three(worst.percent)}%\\.$`.replaceAll(".", "\\.").replaceAll("\\\\.", "\\."),
-      ));
+    expect(WAYS.map((way) => moreFacing(way).toFixed(3))).toEqual(["1.156", "0.911", "0.932"]);
+    for (const [change, more, sizeFor] of [
+      [{}, {}, () => ({})], [{ maxFeedInPercent: 40 }, BATTERY_AT_ONE, () => ({})],
+      // The same panels make more or less, whether their energy or their size says how large they are.
+      [{ mwhPerYear: 9 }, {}, (way) => ({ mwhPerYear: 9 * moreFacing(way) })],
+      [{ mwhPerYear: 9, pMw: undefined }, {}, (way) => ({ mwhPerYear: 9 * moreFacing(way), pMw: undefined })],
+    ] as ReadonlyArray<[Partial<StaticGeneratorInput>, Partial<GridInput>, (way: string) => Partial<StaticGeneratorInput>]>) {
+      const usual = onDays(HOMES.map(() => change), more);
+      const facing = (ways: readonly string[]) => onDays(ways.map((way) => ({ ...change, ...sizeFor(way), profile: `solar ${way}` })), more);
+      const other = usual.heldBackByDirection()!;
+      const evenly = other.evenly!;
+      expect(other.insteadOf).toBe("solar");
+      expect(other.directions.map(({ facing: way, profile }) => [way, profile])).toEqual(WAYS.map((way) => [way, `solar ${way}`]));
+      for (const [i, way] of WAYS.entries()) {
+        const same = facing([way, way, way]);
+        expect(other.directions[i].mwh).toBeCloseTo(totalOf(same), 12);
+        expect(other.directions[i].percent).toBeCloseTo((100 * totalOf(same)) / totalOf(same, "couldMwh"), 9);
+      }
+      // One for each way, in all three orders in which the home with a battery faces another way.
+      const mixed = WAYS.map((_, i) => facing([...WAYS.slice(i), ...WAYS.slice(0, i)]));
+      expect(evenly.mwh).toBeCloseTo(meanOf(mixed.map((each) => totalOf(each))), 12);
+      expect(evenly.percent).toBeCloseTo((100 * sumOf(mixed.map((each) => totalOf(each)))) / sumOf(mixed.map((each) => totalOf(each, "couldMwh"))), 9);
+      const [worst] = other.directions;
+      expect([worst.mwh > evenly.mwh, evenly.mwh > totalOf(usual)]).toEqual([true, true]);
+      expect(lineIn(summarizeTimeSeries(usual))!.split(" each). ")[1]).toBe(
+        `If each roof that follows "solar" faced one way, the same number south, east and west, the loss would be ${four(evenly.mwh)} MWh, ${three(evenly.percent)}%. ` +
+          `If all of them faced south (profile "solar south"), it would be ${four(worst.mwh)} MWh, ${three(worst.percent)}%.`,
+      );
       // It is only worked out once, and nothing in the result itself has changed.
-      expect(usual.heldBackAtWorst()).toBe(worst);
+      expect(usual.heldBackByDirection()).toBe(other);
       expect(usual.network.staticGenerators.get("Roof of First").profile).toBe("solar");
     }
+  });
+
+  test("name the way in which they would lose most", () => {
+    const evening = onDays([{}, {}, {}], {}, { from: "2019-05-29 16:30", to: "2019-05-29 21:00" });
+    const [south, east, west] = evening.heldBackByDirection()!.directions;
+    expect([west.mwh > south.mwh, south.mwh >= east.mwh]).toEqual([true, true]);
+    expect(lineIn(summarizeTimeSeries(evening))).toMatch(new RegExp(` If all of them faced west \\(profile "solar west"\\), it would be ${four(west.mwh)} MWh, `));
+  });
+
+  test("only count as roofs for all directions if there are enough of them, or one that stands for many", () => {
+    const only = (worst: { mwh: number; percent: number }): string =>
+      `If all that follow "solar" faced south (profile "solar south"), the loss would be ${four(worst.mwh)} MWh, ${three(worst.percent)}%.`;
+    const sentences = (result: TimeSeriesResult): string => lineIn(summarizeTimeSeries(result))!.replace(/^.*?(?= If )/, "").trim();
+    for (const roofs of [[{}], [{}, {}], [{}, {}, { profile: "solar south" }], [{}, {}, { maxFeedInPercent: undefined }], [{ pMw: 0.03 }]]) {
+      const result = onDays(roofs);
+      expect(sentences(result)).toBe(only(result.heldBackByDirection()!.directions[0]));
+    }
+    // 44 homes as a single one, as AI models like to do it.
+    const estate = onDays([{ pMw: 0.44 }], { loads: [{ ...STREET.loads[0], ...needs(176) }] });
+    for (const result of [estate, onDays([{ pMw: 0.031 }]), onDays([{ pMw: 0.44 }, {}])]) {
+      expect(sentences(result)).toMatch(/^If each roof that follows "solar" faced one way, the same number south, east and west, the loss would be /);
+    }
+    expect(sentences(onDays([{ pMw: 0.44, profile: "solar south" }, {}]))).toMatch(/^If all that follow "solar" faced south /);
+  });
+
+  test("only count for south where hundreds of homes with batteries are all different", () => {
+    /** Homes in a row, each with a battery of another size, at 13:00. */
+    const villageOf = (count: number, more: GridChanges = {}) => {
+      const homes = Array.from({ length: count }, (_, i) => `Home ${i}`);
+      const village = {
+        buses: ["Village", ...homes].map((name) => ({ name, vnKv: 0.4 })), externalGrids: [{ name: "Grid", bus: "Village" }],
+        lines: homes.map((toBus, i) => ({ ...STREET.lines[0], name: `Cable ${i}`, fromBus: "Village", toBus, lengthKm: 0.01 })),
+        loads: homes.map((bus) => ({ name: `Needs of ${bus}`, bus, ...needs(3) })),
+        staticGenerators: homes.map((bus) => ({ name: `Roof of ${bus}`, bus, pMw: 0.01, profile: "solar", maxFeedInPercent: 30 })),
+        batteries: homes.map((bus, i) => ({ ...BATTERY, name: `Battery of ${bus}`, bus, capacityMwh: 0.005 + 1e-6 * i })),
+      } satisfies GridInput;
+      const { grid, notes } = changeGrid(village, more);
+      return { notes, result: runTimeSeries(Network.fromJSON(grid), { ...DAYS, from: "2019-05-29 13:00", to: "2019-05-29 13:00" }) };
+    };
+    const [most, tooMany] = [villageOf(300), villageOf(301)];
+    expect(most.result.heldBackByDirection()).toMatchObject({ directions: WAYS.map((facing) => ({ facing })), evenly: { mwh: expect.any(Number) as number } });
+    const other = tooMany.result.heldBackByDirection()!;
+    expect(other.directions.map(({ facing }) => facing)).toEqual(["south"]);
+    expect(other.evenly).toBeUndefined();
+    const only = / MWh each\)\. If all that follow "solar" faced south \(profile "solar south"\), the loss would be [\d.]+ MWh, [\d.]+%\.$/;
+    expect(lineIn(summarizeTimeSeries(tooMany.result))).toMatch(only);
+    // As many homes are no problem if their batteries are the same.
+    const alike = villageOf(301, { batteries: [{ name: "*", capacityMwh: 0.005 }] });
+    expect(alike.result.heldBackByDirection()!.evenly).toBeDefined();
+    // The title still names all ways if only some of the options know them.
+    const rows = table(summarizeVariantsOverTime([{ name: "different", ...tooMany }, { name: "alike", ...alike }]), LIMITS)!;
+    expect(rows.get("variant")![5]).toMatch(/ faced one way, the same number south, east and west$/);
+    expect([rows.get("different")![5], rows.get("alike")![5]]).toEqual(["-", expect.stringMatching(/^[\d.]+ \([\d.]+%\)$/)]);
+    expect(rows.get("different")![6]).toMatch(/^[\d.]+ \([\d.]+%\)$/);
+  });
+
+  test("lose nothing at night, and do not count without supply", () => {
+    const night = onDays([{}, {}, {}], {}, { from: "2019-05-29 00:00", to: "2019-05-29 03:00" }).heldBackByDirection()!;
+    expect(night.evenly).toEqual({ mwh: 0, percent: 0 });
+    for (const each of night.directions) expect(each).toMatchObject({ mwh: 0, percent: 0 });
+    const cut = onDays([{}, {}, {}], { lines: STREET.lines.map((line, i) => ({ ...line, inService: i < 2 })) });
+    expect(cut.heldBackByDirection()).toEqual(onDays([{}, {}]).heldBackByDirection());
+  });
+
+  test("also work with values of somebody's own that say which way they face", () => {
+    const sun = (share: number) => DAY.values.sun.map((value) => share * value);
+    const profiles: Profiles = {
+      ...DAY, values: { ...DAY.values, "roofs": sun(1), "roofs south": sun(1.2), "roofs north": sun(0.8) },
+      typical: { roofs: { about: "The mean of two.", facing: { "roofs south": "south", "roofs north": "north" } } },
+    };
+    // South, 7.8 kWh get lost at each home, and north 0.2.
+    expect(lineIn(summarizeTimeSeries(run({ staticGenerators: ROOFS.slice(1).map((roof) => ({ ...roof, profile: "roofs" })) }, { profiles })))).toBe(
+      `Limit on feed-in: ${ALL.replace("3", "2")} They are held back for 2 hours and lose 0.006 MWh, 9.38% of what they could make (0.003 MWh each). ` +
+        'If each roof that follows "roofs" faced one way, the same number south and north, the loss would be 0.008 MWh, 12.5%. ' +
+        'If all of them faced south (profile "roofs south"), it would be 0.0156 MWh, 20.3%.',
+    );
   });
 
   test("are as large as before, even if their energy and their size hardly fit together", () => {
@@ -150,46 +243,51 @@ describe("roofs that face south", () => {
     const highest = (name: string): number => Math.max(...Array.from(germany2019.values[name]));
     const mwPerValue = 0.013 / Math.sqrt(highest("solar") * highest("solar south"));
     const ofYear = (name: string): number => mwPerValue * 8760 * meanOf(germany2019.values[name]);
-    const usual = onDays({ mwhPerYear: ofYear("solar") });
+    const all = (roof: Partial<StaticGeneratorInput>) => onDays(HOMES.map(() => roof));
+    const usual = all({ mwhPerYear: ofYear("solar") });
     expect(usual.heldBack!.map(({ sizeMw }) => sizeMw)).toEqual([0.01, 0.01, 0.01]);
-    const south = onDays({ mwhPerYear: ofYear("solar south"), profile: "solar south" });
+    const south = all({ mwhPerYear: ofYear("solar south"), profile: "solar south" });
     expect(south.heldBack![0].sizeMw).toBeCloseTo(mwPerValue, 9);
-    const asLarge = onDays({ mwhPerYear: ofYear("solar south"), profile: "solar south", maxFeedInPercent: (60 * 0.01) / mwPerValue });
-    expect(usual.heldBackAtWorst()!.mwh).toBeCloseTo(totalOf(asLarge), 12);
+    const asLarge = all({ mwhPerYear: ofYear("solar south"), profile: "solar south", maxFeedInPercent: (60 * 0.01) / mwPerValue });
+    expect(usual.heldBackByDirection()!.directions[0].mwh).toBeCloseTo(totalOf(asLarge), 12);
     expect(totalOf(asLarge)).toBeGreaterThan(1.1 * totalOf(south));
   });
 
   test("count together with those that follow other values", () => {
     const mixed = (profile: string) => run({
       staticGenerators: roofsWith({ profile }, {}, { profile, maxFeedInPercent: undefined }),
-      loads: STREET.loads.map((load) => ({ ...load, profile: "home", mwhPerYear: 3 })),
+      loads: STREET.loads.map((load) => ({ ...load, ...needs(3) })),
     }, { ...DAYS, profiles: [{ ...DAY, start: "2019-06-01" }, germany2019] });
-    const [usual, south] = [mixed("solar"), mixed("solar south")];
+    const [usual, ...facing] = ["solar", ...WAYS.map((way) => `solar ${way}`)].map(mixed);
     expect(usual.heldBack!.map(({ name }) => name)).toEqual(["Roof of First", "Roof of Second"]);
-    expect(usual.heldBackAtWorst()!.mwh).toBeCloseTo(totalOf(south), 12);
-    expect(totalOf(south)).toBeGreaterThan(totalOf(usual));
+    const other = usual.heldBackByDirection()!;
+    for (const [i, { mwh }] of other.directions.entries()) expect(mwh).toBeCloseTo(totalOf(facing[i]), 12);
+    expect(other.evenly!.mwh).toBeCloseTo(meanOf(facing.map((each) => totalOf(each))), 12);
+    expect(totalOf(facing[0])).toBeGreaterThan(totalOf(usual));
   });
 
   test("only count where the built-in average of all directions does", () => {
-    expect(onDays({ profile: "solar south" }).heldBackAtWorst()).toBeUndefined();
-    expect(onDays({ maxFeedInPercent: undefined }).heldBackAtWorst()).toBeUndefined();
-    expect(run().heldBackAtWorst()).toBeUndefined();
+    const all = (roof: Partial<StaticGeneratorInput>) => onDays(HOMES.map(() => roof));
+    expect(all({ profile: "solar south" }).heldBackByDirection()).toBeUndefined();
+    expect(all({ maxFeedInPercent: undefined }).heldBackByDirection()).toBeUndefined();
+    expect(run().heldBackByDirection()).toBeUndefined();
     // Somebody's own values can have the same names.
     const own = (name: string): Profiles => ({ values: { [name]: hourly((hour) => (hour === 12 ? 1 : 0)) }, stepMinutes: 60 });
     const withOwn = (name: string): TimeSeriesResult =>
       run({ staticGenerators: [{ ...ROOFS[0], profile: "solar" }], loads: [] }, { profiles: [own(name), germany2019], every: 101 });
-    expect(withOwn("solar").heldBackAtWorst()).toBeUndefined();
+    expect(withOwn("solar").heldBackByDirection()).toBeUndefined();
     const builtIn = run({ staticGenerators: [{ ...ROOFS[0], profile: "solar south" }], loads: [] }, { profiles: germany2019, every: 101 });
-    expect(withOwn("solar south").heldBackAtWorst()!.mwh).toBeCloseTo(totalOf(builtIn), 12);
+    expect(withOwn("solar south").heldBackByDirection()!.directions[0].mwh).toBeCloseTo(totalOf(builtIn), 12);
   });
 
   test("are not worth a word if they would not lose anything either", () => {
-    const text = lineIn(summarizeTimeSeries(onDays({ maxFeedInPercent: 100 })));
+    const withLimit = (maxFeedInPercent: number) => onDays(HOMES.map(() => ({ maxFeedInPercent })));
+    const text = lineIn(summarizeTimeSeries(withLimit(100)));
     expect(text).toMatch(/ They are never held back, because at most \d\d\.\d% would reach the grid\.$/);
     // Nothing now, but something then.
-    const usual = onDays({ maxFeedInPercent: 89 });
+    const usual = withLimit(89);
     expect(totalOf(usual)).toBe(0);
-    expect(lineIn(summarizeTimeSeries(usual))).toMatch(/would reach the grid\. If all that follow "solar" faced south .*, the loss would be 0\.00\d+ MWh, /);
+    expect(lineIn(summarizeTimeSeries(usual))).toMatch(/would reach the grid\. If each roof that follows "solar" faced .* If all of them faced south .*, it would be 0\.00\d+ MWh, /);
   });
 });
 
@@ -246,19 +344,44 @@ describe("limits next to each other", () => {
     expect(table(off, LIMITS)!.get("variant")).toContain("highest MW into external grids");
   });
 
-  test("say what roofs facing south would lose, where that is different", () => {
+  test("say what roofs that each face one way would lose, where that is different", () => {
     const options = { profiles: germany2019, from: "2019-05-29", to: "2019-05-29" };
     const start: GridChanges = { loads: [{ name: "*", profile: "home", mwhPerYear: 3 }] };
-    const usual = variant("usual", { ...start, ...limitAll(60, { profile: "solar" }) }, options);
-    const south = variant("south", { ...start, ...limitAll(60, { profile: "solar south" }) }, options);
+    const facing = (name: string, profile: string, more: GridChanges = {}) => variant(name, { ...start, ...limitAll(60, { profile }), ...more }, options);
+    const [usual, south, east, west] = [facing("usual", "solar"), ...["south", "east", "west"].map((way) => facing(way, `solar ${way}`))];
     const none = variant("none", { ...start, ...limitAll(undefined, { profile: "solar" }) }, options);
-    const rows = table(summarizeVariantsOverTime([none, usual, south]), LIMITS)!;
-    const title = 'MWh lost if all that follow "solar" faced south (profile "solar south")';
-    const place = rows.get("variant")!.indexOf(title);
-    expect(place).toBe(5);
-    const [mwh, percent] = [rows.get("south")![2], rows.get("south")![3]];
-    expect(["none", "usual", "south"].map((name) => rows.get(name)![place])).toEqual(["0", `${mwh} (${percent}%)`, "-"]);
-    expect(summarizeVariantsOverTime([none, south])).not.toContain("faced south");
+    const rows = table(summarizeVariantsOverTime([none, usual, south, east, west]), LIMITS)!;
+    const [EACH, SOUTH] = [
+      'MWh lost if each roof that follows "solar" faced one way, the same number south, east and west', 'MWh lost if all that follow "solar" faced south (profile "solar south")',
+    ];
+    expect(rows.get("variant")!.slice(5)).toEqual([EACH, SOUTH, "highest MW into external grids"]);
+    const cells = (place: number): string[] => ["none", "usual", "south"].map((name) => rows.get(name)![place]);
+    expect(cells(6)).toEqual(["0", `${rows.get("south")![2]} (${rows.get("south")![3]}%)`, "-"]);
+    const [lost, could] = (["mwh", "couldMwh"] as const).map((field) =>
+      [south, east, west].reduce((sum, { result }) => sum + result.heldBack!.reduce((total, each) => total + each[field], 0), 0));
+    expect(cells(5)).toEqual(["0", `${Number((lost / 3).toPrecision(4))} (${Number(((100 * lost) / could).toPrecision(3))}%)`, "-"]);
+
+    // One or two roofs cannot face all ways. But the rows belong together, so one variant with enough of them is enough.
+    const two: GridChanges = { staticGenerators: [{ name: "*", profile: "solar" }, { name: "Roof of Third", inService: false }] };
+    const few = facing("few", "solar", two);
+    const titles = (...variants: VariantOverTime[]): string[] => table(summarizeVariantsOverTime(variants), LIMITS)!.get("variant")!.slice(5, -1);
+    expect([titles(none, few), titles(few, usual), titles(usual, few)]).toEqual([[SOUTH], [EACH, SOUTH], [EACH, SOUTH]]);
+    expect(titles(none, south)).toEqual([]);
+  });
+
+  test("name the same way in each row, the one in which any of them would lose most", () => {
+    const start: GridChanges = { loads: [{ name: "*", profile: "home", mwhPerYear: 3 }] };
+    const on = (from: string, to: string) => ({ profiles: germany2019, from: `2019-05-29 ${from}`, to: `2019-05-29 ${to}` });
+    const usual = { ...start, ...limitAll(60, { profile: "solar" }) };
+    const [noon, evening] = [variant("noon", usual, on("10:00", "14:00")), variant("evening", usual, on("16:30", "21:00"))];
+    const late = variant("late", usual, on("17:00", "21:00"));
+    const [ofSouth, , ofWest] = evening.result.heldBackByDirection()!.directions;
+    expect(ofWest.mwh).toBeGreaterThan(ofSouth.mwh);
+    for (const [variants, { facing, mwh, percent }] of [[[noon, evening], ofSouth], [[evening, noon], ofSouth], [[evening, late], ofWest]] as const) {
+      const rows = table(summarizeVariantsOverTime(variants), LIMITS)!;
+      expect(rows.get("variant")![6]).toBe(`MWh lost if all that follow "solar" faced ${facing} (profile "solar ${facing}")`);
+      expect(rows.get("evening")![6]).toBe(`${Number(mwh.toPrecision(4))} (${Number(percent.toPrecision(3))}%)`);
+    }
   });
 
   test("have no such table without limits, and no row without results", () => {

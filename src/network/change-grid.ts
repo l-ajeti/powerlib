@@ -251,6 +251,9 @@ function problemWithEvery(
   return buses.length === 0 ? "every goes by the buses with a load, but the grid has no loads." : undefined;
 }
 
+/** The built-in roofs only differ in which way they face. Whoever gives all of them another one wants to compare just that. */
+const IS_ROOF = /^solar( south| east| west)?$/;
+
 /**
  * Says what would be lost if all of these got this profile. Whoever gives one to the homes of a village easily forgets that the
  * chargers have theirs already, and the result would look fine.
@@ -258,7 +261,8 @@ function problemWithEvery(
 function problemWithProfiles(items: readonly unknown[], wanted: unknown): string | undefined {
   if (typeof wanted !== "string") return undefined;
   const all = items.map((item) => (isObject(item) ? readItem(item) : {}));
-  const hasAnother = ({ profile }: Item): boolean => profile !== undefined && profile !== null && profile !== wanted;
+  const hasAnother = ({ profile }: Item): boolean =>
+    profile !== undefined && profile !== null && profile !== wanted && !(IS_ROOF.test(wanted) && IS_ROOF.test(String(profile)));
   const [others, rest] = [all.filter(hasAnother), all.filter((item) => !hasAnother(item))];
   const profiles = [...new Set(others.map(({ profile }) => quoted(profile)))];
   if (others.length === 0 || (rest.length === 0 && profiles.length === 1)) return undefined;

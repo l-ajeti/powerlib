@@ -17,10 +17,10 @@ import { greatestCommonDivisor } from "./profiles/calendar.ts";
 import type { Profiles } from "./profiles/profiles.ts";
 import { buildTimetable, gapsIn, type Timetable } from "./profiles/timetable.ts";
 import { Collector, emptyMoment, ENERGIES, type MomentValues } from "./results/collect-over-time.ts";
-import { allHeldBack, heldBackAtWorst, heldBackOver, withHeldBackAt } from "./results/held-back.ts";
+import { allHeldBack, heldBackByDirection, heldBackOver, withHeldBackAt } from "./results/held-back.ts";
 import { batteriesOverTime, ownUseOver } from "./results/homes-over-time.ts";
 import type { EngineResult, PowerFlowResult } from "./results/result-types.ts";
-import type { HeldBackAtWorst, Moment, TimeSeriesLimits, TimeSeriesResult } from "./results/time-series-types.ts";
+import type { HeldBackByDirection, Moment, TimeSeriesLimits, TimeSeriesResult } from "./results/time-series-types.ts";
 import { withPositions } from "./tap-changers.ts";
 
 export interface TimeSeriesOptions extends PowerFlowOptions {
@@ -96,7 +96,7 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
   const batteries = batteriesOverTime(grid, timetable, steps, hasSupply);
   const heldBack = heldBackOver(timetable, steps, hasSupply);
   const ownUse = ownUseOver(grid, timetable, steps);
-  let atWorst: { readonly heldBack: HeldBackAtWorst | undefined } | undefined;
+  let byDirection: { readonly heldBack: HeldBackByDirection | undefined } | undefined;
   return {
     ...all, ...counts, network: grid, limits, from: calendar.timeAt(first), to: calendar.timeAt(end - 1),
     stepMinutes: calendar.stepMinutes, steps: end - first, gaps,
@@ -113,7 +113,7 @@ export function runTimeSeries(network: Network, options: TimeSeriesOptions): Tim
       const only = wanted && new Set(wanted.map((ref) => grid.buses.get(ref).id));
       return ownUse((bus) => hasSupply(bus) && (only?.has(bus) ?? true));
     },
-    heldBackAtWorst: () => (atWorst ??= { heldBack: heldBackAtWorst(grid, sources, timetable, steps, hasSupply) }).heldBack,
+    heldBackByDirection: () => (byDirection ??= { heldBack: heldBackByDirection(grid, sources, timetable, steps, hasSupply) }).heldBack,
     networkAt, resultAt,
   };
 }

@@ -9,6 +9,7 @@ const GRID_FILE = {
   explained:
     "must end with .json or .m. powerlib reads grids that pandapower saved with to_json, MATPOWER cases, and JSON in the " +
     "form of grid.",
+  elsewhere: { ending: /\.(csv|tsv|xlsx?)$/i, explained: "Values over time belong in overTime.profiles, as the path of a CSV file, next to a grid." },
   example: "~/Documents/grid.json",
 };
 const MOST_LEVELS = 5;

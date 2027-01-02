@@ -1,10 +1,14 @@
 import { short } from "../checks/findings.ts";
 import { describe } from "../network/describe.ts";
 import type { Load } from "../network/equipment.ts";
+import { listed } from "../network/names.ts";
 import { number, type Table } from "./summarize.ts";
 import type { Compared } from "./summarize-variants.ts";
 import { countHours, highestMw, inHours, inMwh, isSome } from "./time-in-words.ts";
-import type { HeldBack, HeldBackAtWorst, TimeSeriesResult } from "./time-series-types.ts";
+import type { HeldBack, HeldBackByDirection, TimeSeriesResult } from "./time-series-types.ts";
+
+/** One static generator can stand for many roofs. The roof of a home is hardly ever larger than this. */
+const MOST_ON_ONE_ROOF_MW = 0.03;
 
 /** Those that can hold something back. A limit does nothing without supply, or if nobody knows what it is a share of. */
 const inUse = ({ network, buses, heldBack = [] }: TimeSeriesResult): HeldBack[] => heldBack.filter(({ id, sizeMw }) => {
@@ -40,8 +44,7 @@ export function limitLine(result: TimeSeriesResult): string[] {
   const isOne = limits.length === 1;
   const who = isOne ? describe(result.network, "Static generator", limits[0]) : `${limits.length} static generators`;
   const may = `may feed in at most ${limitsOf(result, limits)} of ${isOne ? "its" : "their"} size${afterWhat(result, limits)}`;
-  const worst = result.heldBackAtWorst();
-  return [[`Limit on feed-in: ${who} ${may}.`, whatTheyLose(limits), ...(worst === undefined ? [] : atWorst(worst))].join(" ")];
+  return [[`Limit on feed-in: ${who} ${may}.`, whatTheyLose(limits), ...ifFacingOneWay(result, limits)].join(" ")];
 }
 
 /** What comes before the limit, if anything there can draw power. */
@@ -70,10 +73,36 @@ function whatTheyLose(limits: readonly HeldBack[]): string {
   return `${held.length} of them ${held.length === 1 ? "is" : "are"} held back, for ${time}. Together, they lose ${lost} ${each}.`;
 }
 
-/** 'If all that follow "solar" faced south (profile "solar south"), the loss would be 37 MWh, 5.63%.' Nothing if there would be none. */
-function atWorst({ insteadOf, profile, inWords, mwh, percent }: HeldBackAtWorst): string[] {
-  if (!isSome(mwh)) return [];
-  return [`If all that follow "${insteadOf}" ${inWords} (profile "${profile}"), the loss would be ${inMwh(mwh)} MWh, ${short(percent)}%.`];
+type Loss = Pick<HeldBack, "mwh" | "percent">;
+type Direction = HeldBackByDirection["directions"][number];
+/** The way in which they would lose most. */
+const worstOf = (directions: readonly Direction[]): Direction => directions.reduce((worst, each) => (each.mwh > worst.mwh ? each : worst));
+const allFacing = (who: string, { facing, profile }: Direction): string => `all ${who} faced ${facing} (profile "${profile}")`;
+const facingEvenly = ({ insteadOf, directions }: HeldBackByDirection): string =>
+  `each roof that follows "${insteadOf}" faced one way, the same number ${listed(directions.map(({ facing }) => facing))}`;
+
+/** What they would lose if the same number faced each way. Undefined if there are not enough roofs. A large one probably stands for many. */
+function lossIfEvenly({ network }: TimeSeriesResult, limits: readonly HeldBack[], { insteadOf, directions, evenly }: HeldBackByDirection): Loss | undefined {
+  const these = limits.filter(({ id }) => network.staticGenerators.get(id).profile === insteadOf);
+  return these.length >= directions.length || these.some(({ sizeMw = 0 }) => sizeMw > MOST_ON_ONE_ROOF_MW) ? evenly : undefined;
+}
+
+/** What they would lose if each roof faced one way. The mean of several ways has lower peaks. Nothing if that would lose nothing either. */
+function ifFacingOneWay(result: TimeSeriesResult, limits: readonly HeldBack[]): string[] {
+  const other = result.heldBackByDirection();
+  const worst = other && worstOf(other.directions);
+  if (other === undefined || worst === undefined || !isSome(worst.mwh)) return [];
+  const inWords = ({ mwh, percent }: Loss): string => `${inMwh(mwh)} MWh, ${short(percent)}%`;
+  const evenly = lossIfEvenly(result, limits, other);
+  if (evenly === undefined) return [`If ${allFacing(`that follow "${other.insteadOf}"`, worst)}, the loss would be ${inWords(worst)}.`];
+  return [`If ${facingEvenly(other)}, the loss would be ${inWords(evenly)}.`, `If ${allFacing("of them", worst)}, it would be ${inWords(worst)}.`];
+}
+
+interface Limited {
+  readonly name: string;
+  readonly result: TimeSeriesResult;
+  readonly limits: readonly HeldBack[];
+  readonly other: HeldBackByDirection | undefined;
 }
 
 /**
@@ -81,21 +110,38 @@ function atWorst({ insteadOf, profile, inWords, mwh, percent }: HeldBackAtWorst)
  * it is only here if there is none.
  */
 export function compareLimits(variants: ReadonlyArray<{ readonly name: string; readonly result: TimeSeriesResult }>, hasBatteryTable: boolean): string[] {
-  const all = variants.map(({ name, result }) => ({ name, result, limits: inUse(result), worst: result.heldBackAtWorst() }));
+  const all = variants.map(({ name, result }) => ({ name, result, limits: inUse(result), other: result.heldBackByDirection() }));
   if (all.every(({ limits }) => limits.length === 0)) return [];
-  const known = all.find(({ worst }) => worst !== undefined)?.worst;
+  const columns = [
+    ...columnsByDirection(all),
+    ...(hasBatteryTable ? [] : [{ title: "highest MW into external grids", cellOf: ({ result }: Limited) => highestMw(result.highestPower.toExternalGridsMw) }]),
+  ];
+  const titles = ["variant", "limit on feed-in", "hours held back", "MWh lost", "% of what they could make", "MWh that each loses"];
   return [
     "",
-    [
-      "variant", "limit on feed-in", "hours held back", "MWh lost", "% of what they could make", "MWh that each loses",
-      ...(known === undefined ? [] : [`MWh lost if all that follow "${known.insteadOf}" ${known.inWords} (profile "${known.profile}")`]),
-      ...(hasBatteryTable ? [] : ["highest MW into external grids"]),
-    ].join(" | "),
-    ...all.map(({ name, result, limits, worst }) => [
-      name, ...limitCells(result, limits),
-      ...(known === undefined ? [] : [worst === undefined ? (limits.length === 0 ? "0" : "-") : `${inMwh(worst.mwh)} (${short(worst.percent)}%)`]),
-      ...(hasBatteryTable ? [] : [highestMw(result.highestPower.toExternalGridsMw)]),
-    ].join(" | ")),
+    [...titles, ...columns.map(({ title }) => title)].join(" | "),
+    ...all.map((each) => [each.name, ...limitCells(each.result, each.limits), ...columns.map(({ cellOf }) => cellOf(each))].join(" | ")),
+  ];
+}
+
+/** What the variants would lose if each roof faced one way. */
+function columnsByDirection(all: readonly Limited[]): Array<{ title: string; cellOf: (each: Limited) => string }> {
+  const known = all.flatMap(({ other }) => other ?? []);
+  if (known.length === 0) return [];
+  const column = (title: string, lossOf: (other: HeldBackByDirection) => Loss | undefined) => ({
+    title: `MWh lost if ${title}`,
+    cellOf({ limits, other }: Limited): string {
+      if (limits.length === 0) return "0";
+      const loss = other && lossOf(other);
+      return loss === undefined ? "-" : `${inMwh(loss.mwh)} (${short(loss.percent)}%)`;
+    },
+  });
+  // All rows have to be about the same way.
+  const worst = worstOf(known.flatMap(({ directions }) => directions));
+  const enough = all.find(({ result, limits, other }) => other !== undefined && lossIfEvenly(result, limits, other) !== undefined)?.other;
+  return [
+    ...(enough === undefined ? [] : [column(facingEvenly(enough), ({ evenly }) => evenly)]),
+    column(allFacing(`that follow "${known[0].insteadOf}"`, worst), ({ directions }) => directions.find(({ profile }) => profile === worst.profile)),
   ];
 }
 

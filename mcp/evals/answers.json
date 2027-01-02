@@ -697,6 +697,22 @@
         "lost60Mwh": 15.674,
         "lost50Mwh": 40.213,
         "lostWithBatteriesMwh": 9.755
+      },
+      "the same with batteries in the other homes": {
+        "withoutPercent": 121.26,
+        "percent60": 83.543,
+        "percent50": 69.873,
+        "lost60Mwh": 15.674,
+        "lost50Mwh": 40.213,
+        "lostWithBatteriesMwh": 10.202
+      },
+      "roofs that face east, south and west in turn": {
+        "withoutPercent": 121.28,
+        "percent60": 83.543,
+        "percent50": 69.873,
+        "lost60Mwh": 15.674,
+        "lost50Mwh": 40.213,
+        "lostWithBatteriesMwh": 10.107
       }
     }
   },

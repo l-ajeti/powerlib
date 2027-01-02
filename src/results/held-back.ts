@@ -8,7 +8,7 @@ import { type Limit, only } from "../profiles/held-back.ts";
 import type { Profiles } from "../profiles/profiles.ts";
 import { buildTimetable, type Timetable } from "../profiles/timetable.ts";
 import type { EngineResult } from "./result-types.ts";
-import type { HeldBack, HeldBackAtWorst } from "./time-series-types.ts";
+import type { HeldBack, HeldBackByDirection } from "./time-series-types.ts";
 
 /** Adds how much more each static generator with a limit could feed in to the results of one moment. Without supply, that is nothing. */
 export function withHeldBack<Result extends EngineResult>(network: Network, result: Result, heldBackMw: HeldBackMw): Result {
@@ -99,21 +99,33 @@ export function heldBackOver({ limited, calendar, powerOver, underLimit }: Timet
   }).sort((a, b) => a.id - b.id);
 }
 
+/** Batteries do something else for each way that roofs face. With more kinds of them than this, it is only the sunniest one. */
+const MOST_KINDS = 300;
+
 /**
- * The same in total, if the same plants had the highest peaks of those that a mean stands for. Undefined if nothing with a limit
+ * The same in total, if each plant faced one way, and did not follow the mean of several. Undefined if nothing with a limit
  * follows such a mean.
  */
-export function heldBackAtWorst(
-  network: Network, sources: readonly Profiles[], { limited, columns }: Timetable, steps: Int32Array, hasSupply: (bus: BusId) => boolean,
-): HeldBackAtWorst | undefined {
-  const sunniestOf = ({ source, name }: Column) => sources[source]?.typical?.[name]?.sunniest;
-  const mean = limited.map(({ could }) => columns[could]).find((column) => sunniestOf(column) !== undefined);
+export function heldBackByDirection(
+  network: Network, sources: readonly Profiles[], { limited, columns, schedules }: Timetable, steps: Int32Array, hasSupply: (bus: BusId) => boolean,
+): HeldBackByDirection | undefined {
+  const facingOf = ({ source, name }: Column) => sources[source]?.typical?.[name]?.facing;
+  const mean = limited.map(({ could }) => columns[could]).find((column) => facingOf(column) !== undefined);
   if (mean === undefined) return undefined;
-  const instead = (column: Column): ArrayLike<number> | undefined => {
-    const sunniest = sunniestOf(column);
-    return sunniest && sources[column.source].values[sunniest.profile];
+  const ways = Object.entries(facingOf(mean)!);
+  const isQuick = new Set(schedules.values()).size <= MOST_KINDS;
+  const all = (isQuick ? ways : ways.slice(0, 1)).map(([profile, facing]) => {
+    const instead = ({ source, name }: Column): ArrayLike<number> | undefined => (name === mean.name ? sources[source].values[profile] : undefined);
+    return { facing, profile, ...totalOf(heldBackOver(buildTimetable(network, sources, { instead, onlyLimits: true }), steps, hasSupply)) };
+  });
+  const { mwh, percent } = totalOf(all);
+  return {
+    insteadOf: mean.name, directions: all.map(({ couldMwh: _, ...each }) => each),
+    evenly: isQuick ? { mwh: mwh / ways.length, percent } : undefined,
   };
-  const all = heldBackOver(buildTimetable(network, sources, { instead }), steps, hasSupply);
+}
+
+function totalOf(all: ReadonlyArray<Pick<HeldBack, "mwh" | "couldMwh">>): Pick<HeldBack, "mwh" | "couldMwh" | "percent"> {
   const [mwh, couldMwh] = (["mwh", "couldMwh"] as const).map((field) => all.reduce((sum, each) => sum + each[field], 0));
-  return { insteadOf: mean.name, ...sunniestOf(mean)!, mwh, percent: mwh === 0 ? 0 : (100 * mwh) / couldMwh };
+  return { mwh, couldMwh, percent: mwh === 0 ? 0 : (100 * mwh) / couldMwh };
 }

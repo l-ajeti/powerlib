@@ -5,7 +5,8 @@ import type { Profiles, TypicalValues } from "./profiles.ts";
 const [DAY, WEEK, YEAR] = [96, 7 * 96, 365 * 96];
 
 /** Many roofs together face all of these ways. */
-const MIX = ["solar south", "solar east", "solar west"] as const;
+const FACING = { "solar south": "south", "solar east": "east", "solar west": "west" } as const;
+const MIX = Object.keys(FACING) as Array<keyof typeof FACING>;
 type Name = keyof typeof PACKED | "solar";
 const SINGLE_CAR = "single car";
 
@@ -32,7 +33,7 @@ const TYPICAL: Record<Name | typeof SINGLE_CAR, TypicalValues> = {
   "solar": {
     about: "the mean of three plants in Germany that face south, east and west, measured in 2019. With about 1,000 MWh per MW " +
       "of their panels, it is like most roofs in their region.",
-    sunniest: { profile: "solar south", inWords: "faced south" },
+    facing: FACING,
   },
   "solar south": {
     about: "a very good plant in Germany that faces south, measured in 2019, with about 1,150 MWh per MW of its panels. For " +
