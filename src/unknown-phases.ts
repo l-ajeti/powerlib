@@ -2,6 +2,7 @@ import { checkGrid } from "./checks/check-grid.ts";
 import { assumedForPhases, ON_PHASES, onUnknownPhases, type OnUnknownPhase } from "./checks/check-phases.ts";
 import { shortList } from "./checks/findings.ts";
 import { type PowerFlowOptions, runPowerFlow } from "./engine.ts";
+import { inverterLevels, mostMvarOf, withoutCurves } from "./inverter-levels.ts";
 import { phasesByChance, phasesInTurn } from "./model/arrange-phases.ts";
 import { batteriesAsLoads, commonPhase } from "./model/batteries.ts";
 import { atLimits } from "./model/feed-in-limits.ts";
@@ -80,7 +81,7 @@ export function runUnknownPhases(network: Network, options: UnknownPhasesOptions
   const over = valuesIn(timetable, columns, positionsAt);
   const draws: Arrangement[] = [];
   const mayStop = (): void => onDraw?.(draws.length);
-  const worstWithAll = calculatorFor(repeated, rest, powers, over, timetable, mayStop);
+  const worstWithAll = calculatorFor(repeated, rest, powers, over, timetable, single, mayStop);
   const worstWith = (phases: Phases): WorstValues => {
     mayStop();
     return worstWithAll([...phases, ...sharing.map(({ phaseWith }) => phaseWith(phases))]);
@@ -246,12 +247,16 @@ function tapsOverTime(grid: Network, sources: readonly Profiles[], options: Unkn
 /** Returns a function that finds out how bad it gets with some phases. */
 function calculatorFor(
   repeated: RepeatedGrid, rest: Network, powers: readonly PowerOnPhases[], over: ValuesOverTime, timetable: Timetable | undefined,
-  mayStop: () => void,
+  options: PowerFlowOptions, mayStop: () => void,
 ): (phases: Phases) => WorstValues {
+  const { steps } = over;
+  const limited = timetable?.limited ?? [];
+  const isLong = steps.length > FEW_STEPS;
+  const levels = isLong && hasCurves(repeated) ? inverterLevels(repeated, powers, over) : undefined;
   const measure = watchPhases(repeated.model as PhaseModel, repeated.solver, rest);
   const [moment, findWorst] = [emptyMoment(rest), worstFinder(rest)];
   const calculateAt = (step: number): WorstValues => {
-    const found = repeated.solve(over.valuesAt(step), over.positionsAt(step));
+    const found = (levels ?? repeated).solve(over.valuesAt(step), over.positionsAt(step));
     if (!("positions" in found)) return NO_SOLUTION;
     measure(moment);
     return findWorst(moment, timetable && { time: timetable.calendar.timeAt(step), step });
@@ -259,13 +264,14 @@ function calculatorFor(
   const follow = (phases: Phases): void => repeated.follow(powers.map((power) => {
     return power.number === undefined ? power : { ...power, item: { ...power.item, phase: phases[power.number] } as PowerOnPhases["item"] };
   }));
-  const { steps } = over;
-  const limited = timetable?.limited ?? [];
-  const shared = shareColumns(powers, over, limited);
-  const care = careFor({ hasCurves: hasCurves(repeated), hasLimits: limited.length > 0 });
-  const worstSteps = steps.length > FEW_STEPS
-    ? worstStepsFinder(repeated, rest, shared.powers, shared.over, care.candidates, mayStop)
-    : undefined;
+  const care = careFor({ hasCurves: levels !== undefined, hasLimits: limited.length > 0 });
+  const finder = (): ReturnType<typeof worstStepsFinder> => {
+    const shared = shareColumns(powers, over, limited);
+    if (levels === undefined) return worstStepsFinder(repeated, rest, shared.powers, shared.over, care.candidates, mayStop);
+    const plain = withoutCurves(rest, shared.powers);
+    return worstStepsFinder(repeatedGrid(plain.grid, options), plain.grid, plain.powers, shared.over, care.candidates, mayStop, levels);
+  };
+  const worstSteps = isLong ? finder() : undefined;
   if (worstSteps === undefined) {
     return (phases) => {
       follow(phases);
@@ -276,8 +282,8 @@ function calculatorFor(
   }
   const powersAt = comparable(powers, over, limited);
   return (phases) => {
-    const candidates = worstSteps(phases);
     follow(phases);
+    const candidates = worstSteps(phases);
     return searchWorst(candidates, care, powersAt, calculateAt) ?? calculateAt(steps[0]);
   };
 }
@@ -285,12 +291,19 @@ function calculatorFor(
 /**
  * Returns the power in each column at a step, so that one can see how similar two steps are. With a limit, each roof has a column
  * of its own. All with the same sun still count together, because next to everything else, a single one would hardly count.
+ *
+ * Inverters that go by the voltage give as much reactive power as it takes, however little sun there is. But without any, they are
+ * off. So a step just after sunset has less in common with one just before than their powers say.
  */
 function comparable(
   powers: readonly PowerOnPhases[], { steps, valuesAt }: ValuesOverTime, limited: Timetable["limited"],
 ): (step: number) => Float64Array {
-  const mwPerValue = new Float64Array(valuesAt(steps[0]).length);
-  for (const { item, column, mwPerValue: mw } of powers) mwPerValue[column] += Math.abs(mw * item.scaling);
+  const count = valuesAt(steps[0]).length;
+  const [mwPerValue, mvarIfOn] = [new Float64Array(count), new Float64Array(count)];
+  for (const { list, item, column, mwPerValue: mw } of powers) {
+    mwPerValue[column] += Math.abs(mw * item.scaling);
+    if (list === "staticGenerators" && mw !== 0) mvarIfOn[column] += mostMvarOf(item as StaticGenerator);
+  }
   const sunOf = new Map(limited.map(({ does, could }) => [does, could]));
   const columns = Array.from(mwPerValue, (_, column) => sunOf.get(column) ?? column);
   const places = new Map([...new Set(columns)].map((column, i) => [column, i]));
@@ -299,9 +312,12 @@ function comparable(
   return (step) => {
     let sums = found.get(step);
     if (sums === undefined) {
-      found.set(step, (sums = new Float64Array(places.size)));
+      found.set(step, (sums = new Float64Array(2 * places.size)));
       const values = valuesAt(step);
-      for (let column = 0; column < values.length; column++) sums[placeOf[column]] += values[column] * mwPerValue[column];
+      for (let column = 0; column < values.length; column++) {
+        sums[placeOf[column]] += values[column] * mwPerValue[column];
+        if (values[column] !== 0) sums[places.size + placeOf[column]] += mvarIfOn[column];
+      }
     }
     return sums;
   };

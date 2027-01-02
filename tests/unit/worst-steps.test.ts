@@ -1,12 +1,13 @@
-import { expect, test } from "vitest";
-import { Network, type Phase } from "../../src/index.ts";
+import { describe, expect, test } from "vitest";
+import { Network, type Phase, type WorstValues } from "../../src/index.ts";
+import { inverterLevels, withoutCurves } from "../../src/inverter-levels.ts";
 import { PHASES } from "../../src/model/phases.ts";
-import { repeatedGrid } from "../../src/moments.ts";
+import { type RepeatedGrid, repeatedGrid } from "../../src/moments.ts";
 import { emptyMoment } from "../../src/results/collect-over-time.ts";
 import { watchPhases } from "../../src/results/measure-moment.ts";
 import type { PhaseModel } from "../../src/results/phase-flows.ts";
-import { badness, KINDS, worstFinder } from "../../src/results/worst-values.ts";
-import { type PowerOnPhases, type ValuesOverTime, worstStepsFinder } from "../../src/worst-steps.ts";
+import { badness, type Kind, KINDS, worstFinder } from "../../src/results/worst-values.ts";
+import { type Candidate, type PowerOnPhases, type ValuesOverTime, worstStepsFinder } from "../../src/worst-steps.ts";
 import { randomNumbers } from "./random-numbers.ts";
 
 const HOMES = 12;
@@ -34,6 +35,19 @@ function twoStreets(): Network {
   return network;
 }
 
+const follow = (grid: RepeatedGrid, powers: readonly PowerOnPhases[], phases: ReadonlyArray<Phase | undefined>): void =>
+  grid.follow(powers.map((power) => (power.number === undefined ? power : { ...power, item: { ...power.item, phase: phases[power.number] } as typeof power.item })));
+
+/** The worst values of each step, calculated one after the other. */
+function everyStep(grid: RepeatedGrid, network: Network, over: ValuesOverTime): WorstValues[] {
+  const [measure, moment, findWorst] = [watchPhases(grid.model as PhaseModel, grid.solver, network), emptyMoment(network), worstFinder(network)];
+  return Array.from(over.steps, (step) => {
+    expect(grid.solveAt(over.valuesAt(step), over.positionsAt(step))).toBeUndefined();
+    measure(moment);
+    return findWorst(moment);
+  });
+}
+
 test("with little power, the estimates for the worst steps are as good as a calculation of every step", () => {
   const network = twoStreets();
   const random = randomNumbers(11);
@@ -47,17 +61,12 @@ test("with little power, the estimates for the worst steps are as good as a calc
   }));
   const grid = repeatedGrid(network, { toleranceMva: 1e-13 });
   const worstSteps = worstStepsFinder(grid, network, powers, over, { most: 100, ofEachSide: 0 })!;
-  const [measure, moment, findWorst] = [watchPhases(grid.model as PhaseModel, grid.solver, network), emptyMoment(network), worstFinder(network)];
 
   for (let draw = 0; draw < 5; draw++) {
     const phases = Array.from({ length: HOMES - KNOWN.length }, (): Phase | undefined => (random() < 0.2 ? undefined : PHASES[Math.floor(3 * random())]));
     const estimated = worstSteps(phases);
-    grid.follow(powers.map((power) => (power.number === undefined ? power : { ...power, item: { ...power.item, phase: phases[power.number] } as typeof power.item })));
-    const exact = values.map((each, step) => {
-      expect(grid.solveAt(each, positions[step])).toBeUndefined();
-      measure(moment);
-      return findWorst(moment);
-    });
+    follow(grid, powers, phases);
+    const exact = everyStep(grid, network, over);
     for (const kind of KINDS) {
       const badAt = exact.map((worst) => badness(kind, worst));
       const sorted = [...badAt].sort((a, b) => b - a);
@@ -69,6 +78,71 @@ test("with little power, the estimates for the worst steps are as good as a calc
       }
     }
   }
+});
+
+describe("with inverters that go by the voltage", () => {
+  const network = twoStreets();
+  network.externalGrids.update("Grid", { vmPu: 1.02 });
+  // They start at 1.03 pu, which most houses only get to on sunny days.
+  for (let i = 0; i < HOMES; i++) {
+    network.addStaticGenerator({ name: `Roof ${i}`, bus: `House ${i}`, pMw: 0.006, phase: i === 0 ? "L1" : "unknown", qCurve: "Q(V)" });
+  }
+  const random = randomNumbers(11);
+  const values = Array.from({ length: STEPS }, (_, step) => Float64Array.of(...Array.from({ length: HOMES }, () => random()), (step % 5) / 4));
+  const over: ValuesOverTime = { steps: Int32Array.from(values.keys()), valuesAt: (step) => values[step], positionsAt: (step) => [step % 7] };
+  let number = 0;
+  const powers = [...network.loads, ...network.staticGenerators].map((item, i): PowerOnPhases => ({
+    list: i < HOMES ? "loads" : "staticGenerators", item, column: Math.min(i, HOMES), reactiveColumn: Math.min(i, HOMES), size: "pMw",
+    mwPerValue: i < HOMES ? 1e-3 : 6e-3, mvarPerValue: 0, mvarAlways: 0, number: item.phase === "unknown" ? number++ : undefined,
+  }));
+  const grid = repeatedGrid(network, { toleranceMva: 1e-13 });
+  const phases = Array.from({ length: number }, () => PHASES[Math.floor(3 * random())]);
+
+  /** The worst steps with levels. */
+  function estimate(most: number, ofEachLevel: number): Record<string, Candidate[]> {
+    const levels = inverterLevels(grid, powers, over);
+    const plain = withoutCurves(network, powers);
+    const limits = { most, ofEachSide: 0, ofEachLevel };
+    const worstSteps = worstStepsFinder(repeatedGrid(plain.grid, {}), plain.grid, plain.powers, over, limits, () => {}, levels)!;
+    follow(grid, powers, phases);
+    return worstSteps(phases);
+  }
+
+  test("the estimates follow them from level to level", () => {
+    follow(grid, powers, phases);
+    const exact = everyStep(grid, network, over);
+    /** The largest error, as a share of the difference between the worst and the best step. */
+    const mostOff = (found: Record<string, Candidate[]>, kind: Kind): number => {
+      const badAt = exact.map((worst) => badness(kind, worst));
+      return Math.max(...found[kind].map(({ step, value }) => Math.abs(value - badAt[step]))) / (Math.max(...badAt) - Math.min(...badAt));
+    };
+    const withLevels = estimate(STEPS, 0);
+    for (const kind of KINDS) {
+      expect(withLevels[kind]).toHaveLength(STEPS);
+      expect(mostOff(withLevels, kind), kind).toBeLessThan(0.02);
+    }
+    // Without levels, estimates only know what inverters do at one moment.
+    const without = worstStepsFinder(grid, network, powers, over, { most: STEPS, ofEachSide: 0 })!(phases);
+    for (const kind of ["highestVoltage", "highestUnbalance"] as const) expect(mostOff(without, kind), kind).toBeGreaterThan(0.1);
+  });
+
+  test("at least so many steps are from each level, however good it looks there", () => {
+    const [all, few, more] = [estimate(STEPS, 0), estimate(20, 0), estimate(20, 5)];
+    const levels = [...new Set(all.lowestVoltage.map(({ level }) => level))];
+    expect(levels.length).toBeGreaterThan(4);
+    const countIn = (found: readonly Candidate[]): number[] => levels.map((level) => found.filter((one) => one.level === level).length);
+    // Many steps have the same voltage as the grid. Which one of those comes first does not matter.
+    const expectSame = (found: readonly Candidate[], wanted: readonly Candidate[]): void =>
+      expect(found.map(({ value }) => value)).toEqual(wanted.map(({ value }) => expect.closeTo(value, 9)));
+    for (const kind of KINDS) {
+      const worst = all[kind].slice(0, 20);
+      expectSame(few[kind], worst);
+      const ofLevels = levels.flatMap((level) => all[kind].filter((one) => one.level === level).slice(0, 5));
+      expectSame(more[kind], [...new Set([...worst, ...ofLevels])].sort((a, b) => b.value - a.value));
+      expect(Math.min(...countIn(few[kind])), kind).toBe(0);
+      expect(Math.min(...countIn(more[kind])), kind).toBeGreaterThanOrEqual(5);
+    }
+  });
 });
 
 /** The worst steps of a cable. 200 noons come first, from the sunniest one on, and then 200 nights. It is as busy as at noon then, times this. */

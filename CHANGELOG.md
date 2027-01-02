@@ -1,5 +1,11 @@
 # Changes
 
+## 0.8.0
+
+Corrected:
+
+- **Inverters that react to the voltage, on phases that nobody knows.** Over a year, powerlib could miss the worst moments of a weak grid, because it did not estimate well what such inverters do. In a long street with 907 buses, 1 of 12 values was off, such as 1.34% instead of 1.49% for the highest unevenness. Now all of them are right there. This goes for `runUnknownPhases` with `qCurve: "Q(V)"` or a curve of your own, since version 0.6.
+
 ## 0.7.0
 
 New:

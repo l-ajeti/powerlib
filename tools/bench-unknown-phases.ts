@@ -1,4 +1,4 @@
-// Draws unknown phases in four grids over a year, without and with batteries and limits on the feed-in, and measures how long that
+// Draws unknown phases in five grids over a year, without and with batteries and limits on the feed-in, and measures how long that
 // takes. Then compares 40 draws with calculating every quarter hour. Prints a table for docs/validation.md, as a part of npm run bench.
 import { execFile, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -20,11 +20,13 @@ interface Case {
   /** In the largest grid, a whole year for each of the draws would take too long. */
   readonly compared?: Pick<UnknownPhasesOptions, "from" | "to">;
 }
+const ONE_WEEK = { from: "2019-05-27", to: "2019-06-02" };
 const WITHOUT: Record<string, Case> = {
   "cigre_lv": { file: "cigre_lv" },
   "village": { file: "village" },
   "village, Q(V)": { file: "village", solar: { qCurve: "Q(V)" } },
-  "ieee_european_lv": { file: "ieee", compared: { from: "2019-05-27", to: "2019-06-02" } },
+  "ieee_european_lv": { file: "ieee", compared: ONE_WEEK },
+  "ieee_european_lv, Q(V)": { file: "ieee", solar: { qCurve: "Q(V)" }, compared: ONE_WEEK },
 };
 const allWith = (what: string, more: Partial<Case>): Record<string, Case> =>
   Object.fromEntries(Object.entries(WITHOUT).map(([name, grid]) => [`${name}, ${what}`, { ...grid, ...more }]));
