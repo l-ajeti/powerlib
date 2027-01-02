@@ -147,6 +147,21 @@ One question can compare all of them. For everything that you don't mention, pow
 
 Ask about a whole year, or at least a day. In a single moment, a battery does nothing unless you say how much power it takes or gives.
 
+## Ask about limits on feed-in
+
+> The grid of our village is in ~/Documents/village.json, and a home uses about 3.5 MWh a year. Every home gets 10 kW of solar. What changes over a year if each roof may feed in at most 60% of its size, or 50%? And what if every second home also has a 10 kWh battery that waits for the sunniest hours?
+
+Without a limit, the transformer is overloaded for 28 hours a year, by up to 21%. With 60%, it never gets above 84%, and with 50%, not above 70%. That costs 1.7% or 5.7% of the solar energy. With the batteries, 60% only costs 0.9%. You can try it with [village.json](evals/files/village.json) too.
+
+You only need to say the limit. powerlib works out how much each roof is held back, for every quarter hour:
+
+- **The home comes first.** The limit counts where the home meets the grid. So what the home needs and what its battery takes never gets held back. This is the rule in Germany, for example.
+- **Real roofs lose more than the built-in one.** That is the average of roofs that face south, east and west. It hides how some of them are above the limit while others are below it. So the answer also says what would get lost if each roof faced one way: 2.8% with 60% here, or 5.6% if all of them faced south.
+- **A battery that charges from its roof first changes nothing here,** because it is full before the sun is strongest.
+- **The limit goes by the size of the solar panels.** If you have measured values in kW, also say how large the roof is. Otherwise, powerlib takes the highest value in the file, and the answer says so.
+
+Ask about a whole year, or at least a day. In a single moment, the answer cannot say how much energy gets lost.
+
 ## Ask about short circuits
 
 > Take the grid in ~/Documents/oberrhein.json. The 110 kV grid has a short-circuit power of 5,000 MVA. How high is the short-circuit current at each bus, and can 20 kV switchgear for 16 kA and a peak of 40 kA take it?
@@ -170,7 +185,7 @@ If something is missing, powerlib names it, so that the AI can ask you for it. I
 
 | Tool | What it does |
 |---|---|
-| `run_power_flow` | Calculates a grid, from the question or from a file, at one moment or over a day or year. If something is on a single phase, it calculates each phase, and over time, it works out when batteries charge. It remembers the grid, so the next question only has to send what changes. One call can compare up to 100 variants, or take out every line, transformer or generator in turn. |
+| `run_power_flow` | Calculates a grid, from the question or from a file, at one moment or over a day or year. If something is on a single phase, it calculates each phase, and over time, it works out when batteries charge, and how much limits on feed-in hold back. It remembers the grid, so the next question only has to send what changes. One call can compare up to 100 variants, or take out every line, transformer or generator in turn. |
 | `run_short_circuit` | Calculates the short-circuit current at every bus after IEC 60909, between phases and to earth, and whether switchgear can take it. The grid needs some more data for that. If any is missing, the answer names all of it. |
 | `find_standard_types` | Lists standard cables, overhead lines and transformers with their data. |
 
@@ -195,6 +210,8 @@ Six questions about a day or a year, and two older ones, got [22 of 24](evals/re
 Six questions about equipment on a single phase, and two older ones, were [answered right](evals/results/single-phase.md) in 24 of 24 cases. All models told powerlib what is on a single phase, even where a question only mentioned ordinary sockets.
 
 Six questions about batteries, and two older ones, got [23 of 24](evals/results/batteries.md) right answers. In the other one, a model gave each home a thousandth of the energy it needs. powerlib warns about that now.
+
+Four questions about limits on feed-in, and two older ones, were [answered right](evals/results/feed-in.md) in 17 of 17 cases. Two models did not want the average of all roofs, and gave each roof a direction of its own. Since then, the answer has both.
 
 ## Licence
 

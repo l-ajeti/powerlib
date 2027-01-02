@@ -7,9 +7,10 @@ powerlib calculates voltages, loadings, losses and short-circuit currents in ele
 - **It calculates a whole year.** You learn how many hours something is overloaded, when the worst moment is, and how much energy gets lost. The values come from your own files, or from a real year that is built in, with homes, heat pumps, electric cars, solar and wind.
 - **It knows that a street has three phases.** Sockets, small solar roofs and slow car chargers only use one of them. If nobody knows which one, powerlib draws the phases by chance, and says what to expect.
 - **It knows what home batteries do.** You only say how large they are. powerlib works out when each one charges from its own roof, and whether that helps the grid.
+- **It knows limits on feed-in.** In many places, new solar roofs may only feed in a part of what they could, such as 60% of their size. powerlib works out how much that helps the grid, and how much solar energy gets lost.
 - **It notices mistakes,** such as kW in place of MW, or a transformer connected the wrong way round. It names the equipment and the probable cause.
-- **It is checked.** Results match pandapower in more than 250 grids with up to 9,241 buses, and MATPOWER's equations in 76 grids with up to 13,659. Single phases and calculations over time match both pandapower and power-grid-model, short circuits the published examples for their standard, and batteries a second calculation that was written separately.
-- **AI models get it right.** Three of them gave [90 of 90](mcp/evals/results/final.md) right answers to questions about grids, [24 of 24](mcp/evals/results/files-2.md) about grid files, [24 of 24](mcp/evals/results/short-circuits.md) about short circuits, [23 of 24](mcp/evals/results/version-0.4.md) about faults to earth and tap changers, [22 of 24](mcp/evals/results/over-time.md) about a day or a year, [24 of 24](mcp/evals/results/single-phase.md) about single phases, and [23 of 24](mcp/evals/results/batteries.md) in the latest round, mostly about batteries.
+- **It is checked.** Results match pandapower in more than 250 grids with up to 9,241 buses, and MATPOWER's equations in 76 grids with up to 13,659. Single phases and calculations over time match both pandapower and power-grid-model, short circuits the published examples for their standard, and batteries and limits on feed-in a second calculation that was written separately.
+- **AI models get it right.** Three of them gave [90 of 90](mcp/evals/results/final.md) right answers to questions about grids, [24 of 24](mcp/evals/results/files-2.md) about grid files, [24 of 24](mcp/evals/results/short-circuits.md) about short circuits, [23 of 24](mcp/evals/results/version-0.4.md) about faults to earth and tap changers, [22 of 24](mcp/evals/results/over-time.md) about a day or a year, [24 of 24](mcp/evals/results/single-phase.md) about single phases, [23 of 24](mcp/evals/results/batteries.md) about batteries, and [17 of 17](mcp/evals/results/feed-in.md) in the latest round, mostly about limits on feed-in.
 - **It is small and fast.** It has no dependencies, runs in Node and in the browser, and takes milliseconds, or about a second for a whole year.
 
 ## Ask an AI about a grid
@@ -37,6 +38,10 @@ Or about what only uses one of the three phases:
 Or about batteries:
 
 > The grid of our village is in ~/Documents/village.json. Every roof has 4.6 kW of solar, and every second home gets a 10 kWh battery. How much does that lower the highest voltage and the load on the transformer over a year, and how much less power flows back?
+
+Or about a limit on what the roofs feed in:
+
+> The grid of our village is in ~/Documents/village.json. Every home gets 10 kW of solar. What changes over a year if each roof may feed in at most 60% of its size, or 50%? And what if every second home also has a 10 kWh battery?
 
 Or about short circuits:
 
@@ -105,7 +110,7 @@ for (const pMw of [0.35, 0.4, 0.45]) {
 In a web page without a build step, import it from a CDN, inside `<script type="module">`:
 
 ```js
-import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.7/dist/index.js";
+import { Network, runPowerFlow } from "https://cdn.jsdelivr.net/npm/powerlib@0.8/dist/index.js";
 ```
 
 ## Read a grid file
@@ -170,7 +175,7 @@ The unit is part of each field's name: `vnKv` is in kV, `pMw` in MW, `rOhmPerKm`
 - A load draws the same power at any voltage. `constZPPercent: 100` makes it a heater, which draws less when the voltage falls. [How loads depend on the voltage](docs/modelling.md#loads-that-depend-on-the-voltage) says what the other shares do.
 - With `phase: "L1"`, a load or static generator is [on a single phase](#equipment-on-a-single-phase). Otherwise, its power is spread evenly over all three.
 - Over a day or a year, a battery [charges and feeds in by itself](#batteries). At a single moment, it only does what `pMw` says, which is negative while it feeds in.
-- With `maxFeedInPercent: 60`, at most 60% of `pMw` reaches the grid from its bus. What the loads and batteries there draw comes first, and only the rest is held back.
+- With `maxFeedInPercent: 60`, at most 60% of `pMw` reaches the grid from its bus. What the loads and batteries there draw comes first, and only the rest [is held back](#limits-on-feed-in).
 - With `qCurve: "Q(V)"`, a solar inverter [reacts to the voltage](docs/modelling.md#inverters-that-set-their-reactive-power): it draws reactive power when the voltage is high, which lowers it.
 - `lineTypes`, `transformerTypes` and `threeWindingTransformerTypes` list the standard types with their data.
 - Your editor shows what each field means. [How equipment is modelled](docs/modelling.md) has the equations.
@@ -313,6 +318,42 @@ Without batteries, it is 54%, 172 MWh and 33%. So these batteries store a lot of
 
 `year.battery(name)` says how much a battery takes in (`chargedMwh`) and gives back (`dischargedMwh`), on how many days it gets full (`daysFull`), what it holds at some time (`contentAt(time)`), and since when it has been full then (`fullSince(time)`). `year.ownUse()` is for all homes with solar, and `year.ownUse(["loadbus_1_1"])` for some of them. [How batteries are modelled](docs/modelling.md#batteries) has the details.
 
+## Limits on feed-in
+
+In many places, new solar roofs may not feed in all that they could make. With `maxFeedInPercent: 60`, it is at most 60% of `pMw`, which is the size of the solar panels. Over a day or a year, powerlib works out how much each roof is held back at every step. Here, every home in the village has 10 kW of solar. For three limits, this prints the highest loading of the transformer, how long it is overloaded, and how much solar energy gets lost:
+
+```ts
+import { readFileSync } from "node:fs";
+import { changeGrid, Network, readGridFile, runTimeSeries } from "powerlib";
+import { germany2019 } from "powerlib/profiles";
+
+const village = readGridFile(readFileSync("village.json", "utf8")).grid;
+for (const maxFeedInPercent of [100, 60, 50]) {
+  const { grid } = changeGrid(village, {
+    loads: [{ name: "*", profile: "home", mwhPerYear: 3.5 }],
+    staticGenerators: [{ name: "Solar *", every: 1, pMw: 0.01, profile: "solar", maxFeedInPercent }],
+  });
+  const year = runTimeSeries(Network.fromJSON(grid), { profiles: germany2019 });
+  const [loading, lost] = [year.highestLoading?.value.toFixed(0), year.energy.heldBackMwh?.toFixed(1)];
+  console.log(`${maxFeedInPercent}%: transformer ${loading}%, overloaded for ${year.hoursOverloaded} hours, ${lost} MWh lost`);
+}
+```
+
+```text
+100%: transformer 121%, overloaded for 28.25 hours, 0.0 MWh lost
+60%: transformer 84%, overloaded for 0 hours, 9.6 MWh lost
+50%: transformer 70%, overloaded for 0 hours, 32.3 MWh lost
+```
+
+All roofs together could make 568 MWh a year. So a limit of 60% costs 1.7% of that, and one of 50% costs 5.7%.
+
+- **The home comes first.** The limit counts where the home meets the grid. What the home needs and what its battery takes is not part of it. So while a home here draws 1 kW, its roof can make up to 7 kW with a limit of 60%.
+- **Real roofs lose more than the average of many.** "solar" is the mean of roofs that face south, east and west. That hides how some of them are above their limit while others are below it. `year.heldBackByDirection()` says what would get lost if each roof faced one way: 15.7 MWh with 60%, or 37 MWh if all of them faced south.
+- **Batteries help if they wait for the sunniest hours.** If every second home has one with 10 kWh and `charging: "solar peak"`, 5.1 MWh get lost in place of 9.6. With "own solar", nothing changes, because they are full by then.
+- **It also works at a single moment,** for solar and wind parks, and with [phases that nobody knows](#equipment-on-a-single-phase).
+
+`year.heldBack` has each of these roofs, with the energy that it loses (`mwh`), all that it could make (`couldMwh`), and for how many `hours` it is held back. `highestPercent` is the most that would reach the grid without the limit, so a limit above that does nothing. [How limits on feed-in are modelled](docs/modelling.md#limits-on-feed-in) has the details.
+
 ## Equipment on a single phase
 
 A socket, a small solar roof, or a car that charges with up to 4.6 kW usually only uses one of the three phases. `phase` says which one. Here, a car charges at the end of 300 m of cable:
@@ -375,7 +416,7 @@ In turn: 1.038 pu, 54%
 All on the same phase: 1.138 pu, 163%
 ```
 
-So in 95 of 100 draws, the voltage stays at 248 V or below for the whole year, and the busiest phase of the transformer at 83% or below. If everybody picked the same phase, both would be too high. This takes about 4 seconds.
+So in 95 of 100 draws, the voltage stays at 248 V or below for the whole year, and the busiest phase of the transformer at 83% or below. If everybody picked the same phase, both would be too high. This takes about 2 seconds.
 
 Each of these also has the `lowestVoltage`, the `busiestLine` and the `highestUnbalance`, which says how uneven the phases get. `typical` is the draw in the middle, `evenly` has everything spread over all three phases, and `draws` holds all of them. Each draw has its grid as `network`, to take a closer look. [Batteries](#batteries) are on the phase of the roof at their bus, as if they shared an inverter, unless they have a `phase` of their own, or "all". `summarizeUnknownPhases` puts all of this into words. [Phases that nobody knows](docs/modelling.md#phases-that-nobody-knows) has the details.
 
@@ -489,7 +530,7 @@ With [equipment on a single phase](#equipment-on-a-single-phase), these values a
 | `result.threeWindingTransformer(name)` | `loadingPercent`, which is the highest of `loadingHvPercent`, `loadingMvPercent` and `loadingLvPercent`, `iHvKa`, `iMvKa`, `iLvKa`, losses `plMw`, `qlMvar`, the power that enters on each side: `pHvMw`, `qHvMvar`, `pMvMw`, `qMvMvar`, `pLvMw`, `qLvMvar`, and `tapPos` |
 | `result.externalGrid(name)` | What it supplies: `pMw`, `qMvar`. Negative means that it receives power |
 | `result.generator(name)` | What it feeds in: `pMw`, `qMvar`, and `limitedBy` if it runs at a limit |
-| `result.staticGenerator(name)` | What it feeds in: `pMw`, `qMvar`. With a curve, its reactive power goes by the voltage or by its active power |
+| `result.staticGenerator(name)` | What it feeds in: `pMw`, `qMvar`. With a curve, its reactive power goes by the voltage or by its active power. With a [limit on its feed-in](#limits-on-feed-in), also how much more it could make: `heldBackMw` |
 | `result.load(name)` | What it draws at the voltage of its bus: `pMw`, `qMvar` |
 | `result.battery(name)` | What it draws: `pMw`, `qMvar`. Negative while it feeds in |
 | `result.shunt(name)` | What it draws: `pMw`, `qMvar` |

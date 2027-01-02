@@ -2,9 +2,28 @@
 
 ## 0.8.0
 
+New:
+
+- **Limits on feed-in.** With `maxFeedInPercent: 60`, at most 60% of a roof's size reaches the grid. What its home needs and what its battery takes comes first. Over a day or a year, powerlib works out how much each roof is held back, how much solar energy gets lost, and what that does to voltages and loadings. It also works at a single moment, for solar and wind parks, and with phases that nobody knows. In an AI app, just ask, also about several limits at once.
+- **What single roofs lose.** The built-in "solar" is the average of roofs that face south, east and west, and a limit costs less there than on real roofs. So the answer also says what would get lost if each roof faced one way. In code, that is `heldBackByDirection()`.
+- **It notices mistakes here too,** such as 0.6 in place of 60, or a limit for several homes at one bus.
+
 Corrected:
 
-- **Inverters that react to the voltage, on phases that nobody knows.** Over a year, powerlib could miss the worst moments of a weak grid, because it did not estimate well what such inverters do. In a long street with 907 buses, 1 of 12 values was off, such as 1.34% instead of 1.49% for the highest unevenness. Now all of them are right there. This goes for `runUnknownPhases` with `qCurve: "Q(V)"` or a curve of your own, since version 0.6.
+- **Inverters that react to the voltage, on phases that nobody knows.** Over a year, powerlib could miss the worst moments of a weak grid, because it did not estimate well what such inverters do. In a long street with 907 buses, 1 of 12 values was off, such as 1.34% instead of 1.49% for the highest unevenness. Now all of them are right there. This goes for `runUnknownPhases` with `qCurve: "Q(V)"` or a curve of your own, since version 0.6. It takes longer in return: for a village, 100 draws of a year take 8 seconds instead of 5, or 19 instead of 13 with batteries.
+
+Better:
+
+- **Working out when batteries charge** takes half the time. With 753 different ones, that is 0.2 to 0.5 seconds for a year instead of 0.5 to 1.
+- **Unknown phases with batteries** take less time if no inverter reacts to the voltage. For a village, 100 draws of a year take 4 seconds instead of 7.
+- **If a town is too large** for unknown phases with inverters that react to the voltage, an AI app hears so after 23 seconds instead of 83. It also hears that it can ask for the worst hours if a whole day still takes too long.
+- In an AI app, all roofs can get another direction at once, such as "solar south" in place of "solar".
+- If an AI app sends a CSV file in place of a grid, powerlib says where it belongs. If a name of values does not exist, the error lists all names in the file.
+
+Different, if you use powerlib in code:
+
+- `energy.heldBackMwh`, `heldBack`, and `heldBackMw` of a static generator are only there if something has a limit.
+- An engine of your own gets the power that is left under the limits, so nothing changes for it.
 
 ## 0.7.0
 

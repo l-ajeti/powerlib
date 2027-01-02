@@ -326,6 +326,35 @@ content = content - power · hours / √(efficiencyPercent / 100)    while it fe
 
 **"solar peak" is the best case,** because it knows how sunny each day will be. In a trial with the simplest forecast, which says that today will be like yesterday, about half of the effect was left on sunny days, and nothing at the worst moment of the year.
 
+### Limits on feed-in
+
+A static generator with `maxFeedInPercent` may only feed in that share of its size. This counts where its home meets the grid, as in the German law: what the loads and batteries at the same bus draw comes first, added up over all three phases.
+
+```text
+room  = maxFeedInPercent / 100 · size + what loads and batteries there draw      at least 0
+share = room / what the limited static generators there could make               at most 1
+```
+
+Each of those static generators then makes this share of what it could. None of that depends on the voltage, so powerlib works it out before it calculates the grid, and after it has worked out the batteries. They charge as if there was no limit.
+
+| The limit is a share of | When |
+|---|---|
+| `pMw` | Nearly always. It is the size of the solar panels |
+| What 1 stands for in the built-in values | There is only `mwhPerYear`, or a `pMw` that does not fit it. With "solar" and 10 MWh a year, the size is 10 kW |
+| `snMva`, or else the highest power over time | Values of your own are in kW or kWh, or there is an `mwhPerYear` with them, and their highest one is not between 10 and 130% of `pMw`. `assumptions` names the size if it had to be the highest power |
+
+- **Several at one bus** share their limits, and each gives up the same share of its power. What a static generator without a limit makes there does not count.
+- **Several homes at one bus** count as one building. That is right if all of them have the same roof. If only some have one, the others use up what would be held back, so less gets lost than in reality. powerlib warns about that.
+- **Without a load or battery at its bus,** the limit counts for all that it makes. That is how it works for a solar or wind park, and `assumptions` says so.
+- **Its inverter stays as large as it is.** So a `qCurve` goes by the rating of the whole roof, and not by what is left of it.
+- **If powerlib skips steps,** it still works out every one for `heldBack`. `energy.heldBackMwh` and the months are estimates then, like all other energies.
+- **At a single moment,** `pMw` is both the size and what the roof could make. `heldBackMw` in its results says how much of that is held back.
+- **Short circuits** stay the same.
+
+**Roofs that follow "solar" lose less than real ones.** While one of the three plants behind it is above a limit, another one is often below it, and the mean hides that: of all quarter hours in which at least one of them makes more than 60% of its size, the mean makes less in 46%. `heldBackByDirection()` works out the same limits once more with "solar south", "solar east" and "solar west" in place of it. `directions` has the loss if all of them faced that way, and `evenly` the mean of the three, which is the loss if the same number faced each way. The grid itself hardly notices the difference: in a village with 57 homes, the transformer reached the same loading either way.
+
+In a trial with the 26 measured homes behind the built-in year, each with a south roof of 5 kW, a battery with 5 kWh and a limit of 50%, 7.3% of the solar energy got lost. A [study of 74 homes](https://solar.htw-berlin.de/wp-content/uploads/WENIGER-2016-Klug-gespeichert-statt-abgeregelt.pdf) by HTW Berlin has about 8%.
+
 ### What gets counted
 
 - **Every step counts with its full length,** so with quarter hours, `hoursOverloaded` goes in steps of 0.25.
@@ -375,6 +404,7 @@ The 50 cars charge at the same times as the 200 they come from: the share of eac
 
 - **How the things in a home spread over the three phases.** With "home", each phase gets a third. In the same measurements, the busiest phase of a home has 45% of its energy. In a trial with 57 homes, measured ones instead of "home" lowered the lowest voltage by another 4 to 8 V. Where every second home also had a charger, it was 1 to 2 V, because the chargers matter more.
 - **What batteries can do beyond this,** such as plan ahead for prices that change every hour, react to the voltage, or serve a whole street. They can follow values of your own for that. What they use themselves, how they age, and a reserve for power cuts are left out too.
+- **Limits on feed-in that come and go,** such as signals of the grid operator, limits for each phase, and roofs that feed in less when the voltage gets high. A limit in kW works if you turn it into a share of `pMw`.
 - **How long a tap changer waits** before it moves. Real ones mostly react within minutes, so it hardly shows in quarter hours.
 
 ## Short circuits

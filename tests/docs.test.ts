@@ -97,7 +97,7 @@ describe("the tables in the README match the code", () => {
       transformers: [{ name: "X", hvBus: "Y", lvBus: "Z", stdType: "0.4 MVA 20/0.4 kV" }],
       threeWindingTransformers: [{ name: "X", hvBus: "V", mvBus: "X", lvBus: "W", stdType: "63/25/38 MVA 110/20/10 kV" }],
       generators: [{ name: "X", bus: "Y", pMw: 0.1 }],
-      staticGenerators: [{ name: "X", bus: "Y", pMw: 0.1 }],
+      staticGenerators: [{ name: "X", bus: "Y", pMw: 0.1, maxFeedInPercent: 60 }],
       loads: [{ name: "X", bus: "Z", pMw: 0.1 }],
       shunts: [{ name: "X", bus: "Y", qMvar: -0.1 }],
       batteries: [{ name: "X", bus: "Z", capacityMwh: 0.01 }],

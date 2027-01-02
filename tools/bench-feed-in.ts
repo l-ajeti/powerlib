@@ -51,7 +51,7 @@ for (const key of new Set(cases.map(keyOf))) {
   const lost = mine.map((i) => year.heldBack![i].mwh * 1000);
   const wanted = mine.map((i) => south.reduce((sum, share, step) => sum + cases[i].solarMw * 1000 * share - expected[i][step], 0) / 4);
   const offWh = Math.max(...lost.map((kwh, k) => Math.abs(kwh - wanted[k]) * 1000));
-  const range = [Math.min(...lost), Math.max(...lost)].map((kwh) => kwh.toFixed(0)).join(" to ");
+  const range = [Math.min(...lost), Math.max(...lost)].map((kwh) => Math.round(kwh).toLocaleString("en")).join(" to ");
   const name = battery ? `${battery.capacityMwh! * 1000} kWh, ${battery.charging ?? "own solar"}` : "none";
   const worst = Math.max(...mine.map((i) => off[i]));
   console.log(`| ${[`${percent}%`, name, mine.length, (mine.length * YEAR).toLocaleString("en"), range, offWh.toExponential(0), worst.toExponential(0)].join(" | ")} |`);

@@ -1,6 +1,6 @@
 {
   "name": "powerlib",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Power flow and short circuits for electricity grids, at one moment or over a whole year: voltages, loadings, losses and fault currents. For AI apps, Node and the browser.",
   "keywords": [
     "power-flow",
@@ -11,6 +11,7 @@
     "three-phase",
     "unbalanced-load-flow",
     "battery-storage",
+    "curtailment",
     "power-systems",
     "electricity-grid",
     "electrical-engineering",

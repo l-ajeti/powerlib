@@ -22,6 +22,7 @@ What other tools calculate, so that the tests need no Python. `npm run reference
 | `random-single-phase.json` | The same for 200 random grids. power-grid-model solves all of them, and pandapower 102 | `single_phase.py` |
 | `time-series.json` | 15 of these grids over time from pandapower and power-grid-model, up to a whole year. Two are the village with equipment on a single phase | `time_series.py` |
 | `batteries.json` | What the batteries of nine made-up homes do over a year, and the village above with 38 batteries in pandapower and power-grid-model | `batteries.py` |
+| `feed-in.json` | What limits hold back at 13 made-up homes over a year, and the same village with limits at 49 of its 57 roofs in pandapower and power-grid-model | `feed_in.py` |
 | `germany-2019.json` | Samples and averages of the built-in year, before it is rounded, and when its single cars charge. This needs 510 MB of downloads, which the script names | `profiles.py` |
 | `published-short-circuits.test.ts` | Three example grids with the currents that IEC TR 60909-4 publishes for them, also to earth | Numbers from pandapower's tests |
 | `vector-groups.test.ts` | 96 currents to earth from PowerFactory, a commercial program, for 21 ways to connect a transformer | Numbers from pandapower's tests |

@@ -34,6 +34,11 @@ So does what [batteries](modelling.md#batteries) do over a year:
 - **A second calculation in Python,** written separately and in another way. Nine made-up homes have 13 batteries, with every way to charge. Each has to take in and give back the same energy on every day, and have the same power at every 97th quarter hour.
 - **pandapower 3.5.6 and power-grid-model 1.13:** the village with batteries at two thirds of its homes, once spread evenly and once on single phases. pandapower calculates every 97th quarter hour of the year, and power-grid-model all of them. No voltage differs by more than 1e-9 pu.
 
+And so does what [limits on feed-in](modelling.md#limits-on-feed-in) hold back over a year:
+
+- **A second calculation in Python,** which starts at the meter of each home and takes off the roofs what is too much there. 13 made-up homes have 15 roofs with a limit, some of them several, and 5 batteries. Each roof has to lose the same energy on every day, for the same number of hours, and have the same power at every 97th quarter hour.
+- **pandapower 3.5.6 and power-grid-model 1.13:** the same village with batteries, and limits from 0 to 70% at 49 of its 57 roofs, once spread evenly and once on single phases. pandapower knows no such limit. So a rule there turns each roof down until pandapower's own results say that the home feeds in no more than it may. No voltage differs by more than 6e-10 pu.
+
 [Short circuits](modelling.md#short-circuits) are compared with four sources, also in every run:
 
 - **The published examples** of the standard, in IEC TR 60909-4. The largest has generators, motors, and transformers with three windings. All of its 68 currents come out right, 20 of them to earth. So do the 6 to earth in the 400 V grid, and the 42 in the wind farm, with three kinds of turbines.
@@ -46,7 +51,7 @@ The tests also check what has to be true in any grid, without a reference:
 - The power balance at every bus, generation equal to load plus losses, and the solver's derivatives against numerical ones.
 - That the voltages are the ones a real grid would reach. The equations can have other solutions too. So almost 500 random feeders are compared with the voltages that follow when their load grows from zero in small steps.
 
-Some checks take longer, or need data that is too large for this repository. They last ran between 29 December 2026 and 1 January 2027:
+Some checks take longer, or need data that is too large for this repository. They last ran between 29 December 2026 and 2 January 2027:
 
 | Check | Result |
 |---|---|
@@ -68,14 +73,15 @@ Some checks take longer, or need data that is too large for this repository. The
 | 113 grid files, most of them without all data for short circuits | powerlib names exactly what is missing, compared with a separate script |
 | 24 attempts of AI models at questions about short circuits | [All right](../mcp/evals/results/short-circuits.md) |
 | A year of a village with solar inverters that react to the voltage or to their own power, 1,236 moments of it in pandapower | Same results, with voltages within 1.1e-8 pu, and always on the same side of 100% loading |
-| 5,691 calculations of grids without batteries, once with version 0.6.0 and once with this one: power flows, outages, short circuits, single phases, and grids over time | Not one digit of their 8.3 million numbers has changed |
-| 711 calls that AI models made in earlier tests, sent to version 0.6.0 and to this one | All answers are the same letter by letter |
+| 5,694 calculations of grids without limits on feed-in, once with version 0.7.0 and once with this one: power flows, outages, short circuits, single phases, and grids over time | In 5,693 of them, not one digit has changed. The other one is a village on unknown phases with inverters that react to the voltage, which powerlib [calculates in another way](#unknown-phases) now. No value there differs by more than 0.000003 percentage points |
+| 759 calls that AI models made in earlier tests, sent to version 0.7.0 and to this one | 757 answers are the same letter by letter. Version 0.7.0 refused the other two, because they wanted to turn all roofs in another direction at once. This one answers them |
 | Batteries at 26 measured homes, in 3.6 million quarter hours | Same power as in the second calculation, see [below](#batteries). On 18,980 days with "solar peak", a linear program looked for a better way to charge, and found none |
 | The energy of the built-in year | Load, solar and wind of Germany are within 1.5% of what its grid regulator [published](https://www.bundesnetzagentur.de/SharedDocs/Pressemitteilungen/DE/2021/20210102_smard.html), before it revised its data. The three solar plants feed in 3 to 11% less than the [sunshine of their place](https://power.larc.nasa.gov) would give without any losses |
 | 24 attempts of AI models at questions about version 0.4 | [23 right](../mcp/evals/results/version-0.4.md). In the other one, the question was not clear, and a part of the answer stayed open |
 | 24 attempts of AI models, most of them at questions about a day or a year | [22 right](../mcp/evals/results/over-time.md). One model used the solar power of all of Germany for a single roof, which powerlib warns about now. Another one calculated with a hotter cable, because the question was not clear |
 | 24 attempts of AI models, most of them at questions about equipment on a single phase | [All right](../mcp/evals/results/single-phase.md) |
 | 24 attempts of AI models, most of them at questions about batteries | [23 right](../mcp/evals/results/batteries.md). One model gave homes a thousandth of the energy they need, which powerlib warns about now |
+| 17 attempts of AI models, most of them at questions about limits on feed-in | [All right](../mcp/evals/results/feed-in.md) |
 
 ## Accuracy and time
 
@@ -187,25 +193,36 @@ This table compares the voltages of each phase with pandapower and power-grid-mo
 
 ### Unknown phases
 
-`runUnknownPhases` estimates every quarter hour of a year, and only calculates those that can be the worst ones. This table compares 40 draws with calculating every quarter hour. Each load of the grid is a home with 4.6 kW of solar, and every second home has a charger with 3.7 kW. In the last five rows, these homes also have batteries with 6 to 14 kWh, and every third battery is on a phase of its own.
+`runUnknownPhases` estimates every quarter hour of a year, and only calculates those that can be the worst ones. This table compares 40 draws with calculating every quarter hour. Each load of the grid is a home with 4.6 kW of solar, and every second home has a charger with 3.7 kW. With batteries, each of these also has one with 6 to 14 kWh, and every third battery is on a phase of its own. With 60%, no roof may feed in more than that share of its size, and all homes and roofs are different, from 70 to 130% of these sizes.
 
 | Grid | Buses | 100 draws of a year (s) | Compared | Different | Voltage (pu) | Percent |
 |---|--:|--:|--:|--:|--:|--:|
 | cigre_lv | 44 | 0.7 | 200 | 0 | 2e-9 | 3e-7 |
 | village | 116 | 1.5 | 200 | 0 | 3e-9 | 9e-7 |
-| village, Q(V) | 116 | 7.7 | 200 | 0 | 2e-9 | 1e-6 |
-| ieee_european_lv | 907 | 6.1 | 200 | 0 | 7e-9 | 2e-6 |
-| ieee_european_lv, Q(V) | 907 | 29.9 | 200 | 0 | 3e-9 | 1e-6 |
-| cigre_lv, batteries | 44 | 1.3 | 200 | 0 | 2e-9 | 2e-7 |
-| village, batteries | 116 | 4.0 | 200 | 0 | 2e-9 | 5e-7 |
-| village, Q(V), batteries | 116 | 18.2 | 200 | 0 | 1e-9 | 6e-7 |
-| ieee_european_lv, batteries | 907 | 8.0 | 200 | 0 | 4e-9 | 5e-7 |
-| ieee_european_lv, Q(V), batteries | 907 | 43.5 | 200 | 0 | 3e-9 | 9e-7 |
+| village, Q(V) | 116 | 8.1 | 200 | 0 | 2e-9 | 1e-6 |
+| ieee_european_lv | 907 | 6.3 | 200 | 0 | 7e-9 | 2e-6 |
+| ieee_european_lv, Q(V) | 907 | 30.8 | 200 | 0 | 3e-9 | 1e-6 |
+| cigre_lv, batteries | 44 | 1.4 | 200 | 0 | 2e-9 | 2e-7 |
+| village, batteries | 116 | 4.1 | 200 | 0 | 2e-9 | 5e-7 |
+| village, Q(V), batteries | 116 | 18.8 | 200 | 0 | 1e-9 | 6e-7 |
+| ieee_european_lv, batteries | 907 | 8.3 | 200 | 0 | 4e-9 | 5e-7 |
+| ieee_european_lv, Q(V), batteries | 907 | 44.7 | 200 | 0 | 3e-9 | 9e-7 |
+| cigre_lv, 60% | 44 | 1.9 | 200 | 0 | 3e-9 | 3e-7 |
+| village, 60% | 116 | 4.1 | 200 | 0 | 3e-9 | 6e-7 |
+| village, Q(V), 60% | 116 | 11.8 | 200 | 0 | 3e-9 | 7e-7 |
+| ieee_european_lv, 60% | 907 | 12.4 | 200 | 0 | 4e-9 | 2e-6 |
+| ieee_european_lv, Q(V), 60% | 907 | 52.1 | 200 | 0 | 1e-9 | 5e-7 |
+| cigre_lv, 60%, batteries | 44 | 3.5 | 200 | 0 | 2e-9 | 3e-7 |
+| village, 60%, batteries | 116 | 10.9 | 200 | 0 | 2e-9 | 9e-7 |
+| village, Q(V), 60%, batteries | 116 | 27.3 | 200 | 0 | 1e-9 | 8e-7 |
+| ieee_european_lv, 60%, batteries | 907 | 16.6 | 200 | 0 | 3e-9 | 1e-6 |
+| ieee_european_lv, Q(V), 60%, batteries | 907 | 84.6 | 200 | 0 | 1e-9 | 5e-7 |
 
 - **Compared** are the lowest and highest voltage, the busiest line and transformer, and the highest unevenness of each draw. The last two columns have the largest differences, for voltages and for the others. In ieee_european_lv, one week was compared.
-- With Q(V), all solar inverters react to the voltage.
+- With Q(V), all solar inverters react to the voltage. Each draw then also calculates a few [typical moments](modelling.md#phases-that-nobody-knows), and that takes longer.
 - **In 200 random grids** with random values, once without and once with batteries, 15 of 59,400 values differ, by at most 0.0002 pu or 0.09 percentage points.
-- **In 2,550 random weak streets** with inverters that react to the voltage, 3 of 88,620 values differ, by at most 0.005 pu or 0.03 percentage points.
+- **In 2,550 random weak streets** with inverters that react to the voltage, 3 of 88,620 values differ, by at most 0.005 pu or 0.03 percentage points. In 620 more, these inverters are up to three times as large as their panels, or only react in one direction, and homes draw reactive power. There, 1 of 8,795 values differs, by 0.003 pu.
+- **In 650 random weak streets without such inverters,** 103 of 31,545 values differ. Nearly all of them are where a voltage is far too low or too high anyway, and there they can be off by 0.14 pu. Where voltages and loadings are fine, 2 values differ, by at most 0.001 pu. powerlib named everything that is beyond its limit in all but 4 of the 6,500 draws. In two of these, it missed that the phases are also more than 2% uneven, and in the other two that the voltage collapses for a few hours, next to voltages of 0.5 and 1.8 pu.
 
 ### Batteries
 
@@ -219,6 +236,17 @@ This table compares what batteries do with a second calculation in Python, in ev
 | 7.7 kWh, 3.7 kW, 85%, solar peak | 26 | 911,040 | 3e-11 |
 
 With "solar peak", no other way to charge lowers the highest power that a home feeds into the grid on any of these days, or only by less than 0.00001 W.
+
+### Limits on feed-in
+
+This table compares what limits hold back with a second calculation in Python, in every quarter hour of a year. The homes are the same 26, with roofs of 4.6, 7.3 and 10 kW that face south.
+
+| Limit | Battery | Homes | Quarter hours | Lost by each (kWh) | Largest difference of energy (Wh) | Of power (W) |
+|--:|---|--:|--:|--:|--:|--:|
+| 60% | none | 26 | 911,040 | 105 to 835 | 4e-9 | 4e-12 |
+| 50% | none | 26 | 911,040 | 291 to 1,596 | 4e-9 | 3e-12 |
+| 60% | 10 kWh, own solar | 26 | 911,040 | 66 to 834 | 4e-9 | 5e-11 |
+| 60% | 10 kWh, solar peak | 26 | 911,040 | 0 to 635 | 3e-9 | 4e-11 |
 
 ### Short circuits
 
@@ -298,7 +326,7 @@ The next table is for faults from one phase to earth in the same grids, with mad
 - These grids have no inverters, because pandapower [adds too much of their current](modelling.md#in-short-circuits) here, and no generators with a transformer of their own, where it leaves out a correction.
 - Two more points in pandapower are corrected here: parts of a grid without any way to earth, which make other currents too low, and a way to earth at generators that is not in the data. With unchanged pandapower, 29 of the 58 grids match.
 
-To repeat these tables and the comparison of files, run `npm run bench`. For all grids, first run `.venv/bin/python more_grids.py`, `files.py more`, `files.py times`, `single_phase.py more`, `single_phase.py times` and `batteries.py more` in `tools/reference`. [Another page](../tests/files/README.md) says where the other files come from.
+To repeat these tables and the comparison of files, run `npm run bench`. For all grids, first run `.venv/bin/python more_grids.py`, `files.py more`, `files.py times`, `single_phase.py more`, `single_phase.py times`, `batteries.py more` and `feed_in.py more` in `tools/reference`. [Another page](../tests/files/README.md) says where the other files come from.
 
 ## What can still go wrong
 
@@ -313,5 +341,7 @@ To repeat these tables and the comparison of files, run `npm run bench`. For all
 - **Without `phase`, voltages at the end of a street look better than they are,** because powerlib spreads the power evenly over the three phases. In a village with solar panels and cars, the highest voltage of a year was 236 V that way, and 242 V in a typical draw of their phases. What homes use is always spread evenly in the built-in year. Measured homes lowered the lowest voltage by another 4 to 8 V, or [by 1 to 2 V](modelling.md#what-a-calculation-over-time-leaves-out) in a village with chargers.
 - **Single phases depend on how thick the neutral is.** The names of many cables say it, and powerlib [reads them](modelling.md#files-from-pandapower) in pandapower files. In the same village, they are "NAYY 4x150" and "NAYY 4x50", with four equal wires, and 95 of 100 draws stay at 248 V or below. With a neutral half as thick, it would be 254 V, which is above the limit of 253 V. If nothing says it, powerlib assumes equal wires, and the answer says so.
 - **Batteries do exactly what their rule says.** Real ones charge more slowly when they are nearly full, use some power themselves, and may keep a reserve. With "solar peak", they also need a good forecast to do as well as in powerlib.
+- **What limits on feed-in cost depends on single roofs and homes.** The built-in ones are averages, and a limit costs less there. In a trial with measured homes and roofs that face three ways, a limit of 60% cost each 10 kW roof 303 kWh a year instead of 168. The answer also has the loss if each roof faced one way, which is most of this difference. The highest power that flows back into the grid was the same.
+- **With unknown phases, powerlib can miss the worst moment of a year,** because it estimates which ones to calculate. This is rare, and mostly happens in [streets that are too weak anyway](#unknown-phases). If a single draw matters, `runTimeSeries` with its `network` leaves nothing out.
 - **Nothing is compared with voltages that someone has measured in a real grid,** or with a battery that someone has measured, only with other programs and published examples.
 - **The equations leave things out,** see [how equipment is modelled](modelling.md).

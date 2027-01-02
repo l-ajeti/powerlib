@@ -13,26 +13,26 @@ This builds both into `release/`, installs them in an empty project, runs two ex
 To try the packages in a project of your own, install the files:
 
 ```bash
-npm install /path/to/powerlib/release/powerlib-0.7.0.tgz
+npm install /path/to/powerlib/release/powerlib-0.8.0.tgz
 ```
 
 ## Publish a version
 
 A version number can never be used again, not even after deleting that version. So check first.
 
-1. Give both packages the new version. For 0.7.1, run `npm version 0.7.1 --no-git-tag-version` in the main folder, and again in `mcp`. Write into [CHANGELOG.md](../CHANGELOG.md) what is new or different.
+1. Give both packages the new version. For 0.8.1, run `npm version 0.8.1 --no-git-tag-version` in the main folder, and again in `mcp`. Write into [CHANGELOG.md](../CHANGELOG.md) what is new or different.
 2. Run all tests: `npm test`, and again in `mcp`.
 3. Run `npm run package`.
 4. Sign in with `npm login`. That lasts two hours. The account needs two-factor authentication.
 5. Publish the two files, the library first, because the server needs it. npm asks for the second factor each time:
 
    ```bash
-   npm publish ./release/powerlib-0.7.1.tgz --access public
+   npm publish ./release/powerlib-0.8.1.tgz --access public
    ```
 
    ```bash
-   npm publish ./release/powerlib-mcp-0.7.1.tgz --access public
+   npm publish ./release/powerlib-mcp-0.8.1.tgz --access public
    ```
 
 6. Follow the [setup guide](../mcp/README.md) in an AI app, and try the example in the [README](../README.md#use-it-in-code).
-7. Upload the changes to GitHub, and mark the version there: `git tag v0.7.1 && git push origin main v0.7.1`.
+7. Upload the changes to GitHub, and mark the version there: `git tag v0.8.1 && git push origin main v0.8.1`.
