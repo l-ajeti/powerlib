@@ -1,0 +1,3 @@
+Our sports hall has solar panels with 99 kW on its roof. ~/Documents/sports-hall.csv has what our meters recorded last June: what the hall drew, and what the panels made. The hall is connected to a transformer station through a 350 m cable of the type NAYY 4x150 SE. At the station, the voltage is always at 400 V. Everything in the hall has a cos phi of 1.
+
+From now on, at most 60% of the size of the panels may reach the grid. How much solar energy would we have lost in June because of that, and for how many hours would the panels have been held back? How high would the voltage at the hall have been at most, and how high was it without the limit?

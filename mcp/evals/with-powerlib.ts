@@ -98,6 +98,10 @@ function overTime(grid: GridInput, options: Partial<TimeSeriesOptions> = {}): Ti
   return runTimeSeries(Network.fromJSON(grid), { ...OPTIONS, profiles: germany2019, ...options });
 }
 
+/** The same grid, and at most this much of its size may reach it from each roof. */
+const withLimit = (grid: GridInput, percent: number): GridInput =>
+  changeGrid(grid, { staticGenerators: [{ name: "*", maxFeedInPercent: percent }] }).grid;
+
 /** The name of the month with the most hours above the limit for the loading. */
 function busiestMonth({ months }: TimeSeriesResult): string {
   const { month } = smallest(months, ({ hoursOverloaded }) => -hoursOverloaded);
@@ -1080,6 +1084,77 @@ export const SOLUTIONS: Record<string, Solution> = {
         ownUsePercent: after.ownUse()!.percent, withoutPercent: before.ownUse()!.percent, highestV: 400 * after.highestVoltage!.value,
         doubts: "Battery 11",
       };
+    },
+  },
+
+  "village-limits": {
+    get grid() {
+      return changeGrid(gridOf("village-limits"), {
+        loads: [{ name: "*", profile: "home", mwhPerYear: 3.5 }],
+        staticGenerators: [{ name: "Roof *", every: 1, pMw: 0.01, profile: "solar" }],
+      }).grid;
+    },
+    answer: (_run, grid) => {
+      const percentOf = ({ transformers }: TimeSeriesResult): number => transformers[0].highest!.value;
+      const batteries = [{ name: "Battery *", every: 2, capacityMwh: 0.01, charging: "solar peak" }];
+      const [sixty, fifty] = [60, 50].map((percent) => overTime(withLimit(grid, percent)));
+      return {
+        withoutPercent: percentOf(overTime(grid)), percent60: percentOf(sixty), percent50: percentOf(fifty),
+        lost60Mwh: sixty.energy.heldBackMwh!, lost50Mwh: fifty.energy.heldBackMwh!,
+        lostWithBatteriesMwh: overTime(withLimit(changeGrid(grid, { batteries }).grid, 60)).energy.heldBackMwh!,
+      };
+    },
+  },
+
+  "highest-limit": {
+    grid: {
+      buses: [...buses(20, "Grid"), ...buses(0.4, "Estate")],
+      externalGrids: [supply("Grid", 20, 20)],
+      transformers: [{ name: "Transformer", hvBus: "Grid", lvBus: "Estate", stdType: "0.25 MVA 20/0.4 kV" }],
+      loads: [{ name: "44 homes", bus: "Estate", profile: "home", mwhPerYear: 44 * 4 }],
+      staticGenerators: [{ name: "44 roofs", bus: "Estate", pMw: 0.44, profile: "solar south" }],
+    },
+    overTime: {},
+    answer: (_run, grid) => {
+      const tried = from(1, 20).map((step) => ({ percent: 5 * step, year: overTime(withLimit(grid, 5 * step)) }));
+      const loadingOf = ({ transformers }: TimeSeriesResult): number => transformers[0].highest!.value;
+      const highest = smallest(tried.filter(({ year }) => loadingOf(year) < 100), ({ percent }) => -percent);
+      return {
+        limitPercent: highest.percent, transformerPercent: loadingOf(highest.year), withoutPercent: loadingOf(overTime(grid)),
+        lostPercent: highest.year.heldBack![0].percent,
+      };
+    },
+  },
+
+  "one-roof": {
+    grid: {
+      buses: buses(0.4, "House"),
+      externalGrids: [supply("House", 0.4, 0.4)],
+      loads: [{ name: "House", bus: "House", profile: "home", mwhPerYear: 4.5 }],
+      staticGenerators: [{ name: "Roof", bus: "House", pMw: 0.01, profile: "solar south", maxFeedInPercent: 50 }],
+    },
+    overTime: {},
+    answer: (_run, grid) => {
+      const lostKwh = (batteries: GridInput["batteries"]): number => 1000 * overTime({ ...grid, batteries }).heldBack![0].mwh;
+      const battery = { name: "Battery", bus: "House", capacityMwh: 0.01 };
+      return { withoutKwh: lostKwh([]), atOnceKwh: lostKwh([battery]), sunniestKwh: lostKwh([{ ...battery, charging: "solar peak" }]) };
+    },
+  },
+
+  "sports-hall": {
+    grid: {
+      buses: buses(0.4, "Station", "Hall"),
+      externalGrids: [supply("Station", 0.4, 0.4)],
+      lines: [line("Station", "Hall", 0.35, STREET)],
+      loads: [{ name: "Hall", bus: "Hall", pMw: 1, profile: "Hall" }],
+      staticGenerators: [{ name: "Panels", bus: "Hall", pMw: 0.099, profile: "Panels", maxFeedInPercent: 60 }],
+    },
+    overTime: { profiles: "~/Documents/sports-hall.csv" },
+    answer: (_run, grid) => {
+      const profiles = readProfiles(readFileSync(new URL(ALL_TASKS["sports-hall"].file!, import.meta.url), "utf8"));
+      const [june, without] = [grid, withLimit(grid, 100)].map((each) => overTime(each, { profiles }));
+      const [{ mwh, hours }] = june.heldBack!;
+      return { lostKwh: 1000 * mwh, hours, highestV: 400 * june.highestVoltage!.value, withoutV: 400 * without.highestVoltage!.value };
     },
   },
 };

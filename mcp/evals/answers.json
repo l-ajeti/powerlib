@@ -655,5 +655,92 @@
         "doubts": "Battery 11"
       }
     }
+  },
+  "village-limits": {
+    "right": {
+      "withoutPercent": 121.27,
+      "percent60": 83.543,
+      "percent50": 69.873,
+      "lost60Mwh": 9.5646,
+      "lost50Mwh": 32.287,
+      "lostWithBatteriesMwh": 5.081
+    },
+    "alsoFair": {
+      "loading from the power in MVA, not from the current": {
+        "withoutPercent": 123.05,
+        "percent60": 84.413,
+        "percent50": 70.488,
+        "lost60Mwh": 9.5646,
+        "lost50Mwh": 32.287,
+        "lostWithBatteriesMwh": 5.081
+      },
+      "batteries in the other homes": {
+        "withoutPercent": 121.27,
+        "percent60": 83.543,
+        "percent50": 69.873,
+        "lost60Mwh": 9.5646,
+        "lost50Mwh": 32.287,
+        "lostWithBatteriesMwh": 5.2356
+      },
+      "95% of the energy comes back out of a battery": {
+        "withoutPercent": 121.27,
+        "percent60": 83.543,
+        "percent50": 69.873,
+        "lost60Mwh": 9.5646,
+        "lost50Mwh": 32.287,
+        "lostWithBatteriesMwh": 5.1435
+      },
+      "roofs that face south, east and west in turn": {
+        "withoutPercent": 121.26,
+        "percent60": 83.543,
+        "percent50": 69.873,
+        "lost60Mwh": 15.674,
+        "lost50Mwh": 40.213,
+        "lostWithBatteriesMwh": 9.755
+      }
+    }
+  },
+  "highest-limit": {
+    "right": {
+      "limitPercent": 55,
+      "transformerPercent": 95.633,
+      "withoutPercent": 168.32,
+      "lostPercent": 7.9887
+    },
+    "alsoFair": {
+      "loading from the power in MVA, not from the current": {
+        "limitPercent": 55,
+        "transformerPercent": 96.8,
+        "withoutPercent": 171.59,
+        "lostPercent": 7.9887
+      }
+    }
+  },
+  "one-roof": {
+    "right": {
+      "withoutKwh": 1241.2,
+      "atOnceKwh": 1189.4,
+      "sunniestKwh": 523.62
+    },
+    "alsoFair": {
+      "95% of the energy comes back out of a battery": {
+        "withoutKwh": 1241.2,
+        "atOnceKwh": 1195.6,
+        "sunniestKwh": 547.42
+      },
+      "batteries with the power of a small inverter": {
+        "withoutKwh": 1241.2,
+        "atOnceKwh": 1186.3,
+        "sunniestKwh": 523.62
+      }
+    }
+  },
+  "sports-hall": {
+    "right": {
+      "lostKwh": 803.68,
+      "hours": 77.25,
+      "highestV": 410.51,
+      "withoutV": 414.35
+    }
   }
 }

@@ -1,8 +1,8 @@
 /**
  * Asks AI models the questions, once with powerlib and once with Python and pandapower. This costs money. Run it with
  *   node evals/run.ts <name> --budget <dollars> --plan <plan> [--set practice] [--models haiku,sonnet,opus] [--attempts 1]
- * The sets are practice, final, files, short-circuits, version-0.4, over-time, single-phase and batteries. Only the first two are
- * also asked with pandapower.
+ * The sets are practice, final, files, short-circuits, version-0.4, over-time, single-phase, batteries and feed-in. Only the first
+ * two are also asked with pandapower.
  * Conversations are saved in evals/runs/<name>. Run it again with the same name to continue where it stopped.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

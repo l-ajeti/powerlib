@@ -23,9 +23,9 @@ const rightAnswer = (id: string, answer = ANSWERS[id].right) => {
 };
 
 describe("the questions", () => {
-  test("come in eight sets that share nothing", () => {
-    expect(Object.values(TASKS).map((set) => Object.keys(set).length)).toEqual([10, 10, 8, 8, 7, 6, 6, 6]);
-    expect(new Set(ids).size).toBe(61);
+  test("come in nine sets that share nothing", () => {
+    expect(Object.values(TASKS).map((set) => Object.keys(set).length)).toEqual([10, 10, 8, 8, 7, 6, 6, 6, 4]);
+    expect(new Set(ids).size).toBe(65);
     expect(readdirSync(new URL("../evals/questions", import.meta.url)).sort()).toEqual(ids.map((id) => `${id}.md`).sort());
   });
 
@@ -40,14 +40,14 @@ describe("the questions", () => {
 
   test("say where their file is", () => {
     const withFile = ids.filter((id) => ALL_TASKS[id].file !== undefined);
-    expect(withFile.length).toBe(8 + 3 + 1 + 2 + 3 + 2);
+    expect(withFile.length).toBe(8 + 3 + 1 + 2 + 3 + 2 + 2);
     for (const id of withFile) expect(promptFor(id)).toContain(`~/Documents/${basename(ALL_TASKS[id].file!)}`);
   });
 
   test("are only asked with powerlib, apart from the first two sets", () => {
     const arms = (id: string) => allQuestions([id], ["haiku"], ["powerlib", "pandapower"], 1).map(({ arm }) => arm);
     expect(arms("ring-losses")).toEqual(["powerlib", "pandapower"]);
-    for (const id of ["load-growth", "closed-ring", "heaters", "school-day", "sockets", "milking"]) expect(arms(id)).toEqual(["powerlib"]);
+    for (const id of ["load-growth", "closed-ring", "heaters", "school-day", "sockets", "milking", "one-roof"]) expect(arms(id)).toEqual(["powerlib"]);
   });
 
   test("do not give away which of them contain a mistake, or lack something", () => {
@@ -142,6 +142,10 @@ describe("the score", () => {
     ["battery-phases", "everything is spread evenly", { withoutV: 240.13, atOnceV: 240.13, atOnceEnough: true, sunniestV: 236.84 }],
     ["milking", "the sign of the battery is the wrong way round", { milkingV: 369.5, noonV: 430.65 }],
     ["estate", "the battery with the wrong size stays", { ownUsePercent: 45.58, doubts: [] }],
+    ["village-limits", "what the home needs does not come first", { percent60: 80.66, percent50: 67.14, lost60Mwh: 17.7, lost50Mwh: 46.96 }],
+    ["highest-limit", "the average of all directions stands for roofs that face south", { withoutPercent: 151.25, lostPercent: 3.111 }],
+    ["one-roof", "the average of all directions stands for a roof that faces south", { withoutKwh: 502.8, atOnceKwh: 499.5, sunniestKwh: 123.9 }],
+    ["sports-hall", "the highest value in the file counts as the size", { lostKwh: 1565.2, hours: 114.75, highestV: 409.16 }],
   ])("does not count %s if %s", (id, _why, wrong) => {
     const { correct, mistakes } = score(id, written({ ...rightAnswer(id), ...(wrong as object) }));
     expect([correct, mistakes.length]).toEqual([false, Object.keys(wrong).length]);

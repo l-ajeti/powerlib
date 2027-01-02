@@ -64,6 +64,10 @@ FAIR_WITH_BATTERIES = {
     "95% of the energy comes back out of a battery": {"efficiency": 95},
     "batteries with the power of a small inverter": {"battery_kw": 4.6},
 }
+FAIR_WITH_LIMITS = {
+    **{name: settings for name, settings in FAIR_WITH_BATTERIES.items() if "to_neutral" not in settings},
+    "roofs that face south, east and west in turn": {"suns": ["solar south", "solar east", "solar west"]},
+}
 way = {}
 
 
@@ -1283,9 +1287,9 @@ def sockets():
 
 # The questions about batteries
 
-def of_a_home(mwh, roof_kw, battery_kwh=None, charging="own solar", battery_kw=None):
+def of_a_home(mwh, roof_kw, battery_kwh=None, charging="own solar", battery_kw=None, sun="solar"):
     """What a home draws from the grid in each quarter hour of a year in kW. Below 0 while it feeds in."""
-    net = 1000 * in_mw("home", mwh) - roof_kw * built_in("solar")
+    net = 1000 * in_mw("home", mwh) - roof_kw * built_in(sun)
     if battery_kwh is None:
         return net
     # The rehearsal runs this file in a sandbox without the others, so only these questions need them.
@@ -1298,7 +1302,9 @@ def of_a_home(mwh, roof_kw, battery_kwh=None, charging="own solar", battery_kw=N
 
 def busiest(net, mva):
     """Solves the grid in the quarter hours in which its loads draw most or feed in most. Voltages and loadings are at their limits then."""
-    order = np.argsort(mva.real.sum(axis=1))
+    drawn = mva.sum(axis=1)
+    # With a limit, many quarter hours feed in the same. Of those, the ones that need most Mvar come first.
+    order = np.lexsort([-drawn.imag, drawn.real.round(9)])
     for quarter in [*order[:60], *order[-60:]]:
         net.load["p_mw"], net.load["q_mvar"] = mva[quarter].real, mva[quarter].imag
         solve(net)
@@ -1438,6 +1444,68 @@ def estate():
             "doubts": wrong}
 
 
+# The questions about limits on what roofs feed in
+
+def limited(kw, most_kw):
+    """The same if no more than this may flow out at the meter, and how much solar energy is lost because of that in kWh."""
+    left = np.maximum(kw, -most_kw)
+    return left, (left - kw).sum() / 4
+
+
+def village_limits():
+    net = open_file("village")
+    ratio, suns = (net.load.q_mvar / net.load.p_mw).to_numpy(), way.get("suns", ["solar"])
+
+    def with_limit(percent, battery_kwh=None):
+        """The highest loading of the transformer in %, and what all roofs together lose in MWh."""
+        first = way.get("first_battery", 0)
+        homes = [(suns[n % len(suns)], battery_kwh if n % 2 == first else None) for n in range(len(net.load))]
+        found = {(sun, kwh): limited(of_a_home(3.5, 10, kwh, "solar peak", sun=sun), 10 * percent / 100) for sun, kwh in set(homes)}
+        kw = np.column_stack([found[home][0] for home in homes])
+        loading = highest_loading(net, kw / 1000 + 1j * in_mw("home", 3.5)[:, None] * ratio)
+        return loading, sum(found[home][1] for home in homes) / 1000
+
+    # No roof ever makes more than its size.
+    (without, _), (sixty, lost_60), (fifty, lost_50), (_, with_batteries) = map(with_limit, [100, 60, 50, 60], [None, None, None, 10])
+    return {"withoutPercent": without, "percent60": sixty, "percent50": fifty,
+            "lost60Mwh": lost_60, "lost50Mwh": lost_50, "lostWithBatteriesMwh": with_batteries}
+
+
+def highest_limit():
+    net = grid(line=20, estate=0.4)
+    supply(net, "line", 20)
+    transformer(net, "line", "estate", "0.25 MVA 20/0.4 kV")
+    load(net, "estate", 0, 1)
+    homes, before = 44, of_a_home(4, 10, sun="solar south")
+
+    def loading(kw):
+        return highest_loading(net, homes * kw[:, None] / 1000 + 0j)
+
+    found = {percent: limited(before, 10 * percent / 100) for percent in range(5, 101, 5)}
+    highest = max(percent for percent, (after, _) in found.items() if loading(after) < 100)
+    after, lost = found[highest]
+    return {"limitPercent": highest, "transformerPercent": loading(after), "withoutPercent": loading(before),
+            "lostPercent": 100 * lost / (10 * built_in("solar south").sum() / 4)}
+
+
+def one_roof():
+    batteries = {"withoutKwh": [], "atOnceKwh": [10], "sunniestKwh": [10, "solar peak"]}
+    return {name: limited(of_a_home(4.5, 10, *battery, sun="solar south"), 10 / 2)[1] for name, battery in batteries.items()}
+
+
+def sports_hall():
+    drawn, made = pd.read_csv(HERE / "files/sports-hall.csv").iloc[:, 1:].to_numpy().T
+    before = drawn - made
+    after, lost = limited(before, 0.6 * 99)
+    net = grid(station=0.4, hall=0.4)
+    supply(net, "station", 0.4)
+    line(net, "station", "hall", 0.35, "NAYY 4x150 SE")
+    load(net, "hall", 0, mvar=0)
+    solve(net)
+    highest, without = [1000 * behind_a_line(net, kw / 1000, 0 * kw)[0].max() for kw in (after, before)]
+    return {"lostKwh": lost, "hours": (after > before).sum() / 4, "highestV": highest, "withoutV": without}
+
+
 QUESTIONS = [
     village_voltage, car_park_cable, barn_solar, ring_losses, bakery_typo,
     tap_position, data_centre, regional_table, transformer_outage, wind_voltage,
@@ -1458,10 +1526,11 @@ QUESTIONS_FOR_VERSION_0_4 = [
 QUESTIONS_OVER_TIME = [village_year, cold_store, school_day, barn_year, wind_lines, wallboxes]
 QUESTIONS_ABOUT_PHASES = [village_phases, evening_cars, charger_phase, street_chargers, holiday_park, sockets]
 QUESTIONS_ABOUT_BATTERIES = [village_batteries, battery_settings, cheap_hours, battery_phases, milking, estate]
+QUESTIONS_ABOUT_LIMITS = [village_limits, highest_limit, one_roof, sports_hall]
 FAIR_FOR = [
     (QUESTIONS, FAIR), (QUESTIONS_ABOUT_FILES, FAIR_FOR_FILES), (QUESTIONS_ABOUT_SHORT_CIRCUITS, FAIR_FOR_SHORT_CIRCUITS),
     (QUESTIONS_FOR_VERSION_0_4, FAIR_FOR_VERSION_0_4), (QUESTIONS_OVER_TIME, FAIR_OVER_TIME), (QUESTIONS_ABOUT_PHASES, FAIR_ON_PHASES),
-    (QUESTIONS_ABOUT_BATTERIES, FAIR_WITH_BATTERIES),
+    (QUESTIONS_ABOUT_BATTERIES, FAIR_WITH_BATTERIES), (QUESTIONS_ABOUT_LIMITS, FAIR_WITH_LIMITS),
 ]
 
 

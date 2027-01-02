@@ -155,9 +155,28 @@ def holiday_park():
     return "\n".join(rows) + "\n"
 
 
+def sports_hall():
+    """What a sports hall drew and its solar panels made in June. They have 99 kW, but never make that much."""
+    pick = random.Random(8)
+    rows = ["Time,Hall (kW),Panels (kW)"]
+    for day in range(30):
+        # 1 June 2026 is a Monday. Schools need the hall in the morning, and clubs in the evening.
+        is_school_day, clouds = day % 7 < 5, pick.random() ** 1.4
+        for quarter in range(96):
+            hour = quarter / 4
+            lights = 13 if is_school_day and 8 <= hour < 13 else 24 if 17 <= hour < 22 else 0
+            sun = max(0, math.sin(math.pi * (hour - 5.25) / 16)) ** 1.8 if 5.25 < hour < 21.25 else 0
+            drawn = 4 + lights * pick.uniform(0.8, 1.1)
+            made = 86 * sun * (1 - clouds * pick.uniform(0.2, 1))
+            time = f"2026-06-{day + 1:02} {quarter // 4:02}:{quarter % 4 * 15:02}"
+            rows.append(f"{time},{drawn:.1f},{made:.1f}")
+    return "\n".join(rows) + "\n"
+
+
 if __name__ == "__main__":
     FOLDER.mkdir(exist_ok=True)
     (FOLDER / "cold-store.csv").write_text(cold_store())
     (FOLDER / "holiday-park.csv").write_text(holiday_park())
+    (FOLDER / "sports-hall.csv").write_text(sports_hall())
     for make in [town, village, oberrhein, settlement, region, coast, hamlet, estate]:
         pp.to_json(make(), str(FOLDER / f"{make.__name__}.json"))

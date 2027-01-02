@@ -22,7 +22,8 @@ export interface Task {
   readonly fairDoubt?: RegExp;
 }
 
-export type TaskSet = "practice" | "final" | "files" | "short-circuits" | "version-0.4" | "over-time" | "single-phase" | "batteries";
+export type TaskSet =
+  | "practice" | "final" | "files" | "short-circuits" | "version-0.4" | "over-time" | "single-phase" | "batteries" | "feed-in";
 /** null means that there is no right answer, only the insight that powerlib cannot give one. */
 export type Value = number | boolean | string | null;
 
@@ -34,7 +35,8 @@ const MATPOWER = "../../tools/reference/more/matpower";
  * Both sets have the same kinds of questions: first five about distribution grids, then five about transmission grids.
  * The third set has questions about grid files, the fourth about short circuits, the fifth about what came with version
  * 0.4: faults to earth, and equipment that depends on the voltage, the sixth about a day or a year, the seventh about
- * equipment on a single phase, and the eighth about batteries. They are only asked with powerlib.
+ * equipment on a single phase, the eighth about batteries, and the ninth about limits on what solar panels feed in. They are
+ * only asked with powerlib.
  */
 export const TASKS: Record<TaskSet, Record<string, Task>> = {
   practice: {
@@ -479,6 +481,43 @@ export const TASKS: Record<TaskSet, Record<string, Task>> = {
         ownUsePercent: { says: "how much of their solar power the homes use themselves in a year in %", within: 0.5 },
         withoutPercent: { says: "the same without the batteries", within: 0.5 },
         highestV: { says: "highest line-to-line voltage in the low-voltage grid in a year with the batteries in V", within: 1 },
+      },
+    },
+  },
+  "feed-in": {
+    "village-limits": {
+      file: "files/village.json",
+      fields: {
+        withoutPercent: { says: "highest loading of the transformer in a year without a limit in %", within: 1 },
+        percent60: { says: "the same with a limit of 60%", within: 1 },
+        percent50: { says: "the same with a limit of 50%", within: 1 },
+        lost60Mwh: { says: "solar energy that all roofs together lose in a year with a limit of 60% in MWh", within: 0.3 },
+        lost50Mwh: { says: "the same with a limit of 50%", within: 1 },
+        lostWithBatteriesMwh: { says: "the same with a limit of 60% and the batteries", within: 0.2 },
+      },
+    },
+    "highest-limit": {
+      fields: {
+        limitPercent: { says: "the highest limit in % of the size of a roof" },
+        transformerPercent: { says: "highest loading of the transformer in a year with that limit in %", within: 1 },
+        withoutPercent: { says: "the same without a limit", within: 1 },
+        lostPercent: { says: "how much of their solar energy the homes lose in a year with that limit in %", within: 0.3 },
+      },
+    },
+    "one-roof": {
+      fields: {
+        withoutKwh: { says: "solar energy that we lose in a year without a battery in kWh", within: 25 },
+        atOnceKwh: { says: "the same with a battery that charges as soon as there is solar power to spare", within: 25 },
+        sunniestKwh: { says: "the same with a battery that waits for the sunniest hours", within: 25 },
+      },
+    },
+    "sports-hall": {
+      file: "files/sports-hall.csv",
+      fields: {
+        lostKwh: { says: "solar energy that we would have lost in June in kWh", within: 10 },
+        hours: { says: "hours in June in which the panels would have been held back", within: 0.5 },
+        highestV: { says: "highest line-to-line voltage at the hall in June with the limit in V", within: 0.5 },
+        withoutV: { says: "the same without the limit", within: 0.5 },
       },
     },
   },
