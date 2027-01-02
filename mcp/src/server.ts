@@ -8,11 +8,14 @@ import { type Tool, ToolError } from "./tool.ts";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
 
+/** Claude Code only shows this and the names of the tools, until a model opens one. So it has to say what they can do. */
 const INSTRUCTIONS =
-  "powerlib calculates voltages, loadings, losses and short-circuit currents in AC power grids. Use run_power_flow or " +
-  "run_short_circuit whenever a question depends on them, instead of estimating or writing your own solver. Both also " +
-  "open grid files of pandapower and MATPOWER by their path, so do not read such a file yourself. Units: kV, MW, Mvar, MVA, kA, " +
-  "km, percent.";
+  "powerlib calculates AC power grids: voltages, loadings, losses and short-circuit currents, at one moment or over a whole " +
+  "day or year. Use it for every question that depends on them, such as what solar roofs, limits on their feed-in, batteries, " +
+  "electric cars or heat pumps change in a street or village, instead of estimating or writing your own solver. run_power_flow " +
+  "calculates a year in one call that takes seconds. It has values for homes, solar, cars and heat pumps in every quarter hour, " +
+  "so nobody has to send any. It and run_short_circuit also open grid files of pandapower and MATPOWER by their path, so do not " +
+  "read such a file yourself. Units: kV, MW, Mvar, MVA, kA, km, percent.";
 
 export function createServer(): McpServer {
   const server = new McpServer({ name: "powerlib", version }, { instructions: INSTRUCTIONS });

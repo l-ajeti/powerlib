@@ -35,6 +35,25 @@ In sports-hall, Opus needed 31 calls. It could not open the file in this test, s
 
 Sonnet's answer to village-limits first counted as wrong, because the list of fair answers was too short. It only had roofs that face south, east and west in turn, and Sonnet had begun with the east. A calculation in Python shows that its numbers are right. The list has every order now.
 
+## Three conversations in Claude Code
+
+People ask more loosely than these questions do. So Claude Code got this one three times, with the village in a file:
+
+> The grid of our village is in village.json. Every home gets 10 kW of solar. What changes over a year if each roof may feed in at most 60% of its size, or 50%? And what if every second home also has a 10 kWh battery?
+
+It picked Opus 5.5 and could use all of its usual tools, with powerlib at commit d31c985. Together, the three cost $0.55 at list prices.
+
+**Only one of them used powerlib.** All numbers in its table are right. With a limit of 60%, the transformer is never overloaded, and 1.9% of the solar energy gets lost. With 50%, it's 6%. Batteries that charge from their own roof first change neither of these. The other two only gave rules of thumb, and said so.
+
+| What happened | What has changed since |
+| --- | --- |
+| Two conversations never opened powerlib's tools. They believed that these only calculate single moments, so that a year would take 8,760 calls. Until a model opens a tool, Claude Code only shows the tool's name and a short introduction of the server, and that did not mention a year. | The introduction says that a year takes one call, and which values are built in. |
+| Both also thought that their budget was too small. Each conversation could cost $0.35 here, and Claude Code tells the model how much is left. | The test keeps its limit to itself. People have no such limit either. |
+| The one that did calculate expected batteries to lower the highest load as well if they wait for the sunniest hours. powerlib had said that this eases the grid. With a limit of 60%, it does not, because homes with a battery still reach their limit. | Next to a limit, powerlib says that less is held back then, and when the highest load falls. |
+| It also wrote that the loss "roughly doubles" if all roofs face south. With 50% it does, but with 60% it is three times as much. | Nothing. powerlib's answer had both numbers. |
+
+No model has tried these changes yet.
+
 ## Right answers per question
 
 | Question | haiku | sonnet | opus |

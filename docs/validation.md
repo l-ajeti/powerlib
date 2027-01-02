@@ -81,7 +81,7 @@ Some checks take longer, or need data that is too large for this repository. The
 | 24 attempts of AI models, most of them at questions about a day or a year | [22 right](../mcp/evals/results/over-time.md). One model used the solar power of all of Germany for a single roof, which powerlib warns about now. Another one calculated with a hotter cable, because the question was not clear |
 | 24 attempts of AI models, most of them at questions about equipment on a single phase | [All right](../mcp/evals/results/single-phase.md) |
 | 24 attempts of AI models, most of them at questions about batteries | [23 right](../mcp/evals/results/batteries.md). One model gave homes a thousandth of the energy they need, which powerlib warns about now |
-| 17 attempts of AI models, most of them at questions about limits on feed-in | [All right](../mcp/evals/results/feed-in.md) |
+| 17 attempts of AI models, most of them at questions about limits on feed-in | [All right](../mcp/evals/results/feed-in.md). In Claude Code, only one of three conversations used powerlib, because its introduction did not say that it can calculate a whole year. Now it does, but no model has tried that yet |
 
 ## Accuracy and time
 

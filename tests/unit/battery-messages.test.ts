@@ -51,6 +51,22 @@ describe("over time, the result says what it assumes about batteries", () => {
     expect(assumed([{ charging: "solar peak" }, { name: "Other" }])).toEqual([FULL_EARLY, BEST_CASE]);
   });
 
+  test("what it would change to wait for the sunniest hours, also next to a limit on the feed-in", () => {
+    const LOSES_LESS = 'With "own solar", batteries fill up as soon as there is solar power to spare. With "solar peak", they would wait for ' +
+      "the sunniest hours, so that limits on feed-in hold back less. The highest loading only falls if that keeps homes below their limit.";
+    const LIMITED = { ...ROOF, maxFeedInPercent: 60 };
+    expect(assumed([{}], { staticGenerators: [LIMITED] })).toEqual([LOSES_LESS]);
+    expect(assumed([{ charging: undefined }], { staticGenerators: [LIMITED] })).toEqual(['"own solar" as charging, for Battery "Battery".', LOSES_LESS]);
+    // One that does not count, one where nothing is held back, and one somewhere else.
+    for (const roof of [{ ...LIMITED, inService: false }, { ...ROOF, maxFeedInPercent: 100 }, { ...LIMITED, bus: "Village" }]) {
+      expect(assumed([{}], { staticGenerators: [ROOF, roof] })).toContain(FULL_EARLY);
+    }
+    // At the other home, batteries would still ease the grid.
+    const two = { staticGenerators: [LIMITED, { ...ROOF, bus: "Village" }] };
+    expect(assumed([{}, { name: "Other", bus: "Village" }], two)).toContain(FULL_EARLY);
+    expect(assumed([{}, { name: "Other", bus: "Village", charging: "solar peak" }], two)).toContain(LOSES_LESS);
+  });
+
   test("that its power at one moment does not count", () => {
     expect(others([{ pMw: 0.005 }, { name: "Other", qMvar: 0.001 }, { name: "Third", pMw: 0 }])).toEqual([
       'pMw and qMvar of Battery "Battery" and Battery "Other" only count for a single moment, and not over time.',

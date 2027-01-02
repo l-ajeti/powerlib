@@ -55,7 +55,7 @@ export function assumedForBatteries(network: Network, found: Followers): string[
   if (shared.length > 0) {
     all.push(`Several homes, or other loads of one kind, share a bus with ${shortList(shared)}. A battery covers all of them together.`);
   }
-  if (rules.has("own solar")) all.push(FULL_EARLY);
+  if (rules.has("own solar")) all.push(FULL_EARLY + (canFeedInAll(network, found) ? EASES_GRID : LOSES_LESS));
   if (rules.has("solar peak")) all.push(BEST_CASE);
   if (onlyForMoments.length > 0) {
     all.push(`pMw and qMvar of ${shortList(onlyForMoments)} only count for a single moment, and not over time.`);
@@ -65,9 +65,18 @@ export function assumedForBatteries(network: Network, found: Followers): string[
 
 const USUAL_POWER = `capacityMwh / ${USUAL_BATTERY.hours} as snMva`;
 const FULL_EARLY = 'With "own solar", batteries fill up as soon as there is solar power to spare. ' +
-  'With "solar peak", they would wait for the sunniest hours, which eases the grid on sunny days.';
+  'With "solar peak", they would wait for the sunniest hours, ';
+const EASES_GRID = "which eases the grid on sunny days.";
+const LOSES_LESS = "so that limits on feed-in hold back less. The highest loading only falls if that keeps homes below their limit.";
 const BEST_CASE = 'With "solar peak", batteries know how sunny each day will be. ' +
   "Real ones only have a forecast, so this is the best case.";
+
+/** Whether a battery with "own solar" is at a home without a limit on its feed-in. */
+function canFeedInAll(network: Network, { charging }: Followers): boolean {
+  const limited = new Set<BusId>();
+  for (const { bus, inService, maxFeedInPercent = 100 } of network.staticGenerators) if (inService && maxFeedInPercent < 100) limited.add(bus);
+  return charging.some(({ id, bus }) => (network.batteries.get(id).charging ?? USUAL_BATTERY.charging) === "own solar" && !limited.has(bus));
+}
 
 /** Where several loads follow the same values, such as those of a home. */
 export function busesWithSeveral({ followers, columns }: Followers): Set<BusId> {

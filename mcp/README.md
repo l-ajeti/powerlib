@@ -211,7 +211,7 @@ Six questions about equipment on a single phase, and two older ones, were [answe
 
 Six questions about batteries, and two older ones, got [23 of 24](evals/results/batteries.md) right answers. In the other one, a model gave each home a thousandth of the energy it needs. powerlib warns about that now.
 
-Four questions about limits on feed-in, and two older ones, were [answered right](evals/results/feed-in.md) in 17 of 17 cases. Two models did not want the average of all roofs, and gave each roof a direction of its own. Since then, the answer has both.
+Four questions about limits on feed-in, and two older ones, were [answered right](evals/results/feed-in.md) in 17 of 17 cases. Two models did not want the average of all roofs, and gave each roof a direction of its own. Since then, the answer has both. In Claude Code, two of three conversations did not use powerlib at all, because its introduction did not say that it can calculate a whole year. Now it does.
 
 ## Licence
 

@@ -39,7 +39,11 @@ describe.each<ProtocolVersion>(["2025-11-25", "2026-07-28"])("a client that spea
             await client.request("initialize", { protocolVersion: version, capabilities: {}, clientInfo: CLIENT_INFO }),
           )
         : DiscoverResultSchema.parse(await client.request("server/discover"));
-    expect(hello.instructions).toContain("run_power_flow");
+    // Before a model opens a tool, Claude Code shows nothing else about what powerlib can do, and older versions cut it after 2,048.
+    for (const word of ["run_power_flow", "run_short_circuit", "a year in one call", "solar", "limits", "batteries", "cars", "heat pumps"]) {
+      expect(hello.instructions).toContain(word);
+    }
+    expect(hello.instructions!.length).toBeLessThan(2_000);
 
     const { tools } = ListToolsResultSchema.parse(await client.request("tools/list"));
     expect(tools.map(({ name }) => name)).toEqual(["run_power_flow", "run_short_circuit", "find_standard_types"]);

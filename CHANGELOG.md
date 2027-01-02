@@ -17,6 +17,7 @@ Better:
 - **Working out when batteries charge** takes half the time. With 753 different ones, that is 0.2 to 0.5 seconds for a year instead of 0.5 to 1.
 - **Unknown phases with batteries** take less time if no inverter reacts to the voltage. For a village, 100 draws of a year take 4 seconds instead of 7.
 - **If a town is too large** for unknown phases with inverters that react to the voltage, an AI app hears so after 23 seconds instead of 83. It also hears that it can ask for the worst hours if a whole day still takes too long.
+- **Claude Code hears at the start what powerlib can do.** Until a model opens a tool, it only sees a short introduction. That did not say that powerlib can calculate a whole year, so two of three models did not even try. Now it does.
 - In an AI app, all roofs can get another direction at once, such as "solar south" in place of "solar".
 - If an AI app sends a CSV file in place of a grid, powerlib says where it belongs. If a name of values does not exist, the error lists all names in the file.
 
