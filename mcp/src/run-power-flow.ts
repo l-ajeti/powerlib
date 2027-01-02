@@ -132,7 +132,7 @@ export const runPowerFlowTool = (store: GridStore): Tool => ({
 const TOO_LARGE = "Nothing was calculated, because this takes too long. The grid is large, and phases in it are unknown. ";
 const howToGoOn = (isOverTime: boolean): string => isOverTime
   ? 'First calculate it without phase "unknown", which spreads everything evenly. Then calculate the worst days of that with it, ' +
-    "each in a call of its own, with from and to in overTime."
+    "each in a call of its own, with from and to in overTime. If a day takes too long as well, calculate its worst hours."
   : 'Calculate it without phase "unknown", which spreads everything evenly. Uneven phases make voltages and loadings worse than that.';
 
 /** The answer about one moment. */

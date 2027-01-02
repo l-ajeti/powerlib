@@ -256,6 +256,8 @@ function calculatorFor(
   const measure = watchPhases(repeated.model as PhaseModel, repeated.solver, rest);
   const [moment, findWorst] = [emptyMoment(rest), worstFinder(rest)];
   const calculateAt = (step: number): WorstValues => {
+    // In a town, a single step can take a second if inverters go by the voltage.
+    if (steps.length > 1) mayStop();
     const found = (levels ?? repeated).solve(over.valuesAt(step), over.positionsAt(step));
     if (!("positions" in found)) return NO_SOLUTION;
     measure(moment);

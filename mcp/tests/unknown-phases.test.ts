@@ -135,7 +135,7 @@ describe("unknown phases", () => {
       'Changes:\n- Loads "Charger *" added at 5 of 5 buses with a load (pMw 0.0037, phase "unknown", profile "single car").\n' +
         "Nothing was calculated, because this takes too long. The grid is large, and phases in it are unknown. First calculate it " +
         'without phase "unknown", which spreads everything evenly. Then calculate the worst days of that with it, each in a call of ' +
-        `its own, with from and to in overTime.${ids[0]}`,
+        `its own, with from and to in overTime. If a day takes too long as well, calculate its worst hours.${ids[0]}`,
     );
     expect(now()).toBeLessThan(28_000);
     vi.restoreAllMocks();
@@ -221,7 +221,7 @@ describe("variants with unknown phases", () => {
 
   // A model asked for two options with unknown phases and five without. They took 8 of 30 seconds, with one step in 5.
   test("go through every step if there is time for that, because the others are faster", () => {
-    const now = slowClock(12);
+    const now = slowClock(3);
     const text = run({ grid: STREET, variants: [{ name: "cars", ...CARS }], overTime: WEEK });
     expect(text).toContain("\nAll variants: 168 hours from 2019-01-07 00:00 to 2019-01-13 23:45, in steps of 15 minutes.\n");
     expect(now()).toBeLessThan(30_000);
@@ -232,7 +232,7 @@ describe("variants with unknown phases", () => {
   const cables = [1, 2, 3].map((i) => ({ name: `cable ${i}`, lines: [{ name: "*", rOhmPerKm: i / 10 }] }));
 
   test("say how to get the rest if there is only time for the grid without changes", () => {
-    const now = slowClock(100);
+    const now = slowClock(18);
     const text = run({ grid: withCars, variants: cables, overTime: WEEK });
     expect(text).toMatch(/\n0 \| nothing \| /);
     // All the time that is left is for this one. That is enough for a few of the 672 steps.
@@ -245,7 +245,7 @@ describe("variants with unknown phases", () => {
   });
 
   test("do not start one that cannot end in time", () => {
-    const now = slowClock(60);
+    const now = slowClock(9);
     const text = run({ grid: withCars, variants: cables, overTime: WEEK });
     expect([...new Set(text.match(/^(0|cable \d) \| /gm))]).toEqual(["0 | ", "cable 1 | "]);
     expect(text).toContain("\n\nThere was no time for the last 2, from cable 2 on. Send fewer at once.");

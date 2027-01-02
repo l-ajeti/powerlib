@@ -82,6 +82,17 @@ describe("levels", () => {
     expect([...means[15]!]).toEqual([(15 + count + 15) / 2]);
   });
 
+  test("end where the steps of the similar group end, however much or little power there is", () => {
+    const count = 18;
+    const sunOnAllBut = (one: number | undefined, sun: number): number[] => [0, ...Array.from({ length: count }, (_, k) => (k === one ? 0 : sun))];
+    const usual = Array.from({ length: 21 }, (_, i) => sunOnAllBut(undefined, 0.5 + 0.025 * i));
+    // Too many groups for levels of their own. At the last two steps, there is less and more sun than at all usual ones.
+    const rare = Array.from({ length: count }, (_, one) => sunOnAllBut(one, one < count - 2 ? 0.8 : one === count - 2 ? 0.4 : 1.2));
+    const { levels: { count: all, at } } = levelsOf(street(...rare.map(() => ({}))), [...usual, ...rare]);
+    expect({ all, first: at[0], last: at[usual.length - 1] }).toEqual({ all: 16, first: 0, last: 3 });
+    expect([...at.slice(-2)]).toEqual([0, 3]);
+  });
+
   test("always are at least one, even if the power never changes", () => {
     const { levels: { count, at } } = levelsOf(street({}), [[1, 1], [1, 1]]);
     expect({ count, at: [...at] }).toEqual({ count: 1, at: [0, 0] });
@@ -134,20 +145,25 @@ test("a step is between two levels", () => {
 });
 
 test("the most reactive power of an inverter is that of its curve", () => {
-  const network = street({ snMva: 0.02 }, { snMva: 0.02, qCurve: [[0.9, 0.3], [1.1, -0.2]] }, { qCurve: "cosPhi(P)" }, { qCurve: undefined }, { inService: false });
-  const [usual, own, ...others] = Array.from(network.staticGenerators, mostMvarOf);
+  const own = [[[0.9, 0.3], [1.1, -0.2]], [[1, 0], [1.1, -0.4]]] as const;
+  const network = street(
+    { snMva: 0.02 }, ...own.map((qCurve) => ({ snMva: 0.02, qCurve })), { qCurve: "cosPhi(P)" }, { qCurve: undefined }, { inService: false });
+  const [usual, both, onlyDraws, ...others] = Array.from(network.staticGenerators, mostMvarOf);
   expect(usual).toBeCloseTo(0.02 * Math.sqrt(1 - 0.9 ** 2), 12);
-  expect(own).toBeCloseTo(0.02 * 0.3, 12);
+  expect(both).toBeCloseTo(0.02 * 0.3, 12);
+  expect(onlyDraws).toBeCloseTo(0.02 * 0.4, 12);
   expect(others).toEqual([0, 0, 0]);
 });
 
 test("a copy without curves still says what those inverters can do", () => {
-  const network = street({}, {}, { qCurve: "cosPhi(P)" }, { inService: false });
+  // With a curve, qMvar does not count. It must not count without the curve either.
+  const network = street({ qMvar: 0.004 }, {}, { qCurve: "cosPhi(P)" }, { inService: false });
   const before = JSON.stringify(network);
   // The power of the second roof never changes.
   const [home, first, , third, fourth] = powersOf(network);
   const { grid, powers } = withoutCurves(network, [home, first, third, fourth]);
   expect(Array.from(grid.staticGenerators, ({ qCurve }) => qCurve)).toEqual([undefined, undefined, "cosPhi(P)", "Q(V)"]);
+  expect(Array.from(grid.staticGenerators, ({ qMvar }) => qMvar)).toEqual([0, 0, 0, 0]);
   expect(JSON.stringify(network)).toBe(before);
   const mostMvar = 0.01 * Math.sqrt(1 - 0.9 ** 2);
   expect(powers.slice(0, 4)).toEqual([home, { ...first, item: { ...first.item, qCurve: undefined }, mostMvar: expect.closeTo(mostMvar, 12) }, third, fourth]);

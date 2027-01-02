@@ -499,9 +499,11 @@ describe("how many draws", () => {
     const over = { draws: 2, profiles: { values: { "Charger 0": values, "Charger 1": values }, stepMinutes: 60 } };
     const done: number[] = [];
     runUnknownPhases(network, { ...over, onDraw: (count) => void done.push(count) });
-    // For each of them once, and once for each kind of value. Before that, the same while it gets ready.
-    expect(done).toEqual([...Array(5 * 6).fill(0), ...Array(6).fill(1)]);
-    for (const last of [0, 8, 35]) {
+    // For each of them once, once for each kind of value, and before every hour that it calculates. While it gets ready, too.
+    const first = done.indexOf(1);
+    expect(done).toEqual([...Array(first).fill(0), ...Array(done.length - first).fill(1)]);
+    expect(done.length - first).toBe(1 + 5 + 5);
+    for (const last of [0, 8, done.length - 1]) {
       let calls = 0;
       const stop = (): void => {
         if (calls++ === last) throw new Error("That is enough.");

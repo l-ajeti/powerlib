@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { Network, type Phase, type WorstValues } from "../../src/index.ts";
+import { type BusId, type LineId, Network, type Phase, type StaticGeneratorInput, type WorstValues } from "../../src/index.ts";
 import { inverterLevels, withoutCurves } from "../../src/inverter-levels.ts";
 import { PHASES } from "../../src/model/phases.ts";
 import { type RepeatedGrid, repeatedGrid } from "../../src/moments.ts";
@@ -141,6 +141,119 @@ describe("with inverters that go by the voltage", () => {
       expectSame(more[kind], [...new Set([...worst, ...ofLevels])].sort((a, b) => b.value - a.value));
       expect(Math.min(...countIn(few[kind])), kind).toBe(0);
       expect(Math.min(...countIn(more[kind])), kind).toBeGreaterThanOrEqual(5);
+    }
+  });
+});
+
+describe("nothing that inverters do is left out", () => {
+  const loadAt = (network: Network, bus: string) => network.loads.get(network.addLoad({ bus, pMw: 0 }));
+  const roofAt = (network: Network, bus: string, snMva: number, qCurve?: StaticGeneratorInput["qCurve"]) =>
+    network.staticGenerators.get(network.addStaticGenerator({ bus, pMw: 0, snMva, qCurve }));
+  /** A value of 1 is 10 kW. */
+  const power = (list: PowerOnPhases["list"], item: PowerOnPhases["item"], column: number, mvarPerValue = 0): PowerOnPhases =>
+    ({ list, item, column, reactiveColumn: column, size: "pMw", mwPerValue: 0.01, mvarPerValue, mvarAlways: 0, number: undefined });
+
+  /**
+   * A mill and a barn, each at the end of a cable of its own. All power comes from values, and it is on three phases. So no margin for
+   * other phases hides a mistake.
+   */
+  function millAndBarn(): Network {
+    const network = new Network();
+    for (const name of ["Village", "Mill", "Barn"]) network.addBus({ name, vnKv: 0.4 });
+    network.addExternalGrid({ bus: "Village" });
+    for (const toBus of ["Mill", "Barn"]) {
+      network.addLine({
+        name: `To the ${toBus}`, fromBus: "Village", toBus, lengthKm: 0.1, rOhmPerKm: 0.2, xOhmPerKm: 0.08, cNfPerKm: 0, r0OhmPerKm: 0.8, x0OhmPerKm: 0.3,
+        maxIKa: 0.27,
+      });
+    }
+    // Estimates are only for grids in which each phase has voltages of its own.
+    network.addLoad({ name: "Lamp", bus: "Mill", pMw: 0, phase: "L1" });
+    return network;
+  }
+
+  /** The worst steps by the estimates, and how bad each step is if all of them get calculated. */
+  function compare(network: Network, powers: readonly PowerOnPhases[], values: readonly Float64Array[], most: number) {
+    const over: ValuesOverTime = { steps: Int32Array.from(values.keys()), valuesAt: (step) => values[step], positionsAt: () => [] };
+    const [grid, plain] = [repeatedGrid(network, { toleranceMva: 1e-12 }), withoutCurves(network, powers)];
+    follow(grid, powers, []);
+    const levels = inverterLevels(grid, powers, over);
+    const found = worstStepsFinder(repeatedGrid(plain.grid, {}), plain.grid, plain.powers, over, { most, ofEachSide: 0 }, () => {}, levels)!([]);
+    follow(grid, powers, []);
+    return { found, exact: everyStep(grid, network, over) };
+  }
+
+  /** Both have to agree about the 20 worst steps, and the estimates have to be right to so many digits. Returns what is the worst one. */
+  function expectSameSteps(kind: Kind, { found, exact }: ReturnType<typeof compare>, digits: number): { step: number; id: number | undefined } {
+    const order = [...exact.keys()].sort((a, b) => badness(kind, exact[b]) - badness(kind, exact[a])).slice(0, 20);
+    expect(found[kind].map(({ step }) => step)).toEqual(order);
+    expect(found[kind].map(({ value }) => value)).toEqual(order.map((step) => expect.closeTo(badness(kind, exact[step]), digits)));
+    return { step: order[0], id: exact[order[0]][kind]?.id };
+  }
+
+  // From the busiest one on.
+  const shares = Array.from({ length: 200 }, (_, i) => 1 - 0.0005 * i);
+
+  test("if only their reactive power makes a cable the busiest one", () => {
+    // By night, the mill draws 10 kW. By day, the roof makes 5 kW, but it also draws 15 kvar.
+    const network = millAndBarn();
+    const powers = [power("loads", loadAt(network, "Mill"), 0), power("staticGenerators", roofAt(network, "Barn", 0.015, [[0.9, -1], [1.1, -1]]), 1)];
+    const values = [...shares.map((share) => Float64Array.of(share, 0)), ...shares.map((share) => Float64Array.of(0, 0.5 * share))];
+    const { step, id } = expectSameSteps("busiestLine", compare(network, powers, values, 20), 1);
+    expect(step).toBe(200);
+    expect(network.lines.get(id as LineId).name).toBe("To the Barn");
+  });
+
+  test("if they take so much off the busiest cable that it is another one", () => {
+    // The mill draws 10 kW and 6 kvar, which are 11.7 kVA. But an inverter next to it makes these 6 kvar. The barn draws 10.8 kW.
+    const network = millAndBarn();
+    const powers = [
+      power("loads", loadAt(network, "Mill"), 0, 0.006), power("loads", loadAt(network, "Barn"), 1),
+      power("staticGenerators", roofAt(network, "Mill", 0.006, [[0.9, 1], [1.1, 1]]), 2),
+    ];
+    const { id } = expectSameSteps("busiestLine", compare(network, powers, shares.map((share) => Float64Array.of(share, 1.08 * share, 0.01)), 20), 1);
+    expect(network.lines.get(id as LineId).name).toBe("To the Barn");
+  });
+
+  test("if they hold down the highest voltage so far that it is at another place", () => {
+    // The roof at the mill makes 40 kW, and the one at the barn 36 kW. Without its curve, the first one would raise the voltage by more.
+    const network = millAndBarn();
+    const powers = [
+      power("staticGenerators", roofAt(network, "Mill", 0.08, [[1, 0], [1.01, -0.9]]), 0), power("staticGenerators", roofAt(network, "Barn", 0.036), 1),
+    ];
+    const { id } = expectSameSteps("highestVoltage", compare(network, powers, shares.map((share) => Float64Array.of(4 * share, 3.6 * share)), 20), 5);
+    expect(network.buses.get(id as BusId).name).toBe("Barn");
+  });
+
+  test.each<[name: string, qCurve: StaticGeneratorInput["qCurve"]]>([
+    ["the usual curve", "Q(V)"], ["one that only draws reactive power", [[1, 0], [1.03, -0.9]]], ["one that only feeds it in", [[0.97, 0.9], [1, 0]]],
+  ])("however few steps are asked for, with %s", (_, qCurve) => {
+    const network = new Network();
+    network.addBus({ name: "Village", vnKv: 0.4 });
+    network.addExternalGrid({ bus: "Village" });
+    const random = randomNumbers(3);
+    const count = 8;
+    const powers = Array.from({ length: count }, (_, i): PowerOnPhases[] => {
+      const [bus, phase] = [`House ${i}`, PHASES[i % 3]];
+      network.addBus({ name: bus, vnKv: 0.4 });
+      network.addLine({
+        fromBus: i < 2 ? "Village" : `House ${i - 2}`, toBus: bus, lengthKm: 0.05, rOhmPerKm: 0.2, xOhmPerKm: 0.08, cNfPerKm: 0, r0OhmPerKm: 0.8, x0OhmPerKm: 0.3,
+        maxIKa: 0.1 + 0.02 * i,
+      });
+      const home = network.loads.get(network.addLoad({ bus, pMw: 0, phase }));
+      const roof = network.staticGenerators.get(network.addStaticGenerator({ bus, pMw: 0, snMva: 0.012, phase, qCurve }));
+      return [power("loads", home, i, 0.003), power("staticGenerators", roof, count + (i % 2))];
+    }).flat();
+    // Every other step is a night. By day, roofs face two ways.
+    const values = Array.from({ length: 600 }, (_, step) => Float64Array.of(
+      ...Array.from({ length: count }, () => 0.5 * random()), ...(step % 2 === 0 ? [0, 0] : [0.6 * random(), 0.6 * random()])));
+    const { found: all } = compare(network, powers, values, values.length);
+    for (const most of [1, 10, 50]) {
+      const { found } = compare(network, powers, values, most);
+      for (const kind of KINDS) {
+        const worst = all[kind].slice(0, most).map(({ value }) => expect.closeTo(value, 9));
+        expect(found[kind].map(({ value }) => value), kind).toEqual(worst);
+      }
     }
   });
 });
